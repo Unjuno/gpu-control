@@ -7,11 +7,14 @@ from pathlib import Path, PurePosixPath
 
 ROOT_MODULES = (
     'canonical_json.py', 'custom_training_backend.py', 'custom_training_dependencies.py',
-    'custom_training_fetch.py', 'custom_training_lifecycle.py', 'custom_training_plan.py',
+    'custom_training_fetch.py', 'custom_training_job.py', 'custom_training_lifecycle.py', 'custom_training_plan.py',
+    'custom_training_process.py',
     'custom_training_sandbox.py', 'custom_training_source.py', 'custom_training_stage.py',
     'custom_training_stage_entrypoint.py', 'custom_training_tool_args.py', 'map_checkpoint.py',
     'map_training_backend.py', 'map_training_configuration.py', 'map_training_job.py',
-    'modal_gpu_backend.py', 'provider_adapter.py', 'provider_adapter_core.py',
+    'modal_gpu_backend.py', 'owner_kaggle_dataset_stage.py', 'owner_kaggle_input.py',
+    'owner_kaggle_metadata.py', 'owner_kaggle_provider.py', 'owner_source_bundle.py', 'owner_source_runner.py',
+    'provider_adapter.py', 'provider_adapter_core.py',
     'provider_image_manifest.py', 'runpod_relay.py', 'workload_registry.py',
 )
 PROVIDER_MODULES = (

@@ -198,6 +198,21 @@ def test_image_allowlist_excludes_untracked_secrets_and_covers_imports() -> None
         assert ignore_provider_image_path(Path(unsafe))
 
 
+def test_owner_kaggle_components_and_transitive_imports_are_packaged() -> None:
+    graph = _modal_import_graph(ADAPTER.parent)
+    pending = ["owner_kaggle_input", "owner_kaggle_provider", "owner_kaggle_dataset_stage"]
+    reachable = set()
+    while pending:
+        name = pending.pop()
+        if name in reachable:
+            continue
+        reachable.add(name)
+        pending.extend(graph.get(name, ()))
+    for module in reachable:
+        relative = module.replace(".", "/") + ".py"
+        assert relative in PROVIDER_IMAGE_FILES, f"missing owner Kaggle import: {relative}"
+
+
 def test_provider_source_root_uses_checkout_or_container_fallback(tmp_path: Path) -> None:
     root = tmp_path / "checkout" / "sites" / "gpu-control-sites" / "modal"
     root.mkdir(parents=True)
@@ -215,7 +230,9 @@ def test_provider_adapter_imports_with_no_local_credentials(tmp_path: Path) -> N
     empty_cwd = tmp_path / "empty"
     empty_cwd.mkdir()
     env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "PYTHONPATH": str(snapshot)}
-    subprocess.run([sys.executable, "-c", "import provider_adapter; assert provider_adapter.MODAL_ROOT.is_dir()"],
+    subprocess.run([sys.executable, "-c", "import provider_adapter, owner_kaggle_input, "
+                    "owner_kaggle_dataset_stage, owner_kaggle_provider; "
+                    "assert provider_adapter.MODAL_ROOT.is_dir()"],
                    cwd=empty_cwd, env=env, stdin=subprocess.DEVNULL,
                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=True)
 
