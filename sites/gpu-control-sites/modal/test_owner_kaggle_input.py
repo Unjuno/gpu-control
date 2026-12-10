@@ -1,10 +1,12 @@
 import hashlib
+import json
 import os
 import sys
+import zipfile
 
 import pytest
 
-from owner_kaggle_input import read_mounted_source_bundle, run_mounted_owner_source
+from owner_kaggle_input import read_mounted_source_bundle, run_mounted_owner_source, copy_mounted_wheelhouse
 from owner_source_bundle import build_owner_source_bundle
 from test_owner_source_bundle import repository_with_commit
 
@@ -30,20 +32,38 @@ def test_refuses_symlink_and_nonregular_input(tmp_path):
 
 def test_mounted_source_runs_bound_code_and_keeps_output(tmp_path):
     repo, _, git = repository_with_commit(tmp_path)
-    (repo / 'train.py').write_text('import os, pathlib; '
-        'pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"], "checkpoint.pt").write_bytes(b"ok")\n')
-    git('add', 'train.py')
-    git('commit', '-qm', 'output')
-    bundle = build_owner_source_bundle(repo, git('rev-parse', 'HEAD'))
     dataset = tmp_path / 'dataset'
     dataset.mkdir()
+    wheel = dataset / 'fixture-1.0-py3-none-any.whl'
+    with zipfile.ZipFile(wheel, 'w') as z:
+        z.writestr('fixture/__init__.py', 'VALUE = 42\n')
+        z.writestr('fixture-1.0.dist-info/METADATA', 'Metadata-Version: 2.1\nName: fixture\nVersion: 1.0\n')
+        z.writestr('fixture-1.0.dist-info/WHEEL', 'Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n')
+        z.writestr('fixture-1.0.dist-info/RECORD', '')
+    wheel_sha = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    lock = f'fixture==1.0 --hash=sha256:{wheel_sha}\n'.encode()
+    (repo / 'requirements.lock').write_bytes(lock)
+    (repo / '.gpu-control').mkdir()
+    manifest = {'schema_version': 1, 'task': 'train', 'entrypoint': 'train.py',
+                'python_version': f'{sys.version_info.major}.{sys.version_info.minor}',
+                'dependencies_lock': 'requirements.lock', 'gpu_profiles': ['T4'],
+                'outputs': ['metrics.json', 'checkpoint/checkpoint.pt']}
+    manifest_bytes = json.dumps(manifest).encode()
+    (repo / '.gpu-control' / 'experiment.json').write_bytes(manifest_bytes)
+    (repo / 'train.py').write_text('import os, pathlib, fixture; '
+        'pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"], "checkpoint.pt").write_text(str(fixture.VALUE))\n')
+    git('add', 'train.py', 'requirements.lock', '.gpu-control')
+    git('commit', '-qm', 'output')
+    bundle = build_owner_source_bundle(repo, git('rev-parse', 'HEAD'))
     (dataset / 'source.zip').write_bytes(bundle['archive'])
     output = tmp_path / 'output'
     output.mkdir()
-    result = run_mounted_owner_source(dataset, bundle['sha256'], 'train.py', sys.executable,
-                                     work_root=tmp_path, checkpoint_dir=output, runtime_seconds=5)
+    result = run_mounted_owner_source(dataset, bundle['sha256'], 'train.py',
+        manifest_sha256=hashlib.sha256(manifest_bytes).hexdigest(),
+        lock_sha256=hashlib.sha256(lock).hexdigest(), wheelhouse_sha256=hashlib.sha256(wheel_sha.encode()).hexdigest(),
+        work_root=tmp_path, checkpoint_dir=output, runtime_seconds=60)
     assert result['state'] == 'succeeded'
-    assert (output / 'checkpoint.pt').read_bytes() == b'ok'
+    assert (output / 'checkpoint.pt').read_bytes() == b'42'
 
 
 def test_mounted_source_never_executes_when_digest_mismatches(tmp_path, monkeypatch):
@@ -52,5 +72,36 @@ def test_mounted_source_never_executes_when_digest_mismatches(tmp_path, monkeypa
         pytest.fail('digest mismatch must stop before execution')
     monkeypatch.setattr('owner_kaggle_input.run_owner_source', must_not_run)
     with pytest.raises(ValueError, match='source_bundle_digest_mismatch'):
-        run_mounted_owner_source(tmp_path, '0' * 64, 'train.py', sys.executable,
-                                 work_root=tmp_path, checkpoint_dir=tmp_path, runtime_seconds=5)
+        run_mounted_owner_source(tmp_path, '0' * 64, 'train.py', manifest_sha256='0' * 64,
+            lock_sha256='0' * 64, wheelhouse_sha256='0' * 64,
+            work_root=tmp_path, checkpoint_dir=tmp_path, runtime_seconds=60)
+
+
+def test_mounted_wheelhouse_is_bounded_and_digest_verified(tmp_path):
+    dataset = tmp_path / 'dataset'
+    dataset.mkdir()
+    (dataset / 'source.zip').write_bytes(b'source')
+    (dataset / 'example-1-py3-none-any.whl').write_bytes(b'wheel')
+    digest = hashlib.sha256(hashlib.sha256(b'wheel').hexdigest().encode()).hexdigest()
+    copy_mounted_wheelhouse(dataset, digest, tmp_path / 'verified')
+    assert (tmp_path / 'verified' / 'example-1-py3-none-any.whl').read_bytes() == b'wheel'
+    with pytest.raises(ValueError, match='wheelhouse_digest_mismatch'):
+        copy_mounted_wheelhouse(dataset, '0' * 64, tmp_path / 'bad')
+    assert not (tmp_path / 'bad').exists()
+
+
+def test_mounted_wheelhouse_rejects_symlink_and_overflow(tmp_path, monkeypatch):
+    dataset = tmp_path / 'dataset'
+    dataset.mkdir()
+    (tmp_path / 'other').write_bytes(b'wheel')
+    wheel = dataset / 'example-1-py3-none-any.whl'
+    wheel.symlink_to(tmp_path / 'other')
+    with pytest.raises((ValueError, OSError)):
+        copy_mounted_wheelhouse(dataset, '0' * 64, tmp_path / 'bad-link')
+    assert not (tmp_path / 'bad-link').exists()
+    wheel.unlink()
+    wheel.write_bytes(b'wheel')
+    monkeypatch.setattr('owner_kaggle_input.MAX_WHEELHOUSE_BYTES', 1)
+    with pytest.raises(ValueError, match='wheelhouse_too_large'):
+        copy_mounted_wheelhouse(dataset, '0' * 64, tmp_path / 'bad-size')
+    assert not (tmp_path / 'bad-size').exists()

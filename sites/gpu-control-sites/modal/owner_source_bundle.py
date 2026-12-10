@@ -9,6 +9,7 @@ import re
 import shutil
 import stat
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -52,8 +53,14 @@ def build_owner_source_bundle(repository, commit, *, max_source_bytes=MAX_SOURCE
             'archive': archive}
 
 
-def extract_owner_source_bundle(archive, expected_sha256, destination):
+def check_deadline(deadline):
+    if deadline is not None and time.monotonic() >= deadline:
+        raise TimeoutError('owner_source_runtime_expired')
+
+
+def extract_owner_source_bundle(archive, expected_sha256, destination, *, deadline=None):
     """Verify a bounded snapshot and materialize only regular relative files."""
+    check_deadline(deadline)
     if (not isinstance(archive, bytes) or len(archive) > MAX_ARCHIVE_BYTES or
             not isinstance(expected_sha256, str) or
             re.fullmatch(r'[a-f0-9]{64}', expected_sha256) is None or
@@ -69,6 +76,7 @@ def extract_owner_source_bundle(archive, expected_sha256, destination):
                 raise ValueError('unsafe_bundle')
             seen, total = set(), 0
             for entry in entries:
+                check_deadline(deadline)
                 name = entry.filename
                 mode = entry.external_attr >> 16
                 if (not _valid_bundle_path(name) or
@@ -83,10 +91,17 @@ def extract_owner_source_bundle(archive, expected_sha256, destination):
             target.mkdir(mode=0o700, parents=False, exist_ok=False)
             created = True
             for entry in entries:
+                check_deadline(deadline)
                 output = target.joinpath(*entry.filename.split('/'))
                 output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 with bundle.open(entry) as source, output.open('xb') as dest:
-                    shutil.copyfileobj(source, dest, length=65536)
+                    while True:
+                        check_deadline(deadline)
+                        chunk = source.read(65536)
+                        if not chunk:
+                            break
+                        dest.write(chunk)
+            check_deadline(deadline)
             completed = True
     finally:
         # Never remove an existing caller-owned destination; clean every

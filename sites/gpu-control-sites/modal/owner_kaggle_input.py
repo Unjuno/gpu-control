@@ -4,16 +4,25 @@ The caller must bind the mount and expected digest to an authenticated plan.
 This helper verifies content, not provider ownership, privacy, or isolation.
 """
 import hashlib
+import json
 import os
 import re
+import shutil
 import stat
+import sys
+import tempfile
+import time
 from pathlib import Path
 
-from owner_source_bundle import MAX_ARCHIVE_BYTES
+from owner_source_bundle import MAX_ARCHIVE_BYTES, extract_owner_source_bundle, check_deadline
 from owner_source_runner import run_owner_source
+from custom_training_dependencies import MAX_PACKAGES, MAX_WHEELHOUSE_BYTES, validate_hashed_lock
+from custom_training_job import install_locked_dependencies
+from custom_training_plan import validate_custom_command, validate_output_paths
 
 
-def read_mounted_source_bundle(dataset_root, expected_sha256):
+def read_mounted_source_bundle(dataset_root, expected_sha256, *, deadline=None):
+    check_deadline(deadline)
     if not isinstance(expected_sha256, str) or re.fullmatch(r'[a-f0-9]{64}', expected_sha256) is None:
         raise ValueError('invalid_source_digest')
     path = Path(dataset_root) / 'source.zip'
@@ -22,22 +31,125 @@ def read_mounted_source_bundle(dataset_root, expected_sha256):
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode) or not 1 <= info.st_size <= MAX_ARCHIVE_BYTES:
             raise ValueError('invalid_source_bundle')
-        data = stream.read(MAX_ARCHIVE_BYTES + 1)
-        if len(data) != info.st_size or len(data) > MAX_ARCHIVE_BYTES:
+        chunks = bytearray()
+        while True:
+            check_deadline(deadline)
+            chunk = stream.read(min(1024 * 1024, MAX_ARCHIVE_BYTES - len(chunks) + 1))
+            if not chunk:
+                break
+            chunks.extend(chunk)
+            if len(chunks) > MAX_ARCHIVE_BYTES:
+                raise ValueError('invalid_source_bundle')
+        data = bytes(chunks)
+        if len(data) != info.st_size:
             raise ValueError('invalid_source_bundle')
+    check_deadline(deadline)
     if hashlib.sha256(data).hexdigest() != expected_sha256:
         raise ValueError('source_bundle_digest_mismatch')
     return data
 
 
-def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, runtime_python, *,
-                             work_root, checkpoint_dir, runtime_seconds):
+def copy_mounted_wheelhouse(dataset_root, expected_sha256, destination, *, deadline=None):
+    check_deadline(deadline)
+    if not isinstance(expected_sha256, str) or re.fullmatch(r'[a-f0-9]{64}', expected_sha256) is None:
+        raise ValueError('invalid_wheelhouse_digest')
+    target = Path(destination)
+    # dataset_root is a trusted provider mount; pin it before file lookups.
+    root_fd = os.open(dataset_root, os.O_RDONLY | os.O_DIRECTORY)
+    created = completed = False
+    try:
+        names = sorted(os.listdir(root_fd))
+        wheels = [name for name in names if name not in {'source.zip', 'dataset-metadata.json'}]
+        if not 1 <= len(wheels) <= MAX_PACKAGES:
+            raise ValueError('invalid_wheelhouse')
+        target.mkdir(mode=0o700, parents=False, exist_ok=False)
+        created = True
+        hashes, total = [], 0
+        for name in wheels:
+            check_deadline(deadline)
+            if re.fullmatch(r'[A-Za-z0-9_.+-]{1,251}\.whl', name) is None:
+                raise ValueError('invalid_wheelhouse')
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=root_fd)
+            with os.fdopen(fd, 'rb') as source:
+                info = os.fstat(source.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_size < 1:
+                    raise ValueError('invalid_wheelhouse')
+                digest, size = hashlib.sha256(), 0
+                with (target / name).open('xb') as output:
+                    while True:
+                        check_deadline(deadline)
+                        chunk = source.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        size += len(chunk)
+                        total += len(chunk)
+                        if size > info.st_size or total > MAX_WHEELHOUSE_BYTES:
+                            raise ValueError('wheelhouse_too_large')
+                        digest.update(chunk)
+                        output.write(chunk)
+                if size != info.st_size:
+                    raise ValueError('wheelhouse_changed')
+                hashes.append(digest.hexdigest())
+        actual = hashlib.sha256('\n'.join(sorted(hashes)).encode('ascii')).hexdigest()
+        if actual != expected_sha256:
+            raise ValueError('wheelhouse_digest_mismatch')
+        check_deadline(deadline)
+        completed = True
+    finally:
+        os.close(root_fd)
+        if created and not completed:
+            shutil.rmtree(target)
+
+
+def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manifest_sha256,
+                             lock_sha256, wheelhouse_sha256, work_root, checkpoint_dir, runtime_seconds):
     """Run in a separately isolated worker, after verifying mounted bytes.
 
     This function alone does not establish provider identity, free quota,
-    runtime isolation, dependency integrity, GPU use, or cleanup.
+    runtime isolation, GPU use, or provider cleanup. Expected hashes and the
+    selected entrypoint must come from the authenticated owner-bound plan.
     """
-    archive = read_mounted_source_bundle(dataset_root, expected_sha256)
-    return run_owner_source(archive, expected_sha256, entrypoint, runtime_python,
-                            work_root=work_root, checkpoint_dir=checkpoint_dir,
-                            runtime_seconds=runtime_seconds)
+    if type(runtime_seconds) is not int or not 1 <= runtime_seconds <= 3600:
+        raise ValueError('invalid_runtime')
+    deadline = time.monotonic() + runtime_seconds
+    validate_custom_command(['python', entrypoint])
+    archive = read_mounted_source_bundle(dataset_root, expected_sha256, deadline=deadline)
+    with tempfile.TemporaryDirectory(prefix='gpu-control-kaggle-', dir=work_root) as temporary:
+        root = Path(temporary)
+        source = root / 'source'
+        extract_owner_source_bundle(archive, expected_sha256, source, deadline=deadline)
+        manifest_file = source / '.gpu-control' / 'experiment.json'
+        if (not manifest_file.is_file() or manifest_file.stat().st_size > 8192 or
+                hashlib.sha256(manifest_file.read_bytes()).hexdigest() != manifest_sha256):
+            raise ValueError('manifest_digest_mismatch')
+        try:
+            manifest = json.loads(manifest_file.read_text(encoding='utf-8'))
+        except (ValueError, UnicodeError) as exc:
+            raise ValueError('invalid_manifest') from exc
+        lock_path = manifest.get('dependencies_lock') if isinstance(manifest, dict) else None
+        if (not isinstance(manifest, dict) or manifest.get('schema_version') != 1 or
+                manifest.get('task') not in {'train', 'evaluate'} or manifest.get('entrypoint') != entrypoint or
+                manifest.get('python_version') != f'{sys.version_info.major}.{sys.version_info.minor}' or
+                not isinstance(lock_path, str) or len(lock_path) > 240 or not lock_path.endswith('.lock') or
+                any(re.fullmatch(r'[A-Za-z0-9_.-]+', part) is None or part in {'.', '..'}
+                    for part in lock_path.split('/'))):
+            raise ValueError('invalid_manifest')
+        validate_output_paths(manifest.get('outputs'))
+        lock = source.joinpath(*lock_path.split('/'))
+        if (not lock.is_file() or lock.stat().st_size > 65536 or
+                hashlib.sha256(lock.read_bytes()).hexdigest() != lock_sha256):
+            raise ValueError('lock_digest_mismatch')
+        validate_hashed_lock(lock)
+        wheels = root / 'wheels'
+        copy_mounted_wheelhouse(dataset_root, wheelhouse_sha256, wheels, deadline=deadline)
+        remaining = int(deadline - time.monotonic())
+        if remaining < 1:
+            raise TimeoutError('owner_kaggle_runtime_expired')
+        python = install_locked_dependencies(source, lock_path, wheels, root / 'runtime',
+                                             drop_privileges=False, timeout_seconds=min(remaining, 300))
+        remaining = int(deadline - time.monotonic())
+        if remaining < 1:
+            raise TimeoutError('owner_kaggle_runtime_expired')
+        return run_owner_source(archive, expected_sha256, entrypoint, python,
+                                work_root=work_root, checkpoint_dir=checkpoint_dir,
+                                runtime_seconds=remaining, deadline=deadline)

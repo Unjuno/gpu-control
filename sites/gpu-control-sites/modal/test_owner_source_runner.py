@@ -1,4 +1,6 @@
 import sys
+import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -33,4 +35,24 @@ def test_runner_rejects_invalid_or_missing_entrypoint(tmp_path, entrypoint):
     output.mkdir()
     with pytest.raises(ValueError, match='invalid_entrypoint'):
         run_owner_source(bundle['archive'], bundle['sha256'], entrypoint, sys.executable,
+                         work_root=tmp_path, checkpoint_dir=output, runtime_seconds=5)
+
+
+def test_runner_does_not_start_after_source_extraction_consumes_deadline(tmp_path, monkeypatch):
+    import owner_source_runner as runner
+    repo, commit, _ = repository_with_commit(tmp_path)
+    bundle = build_owner_source_bundle(repo, commit)
+    output = tmp_path / 'output'
+    output.mkdir()
+    clock = SimpleNamespace(now=time.monotonic())
+    start = clock.now
+    monkeypatch.setattr(runner, 'time', SimpleNamespace(monotonic=lambda: clock.now), raising=False)
+    original_extract = runner.extract_owner_source_bundle
+    def slow_extract(*args, **kwargs):
+        original_extract(*args, **kwargs)
+        clock.now = start + 10.0
+    monkeypatch.setattr(runner, 'extract_owner_source_bundle', slow_extract)
+    monkeypatch.setattr(runner, 'run_command', lambda *a, **kw: pytest.fail('must not start after deadline'))
+    with pytest.raises(TimeoutError, match='owner_source_runtime_expired'):
+        run_owner_source(bundle['archive'], bundle['sha256'], 'train.py', sys.executable,
                          work_root=tmp_path, checkpoint_dir=output, runtime_seconds=5)
