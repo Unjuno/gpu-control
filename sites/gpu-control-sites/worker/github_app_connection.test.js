@@ -298,6 +298,19 @@ test("GitHub App API failures keep safe status classes without returning respons
   } }), { message: "GITHUB_APP_API_TEMPORARY" });
 });
 
+test("GitHub fetch diagnostics log only a fixed failure category", async () => {
+  const original = console.error;
+  const events = [];
+  console.error = (...args) => events.push(args);
+  try {
+    await assert.rejects(listGithubAppInstallations(env, { fetchImpl: async () => {
+      throw new TypeError("DNS resolve failed; secret-value-must-not-appear");
+    } }), { message: "GITHUB_APP_NETWORK_UNAVAILABLE" });
+    assert.equal(events[0][1].failure_kind, "dns");
+    assert.doesNotMatch(JSON.stringify(events), /secret-value-must-not-appear/);
+  } finally { console.error = original; }
+});
+
 test("GitHub user-scope pagination stays below the bounded response size for 100 repositories", async () => {
   const db = database();
   const intent = await createGithubInstallationUrl(db, "site-owner", env.GITHUB_APP_SLUG, 1_800_000_000);

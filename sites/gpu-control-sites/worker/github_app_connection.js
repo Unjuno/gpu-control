@@ -542,6 +542,19 @@ async function githubJson(response) {
   catch { throw new Error("GITHUB_APP_API_RESPONSE_INVALID"); }
 }
 
+// Only emit fixed labels: exception text can contain URLs or credentials.
+function githubFetchFailureKind(error) {
+  const message = String(error?.message || "").toLowerCase();
+  if (error?.name === "TimeoutError" || error?.name === "AbortError") return "timeout";
+  if (/different request|different invocation|global scope/.test(message)) return "request_context";
+  if (/redirect/.test(message)) return "redirect";
+  if (/dns|resolve|enotfound/.test(message)) return "dns";
+  if (/certificate|\btls\b|\bssl\b/.test(message)) return "tls";
+  if (/subrequest|limit exceeded|too many requests/.test(message)) return "runtime_limit";
+  if (/disallow|not permitted|blocked|forbidden/.test(message)) return "runtime_denied";
+  return "other";
+}
+
 async function appRequest(env, path, { method = "GET", body, fetchImpl = fetch, now } = {}) {
   if (!path.startsWith("/app/") || path.includes("..")) throw new Error("GITHUB_APP_API_FAILED");
   const jwt = await createGithubAppJwt(env, now);
@@ -555,7 +568,7 @@ async function appRequest(env, path, { method = "GET", body, fetchImpl = fetch, 
     const reason = error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : "network";
     const operation = path.includes("/access_tokens") ? "create_installation_token"
       : path.includes("?") ? "list_app_installations" : "verify_app_installation";
-    console.error("gpu_control_github_app_request_failed", { operation, reason,
+    console.error("gpu_control_github_app_request_failed", { operation, reason, failure_kind: githubFetchFailureKind(error),
       error_name: typeof error?.name === "string" && /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : "unknown" });
     throw new Error(reason === "timeout" ? "GITHUB_APP_API_TEMPORARY" : "GITHUB_APP_NETWORK_UNAVAILABLE");
   }
