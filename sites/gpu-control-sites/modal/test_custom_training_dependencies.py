@@ -1,71 +1,122 @@
 import hashlib
-import subprocess
-import sys
+import io
+import json
+import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
+from packaging.tags import platform_tags
 
-import custom_training_dependencies
-from custom_training_dependencies import download_locked_wheels
+import custom_training_dependencies as deps
 
 
-def test_download_uses_the_manifest_python_abi_and_hash_pinned_wheels(tmp_path):
-    wheel = b"wheel-bytes"
-    wheel_hash = hashlib.sha256(wheel).hexdigest()
+def wheel(name, content, *, tag="py3-none-any", url=None, size=None):
+    filename = f"{name}-1.0-{tag}.whl"
+    return {"filename": filename, "url": url or f"https://files.pythonhosted.org/packages/{filename}",
+            "size": len(content) if size is None else size, "packagetype": "bdist_wheel", "yanked": False,
+            "digests": {"sha256": hashlib.sha256(content).hexdigest()}, "requires_python": ">=3.8"}
+
+
+def lock_for(path, packages):
+    path.write_text("".join(f"{name}==1.0 --hash=sha256:{hashlib.sha256(data).hexdigest()}\n"
+                            for name, data in packages.items()), encoding="utf-8")
+
+
+def fake_opener(index, payloads, calls):
+    def open_url(request, *, timeout):
+        calls.append(request.full_url)
+        assert 0 < timeout <= 30
+        url = urlsplit(request.full_url)
+        if url.hostname == "pypi.org":
+            return io.BytesIO(json.dumps({"urls": index}).encode())
+        assert url.hostname == "files.pythonhosted.org"
+        return io.BytesIO(payloads[Path(url.path).name])
+    return open_url
+
+
+def test_streams_a_locked_compatible_wheel_without_intermediate_copy(tmp_path):
+    data = b"wheel bytes"
     lock = tmp_path / "requirements.lock"
-    lock.write_text(f"demo-package==1.0 --hash=sha256:{wheel_hash}\n", encoding="utf-8")
-    destination = tmp_path / "wheelhouse"
-    observed = {}
-
-    def run(command, **kwargs):
-        observed["command"] = command
-        observed["kwargs"] = kwargs
-        target = Path(command[command.index("--dest") + 1])
-        (target / "demo_package-1.0-py3-none-any.whl").write_bytes(wheel)
-
-    result = download_locked_wheels(lock, destination, python_version="3.11", run=run)
-    command = observed["command"]
-    assert command[command.index("--python-version") + 1] == "3.11"
-    assert command[command.index("--implementation") + 1] == "cp"
-    abis = [command[index + 1] for index, value in enumerate(command[:-1]) if value == "--abi"]
-    assert abis == ["cp311", "abi3", "none"]
-    assert "--only-binary=:all:" in command and "--require-hashes" in command
-    assert 0 < observed["kwargs"]["timeout"] <= 220
-    assert observed["kwargs"]["preexec_fn"].func is custom_training_dependencies._limit_child_file_size
-    assert result["packages"] == 1
-    assert result["bytes"] == len(wheel)
-
-
-def test_downloads_packages_individually_and_cleans_up_on_size_limit(tmp_path, monkeypatch):
-    data = {"alpha": b"aaaa", "beta": b"bbbb"}
-    lock = tmp_path / "requirements.lock"
-    lock.write_text("".join(f"{name}==1.0 --hash=sha256:{hashlib.sha256(content).hexdigest()}\n"
-                            for name, content in data.items()), encoding="utf-8")
+    lock_for(lock, {"demo": data})
+    item = wheel("demo", data)
     calls = []
-    def run(command, **kwargs):
-        line = Path(command[command.index("-r") + 1]).read_text()
-        name = line.split("==", 1)[0]
-        calls.append((name, kwargs["preexec_fn"].args[0]))
-        Path(command[command.index("--dest") + 1], f"{name}-1.0-py3-none-any.whl").write_bytes(data[name])
-    monkeypatch.setattr(custom_training_dependencies, "MAX_WHEELHOUSE_BYTES", 7)
-    destination = tmp_path / "wheelhouse"
-    with pytest.raises(ValueError, match="training_wheelhouse_too_large"):
-        download_locked_wheels(lock, destination, python_version="3.12", run=run)
-    assert calls == [("alpha", 7), ("beta", 3)]
-    assert not destination.exists()
+    result = deps.download_locked_wheels(lock, tmp_path / "wheels", python_version="3.12",
+        open_url=fake_opener([item], {item["filename"]: data}, calls))
+    assert result["packages"] == 1 and result["bytes"] == len(data)
+    assert (tmp_path / "wheels" / item["filename"]).read_bytes() == data
+    assert [urlsplit(url).hostname for url in calls] == ["pypi.org", "files.pythonhosted.org"]
+    assert deps._NoRedirect().redirect_request(None, None, 302, "", {}, "https://example.invalid") is None
 
 
-def test_child_file_limit_stops_an_oversized_write(tmp_path):
-    target = tmp_path / "oversized"
-    subprocess.run([sys.executable, "-c", "import sys; open(sys.argv[1], 'wb').write(b'x' * 8192)", str(target)],
-        preexec_fn=lambda: custom_training_dependencies._limit_child_file_size(1024),
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-    assert target.stat().st_size <= 1024
-
-
-def test_download_rejects_a_python_version_outside_the_manifest_contract(tmp_path):
+def test_chooses_matching_python_abi(tmp_path):
+    data = b"same locked content"
     lock = tmp_path / "requirements.lock"
-    lock.write_text("demo-package==1.0 --hash=sha256:" + "a" * 64 + "\n", encoding="utf-8")
+    lock_for(lock, {"demo": data})
+    platform = next(platform_tags())
+    cp311 = wheel("demo", data, tag=f"cp311-cp311-{platform}")
+    cp312 = wheel("demo", data, tag=f"cp312-cp312-{platform}")
+    calls = []
+    deps.download_locked_wheels(lock, tmp_path / "wheels", python_version="3.11",
+        open_url=fake_opener([cp312, cp311], {cp311["filename"]: data}, calls))
+    assert calls[-1].endswith(cp311["filename"])
+
+
+@pytest.mark.parametrize("requirement, expected", [
+    (">=3.8", True), (">=3.11.5", True), (">=3.12.0", True), ("~=3.12", True), ("==3.12.*", True),
+    (">=3.12.1", False), ("<3.12.1", False), ("!=3.12.10", False),
+    ("==3.12", False), ("<3.12", False),
+])
+def test_patch_version_constraints_are_not_guessed(requirement, expected):
+    assert deps._supports_entire_python_minor(requirement, "3.12") is expected
+
+
+@pytest.mark.parametrize("case", ["untrusted_url", "unlocked_hash", "oversize", "wrong_bytes"])
+def test_rejects_untrusted_or_oversize_data_and_removes_partial_files(tmp_path, monkeypatch, case):
+    data = b"good"
+    lock = tmp_path / "requirements.lock"
+    lock_for(lock, {"demo": data})
+    item = wheel("demo", data)
+    if case == "untrusted_url":
+        item["url"] = "https://example.invalid/demo.whl"
+    if case == "unlocked_hash":
+        item["digests"]["sha256"] = "a" * 64
+    if case == "oversize":
+        monkeypatch.setattr(deps, "MAX_WHEELHOUSE_BYTES", 3)
+    payload = b"evil" if case == "wrong_bytes" else data
+    calls = []
+    destination = tmp_path / "wheels"
+    with pytest.raises(ValueError):
+        deps.download_locked_wheels(lock, destination, python_version="3.12",
+            open_url=fake_opener([item], {item["filename"]: payload}, calls))
+    assert not destination.exists()
+    if case != "wrong_bytes":
+        assert len(calls) == 1
+
+
+def test_rejects_python_version_outside_manifest_contract(tmp_path):
+    lock = tmp_path / "requirements.lock"
+    lock_for(lock, {"demo": b"data"})
     with pytest.raises(ValueError, match="training_python_version_invalid"):
-        download_locked_wheels(lock, tmp_path / "wheelhouse", python_version="3.10",
-                               run=lambda *_args, **_kwargs: pytest.fail("must not invoke pip"))
+        deps.download_locked_wheels(lock, tmp_path / "wheels", python_version="3.10")
+
+
+def test_slow_stream_is_interrupted_by_total_deadline_and_partial_files_removed(tmp_path):
+    data = b"wheel"
+    lock = tmp_path / "requirements.lock"
+    lock_for(lock, {"demo": data})
+    item = wheel("demo", data)
+    class SlowStream(io.BytesIO):
+        def read(self, size=-1):
+            time.sleep(1)
+            return super().read(size)
+    def open_url(request, *, timeout):
+        if urlsplit(request.full_url).hostname == "pypi.org":
+            return io.BytesIO(json.dumps({"urls": [item]}).encode())
+        return SlowStream(data)
+    destination = tmp_path / "wheels"
+    start = time.monotonic()
+    with pytest.raises(TimeoutError, match="training_download_timeout"):
+        deps.download_locked_wheels(lock, destination, python_version="3.12", timeout=0.1, open_url=open_url)
+    assert time.monotonic() - start < 0.8
+    assert not destination.exists()

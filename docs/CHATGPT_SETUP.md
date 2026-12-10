@@ -454,12 +454,14 @@ domain allowlist is a beta control: DNS itself is unrestricted, and SNI-based
 domain filtering does not prevent domain fronting. The training GPU Sandbox
 has all network egress blocked and never receives the GitHub token.
 
-The stager downloads one hash-pinned wheel at a time, caps each child-written
-file by the remaining allowance, and caps the final wheelhouse at 4 GiB. Pip's
-temporary files are isolated and removed after each package, but the total
-temporary disk consumption is not independently capped. The 220-second
-download deadline fits within the 600-second staging Sandbox; large CUDA
-dependency sets still need a real end-to-end transfer and install check.
+The stager selects compatible, hash-pinned wheels from PyPI and streams each
+directly into the run-scoped source Volume, enforcing a 4 GiB total wheelhouse
+limit without a second local wheel copy. Repository Git objects and extracted
+source use additional space and do not share this wheel limit. A 220-second
+download deadline runs inside the 600-second staging Sandbox. The staging and
+GPU image platform tags must be independently verified to match before this
+lane is enabled; large CUDA dependency transfer, Volume persistence and GPU
+installation still need real end-to-end checks.
 
 At this stage, `training_inspect` validates the manifest and returns structured
 compatibility checks. The current branch contains a gated Modal prototype for

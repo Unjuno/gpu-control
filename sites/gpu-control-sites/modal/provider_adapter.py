@@ -192,6 +192,7 @@ def _custom_training_backend():
     def cleanup_source(run_id):
         if re.fullmatch(r"[a-f0-9]{32}", run_id or "") is None:
             return False
+        custom_source_volume.reload()
         root = Path("/source-store")
         target = root / run_id
         if target.is_symlink():
@@ -207,6 +208,7 @@ def _custom_training_backend():
     def cleanup_checkpoint(run_id):
         if re.fullmatch(r"[a-f0-9]{32}", run_id or "") is None:
             return False
+        custom_checkpoint_volume.reload()
         root = Path("/checkpoint-store")
         target = root / run_id
         if target.is_symlink():
@@ -240,8 +242,7 @@ def _custom_training_backend():
         create=create, lookup=lookup,
         stage=stage, cleanup_source=cleanup_source,
         cleanup_checkpoint=cleanup_checkpoint,
-        commit_source=custom_source_volume.commit,
-        commit_output=custom_checkpoint_volume.commit, reload_output=custom_checkpoint_volume.reload,
+        reload_source=custom_source_volume.reload, reload_output=custom_checkpoint_volume.reload,
         checkpoint_root="/checkpoint-store",
     )
 

@@ -70,21 +70,30 @@ def test_stages_before_creation_and_observes_same_sandbox(tmp_path):
             sandbox_options.append(kwargs)
         sandboxes[kwargs["name"]] = value
         return value
+    source_root, checkpoint_root = tmp_path / "source", tmp_path / "checkpoint"
+    source_root.mkdir()
+    checkpoint_root.mkdir()
+    def reload_source():
+        events.append(("reload_source",))
+        run = source_root / ("a" * 32)
+        run.mkdir(exist_ok=True)
+        (run / ".gpu-control-stage.json").write_text(json.dumps(stage_result))
+    def reload_output():
+        events.append(("reload_output",))
+        run = checkpoint_root / ("a" * 32)
+        run.mkdir(exist_ok=True)
+        (run / ".gpu-control-run").write_bytes(b"")
     backend = CustomTrainingBackend(app=None, image=None, source_volume=Volume(), checkpoint_volume=Volume(),
                                     create=create, lookup=lambda name: sandboxes.get(name), stage=lambda: None,
-                                    commit_source=lambda: events.append(("commit_source",)),
-                                    commit_output=lambda: events.append(("commit_output",)),
-                                    cleanup_source=lambda _run_id: True)
+                                    reload_source=reload_source, reload_output=reload_output,
+                                    cleanup_source=lambda _run_id: True,
+                                    source_root=str(source_root), checkpoint_root=str(checkpoint_root))
     plan = {"run_id": "a" * 32, "commit": "b" * 40, "repository": "owner/project",
             "command": ["python", "train.py"], "runtime_seconds": 120, "gpu": "L4",
             "manifest": {"python_version": "3.12"},
             "manifest_sha256": "c" * 64, "lock_sha256": "d" * 64,
             "dependencies_lock": "requirements.lock"}
     handle = "custom-training-" + "a" * 32
-    run_root = tmp_path / plan["run_id"]
-    run_root.mkdir()
-    (run_root / ".gpu-control-stage.json").write_text(json.dumps(stage_result))
-    backend.source_root = str(tmp_path)
     assert backend.start(plan) == handle
     assert [event[0] for event in events] == ["create"]
     observed = backend.inspect(handle, plan)
@@ -92,8 +101,8 @@ def test_stages_before_creation_and_observes_same_sandbox(tmp_path):
     assert observed["cleanup"] == "confirmed" and observed["checkpoint"] == gpu_result["checkpoint"]
     assert observed["metrics"] == gpu_result["metrics"]
     assert sandbox_options[0]["env"]["GPU_CONTROL_PYTHON_VERSION"] == "3.12"
-    assert [event[0] for event in events] == ["create", "terminate_stage", "commit_source",
-                                               "commit_output", "create", "terminate_gpu", "commit_output"]
+    assert [event[0] for event in events] == ["create", "terminate_stage", "reload_source",
+                                               "reload_output", "create", "terminate_gpu", "reload_output"]
 
 
 def test_recovers_terminal_result_from_volume_after_adapter_journal_loss(tmp_path):
@@ -152,7 +161,7 @@ def test_stage_failure_does_not_allocate_gpu():
     backend = CustomTrainingBackend(app=None, image=None, source_volume=Volume(), checkpoint_volume=Volume(),
                                     create=create, lookup=lambda name: sandboxes.get(name), stage=lambda: None,
                                     cleanup_source=lambda _run_id: True, cleanup_checkpoint=lambda _run_id: True,
-                                    commit_source=lambda: None)
+                                    reload_source=lambda: None)
     plan = {"repository": "owner/project", "commit": "b" * 40, "run_id": "a" * 32,
             "manifest_sha256": "c" * 64, "lock_sha256": "d" * 64, "dependencies_lock": "requirements.lock",
             "command": ["python", "train.py"], "runtime_seconds": 120, "gpu": "L4",
@@ -160,6 +169,29 @@ def test_stage_failure_does_not_allocate_gpu():
     assert backend.start(plan) == "custom-training-" + "a" * 32
     result = backend.inspect("custom-training-" + "a" * 32, plan)
     assert result["state"] == "failed" and result["gpu_used"] is False
+
+
+def test_valid_source_cannot_start_gpu_until_checkpoint_marker_is_visible(tmp_path):
+    run = "a" * 32
+    source = tmp_path / "source" / run
+    source.mkdir(parents=True)
+    checkpoint_root = tmp_path / "checkpoints"
+    checkpoint_root.mkdir()
+    plan = {"run_id": run, "commit": "b" * 40, "manifest_sha256": "c" * 64,
+            "lock_sha256": "d" * 64, "dependencies_lock": "requirements.lock", "command": ["python", "train.py"]}
+    marker = {"commit": plan["commit"], "manifest_sha256": plan["manifest_sha256"],
+              "lock_sha256": plan["lock_sha256"], "dependencies_lock": plan["dependencies_lock"],
+              "entrypoint": "train.py", "wheelhouse_sha256": "e" * 64,
+              "wheelhouse_packages": 1, "wheelhouse_bytes": 1}
+    (source / ".gpu-control-stage.json").write_text(json.dumps(marker))
+    stage = SimpleNamespace(poll=lambda: 0, terminate=lambda *, wait: None)
+    backend = CustomTrainingBackend(app=None, image=None, source_volume=Volume(), checkpoint_volume=Volume(),
+        create=lambda *_args, **_kwargs: pytest.fail("GPU must not start"), lookup=lambda *_: None,
+        stage=lambda: None, source_root=str(source.parent), checkpoint_root=str(checkpoint_root))
+    result = backend._start_gpu_from_stage(stage, plan, "custom-training-" + run)
+    assert result["state"] == "failed"
+    assert result["failure_code"] == "TRAINING_CHECKPOINT_STAGE_MISSING"
+    assert result["cleanup"] == "pending"
 
 
 @pytest.mark.parametrize("stage_exit", [0, 1])
@@ -183,15 +215,15 @@ def test_stage_failure_never_confirms_cleanup_when_stop_or_commit_fails(tmp_path
     assert events == []
 
 
-def test_stage_failure_never_confirms_cleanup_when_volume_commit_fails():
+def test_stage_failure_never_confirms_cleanup_when_volume_reload_fails():
     stage = SimpleNamespace(poll=lambda: 1, terminate=lambda *, wait: None)
-    def failed_commit():
-        raise RuntimeError("commit failed")
+    def failed_reload():
+        raise RuntimeError("reload failed")
     backend = CustomTrainingBackend(app=None, image=None, source_volume=Volume(), checkpoint_volume=Volume(),
         create=lambda *_args, **_kwargs: pytest.fail("GPU must not start"), lookup=lambda *_: None,
-        stage=lambda: None, commit_source=failed_commit,
-        cleanup_source=lambda _id: pytest.fail("must not delete after failed commit"),
-        cleanup_checkpoint=lambda _id: pytest.fail("must not delete after failed commit"))
+        stage=lambda: None, reload_source=failed_reload,
+        cleanup_source=lambda _id: pytest.fail("must not delete after failed reload"),
+        cleanup_checkpoint=lambda _id: pytest.fail("must not delete after failed reload"))
     result = backend._start_gpu_from_stage(stage, {"run_id": "a" * 32}, "custom-training-" + "a" * 32)
     assert result["state"] == "failed" and result["cleanup"] == "pending"
 
@@ -229,15 +261,15 @@ def test_reconcile_cancelled_stage_retries_cleanup_only_after_stage_is_absent():
         create=lambda *_args, **_kwargs: pytest.fail("must not create a sandbox"),
         lookup=lambda name: events.append(("lookup", name)) or
             (sandboxes.pop(0) if name == f"custom-training-{run_id}" else stages.pop(0)), stage=lambda: None,
-        commit_source=lambda: events.append(("commit_source",)),
-        commit_output=lambda: events.append(("commit_output",)),
+        reload_source=lambda: events.append(("reload_source",)),
+        reload_output=lambda: events.append(("reload_output",)),
         cleanup_source=lambda value: events.append(("cleanup_source", value)) or next(source_results),
         cleanup_checkpoint=lambda value: events.append(("cleanup_checkpoint", value)) or True)
 
     assert backend.reconcile_cancelled_stage(run_id) == {"state": "uncertain"}
     assert events == [("lookup", f"custom-training-{run_id}"),
-                      ("lookup", f"custom-training-stage-{run_id}"), ("commit_source",),
-                      ("commit_output",), ("cleanup_source", run_id),
+                      ("lookup", f"custom-training-stage-{run_id}"), ("reload_source",),
+                      ("reload_output",), ("cleanup_source", run_id),
                       ("cleanup_checkpoint", run_id)]
     assert backend.reconcile_cancelled_stage(run_id) == {"state": "uncertain"}
     assert events[-2:] == [("lookup", f"custom-training-{run_id}"),
@@ -247,7 +279,7 @@ def test_reconcile_cancelled_stage_retries_cleanup_only_after_stage_is_absent():
     assert events[-6:] == [
         ("lookup", f"custom-training-{run_id}"),
         ("lookup", f"custom-training-stage-{run_id}"),
-        ("commit_source",), ("commit_output",), ("cleanup_source", run_id),
+        ("reload_source",), ("reload_output",), ("cleanup_source", run_id),
         ("cleanup_checkpoint", run_id)]
 
 

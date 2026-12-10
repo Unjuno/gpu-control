@@ -19,13 +19,13 @@ def _handle(value):
 
 class CustomTrainingBackend:
     def __init__(self, *, app, image, stage_image=None, source_volume, checkpoint_volume, create, lookup, stage,
-                 cleanup_source=None, cleanup_checkpoint=None, commit_source=None,
-                 commit_output=None, reload_output=None, checkpoint_root=None, source_root="/source-store"):
+                 cleanup_source=None, cleanup_checkpoint=None, reload_source=None,
+                 reload_output=None, checkpoint_root=None, source_root="/source-store"):
         self.app, self.image, self.stage_image = app, image, stage_image or image
         self.source_volume, self.checkpoint_volume = source_volume, checkpoint_volume
         self.create, self.lookup, self.stage = create, lookup, stage
-        self.cleanup_source, self.commit_output, self.reload_output = cleanup_source, commit_output, reload_output
-        self.cleanup_checkpoint, self.commit_source = cleanup_checkpoint, commit_source
+        self.cleanup_source, self.reload_source, self.reload_output = cleanup_source, reload_source, reload_output
+        self.cleanup_checkpoint = cleanup_checkpoint
         self.checkpoint_root = checkpoint_root
         self.source_root = source_root
 
@@ -119,6 +119,13 @@ class CustomTrainingBackend:
                     "checkpoint": None,
                     "cleanup": "confirmed" if cleanup else "pending",
                     "failure_code": "TRAINING_SOURCE_BINDING_MISMATCH"}
+        if not self._stage_checkpoint_visible(plan["run_id"]):
+            # Termination and reload have completed; don't retain a lease forever
+            # if the checkpoint volume was not committed correctly.
+            cleanup = self._finish_stage(stage, plan["run_id"], cleanup=True)
+            return {"state": "failed", "exit_code": code, "gpu_used": False,
+                    "checkpoint": None, "cleanup": "confirmed" if cleanup else "pending",
+                    "failure_code": "TRAINING_CHECKPOINT_STAGE_MISSING"}
         manifest = plan.get("manifest")
         python_version = manifest.get("python_version") if isinstance(manifest, dict) else None
         if python_version not in {"3.11", "3.12"}:
@@ -143,6 +150,18 @@ class CustomTrainingBackend:
             raise
         return sandbox
 
+    def _stage_checkpoint_visible(self, run_id):
+        if self.checkpoint_root is None:
+            return False
+        try:
+            directory = os.path.join(self.checkpoint_root, run_id)
+            if not stat.S_ISDIR(os.lstat(directory).st_mode):
+                return False
+            info = os.lstat(os.path.join(directory, ".gpu-control-run"))
+            return stat.S_ISREG(info.st_mode) and info.st_size == 0
+        except OSError:
+            return False
+
     def _finish_stage(self, stage, run_id, *, cleanup):
         try:
             stage.terminate(wait=True)
@@ -150,10 +169,10 @@ class CustomTrainingBackend:
             if type(exc).__name__ != "NotFoundError":
                 return False
         try:
-            if self.commit_source is not None:
-                self.commit_source()
-            if self.commit_output is not None:
-                self.commit_output()
+            if self.reload_source is not None:
+                self.reload_source()
+            if self.reload_output is not None:
+                self.reload_output()
             if cleanup:
                 source_ok = self.cleanup_source is not None and self.cleanup_source(run_id) is True
                 checkpoint_ok = self.cleanup_checkpoint is not None and self.cleanup_checkpoint(run_id) is True
@@ -191,8 +210,8 @@ class CustomTrainingBackend:
             sandbox = staged_result
         if sandbox is None:
             try:
-                if self.commit_output is not None:
-                    self.commit_output()
+                if self.reload_output is not None:
+                    self.reload_output()
                 cleanup = ("confirmed" if self.cleanup_source is not None and
                            self.cleanup_source(plan["run_id"]) is True else "pending")
             except Exception:
@@ -231,8 +250,8 @@ class CustomTrainingBackend:
                 cleanup = "pending"
         if cleanup == "confirmed":
             try:
-                if self.commit_output is not None:
-                    self.commit_output()
+                if self.reload_output is not None:
+                    self.reload_output()
                 if self.cleanup_source is None or self.cleanup_source(plan["run_id"]) is not True:
                     cleanup = "pending"
             except Exception:
@@ -328,10 +347,10 @@ class CustomTrainingBackend:
         if stage is not None:
             return {"state": "uncertain"}
         try:
-            if self.commit_source is not None:
-                self.commit_source()
-            if self.commit_output is not None:
-                self.commit_output()
+            if self.reload_source is not None:
+                self.reload_source()
+            if self.reload_output is not None:
+                self.reload_output()
             source_ok = self.cleanup_source is not None and self.cleanup_source(run_id) is True
             checkpoint_ok = self.cleanup_checkpoint is not None and self.cleanup_checkpoint(run_id) is True
         except Exception:
@@ -350,6 +369,8 @@ class CustomTrainingBackend:
                 type(offset) is not int or not 0 <= offset < manifest["size_bytes"] or
                 type(max_bytes) is not int or not 1 <= max_bytes <= 24576):
             raise ValueError("invalid_checkpoint_range")
+        if self.reload_output is not None:
+            self.reload_output()
         path = os.path.join(self.checkpoint_root, run_id, "checkpoint", "checkpoint.pt")
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as stream:
@@ -372,6 +393,8 @@ class CustomTrainingBackend:
                 type(offset) is not int or not 0 <= offset < manifest["size_bytes"] or
                 type(max_bytes) is not int or not 1 <= max_bytes <= 24576):
             raise ValueError("invalid_artifact_range")
+        if self.reload_output is not None:
+            self.reload_output()
         root = os.path.join(self.checkpoint_root, run_id, "checkpoint")
         current = root
         for part in parts[:-1]:
