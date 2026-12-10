@@ -7,7 +7,8 @@ import zipfile
 import pytest
 
 from owner_kaggle_input import (read_mounted_source_bundle, run_mounted_owner_source,
-                                copy_mounted_wheelhouse, resolve_owner_dataset_mount)
+                                copy_mounted_wheelhouse, resolve_owner_dataset_mount,
+                                collect_owner_outputs)
 from owner_source_bundle import build_owner_source_bundle
 from test_owner_source_bundle import repository_with_commit
 
@@ -37,6 +38,31 @@ def test_rejects_missing_ambiguous_or_linked_dataset_mount(tmp_path):
 def test_rejects_unsafe_mount_identity(tmp_path):
     with pytest.raises(ValueError):
         resolve_owner_dataset_mount(tmp_path, owner='../example', run_id='a' * 32)
+
+
+def test_missing_metrics_fails_but_preserves_checkpoint_identity(tmp_path):
+    (tmp_path / 'checkpoint.pt').write_bytes(b'partial')
+    result = collect_owner_outputs({'state': 'succeeded'}, tmp_path, [])
+    assert result['state'] == 'failed' and result['failure_code'] == 'TRAINING_METRICS_MISSING'
+    assert result['checkpoint']['sha256'] == hashlib.sha256(b'partial').hexdigest()
+
+
+def test_invalid_artifact_is_not_reported_and_checkpoint_is_retained(tmp_path):
+    (tmp_path / 'checkpoint.pt').write_bytes(b'checkpoint')
+    (tmp_path / 'metrics.json').write_text('{"loss": 1.0}')
+    (tmp_path / 'artifacts').mkdir()
+    (tmp_path / 'artifacts' / 'result.txt').symlink_to(tmp_path / 'checkpoint.pt')
+    result = collect_owner_outputs({'state': 'succeeded'}, tmp_path, ['artifacts/result.txt'])
+    assert result['state'] == 'failed' and result['failure_code'] == 'TRAINING_OUTPUT_INVALID'
+    assert result['artifacts'] == []
+    assert result['checkpoint']['sha256'] == hashlib.sha256(b'checkpoint').hexdigest()
+
+
+def test_timeout_is_classified_and_partial_checkpoint_remains_available(tmp_path):
+    (tmp_path / 'checkpoint.pt').write_bytes(b'partial')
+    result = collect_owner_outputs({'state': 'timeout'}, tmp_path, [])
+    assert result['state'] == 'failed' and result['failure_code'] == 'TRAINING_RUNTIME_LIMIT'
+    assert result['checkpoint']['sha256'] == hashlib.sha256(b'partial').hexdigest()
 
 
 def test_reads_exact_mounted_archive_only_if_digest_matches(tmp_path):
@@ -75,11 +101,14 @@ def test_mounted_source_runs_bound_code_and_keeps_output(tmp_path):
     manifest = {'schema_version': 1, 'task': 'train', 'entrypoint': 'train.py',
                 'python_version': f'{sys.version_info.major}.{sys.version_info.minor}',
                 'dependencies_lock': 'requirements.lock', 'gpu_profiles': ['T4'],
-                'outputs': ['metrics.json', 'checkpoint/checkpoint.pt']}
+                'outputs': ['metrics.json', 'checkpoint/checkpoint.pt', 'artifacts/summary.txt']}
     manifest_bytes = json.dumps(manifest).encode()
     (repo / '.gpu-control' / 'experiment.json').write_bytes(manifest_bytes)
     (repo / 'train.py').write_text('import os, pathlib, fixture; '
-        'pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"], "checkpoint.pt").write_text(str(fixture.VALUE))\n')
+        'p=pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"]); '
+        '(p / "checkpoint.pt").write_text(str(fixture.VALUE)); '
+        '(p / "metrics.json").write_text("{\\"loss\\": 0.5}"); '
+        '(p / "artifacts").mkdir(); (p / "artifacts/summary.txt").write_text("complete")\n')
     git('add', 'train.py', 'requirements.lock', '.gpu-control')
     git('commit', '-qm', 'output')
     bundle = build_owner_source_bundle(repo, git('rev-parse', 'HEAD'))
@@ -92,6 +121,10 @@ def test_mounted_source_runs_bound_code_and_keeps_output(tmp_path):
         work_root=tmp_path, checkpoint_dir=output, runtime_seconds=60)
     assert result['state'] == 'succeeded'
     assert (output / 'checkpoint.pt').read_bytes() == b'42'
+    assert result['checkpoint']['sha256'] == hashlib.sha256(b'42').hexdigest()
+    assert result['metrics']['values'] == {'loss': 0.5}
+    assert result['artifacts'][0]['path'] == 'artifacts/summary.txt'
+    assert result['artifacts'][0]['sha256'] == hashlib.sha256(b'complete').hexdigest()
 
 
 def test_mounted_source_never_executes_when_digest_mismatches(tmp_path, monkeypatch):

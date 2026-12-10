@@ -80,7 +80,15 @@ does not establish a network, process, GPU or secret boundary itself.
 
 The branch can also generate a private offline Kaggle script containing its
 worker modules and plan-bound input digests. A local CPU test executes that
-generated script against an isolated fixture and checks its checkpoint. The
+generated script against an isolated fixture and checks its checkpoint,
+metrics and declared artifact hashes. Missing metrics or invalid declared
+artifacts fail the result; a valid checkpoint's identity is retained on output
+failure. These local records are not yet copied into the central run ledger. The
+provider deadline must reserve time for output hashing and collection after
+the workload stops; a provider-enforced timeout may otherwise prevent the
+result file or partial checkpoint from being returned. Before collecting
+outputs, the provider must also establish that no workload process can keep
+modifying paths. Failure-output retention on Kaggle is not yet verified. The
 result marks GPU usage as unverified: a successful process is not evidence of
 GPU use. Kaggle mount layout, Python dependencies, provider-enforced limits,
 network isolation, secret isolation and live output recovery remain unproven.

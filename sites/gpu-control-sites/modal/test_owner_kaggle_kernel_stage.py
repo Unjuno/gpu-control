@@ -67,7 +67,9 @@ def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path
     manifest_bytes = json.dumps(manifest).encode()
     (repo / '.gpu-control' / 'experiment.json').write_bytes(manifest_bytes)
     (repo / 'train.py').write_text('import os, pathlib, fixture; '
-        'pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"], "checkpoint.pt").write_text(str(fixture.VALUE))\n')
+        'p=pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"]); '
+        '(p / "checkpoint.pt").write_text(str(fixture.VALUE)); '
+        '(p / "metrics.json").write_text("{\\"loss\\": 0.5}")\n')
     git('add', 'train.py', 'requirements.lock', '.gpu-control')
     git('commit', '-qm', 'output')
     bundle = build_owner_source_bundle(repo, git('rev-parse', 'HEAD'))
@@ -90,6 +92,8 @@ def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path
                    capture_output=True, timeout=90)
     result = json.loads((output / 'gpu-control-result.json').read_text())
     assert result['state'] == 'succeeded'
+    assert result['checkpoint']['sha256'] == hashlib.sha256(b'42').hexdigest()
+    assert result['metrics']['values'] == {'loss': 0.5}
     assert result['gpu_usage_evidence'] == 'unverified'
     assert (output / 'checkpoint' / 'checkpoint.pt').read_bytes() == b'42'
     # A mutable dataset reference must never permit changed source to run.

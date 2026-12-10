@@ -17,9 +17,36 @@ from pathlib import Path
 from owner_source_bundle import MAX_ARCHIVE_BYTES, extract_owner_source_bundle, check_deadline
 from owner_source_runner import run_owner_source
 from custom_training_dependencies import MAX_PACKAGES, MAX_WHEELHOUSE_BYTES, validate_hashed_lock
-from custom_training_job import install_locked_dependencies
+from custom_training_job import (artifacts_manifest, checkpoint_manifest,
+                                 install_locked_dependencies, metrics_manifest)
 from custom_training_plan import validate_custom_command, validate_output_paths
 from owner_kaggle_metadata import make_owner_dataset_metadata
+
+
+def collect_owner_outputs(result, output_dir, artifact_paths):
+    """Collect bounded output evidence without interpreting workload files as code."""
+    checkpoint = metrics = None
+    artifacts = []
+    invalid = False
+    try:
+        checkpoint = checkpoint_manifest(output_dir)
+    except (ValueError, OSError):
+        invalid = True
+    try:
+        metrics = metrics_manifest(output_dir)
+    except (ValueError, OSError):
+        invalid = True
+    try:
+        artifacts = artifacts_manifest(output_dir, artifact_paths)
+    except (ValueError, OSError):
+        invalid = True
+    if invalid:
+        result = {**result, 'state': 'failed', 'failure_code': 'TRAINING_OUTPUT_INVALID'}
+    elif result['state'] == 'succeeded' and metrics is None:
+        result = {**result, 'state': 'failed', 'failure_code': 'TRAINING_METRICS_MISSING'}
+    elif result['state'] == 'timeout':
+        result = {**result, 'state': 'failed', 'failure_code': 'TRAINING_RUNTIME_LIMIT'}
+    return {**result, 'checkpoint': checkpoint, 'metrics': metrics, 'artifacts': artifacts}
 
 
 def resolve_owner_dataset_mount(input_root, *, owner, run_id):
@@ -165,7 +192,7 @@ def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manif
                 any(re.fullmatch(r'[A-Za-z0-9_.-]+', part) is None or part in {'.', '..'}
                     for part in lock_path.split('/'))):
             raise ValueError('invalid_manifest')
-        validate_output_paths(manifest.get('outputs'))
+        artifact_paths = validate_output_paths(manifest.get('outputs'))
         lock = source.joinpath(*lock_path.split('/'))
         if (not lock.is_file() or lock.stat().st_size > 65536 or
                 hashlib.sha256(lock.read_bytes()).hexdigest() != lock_sha256):
@@ -181,6 +208,7 @@ def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manif
         remaining = int(deadline - time.monotonic())
         if remaining < 1:
             raise TimeoutError('owner_kaggle_runtime_expired')
-        return run_owner_source(archive, expected_sha256, entrypoint, python,
-                                work_root=work_root, checkpoint_dir=checkpoint_dir,
-                                runtime_seconds=remaining, deadline=deadline)
+        result = run_owner_source(archive, expected_sha256, entrypoint, python,
+                                  work_root=work_root, checkpoint_dir=checkpoint_dir,
+                                  runtime_seconds=remaining, deadline=deadline)
+        return collect_owner_outputs(result, checkpoint_dir, artifact_paths)
