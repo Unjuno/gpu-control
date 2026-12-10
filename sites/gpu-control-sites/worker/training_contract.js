@@ -123,8 +123,8 @@ async function readPublicFile(repository, path, commit, maxBytes, fetchImpl, ins
   url.searchParams.set("ref", commit);
   let response;
   try {
-    response = await fetchImpl(url.toString(), { method: "GET", redirect: "error",
-      headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28",
+    response = await fetchImpl(url.toString(), { method: "GET", redirect: "manual",
+      headers: { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites", "x-github-api-version": "2022-11-28",
         ...(installationToken ? { authorization: `Bearer ${installationToken}` } : {}) },
       signal: AbortSignal.timeout(5_000) });
   } catch {
@@ -169,8 +169,8 @@ export async function readTrainingSourceContract(repository, commit, fetchImpl =
   url.searchParams.set("ref", source.commit);
   let response;
   try {
-    response = await fetchImpl(url.toString(), { method: "GET", redirect: "error",
-      headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28",
+    response = await fetchImpl(url.toString(), { method: "GET", redirect: "manual",
+      headers: { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites", "x-github-api-version": "2022-11-28",
         ...(installationToken ? { authorization: `Bearer ${installationToken}` } : {}) },
       signal: AbortSignal.timeout(5_000) });
   } catch {

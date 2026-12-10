@@ -26,7 +26,7 @@ test("resolves only a public repository default branch to a pinned immutable com
   assert.equal(commitUrl.searchParams.get("per_page"), "1");
   for (const { options } of urls) {
     assert.equal(options.method, "GET");
-    assert.equal(options.redirect, "error");
+    assert.equal(options.redirect, "manual");
     assert.equal(options.headers["x-github-api-version"], "2022-11-28");
   }
 });

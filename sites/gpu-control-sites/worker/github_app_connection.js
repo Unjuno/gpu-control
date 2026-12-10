@@ -268,8 +268,8 @@ async function githubApiWithUserToken(path, token, fetchImpl) {
   }
   let response;
   try {
-    response = await fetchImpl(`${API_ORIGIN}${path}`, { method: "GET", redirect: "error",
-      headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`,
+    response = await fetchImpl(`${API_ORIGIN}${path}`, { method: "GET", redirect: "manual",
+      headers: { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites", authorization: `Bearer ${token}`,
         "x-github-api-version": API_VERSION }, signal: AbortSignal.timeout(5_000) });
   } catch { throw new Error("GITHUB_USER_AUTHORIZATION_FAILED"); }
   if (response.status === 401 || response.status === 403) throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED");
@@ -292,7 +292,7 @@ export async function exchangeGithubOAuthCode(env, code, codeVerifier, options =
   const fetchImpl = options.fetchImpl || fetch;
   let response;
   try {
-    response = await fetchImpl("https://github.com/login/oauth/access_token", { method: "POST", redirect: "error",
+    response = await fetchImpl("https://github.com/login/oauth/access_token", { method: "POST", redirect: "manual",
       headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ client_id: env.GITHUB_APP_CLIENT_ID,
         client_secret: env.GITHUB_APP_CLIENT_SECRET, code, redirect_uri: env.GITHUB_APP_OAUTH_CALLBACK_URL,
@@ -315,7 +315,7 @@ export async function exchangeGithubOAuthCode(env, code, codeVerifier, options =
 async function refreshGithubOAuthToken(env, refreshToken, fetchImpl) {
   let response;
   try {
-    response = await fetchImpl("https://github.com/login/oauth/access_token", { method: "POST", redirect: "error",
+    response = await fetchImpl("https://github.com/login/oauth/access_token", { method: "POST", redirect: "manual",
       headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ client_id: env.GITHUB_APP_CLIENT_ID,
         client_secret: env.GITHUB_APP_CLIENT_SECRET, grant_type: "refresh_token", refresh_token: refreshToken }),
@@ -692,8 +692,8 @@ export async function listGithubInstallationRepositories(env, installationId, op
     url.searchParams.set("page", String(page));
     let response;
     try {
-      response = await (options.fetchImpl || fetch)(url, { method: "GET", redirect: "error",
-        headers: { accept: "application/vnd.github+json", authorization: `Bearer ${minted.token}`,
+      response = await (options.fetchImpl || fetch)(url, { method: "GET", redirect: "manual",
+        headers: { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites", authorization: `Bearer ${minted.token}`,
           "x-github-api-version": API_VERSION }, signal: AbortSignal.timeout(5_000) });
     } catch { throw new Error("GITHUB_APP_API_FAILED"); }
     const result = await githubJson(response);
