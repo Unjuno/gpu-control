@@ -104,6 +104,11 @@ verified immutable version. Mounted content hashes prevent execution of
 different bytes, but they do not prove that no GPU was allocated or that the
 dataset stayed private. These gaps must be resolved or explicitly enforced by
 the deployment boundary before a live route is enabled.
+An append-only D1 migration and internal claim functions now model one-time
+dataset and kernel operations with owner/plan binding, cancellation checks,
+and a dataset-version dependency. They are not wired to the provider helpers
+or deployed. A cancellation can arrive after the send fence and before the
+provider call; status, cancellation and cleanup must reconcile that race.
 
 Explicit provider arguments in the training preview/prepare contract return
 `OWNER_SELECTED_PROVIDER_NOT_READY` for Kaggle and Hugging Face until their
