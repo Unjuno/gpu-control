@@ -70,12 +70,18 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         (local.machine_state.state !== "dispatching" && local.machine_state.cleanup_state === "confirmed")) return local;
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint);
-    const remote = await delegate(env, owner, name, {
+    // Refresh the provider cancellation intent even if its shorter-lived
+    // journal expired. A later status must never advance a cancelled run.
+    const delegateName = local.machine_state.cancel_requested_at !== null ? "training_cancel" : name;
+    const remote = await delegate(env, owner, delegateName, {
       run_id: args.run_id, plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
     });
     const adapterOutcomeUnknown = remote?.state === "not_found" || remote?.state === "uncertain";
     const knownTerminal = ["succeeded", "failed", "cancelled"].includes(local.machine_state.state);
-    const state = adapterOutcomeUnknown ? (knownTerminal ? local.machine_state.state : "uncertain") : remote?.state;
+    let state = adapterOutcomeUnknown ? (knownTerminal ? local.machine_state.state
+      : local.machine_state.cancel_requested_at !== null ? "cancel_requested" : "uncertain") : remote?.state;
+    if (local.machine_state.cancel_requested_at !== null &&
+        ["staging", "running", "uncertain"].includes(state)) state = "cancel_requested";
     if (!["staging", "running", "cleanup_pending", "cancel_requested", "cancelled", "succeeded", "failed", "uncertain"].includes(state)) {
       throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
     }

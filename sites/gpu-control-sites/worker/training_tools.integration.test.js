@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { handleTrainingTool } from "./training_tools.js";
+import { listTrainingSources } from "./training_source.js";
 
 test("owner training timeout recovers checkpoint only after cleanup and requires assembled hash verification", async () => {
   const db = new DatabaseSync(":memory:");
@@ -10,7 +11,7 @@ test("owner training timeout recovers checkpoint only after cleanup and requires
     db.exec(`CREATE TABLE training_plans (
       owner_id TEXT NOT NULL, id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, plan_json TEXT NOT NULL,
       expires_at INTEGER NOT NULL, cancelled_at INTEGER, dispatch_claimed_at INTEGER,
-      dispatch_rejection TEXT, cleanup_confirmed_at INTEGER, provider_result_json TEXT, provider_observation_json TEXT
+      dispatch_rejection TEXT, cleanup_confirmed_at INTEGER, provider_result_json TEXT, provider_observation_json TEXT, cancel_requested_at INTEGER
     ); CREATE TABLE training_authorizations (
       plan_id TEXT, owner_id TEXT, fingerprint TEXT, authorization_id TEXT, authorization_source TEXT,
       authorization_reference TEXT, decision_record_id TEXT, authorized_by TEXT, control_plane_sha TEXT,
@@ -168,7 +169,7 @@ test("MAP terminal status persists the adapter cleanup_state and native checkpoi
     db.exec(`CREATE TABLE training_plans (
       owner_id TEXT NOT NULL, id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, plan_json TEXT NOT NULL,
       expires_at INTEGER NOT NULL, cancelled_at INTEGER, dispatch_claimed_at INTEGER,
-      dispatch_rejection TEXT, cleanup_confirmed_at INTEGER, provider_result_json TEXT, provider_observation_json TEXT
+      dispatch_rejection TEXT, cleanup_confirmed_at INTEGER, provider_result_json TEXT, provider_observation_json TEXT, cancel_requested_at INTEGER
     );
     CREATE TABLE training_authorizations (
       plan_id TEXT, owner_id TEXT, fingerprint TEXT, authorization_id TEXT, authorization_source TEXT,
@@ -215,7 +216,7 @@ test("provider success is durable while cleanup remains unconfirmed", async () =
       owner_id TEXT NOT NULL, id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, plan_json TEXT NOT NULL,
       expires_at INTEGER NOT NULL, cancelled_at INTEGER, dispatch_claimed_at INTEGER,
       dispatch_rejection TEXT, cleanup_confirmed_at INTEGER, provider_result_json TEXT,
-      provider_observation_json TEXT
+      provider_observation_json TEXT, cancel_requested_at INTEGER
     );
     CREATE TABLE training_authorizations (
       plan_id TEXT, owner_id TEXT, fingerprint TEXT, authorization_id TEXT, authorization_source TEXT,
@@ -257,7 +258,7 @@ test("MAP runtime-limit failures keep one checkpoint-recovery action available",
     db.exec(`CREATE TABLE training_plans (
       owner_id TEXT NOT NULL, id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, plan_json TEXT NOT NULL,
       expires_at INTEGER NOT NULL, cancelled_at INTEGER, dispatch_claimed_at INTEGER,
-      dispatch_rejection TEXT, cleanup_confirmed_at INTEGER, provider_result_json TEXT, provider_observation_json TEXT
+      dispatch_rejection TEXT, cleanup_confirmed_at INTEGER, provider_result_json TEXT, provider_observation_json TEXT, cancel_requested_at INTEGER
     );
     CREATE TABLE training_authorizations (
       plan_id TEXT, owner_id TEXT, fingerprint TEXT, authorization_id TEXT, authorization_source TEXT,
@@ -315,4 +316,55 @@ test("artifact chunks require assembled SHA-256 verification", async () => {
     });
   assert.equal(response.machine_state.integrity, 'unverified_until_full_file_sha256_matches');
   assert.match(response.human_summary, /SHA-256/);
+});
+
+test("cancel intent survives provider failure and forces future status to cancel, not advance", async () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE training_plans (
+      owner_id TEXT NOT NULL, id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, plan_json TEXT NOT NULL,
+      expires_at INTEGER NOT NULL, cancelled_at INTEGER, dispatch_claimed_at INTEGER,
+      dispatch_rejection TEXT, cleanup_confirmed_at INTEGER, provider_result_json TEXT,
+      provider_observation_json TEXT, cancel_requested_at INTEGER, registration_id TEXT
+    ); CREATE TABLE training_authorizations (
+      plan_id TEXT, owner_id TEXT, fingerprint TEXT, authorization_id TEXT, authorization_source TEXT,
+      authorization_reference TEXT, decision_record_id TEXT, authorized_by TEXT, control_plane_sha TEXT,
+      target_repository TEXT, target_sha TEXT, image_digest TEXT, provider TEXT, provider_resource_id TEXT,
+      gpu_count INTEGER, runtime_seconds INTEGER, max_cost_microusd INTEGER, authorized_at INTEGER,
+      expires_at INTEGER, consumed_at INTEGER
+    ); CREATE TABLE training_registrations(id TEXT, owner_id TEXT, repository TEXT, source_sha TEXT,
+      created_at INTEGER, execution_kind TEXT);
+    CREATE TABLE training_execution_specs(id TEXT, owner_id TEXT, registration_id TEXT, spec_json TEXT, created_at INTEGER);`);
+    const run = "a".repeat(32), fp = "b".repeat(64);
+    db.prepare(`INSERT INTO training_plans (owner_id,id,fingerprint,plan_json,expires_at,dispatch_claimed_at)
+      VALUES (?,?,?,?,?,?)`).run("owner",run,fp,JSON.stringify({execution_kind:"owner_selected_python",run_id:run}),2000000000,1);
+    db.prepare("INSERT INTO training_registrations VALUES (?,?,?,?,?,?)")
+      .run("reg", "owner", "owner/project", "c".repeat(40), 1, "owner_selected_python");
+    db.prepare("UPDATE training_plans SET registration_id=? WHERE id=?").run("reg", run);
+    const DB = { prepare(sql) { return { bind(...values) { const statement = db.prepare(sql); return {
+      first: async () => statement.get(...values),
+      all: async () => ({ results: statement.all(...values) }),
+      run: async () => ({ meta: { changes: Number(statement.run(...values).changes) } }),
+    }; } }; } };
+    const attempted = [];
+    const services = { env: { DB }, owner: "owner", isConfigured: () => true,
+      delegate: async (_env,_owner,tool) => {
+        attempted.push(tool);
+        if (attempted.length === 1) throw new Error("provider unavailable");
+        return {state:"not_found"};
+      } };
+    await assert.rejects(handleTrainingTool("training_cancel", {run_id:run}, { ...services, owner: "other" }),
+      { message: "RUN_NOT_FOUND" });
+    assert.equal(db.prepare("SELECT cancel_requested_at FROM training_plans WHERE id=?").get(run).cancel_requested_at, null);
+    await assert.rejects(handleTrainingTool("training_cancel", {run_id:run}, services));
+    assert.ok(db.prepare("SELECT cancel_requested_at FROM training_plans WHERE id=?").get(run).cancel_requested_at);
+    const after = await handleTrainingTool("training_status", {run_id:run}, services);
+    assert.deepEqual(attempted, ["training_cancel", "training_cancel"]);
+    assert.equal(after.machine_state.state, "cancel_requested");
+    assert.equal(after.machine_state.cleanup_state, "unknown");
+    assert.equal(after.blocking_reason, "SUBMISSION_OUTCOME_UNCONFIRMED");
+    const listing = await listTrainingSources(DB, "owner");
+    assert.equal(listing.machine_state.runs[0].state, "cancel_requested");
+    assert.equal(listing.machine_state.runs[0].cleanup_state, "unknown");
+  } finally { db.close(); }
 });

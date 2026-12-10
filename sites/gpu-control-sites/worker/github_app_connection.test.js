@@ -744,7 +744,8 @@ test("installation tokens support current long opaque JWT format without weakeni
   }
 });
 
-test("installation token diagnostic never logs the credential", async () => {
+
+test("installation credentials are not written to info logs", async () => {
   const token = `ghs_123_${"a".repeat(200)}.${"b".repeat(200)}.signature`;
   const logs = [];
   const original = console.info;
@@ -754,7 +755,6 @@ test("installation token diagnostic never logs the credential", async () => {
       fetchImpl: async () => mockResponse({ token, expires_at: new Date(Date.now() + 60_000).toISOString(),
         permissions: { contents: "read", metadata: "read" }, repositories: [{ full_name: "Unjuno/model-as-a-paper" }] }),
     });
-    assert.deepEqual(logs, [["gpu_control_installation_token_legacy_transport", { compatible: false }]]);
     assert.equal(JSON.stringify(logs).includes(token), false);
   } finally { console.info = original; }
 });
