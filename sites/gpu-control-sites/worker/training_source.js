@@ -4,6 +4,14 @@ import { readBoundedResponseBytes } from "./http_response_body.js";
 
 export const MAP_TRAINING_REPOSITORY = "unjuno/model-as-a-paper";
 
+// Rows created before migration, including old-worker inserts during rollout,
+// keep the historic repository-based routing without modifying their history.
+export function resolveRegistrationLane(row) {
+  if (row.execution_kind !== "legacy_unclassified") return row;
+  return { ...row, execution_kind: row.repository === MAP_TRAINING_REPOSITORY
+    ? "map_training" : "owner_selected_python" };
+}
+
 // Parse a source reference without accepting arbitrary network destinations.
 export function parseTrainingRepository(repository) {
   if (typeof repository !== "string") throw new Error("TRAINING_SOURCE_INVALID");
@@ -122,8 +130,8 @@ export async function registerTrainingSource(db, owner, input, { resolveCommit =
   await db.prepare(`INSERT INTO training_registrations (id, owner_id, repository, source_sha, created_at, execution_kind)
     VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id, repository, source_sha) DO NOTHING`)
     .bind(id, owner, repository, commit, Math.floor(Date.now() / 1000), lane).run();
-  const row = await db.prepare(`SELECT id, repository, source_sha, execution_kind FROM training_registrations
-    WHERE owner_id = ? AND repository = ? AND source_sha = ?`).bind(owner, repository, commit).first();
+  const row = resolveRegistrationLane(await db.prepare(`SELECT id, repository, source_sha, execution_kind FROM training_registrations
+    WHERE owner_id = ? AND repository = ? AND source_sha = ?`).bind(owner, repository, commit).first());
   if (row.execution_kind !== lane) return { schema_version: 2, status: "blocked",
     human_summary: "このコミットは別の実行経路ですでに登録されています。既存の実験履歴を維持するため、自動で切り替えません。",
     machine_state: { repository, commit, existing_execution_kind: row.execution_kind,
@@ -198,7 +206,8 @@ export async function listTrainingSources(db, owner, env = {}) {
   const { results: specs } = await db.prepare(`SELECT id AS execution_spec_id, registration_id, spec_json, created_at
     FROM training_execution_specs WHERE owner_id=?
     ORDER BY created_at DESC, id DESC LIMIT 50`).bind(owner).all();
-  const registrations = results.map((row) => {
+  const registrations = results.map((storedRow) => {
+    const row = resolveRegistrationLane(storedRow);
     const executionProfileConfigured = hasConfiguredExecutionProfile(row, env);
     // A custom source has not been read here: GitHub access, manifest and
     // budget still need preview, even when the shared runtime is configured.
@@ -228,7 +237,7 @@ export async function getOwnedTrainingSource(db, owner, registrationId) {
     FROM training_registrations WHERE owner_id = ? AND id = ?`)
     .bind(owner, registrationId).first();
   if (!row) throw new Error("TRAINING_REGISTRATION_NOT_FOUND");
-  return row;
+  return resolveRegistrationLane(row);
 }
 
 export async function findOwnedTrainingSource(db, owner, input) {
@@ -237,5 +246,5 @@ export async function findOwnedTrainingSource(db, owner, input) {
     FROM training_registrations WHERE owner_id = ? AND repository = ? AND source_sha = ?`)
     .bind(owner, repository, commit).first();
   if (!row) throw new Error("TRAINING_REGISTRATION_NOT_FOUND");
-  return row;
+  return resolveRegistrationLane(row);
 }

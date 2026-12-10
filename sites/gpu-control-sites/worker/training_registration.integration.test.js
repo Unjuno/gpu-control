@@ -119,6 +119,14 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       if (response.status === 403) return { error: "SITE_USER_NOT_AUTHORIZED" };
       return JSON.parse((await response.json()).result.content[0].text);
     };
+    const legacyInsert = db.prepare(`INSERT INTO training_registrations
+      (id,owner_id,repository,source_sha,created_at) VALUES (?,?,?,?,?)`);
+    legacyInsert.run("1".repeat(32), "legacy-owner", "unjuno/model-as-a-paper", "1".repeat(40), 1);
+    legacyInsert.run("2".repeat(32), "legacy-owner", "owner/another-model", "2".repeat(40), 1);
+    assert.equal((await getOwnedTrainingSource(env.DB, "legacy-owner", "1".repeat(32))).execution_kind, "map_training");
+    assert.equal((await getOwnedTrainingSource(env.DB, "legacy-owner", "2".repeat(32))).execution_kind, "owner_selected_python");
+    assert.equal(db.prepare("SELECT execution_kind FROM training_registrations WHERE id=?")
+      .get("1".repeat(32)).execution_kind, "legacy_unclassified");
     const args = { repository: "Unjuno/model-as-a-paper", commit: sourceSha };
     assert.equal((await toolCall(env, "", "training_register", args)).status, 401);
     assert.equal((await toolCall(env, "unauthorized", "training_register", args)).status, 403);
