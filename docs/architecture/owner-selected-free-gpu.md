@@ -150,3 +150,15 @@ repository evaluation, network isolation, secret isolation for general code,
 artifact retrieval, or future quota and billing conditions. The Space remains
 private and can sleep; no user repository or checkpoint was loaded for this
 test.
+
+A second diagnostic in the same private Space launched a clean-environment
+Python child under `@spaces.GPU`. The child performed the same GPU matrix
+operation and returned the same checksum and GPU model. The matching example
+is `examples/huggingface_zero_gpu_subprocess_diagnostic.py`. This establishes
+that this short subprocess pattern worked once; an environment-filtered
+subprocess is not an OS sandbox and does not prove secret or network isolation.
+Separate unauthenticated GETs to the Space's Hub landing page and app root
+returned 401 and 404 respectively. This does not establish authorization for
+every API, queue, websocket or replay path. Standard Spaces permit outbound
+HTTP/HTTPS, so a filtered child environment alone must not be treated as
+isolation for private source, credentials or other users' experiments.
