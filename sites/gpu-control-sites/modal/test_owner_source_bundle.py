@@ -1,11 +1,12 @@
 import hashlib
 import io
+import stat
 import subprocess
 import zipfile
 
 import pytest
 
-from owner_source_bundle import build_owner_source_bundle
+from owner_source_bundle import build_owner_source_bundle, extract_owner_source_bundle
 
 
 def repository_with_commit(tmp_path):
@@ -46,3 +47,54 @@ def test_bundle_refuses_symlink_and_size_overflow(tmp_path):
         build_owner_source_bundle(repo, git('rev-parse', 'HEAD'))
     with pytest.raises(ValueError, match='source_limit_exceeded'):
         build_owner_source_bundle(repo, git('rev-parse', 'HEAD~1'), max_source_bytes=1)
+
+
+def test_extract_verifies_digest_before_writing(tmp_path):
+    repo, commit, _ = repository_with_commit(tmp_path)
+    bundle = build_owner_source_bundle(repo, commit)
+    with pytest.raises(ValueError, match='bundle_digest_mismatch'):
+        extract_owner_source_bundle(bundle['archive'], '0' * 64, tmp_path / 'bad')
+    assert not (tmp_path / 'bad').exists()
+    extract_owner_source_bundle(bundle['archive'], bundle['sha256'], tmp_path / 'out')
+    assert (tmp_path / 'out' / 'train.py').read_text() == 'print("first")\n'
+
+
+@pytest.mark.parametrize('name', ['../escape', '/absolute', 'a/../../escape', 'a\\escape'])
+def test_extract_refuses_unsafe_paths(tmp_path, name):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, 'w', compression=zipfile.ZIP_STORED) as bundle:
+        bundle.writestr(name, b'x')
+    archive = data.getvalue()
+    with pytest.raises(ValueError, match='unsafe_bundle'):
+        extract_owner_source_bundle(archive, hashlib.sha256(archive).hexdigest(), tmp_path / 'out')
+    assert not (tmp_path / 'out').exists()
+
+
+def test_extract_refuses_symlink_entries(tmp_path):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, 'w', compression=zipfile.ZIP_STORED) as bundle:
+        entry = zipfile.ZipInfo('link')
+        entry.create_system = 3
+        entry.external_attr = (stat.S_IFLNK | 0o777) << 16
+        bundle.writestr(entry, 'private')
+    archive = data.getvalue()
+    with pytest.raises(ValueError, match='unsafe_bundle'):
+        extract_owner_source_bundle(archive, hashlib.sha256(archive).hexdigest(), tmp_path / 'out')
+    assert not (tmp_path / 'out').exists()
+
+
+def test_extract_removes_partial_output_on_unexpected_reader_error(tmp_path, monkeypatch):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, 'w', compression=zipfile.ZIP_STORED) as bundle:
+        bundle.writestr('first', b'private')
+        bundle.writestr('second', b'data')
+    archive = data.getvalue()
+    real_open = zipfile.ZipFile.open
+    def broken_open(self, entry, *args, **kwargs):
+        if entry.filename == 'second':
+            raise RuntimeError('reader failure')
+        return real_open(self, entry, *args, **kwargs)
+    monkeypatch.setattr(zipfile.ZipFile, 'open', broken_open)
+    with pytest.raises(RuntimeError, match='reader failure'):
+        extract_owner_source_bundle(archive, hashlib.sha256(archive).hexdigest(), tmp_path / 'out')
+    assert not (tmp_path / 'out').exists()

@@ -18,7 +18,12 @@ run identity. An uncertain submit is reconciled, never repeated blindly.
 * Kaggle: stage a bounded snapshot from the verified commit, without GitHub or
   provider credentials injected into the submitted code. The snapshot can
   still contain sensitive files already committed to the source repository;
-  protect its transport, provider visibility, retention, and deletion. Submit a private GPU kernel
+  protect its transport, provider visibility, retention, and deletion. A private
+  Kaggle dataset can carry the source and locked wheels into an offline
+  kernel, but its creation, exact version, visibility, licensing metadata,
+  retention, and recovery after an interrupted upload need verified handling.
+  Do not silently apply a public license or delete a dataset whose ownership
+  and run association are not established. Submit a private GPU kernel
   with networking disabled, after confirming included quota. Track its exact
   version and report cancellation unsupported where the provider has no
   reliable cancellation API. Depend on no automatic paid fallback.
@@ -37,6 +42,7 @@ run identity. An uncertain submit is reconciled, never repeated blindly.
   against the actual provider process and credential model.
 
 References: [Kaggle kernel metadata](https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels_metadata.md),
+[Kaggle datasets](https://github.com/Kaggle/kaggle-cli/blob/main/docs/datasets.md),
 [Hugging Face ZeroGPU](https://huggingface.co/docs/hub/spaces-zerogpu), and
 [Hugging Face ZeroGPU process model](https://github.com/huggingface/skills/blob/main/skills/huggingface-spaces/references/zerogpu.md).
 
