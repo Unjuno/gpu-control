@@ -428,3 +428,58 @@ def test_missing_sandboxes_after_ambiguous_gpu_create_never_delete_source():
     backend.set_gpu_start_probe(lambda: True)
     assert backend.inspect('custom-training-' + run_id, {'run_id': run_id}) == {
         'state': 'uncertain', 'cleanup': 'unknown'}
+
+
+def test_checkpoint_parent_symlink_cannot_escape_owner_run(tmp_path):
+    run, other = 'a' * 32, 'b' * 32
+    data = b'private'
+    target = tmp_path / other / 'checkpoint'
+    target.mkdir(parents=True)
+    (target / 'checkpoint.pt').write_bytes(data)
+    (tmp_path / run).mkdir()
+    (tmp_path / run / 'checkpoint').symlink_to(target, target_is_directory=True)
+    backend = CustomTrainingBackend(app=None, image=None, source_volume=Volume(), checkpoint_volume=Volume(),
+        create=lambda *_args, **_kwargs: None, lookup=lambda *_: None, stage=lambda: None, checkpoint_root=str(tmp_path))
+    metadata = {'filename': 'checkpoint.pt', 'size_bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+    with pytest.raises((ValueError, OSError)):
+        backend.checkpoint(run, metadata, 0, len(data))
+
+
+def test_artifact_parent_symlink_cannot_escape_owner_run(tmp_path):
+    run, other = 'a' * 32, 'b' * 32
+    data, relative = b'private', 'artifacts/data.bin'
+    target = tmp_path / other / 'checkpoint' / 'artifacts'
+    target.mkdir(parents=True)
+    (target / 'data.bin').write_bytes(data)
+    (tmp_path / run).mkdir()
+    (tmp_path / run / 'checkpoint').symlink_to(target.parent, target_is_directory=True)
+    backend = CustomTrainingBackend(app=None, image=None, source_volume=Volume(), checkpoint_volume=Volume(),
+        create=lambda *_args, **_kwargs: None, lookup=lambda *_: None, stage=lambda: None, checkpoint_root=str(tmp_path))
+    metadata = {'artifact_id': hashlib.sha256(relative.encode()).hexdigest(), 'path': relative,
+                'size_bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+    with pytest.raises((ValueError, OSError)):
+        backend.artifact(run, metadata, 0, len(data))
+
+
+def test_signed_terminal_receipt_reads_real_checkpoint_after_journal_loss(tmp_path):
+    import base64
+    from custom_training_lifecycle import dispatch
+    run, fingerprint, commit = 'a' * 32, 'b' * 64, 'c' * 40
+    payload = b'checkpoint-bytes'
+    target = tmp_path / run / 'checkpoint' / 'checkpoint.pt'
+    target.parent.mkdir(parents=True)
+    target.write_bytes(payload)
+    metadata = {'filename': 'checkpoint.pt', 'size_bytes': len(payload), 'sha256': hashlib.sha256(payload).hexdigest()}
+    plan = {'run_id': run, 'commit': commit, 'image_id': 'im-12345678'}
+    receipt = {'owner': 'owner', 'run_id': run, 'fingerprint': fingerprint, 'commit': commit,
+               'image_id': plan['image_id'], 'state': 'succeeded', 'cleanup': 'confirmed', 'checkpoint': metadata}
+    class Store(dict):
+        def put(self, *_args, **_kwargs): pytest.fail('receipt must not create records')
+    backend = CustomTrainingBackend(app=None, image=None, source_volume=Volume(), checkpoint_volume=Volume(),
+        create=lambda *_args, **_kwargs: pytest.fail('must not start'), lookup=lambda *_: pytest.fail('must not look up'),
+        stage=lambda: None, checkpoint_root=str(tmp_path))
+    args = {'run_id': run, 'plan_fingerprint': fingerprint, 'approved_plan': plan,
+            'approved_result': receipt, 'offset': 0, 'max_bytes': len(payload)}
+    result = dispatch(Store(), backend, 'owner', 'checkpoint', args, validate=lambda *_: None, admission_enabled=False)
+    assert base64.b64decode(result['checkpoint_chunk']['data']) == payload
+    assert result['checkpoint_chunk']['sha256'] == hashlib.sha256(payload).hexdigest()

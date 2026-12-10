@@ -44,10 +44,22 @@ The local candidate moves submit/status/cancel to a spawned worker, with encrypt
 and authenticated short-lived inputs. Modal may retain the ciphertext; private
 artifact chunks and training logs are not copied into spawned-function results.
 Terminal results remain owner-bound in the existing run store. These changes
-are not deployed. Independent review identified an unresolved failure: if a
-recovery process dies after acquiring the recovery guard, that guard can remain
-and block future status and cancellation. Modal Dict exposes atomic insert but
-not compare-and-delete; a crash-safe fenced recovery design remains required.
-Queue expiry and actual provider cleanup also remain unverified. A missing
-sandbox after an ambiguous GPU create preserves source and returns unknown
-cleanup in the candidate. Owner-selected admission must remain disabled.
+are not deployed. The candidate now gives each recovery guard an independently
+identified holder and allows another recovery operation to reclaim a guard only
+after that exact holder is terminal. Offline tests cover nested interrupted
+recovery and competing callers; a separate ephemeral Modal Dict test covered
+one nested recovery and confirmed the temporary Dict was closed. Recovery
+fails closed at 64 nested interrupted guards, on legacy locks without holder
+identity, and when Modal cannot prove holder termination. The pinned SDK treats
+OutputExpiredError as no unfinished inputs; this is worker evidence, not proof
+that an already-sent Sandbox create RPC or GPU cleanup completed.
+
+Modal documents a seven-day inactive Dict-entry retention. The candidate records
+a GPU-start attempt in the run record before issuing create and forbids new
+GPU starts when recovering an expired journal. For completed owner runs, Sites
+can send an authenticated, owner/run/fingerprint-bound receipt from D1 after
+confirmed cleanup, allowing read-only checkpoint or artifact access after a
+journal expires. Path components are opened without following symlinks. Tests
+cover journal loss and owner binding offline; real seven-day expiry and Volume
+reads remain unverified. Queue expiry, SDK/server terminal semantics, cleanup,
+and production admission remain unverified. Owner-selected admission is disabled.

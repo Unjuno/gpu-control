@@ -19,7 +19,8 @@ def test_holder_terminal_requires_matching_worker_result_or_provider_timeout():
     assert adapter._custom_holder_terminal(holder, lookup=raising(modal.exception.FunctionTimeoutError())) is True
     assert adapter._custom_holder_terminal(holder, lookup=raising(TimeoutError())) is False
     assert adapter._custom_holder_terminal(holder, lookup=raising(modal.exception.NotFoundError())) is False
-    assert adapter._custom_holder_terminal(holder, lookup=raising(modal.exception.OutputExpiredError())) is False
+    # The pinned SDK emits this only when no unfinished inputs remain.
+    assert adapter._custom_holder_terminal(holder, lookup=raising(modal.exception.OutputExpiredError())) is True
 
 
 def test_worker_error_is_sanitized_and_result_bound_to_holder(monkeypatch):

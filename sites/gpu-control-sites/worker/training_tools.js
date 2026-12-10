@@ -1,7 +1,7 @@
 import { prepareTrainingPlan } from "./training_prepare.js";
 import { previewTrainingPlan } from "./training_preview.js";
 import { submitTrainingPlan } from "./training_submit.js";
-import { loadApprovedTrainingPlan, persistTrainingProviderObservation, persistTrainingTerminalResult, trainingPlanState } from "./training_plan_state.js";
+import { loadApprovedTrainingPlan, loadApprovedTrainingResult, persistTrainingProviderObservation, persistTrainingTerminalResult, trainingPlanState } from "./training_plan_state.js";
 import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, registerTrainingSource,
@@ -29,8 +29,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     }
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint);
+    const approvedResult = await loadApprovedTrainingResult(env.DB, owner, args.run_id,
+      local.machine_state.plan_fingerprint, approvedPlan);
     const remote = await delegate(env, owner, name, {
       ...args, plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
+      approved_result: approvedResult,
     });
     if (["not_found", "uncertain", "checkpoint_not_ready"].includes(remote?.state)) throw new Error("RESULT_NOT_READY");
     if (remote?.state !== "succeeded" || !remote.checkpoint_chunk) throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
@@ -46,8 +49,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     }
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint);
+    const approvedResult = await loadApprovedTrainingResult(env.DB, owner, args.run_id,
+      local.machine_state.plan_fingerprint, approvedPlan);
     const remote = await delegate(env, owner, name, {
       ...args, plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
+      approved_result: approvedResult,
     });
     if (["not_found", "uncertain", "artifact_not_ready"].includes(remote?.state)) throw new Error("RESULT_NOT_READY");
     if (remote?.state !== "succeeded" || !remote.artifact_chunk) throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");

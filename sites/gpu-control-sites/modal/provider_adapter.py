@@ -257,6 +257,11 @@ def _custom_holder_terminal(holder_id, *, lookup=None):
         # Modal emits this terminal result after the invocation timeout and
         # exhausted retries, rather than for a zero-time poll of a live call.
         return True
+    except modal.exception.OutputExpiredError:
+        # Pinned SDK 1.6.4 emits this only when the call has no unfinished
+        # inputs and its result is no longer retained. It is evidence about
+        # the worker call, not about any Sandbox create RPC or cleanup.
+        return True
     except Exception:
         return False
 

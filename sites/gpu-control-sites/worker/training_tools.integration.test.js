@@ -19,7 +19,7 @@ test("owner training timeout recovers checkpoint only after cleanup and requires
       expires_at INTEGER, consumed_at INTEGER
     );`);
     const runId = "a".repeat(32), fingerprint = "b".repeat(64);
-    const plan = { execution_kind: "owner_selected_python", run_id: runId };
+    const plan = { execution_kind: "owner_selected_python", run_id: runId, commit: "c".repeat(40), image_id: "im-12345678" };
     db.prepare(`INSERT INTO training_plans (owner_id,id,fingerprint,plan_json,expires_at,dispatch_claimed_at)
       VALUES (?,?,?,?,?,?)`).run("owner", runId, fingerprint, JSON.stringify(plan), 2000000000, 1);
     const DB = { prepare(sql) { return { bind(...values) { const statement = db.prepare(sql); return {
@@ -34,6 +34,11 @@ test("owner training timeout recovers checkpoint only after cleanup and requires
           ? { state: "cleanup_pending", cleanup: "pending" }
           : { state: "failed", cleanup: "confirmed", failure_code: "TRAINING_RUNTIME_LIMIT",
               checkpoint: { filename: "checkpoint.pt", size_bytes: bytes.length, sha256 } };
+        assert.equal(args.approved_result.owner, "owner");
+        assert.equal(args.approved_result.fingerprint, fingerprint);
+        assert.equal(args.approved_result.cleanup, "confirmed");
+        assert.equal(args.approved_result.commit, plan.commit);
+        assert.equal(args.approved_result.failure_code, "TRAINING_RUNTIME_LIMIT");
         const chunk = bytes.subarray(args.offset, args.offset + args.max_bytes);
         return { state: "succeeded", checkpoint_chunk: { offset: args.offset, data: chunk.toString("base64"),
           next_offset: args.offset + chunk.length, eof: args.offset + chunk.length === bytes.length,
@@ -47,7 +52,8 @@ test("owner training timeout recovers checkpoint only after cleanup and requires
     assert.equal(terminal.machine_state.cleanup_state, "confirmed");
     const pieces = [];
     for (let offset = 0; offset < bytes.length;) {
-      const response = await handleTrainingTool("training_checkpoint", { run_id: runId, offset, max_bytes: 8 }, services);
+      const response = await handleTrainingTool("training_checkpoint", { run_id: runId, offset, max_bytes: 8,
+        approved_result: { owner: "attacker" } }, services);
       assert.equal(response.machine_state.integrity, "unverified_until_full_file_sha256_matches");
       assert.equal(response.machine_state.checkpoint_completeness, "unknown");
       pieces.push(Buffer.from(response.machine_state.data, "base64"));

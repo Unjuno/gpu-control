@@ -308,7 +308,8 @@ def test_cancel_without_journal_persists_intent_even_when_provider_handle_is_not
     assert dispatch(store, backend, "owner", "cancel", args,
                     validate=lambda *_: None, admission_enabled=True) == {"state": "cancel_requested"}
     assert store[f"custom-training:{run}"] == {
-        "owner": "owner", "fingerprint": fingerprint, "plan": plan, "state": "cancel_requested"}
+        "owner": "owner", "fingerprint": fingerprint, "plan": plan, "state": "cancel_requested",
+        "gpu_start_attempted": True, "stage_create_uncertain": True}
 
 
 def test_lost_stage_without_recoverable_handle_reconciles_cleanup_until_confirmed():
@@ -483,3 +484,184 @@ def test_terminal_checkpoint_read_does_not_spawn_or_acquire_a_run_lock():
     assert dispatch(store, backend, 'owner', 'checkpoint', {'run_id': run, 'plan_fingerprint': fingerprint,
         'offset': 0, 'max_bytes': 5}, validate=lambda *_: None, admission_enabled=False) == {
             'state': 'succeeded', 'checkpoint_chunk': {'verified': True}}
+
+
+def test_recovery_continues_after_recoverer_itself_died():
+    from custom_training_lifecycle import _recovery_key
+    run, fingerprint = 'a' * 32, 'b' * 64
+    identity = {'owner': 'owner', 'fingerprint': fingerprint}
+    plan = {'run_id': run}
+    lock_key = f'custom-training-lock:{run}'
+    old = {**identity, 'holder_id': 'fc-old', 'token': '1' * 32}
+    recovery_key = _recovery_key(lock_key, old['token'])
+    crashed_recovery = {**identity, 'holder_id': 'fc-crashed-recovery', 'token': '2' * 32}
+    nested_key = _recovery_key(recovery_key, crashed_recovery['token'])
+    crashed_nested = {**identity, 'holder_id': 'fc-crashed-nested', 'token': '3' * 32}
+    store = Store({f'custom-training:{run}': {**identity, 'plan': plan, 'state': 'staging',
+                                               'handle': 'custom-training-' + run},
+                   lock_key: old, recovery_key: crashed_recovery, nested_key: crashed_nested})
+    observed = []
+    args = {'run_id': run, 'plan_fingerprint': fingerprint, 'approved_plan': plan}
+    result = dispatch(store, SimpleNamespace(inspect=lambda *_: {'state': 'running'}), 'owner', 'status', args,
+        validate=lambda *_: None, admission_enabled=True, holder_id='fc-new',
+        holder_terminal=lambda holder: observed.append(holder) or True)
+    assert result == {'state': 'running'}
+    assert set(observed) == {'fc-old', 'fc-crashed-recovery', 'fc-crashed-nested'}
+    assert not any(key.startswith('custom-training-recovery:') or key == lock_key for key in store)
+
+
+def test_recovery_never_steals_live_recovery_holder():
+    from custom_training_lifecycle import _recovery_key
+    run, fingerprint = 'a' * 32, 'b' * 64
+    identity = {'owner': 'owner', 'fingerprint': fingerprint}
+    lock_key = f'custom-training-lock:{run}'
+    old = {**identity, 'holder_id': 'fc-old', 'token': '1' * 32}
+    guard_key = _recovery_key(lock_key, old['token'])
+    guard = {**identity, 'holder_id': 'fc-live', 'token': '2' * 32}
+    store = Store({lock_key: old, guard_key: guard})
+    result = dispatch(store, SimpleNamespace(), 'owner', 'status',
+        {'run_id': run, 'plan_fingerprint': fingerprint}, validate=lambda *_: None, admission_enabled=True,
+        holder_id='fc-new', holder_terminal=lambda holder: holder == 'fc-old')
+    assert result == {'state': 'uncertain'}
+    assert store[lock_key] == old and store[guard_key] == guard
+
+
+def test_competing_recoverers_never_overlap_the_run_operation():
+    import threading
+    class AtomicStore(Store):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.mutex = threading.RLock()
+        def put(self, *args, **kwargs):
+            with self.mutex:
+                return super().put(*args, **kwargs)
+        def get(self, *args, **kwargs):
+            with self.mutex:
+                return super().get(*args, **kwargs)
+        def pop(self, *args, **kwargs):
+            with self.mutex:
+                return super().pop(*args, **kwargs)
+    run, fingerprint = 'a' * 32, 'b' * 64
+    identity, plan = {'owner': 'owner', 'fingerprint': fingerprint}, {'run_id': run}
+    store = AtomicStore({f'custom-training:{run}': {**identity, 'plan': plan, 'state': 'staging',
+        'handle': 'custom-training-' + run}, f'custom-training-lock:{run}': {
+        **identity, 'holder_id': 'fc-old', 'token': '1' * 32}})
+    entered, release = threading.Event(), threading.Event()
+    active, maximum, results = [0], [0], []
+    def inspect(*_):
+        with store.mutex:
+            active[0] += 1
+            maximum[0] = max(maximum[0], active[0])
+        entered.set()
+        assert release.wait(5)
+        with store.mutex:
+            active[0] -= 1
+        return {'state': 'running'}
+    backend = SimpleNamespace(inspect=inspect)
+    args = {'run_id': run, 'plan_fingerprint': fingerprint, 'approved_plan': plan}
+    def call(holder):
+        results.append(dispatch(store, backend, 'owner', 'status', args,
+            validate=lambda *_: None, admission_enabled=True, holder_id=holder,
+            holder_terminal=lambda candidate: candidate == 'fc-old'))
+    first = threading.Thread(target=call, args=('fc-first',))
+    first.start()
+    assert entered.wait(5)
+    second = threading.Thread(target=call, args=('fc-second',))
+    second.start()
+    second.join(5)
+    assert not second.is_alive()
+    assert results == [{'state': 'uncertain'}]
+    release.set()
+    first.join(5)
+    assert not first.is_alive() and maximum == [1]
+    assert {'state': 'running'} in results
+
+
+def test_gpu_start_is_not_repeated_after_one_shot_dict_entry_expires():
+    run, fingerprint = 'a' * 32, 'b' * 64
+    identity = {'owner': 'owner', 'fingerprint': fingerprint}
+    plan = {'run_id': run}
+    store = Store({f'custom-training:{run}': {**identity, 'plan': plan, 'state': 'staging',
+                                               'handle': 'custom-training-' + run}})
+    class Backend:
+        def set_gpu_start_claim(self, claim): self.claim = claim
+        def set_gpu_start_probe(self, probe): self.probe = probe
+        def inspect(self, *_):
+            return {'state': 'running' if self.claim() else 'uncertain'}
+    backend = Backend()
+    args = {'run_id': run, 'plan_fingerprint': fingerprint, 'approved_plan': plan}
+    assert dispatch(store, backend, 'owner', 'status', args, validate=lambda *_: None,
+        admission_enabled=True)['state'] == 'running'
+    assert store[f'custom-training:{run}']['gpu_start_attempted'] is True
+    store.pop(f'custom-training-gpu-claim:{run}')  # Modal Dict entries may expire independently.
+    assert dispatch(store, backend, 'owner', 'status', args, validate=lambda *_: None,
+        admission_enabled=True)['state'] == 'uncertain'
+    assert backend.probe() is True
+
+
+def test_recovered_run_without_journal_never_starts_gpu_again():
+    run, fingerprint = 'a' * 32, 'b' * 64
+    plan, store = {'run_id': run}, Store()
+    class Backend:
+        def recover(self, _): return 'custom-training-' + run
+        def set_gpu_start_claim(self, claim): self.claim = claim
+        def set_gpu_start_probe(self, probe): self.probe = probe
+        def inspect(self, *_):
+            return {'state': 'running' if self.claim() else 'uncertain'}
+    backend = Backend()
+    args = {'run_id': run, 'plan_fingerprint': fingerprint, 'approved_plan': plan}
+    assert dispatch(store, backend, 'owner', 'status', args, validate=lambda *_: None,
+        admission_enabled=True) == {'state': 'uncertain'}
+    assert backend.probe() is True
+
+
+def test_cancel_after_journal_expiry_does_not_claim_cleanup_or_no_gpu():
+    run, fingerprint = 'a' * 32, 'b' * 64
+    plan, store = {'run_id': run}, Store()
+    backend = SimpleNamespace(recover=lambda _: None,
+        reconcile_cancelled_stage=lambda _: pytest.fail('previous GPU or stage may have existed'))
+    args = {'run_id': run, 'plan_fingerprint': fingerprint, 'approved_plan': plan}
+    assert dispatch(store, backend, 'owner', 'cancel', args, validate=lambda *_: None,
+                    admission_enabled=True) == {'state': 'cancel_requested'}
+    record = store[f'custom-training:{run}']
+    assert record['gpu_start_attempted'] is True
+    assert record['stage_create_uncertain'] is True
+
+
+def test_d1_terminal_receipt_reads_checkpoint_after_modal_journal_expiry():
+    run, fingerprint = 'a' * 32, 'b' * 64
+    commit, image = 'c' * 40, 'im-12345678'
+    plan = {'run_id': run, 'commit': commit, 'image_id': image}
+    checkpoint = {'filename': 'checkpoint.pt', 'size_bytes': 5, 'sha256': 'd' * 64}
+    receipt = {'owner': 'owner', 'run_id': run, 'fingerprint': fingerprint, 'commit': commit,
+               'image_id': image, 'state': 'succeeded', 'cleanup': 'confirmed', 'checkpoint': checkpoint}
+    backend = SimpleNamespace(checkpoint=lambda *args: {'verified': True},
+        recover=lambda *_: pytest.fail('receipt read must not recover or start a job'))
+    class ReadOnlyStore(Store):
+        def put(self, *_args, **_kwargs): pytest.fail('receipt read must not create journal entries')
+    args = {'run_id': run, 'plan_fingerprint': fingerprint, 'approved_plan': plan,
+            'approved_result': receipt, 'offset': 0, 'max_bytes': 5}
+    assert dispatch(ReadOnlyStore(), backend, 'owner', 'checkpoint', args, validate=lambda *_: None,
+        admission_enabled=False) == {'state': 'succeeded', 'checkpoint_chunk': {'verified': True}}
+    for change in ({'owner': 'other'}, {'fingerprint': 'e' * 64}, {'commit': 'e' * 40},
+                   {'image_id': 'im-other'}, {'cleanup': 'unknown'}, {'state': 'failed'}):
+        with pytest.raises(ValueError, match='invalid_terminal_receipt'):
+            dispatch(ReadOnlyStore(), backend, 'owner', 'checkpoint',
+                {**args, 'approved_result': {**receipt, **change}}, validate=lambda *_: None, admission_enabled=False)
+
+
+def test_gpu_start_flag_survives_immediate_terminal_observation():
+    run, fingerprint = 'a' * 32, 'b' * 64
+    identity, plan = {'owner': 'owner', 'fingerprint': fingerprint}, {'run_id': run}
+    store = Store({f'custom-training:{run}': {**identity, 'plan': plan, 'state': 'staging',
+        'handle': 'custom-training-' + run}})
+    class Backend:
+        def set_gpu_start_claim(self, claim): self.claim = claim
+        def inspect(self, *_):
+            assert self.claim() is True
+            return {'state': 'succeeded', 'cleanup': 'confirmed'}
+    result = dispatch(store, Backend(), 'owner', 'status',
+        {'run_id': run, 'plan_fingerprint': fingerprint, 'approved_plan': plan},
+        validate=lambda *_: None, admission_enabled=True)
+    assert result['state'] == 'succeeded'
+    assert store[f'custom-training:{run}']['gpu_start_attempted'] is True

@@ -17,6 +17,19 @@ def _handle(value):
     return value
 
 
+def _open_owned_file(root, parts):
+    """Open below the trusted mount without following any path component."""
+    directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for part in parts[:-1]:
+            next_directory = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+            os.close(directory)
+            directory = next_directory
+        return os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    finally:
+        os.close(directory)
+
+
 class CustomTrainingBackend:
     def __init__(self, *, app, image, stage_image=None, source_volume, checkpoint_volume, create, lookup, stage,
                  cleanup_source=None, cleanup_checkpoint=None, reload_source=None,
@@ -330,8 +343,9 @@ class CustomTrainingBackend:
         try:
             if self.reload_output is not None:
                 self.reload_output()
-            path = os.path.join(self.checkpoint_root, plan["run_id"], "result.json")
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            if not isinstance(plan.get("run_id"), str) or re.fullmatch(r"[a-f0-9]{32}", plan["run_id"]) is None:
+                return None
+            fd = _open_owned_file(self.checkpoint_root, [plan["run_id"], "result.json"])
             with os.fdopen(fd, "rb") as stream:
                 info = os.fstat(stream.fileno())
                 if not stat.S_ISREG(info.st_mode) or not 1 <= info.st_size <= 262144:
@@ -405,8 +419,7 @@ class CustomTrainingBackend:
             raise ValueError("invalid_checkpoint_range")
         if self.reload_output is not None:
             self.reload_output()
-        path = os.path.join(self.checkpoint_root, run_id, "checkpoint", "checkpoint.pt")
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = _open_owned_file(self.checkpoint_root, [run_id, "checkpoint", "checkpoint.pt"])
         with os.fdopen(fd, "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_size != manifest["size_bytes"]:
@@ -429,14 +442,7 @@ class CustomTrainingBackend:
             raise ValueError("invalid_artifact_range")
         if self.reload_output is not None:
             self.reload_output()
-        root = os.path.join(self.checkpoint_root, run_id, "checkpoint")
-        current = root
-        for part in parts[:-1]:
-            current = os.path.join(current, part)
-            if not stat.S_ISDIR(os.lstat(current).st_mode):
-                raise ValueError("invalid_artifact_path")
-        path = os.path.join(root, *parts)
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = _open_owned_file(self.checkpoint_root, [run_id, "checkpoint", *parts])
         with os.fdopen(fd, "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_size != manifest["size_bytes"]:

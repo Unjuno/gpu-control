@@ -118,6 +118,22 @@ export async function loadApprovedTrainingPlan(db, owner, runId, fingerprint) {
   return { ...plan, run_id: runId };
 }
 
+// Only persisted, owner-bound terminal evidence can authorize a read after
+// the provider's shorter-lived journal has expired.
+export async function loadApprovedTrainingResult(db, owner, runId, fingerprint, plan) {
+  const row = await db.prepare(`SELECT fingerprint, dispatch_claimed_at, cleanup_confirmed_at, provider_result_json
+    FROM training_plans WHERE owner_id=? AND id=?`).bind(owner, runId).first();
+  if (!row || row.fingerprint !== fingerprint || row.dispatch_claimed_at == null ||
+      row.cleanup_confirmed_at == null || plan?.execution_kind !== "owner_selected_python") return null;
+  const result = readProviderResult(row.provider_result_json);
+  if (!result || !["succeeded", "failed"].includes(result.state) ||
+      (result.state === "failed" && result.failure_code !== "TRAINING_RUNTIME_LIMIT")) return null;
+  return { owner, run_id: runId, fingerprint, commit: plan.commit, image_id: plan.image_id,
+    state: result.state, cleanup: "confirmed", checkpoint: result.checkpoint,
+    ...(result.failure_code ? { failure_code: result.failure_code } : {}),
+    ...(Array.isArray(result.artifacts) ? { artifacts: result.artifacts } : {}) };
+}
+
 const TERMINAL_TRAINING_STATES = new Set(["succeeded", "failed", "cancelled"]);
 const PERSISTED_PROVIDER_RESULT_FIELDS = ["state", "execution_kind", "exit_code", "gpu_used", "gpu", "checkpoint", "metrics",
   "artifacts", "failure_code", "output", "output_truncated", "steps", "dataset", "run_name",

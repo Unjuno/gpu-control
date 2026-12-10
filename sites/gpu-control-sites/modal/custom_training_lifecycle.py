@@ -4,6 +4,7 @@ The injected validator must verify source, image, quote, budget reservation,
 admission and the signed plan before this module may be used with a provider.
 The store's put(skip_if_exists=True) must be an atomic create operation.
 """
+import hashlib
 import re
 import time
 import uuid
@@ -20,6 +21,77 @@ def _checkpoint_ready(result, checkpoint):
         return False
     return result.get("state") == "succeeded" or (
         result.get("state") == "failed" and result.get("failure_code") == "TRAINING_RUNTIME_LIMIT")
+
+
+def _read_terminal_receipt(backend, owner, action, args):
+    """Read only a D1 terminal receipt carried by the signed Sites channel."""
+    receipt, plan = args.get("approved_result"), args.get("approved_plan")
+    if (not isinstance(receipt, dict) or not isinstance(plan, dict) or
+            set(receipt) - {"owner", "run_id", "fingerprint", "commit", "image_id", "state",
+                            "cleanup", "checkpoint", "failure_code", "artifacts"} or
+            receipt.get("owner") != owner or receipt.get("run_id") != args.get("run_id") or
+            receipt.get("run_id") != plan.get("run_id") or receipt.get("fingerprint") != args.get("plan_fingerprint") or
+            not isinstance(plan.get("commit"), str) or re.fullmatch(r"[a-f0-9]{40}", plan["commit"]) is None or
+            receipt.get("commit") != plan["commit"] or
+            not isinstance(plan.get("image_id"), str) or re.fullmatch(r"im-[A-Za-z0-9]{8,128}", plan["image_id"]) is None or
+            receipt.get("image_id") != plan["image_id"] or receipt.get("cleanup") != "confirmed"):
+        raise ValueError("invalid_terminal_receipt")
+    checkpoint = receipt.get("checkpoint")
+    if (not _checkpoint_ready(receipt, checkpoint) or not isinstance(checkpoint, dict) or
+            checkpoint.get("filename") != "checkpoint.pt" or type(checkpoint.get("size_bytes")) is not int or
+            not 1 <= checkpoint["size_bytes"] <= 1024 ** 3 or not isinstance(checkpoint.get("sha256"), str) or
+            re.fullmatch(r"[a-f0-9]{64}", checkpoint["sha256"]) is None):
+        raise ValueError("invalid_terminal_receipt")
+    if action == "checkpoint":
+        return {"state": "succeeded", "checkpoint_chunk": backend.checkpoint(
+            args["run_id"], checkpoint, args.get("offset"), args.get("max_bytes"))}
+    artifacts = receipt.get("artifacts")
+    if receipt.get("state") != "succeeded" or not isinstance(artifacts, list) or len(artifacts) > 14:
+        raise ValueError("invalid_terminal_receipt")
+    artifact = next((value for value in artifacts if isinstance(value, dict) and
+                     value.get("artifact_id") == args.get("artifact_id")), None)
+    if artifact is None:
+        return {"state": "artifact_not_ready"}
+    # The backend revalidates ID/path, bounds, file type and full SHA-256.
+    return {"state": "succeeded", "artifact_chunk": backend.artifact(
+        args["run_id"], artifact, args.get("offset"), args.get("max_bytes"))}
+
+
+def _recovery_key(key, token):
+    digest = hashlib.sha256((key + ":" + token).encode()).hexdigest()
+    return f"custom-training-recovery:{digest}"
+
+
+def _acquire_lock(store, key, lock, holder_terminal, *, depth=0):
+    """Acquire a lock or recover it through uniquely fenced recovery locks.
+
+    Each recovery lock has its own holder and token. If its holder died,
+    another invocation can recover that lock in exactly the same way. Only
+    the holder of the next-level recovery lock may remove the preceding lock.
+    """
+    if store.put(key, lock, skip_if_exists=True):
+        return True
+    if depth >= 64 or not callable(holder_terminal) or not isinstance(lock.get("holder_id"), str):
+        return False
+    old = store.get(key)
+    if (not isinstance(old, dict) or old.get("owner") != lock["owner"] or
+            old.get("fingerprint") != lock["fingerprint"] or
+            not isinstance(old.get("holder_id"), str) or
+            not isinstance(old.get("token"), str) or re.fullmatch(r"[a-f0-9]{32}", old["token"]) is None or
+            holder_terminal(old["holder_id"]) is not True):
+        return False
+    guard_key = _recovery_key(key, old["token"])
+    guard = {"owner": lock["owner"], "fingerprint": lock["fingerprint"],
+             "holder_id": lock["holder_id"], "token": uuid.uuid4().hex}
+    if not _acquire_lock(store, guard_key, guard, holder_terminal, depth=depth + 1):
+        return False
+    try:
+        if store.get(key) == old:
+            store.pop(key, None)
+    finally:
+        if store.get(guard_key) == guard:
+            store.pop(guard_key, None)
+    return bool(store.put(key, lock, skip_if_exists=True))
 
 
 def dispatch(store, backend, owner, action, args, *, validate, admission_enabled,
@@ -43,6 +115,8 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
     if action in {"checkpoint", "artifact"}:
         # Terminal records are immutable. Reading their private bytes directly
         # avoids placing artifact chunks in Modal's spawned-result store.
+        if args.get("approved_result") is not None:
+            return _read_terminal_receipt(backend, owner, action, args)
         if not isinstance(current, dict) or current.get("terminal") is None:
             return {"state": "checkpoint_not_ready" if action == "checkpoint" else "artifact_not_ready"}
         return _dispatch_locked(store, backend, owner, action, args,
@@ -56,21 +130,8 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
     if intent is not None and intent != identity:
         raise ValueError("run_identity_mismatch")
     lock = {**identity, "holder_id": holder_id, "token": uuid.uuid4().hex}
-    if not store.put(lock_key, lock, skip_if_exists=True):
-        old_lock = store.get(lock_key)
-        if (isinstance(old_lock, dict) and old_lock.get("owner") == owner and
-                old_lock.get("fingerprint") == fingerprint and
-                isinstance(old_lock.get("holder_id"), str) and
-                isinstance(old_lock.get("token"), str) and callable(holder_terminal)):
-            recovery_key = f"custom-training-recovery:{run_id}:{old_lock['token']}"
-            if store.put(recovery_key, identity, skip_if_exists=True):
-                try:
-                    if holder_terminal(old_lock["holder_id"]) is True and store.get(lock_key) == old_lock:
-                        store.pop(lock_key, None)
-                finally:
-                    store.pop(recovery_key, None)
-        if not store.put(lock_key, lock, skip_if_exists=True):
-            return {"state": "cancel_requested" if action == "cancel" else "uncertain"}
+    if not _acquire_lock(store, lock_key, lock, holder_terminal):
+        return {"state": "cancel_requested" if action == "cancel" else "uncertain"}
     try:
         intent = store.get(intent_key)
         if intent is not None and intent != identity:
@@ -89,7 +150,17 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         if callable(set_gpu_start_claim):
             def claim_gpu_start():
                 claim_key = f"custom-training-gpu-claim:{run_id}"
+                record = store.get(key)
+                if (not isinstance(record, dict) or record.get("owner") != owner or
+                        record.get("fingerprint") != fingerprint):
+                    raise ValueError("run_identity_mismatch")
+                if record.get("gpu_start_attempted") is True:
+                    return False
                 if store.put(claim_key, identity, skip_if_exists=True):
+                    # Dict entries expire independently. Persist the one-shot
+                    # fact in the run record before issuing any create RPC;
+                    # losing either write must fail closed.
+                    store.put(key, {**record, "gpu_start_attempted": True})
                     return True
                 if store.get(claim_key) != identity:
                     raise ValueError("run_identity_mismatch")
@@ -101,7 +172,11 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
                 claim = store.get(f"custom-training-gpu-claim:{run_id}")
                 if claim is not None and claim != identity:
                     raise ValueError("run_identity_mismatch")
-                return claim is not None
+                record = store.get(key)
+                if (not isinstance(record, dict) or record.get("owner") != owner or
+                        record.get("fingerprint") != fingerprint):
+                    return True
+                return claim is not None or record.get("gpu_start_attempted") is True
             set_gpu_start_probe(gpu_start_claimed)
         result = _dispatch_locked(store, backend, owner, effective_action, args,
                                   validate=validate, admission_enabled=admission_enabled)
@@ -136,7 +211,8 @@ def _dispatch_locked(store, backend, owner, action, args, *, validate, admission
         if not isinstance(plan, dict) or plan.get("run_id") != run_id:
             raise ValueError("run_identity_mismatch")
         intent = {"owner": owner, "fingerprint": fingerprint, "plan": plan,
-                  "state": "cancel_requested"}
+                  "state": "cancel_requested", "gpu_start_attempted": True,
+                  "stage_create_uncertain": True}
         if store.put(key, intent, skip_if_exists=True):
             record = intent
         else:
@@ -157,6 +233,10 @@ def _dispatch_locked(store, backend, owner, action, args, *, validate, admission
             return {"state": "uncertain"}
         recovered = {"owner": owner, "fingerprint": fingerprint, "plan": plan,
                      "handle": _handle(handle),
+                     # The provider journal may have expired independently of
+                     # D1. Recovery can observe existing resources but cannot
+                     # prove that a GPU was never created for this run.
+                     "gpu_start_attempted": True,
                      "state": "cancel_requested" if action == "cancel" else "running"}
         if store.put(key, recovered, skip_if_exists=True):
             record = recovered
@@ -279,8 +359,12 @@ def _dispatch_locked(store, backend, owner, action, args, *, validate, admission
         # the backend proves the per-run Sandbox and source staging are cleaned.
         if result.get("cleanup") != "confirmed":
             return {"state": "cleanup_pending", "execution_state": result["state"]}
-        store.put(key, {**record, "state": result["state"], "terminal": result})
-        record = {**record, "state": result["state"], "terminal": result}
+        latest = store.get(key)
+        if (not isinstance(latest, dict) or latest.get("owner") != owner or
+                latest.get("fingerprint") != fingerprint or latest.get("plan") != record.get("plan")):
+            raise ValueError("run_identity_mismatch")
+        record = {**latest, "state": result["state"], "terminal": result}
+        store.put(key, record)
     if action == "checkpoint":
         checkpoint = result.get("checkpoint")
         if not _checkpoint_ready(result, checkpoint):
