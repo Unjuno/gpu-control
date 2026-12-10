@@ -697,3 +697,30 @@ def test_invalid_source_token_is_rejected_before_claim_or_provider_call():
                         "owner", "submit", args, validate=lambda *_: None, admission_enabled=True)
     assert response == {"state": "blocked", "reason": "TRAINING_SOURCE_TOKEN_INVALID"}
     assert f"custom-training:{run}" not in store
+
+
+def test_invalid_token_does_not_reject_an_existing_uncertain_dispatch():
+    run, fingerprint = "a" * 32, "b" * 64
+    plan = {"run_id": run}
+    store = Store({f"custom-training:{run}": {"owner": "owner", "fingerprint": fingerprint,
+        "plan": plan, "state": "dispatching"}})
+    args = {"run_id": run, "plan_fingerprint": fingerprint, "plan": plan, "approved_plan": plan,
+            "source_token": "x" * 30 + "\ninvalid", "authorization_expires_at": int(time.time()) + 60}
+    result = dispatch(store, SimpleNamespace(start=lambda *_args, **_kwargs: pytest.fail("must not restart")),
+                      "owner", "submit", args, validate=lambda *_: None, admission_enabled=True)
+    assert result == {"state": "uncertain"}
+    assert store[f"custom-training:{run}"]["state"] == "dispatching"
+
+
+def test_invalid_token_during_an_active_claim_does_not_release_it():
+    run, fingerprint = "a" * 32, "b" * 64
+    plan = {"run_id": run}
+    lock = {"owner": "owner", "fingerprint": fingerprint, "holder_id": "fc-previous", "token": "c" * 32}
+    store = Store({f"custom-training-lock:{run}": lock})
+    args = {"run_id": run, "plan_fingerprint": fingerprint, "plan": plan, "approved_plan": plan,
+            "source_token": "x" * 30 + "\ninvalid", "authorization_expires_at": int(time.time()) + 60}
+    result = dispatch(store, SimpleNamespace(start=lambda *_a, **_k: pytest.fail("must not start")),
+                      "owner", "submit", args, validate=lambda *_: None, admission_enabled=True,
+                      holder_id="fc-current", holder_terminal=lambda _: False)
+    assert result == {"state": "uncertain"}
+    assert store[f"custom-training-lock:{run}"] == lock
