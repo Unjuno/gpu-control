@@ -42,7 +42,7 @@ test("reads a strict experiment manifest at the registered immutable commit", as
   assert.equal(requested[0].url.pathname, "/repos/owner/project/contents/.gpu-control/experiment.json");
   assert.equal(requested[1].url.pathname, "/repos/owner/project/contents/requirements.lock");
   assert.equal(requested[1].url.searchParams.get("ref"), commit);
-  assert.equal(requested[1].options.redirect, "error");
+  assert.equal(requested[1].options.redirect, "manual");
   assert.equal(result.repository, repository);
   assert.equal(result.commit, commit);
   assert.equal(result.execution_available, false);
@@ -85,7 +85,7 @@ test("uses a short-lived GitHub installation token only for the selected reposit
   for (const request of requests) {
     assert.equal(request.url.origin, "https://api.github.com");
     assert.equal(request.options.headers.authorization, `Bearer ${token}`);
-    assert.equal(request.options.redirect, "error");
+    assert.equal(request.options.redirect, "manual");
   }
   assert.equal(JSON.stringify(result).includes(token), false);
 });

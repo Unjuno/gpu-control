@@ -201,7 +201,7 @@ test("existing read-only App installation binds to the authenticated Sites owner
     if (parsed.pathname === "/app/installations/98765") return mockResponse({ id: 98765,
       account: { login: "Unjuno" }, repository_selection: "all", suspended_at: null,
       permissions: { contents: "read", metadata: "read" } });
-    if (parsed.pathname === "/installation/repositories") return mockResponse({ total_count: 2, repositories: [
+    if (parsed.pathname === "/installation/repositories") return mockResponse({ total_count: 2, padding: "x".repeat(140_000), repositories: [
       { id: 7, full_name: "Unjuno/model-as-a-paper", private: false, default_branch: "main" },
       { id: 8, full_name: "Unjuno/private-research", private: true, default_branch: "main" },
     ] });
@@ -290,12 +290,48 @@ test("GitHub App API failures keep safe status classes without returning respons
     await assert.rejects(listGithubAppInstallations(env, { fetchImpl: async () =>
       new Response("sensitive provider response", { status }) }), { message: expected });
   }
+  await assert.rejects(listGithubAppInstallations(env, { fetchImpl: async () =>
+    new Response("rate limited", { status: 403, headers: { "x-ratelimit-remaining": "0" } })
+  }), { message: "GITHUB_APP_RATE_LIMITED" });
   await assert.rejects(listGithubAppInstallations(env, { fetchImpl: async () => {
     throw new TypeError("network failure containing private request details");
   } }), { message: "GITHUB_APP_NETWORK_UNAVAILABLE" });
   await assert.rejects(listGithubAppInstallations(env, { fetchImpl: async () => {
     const error = new Error("request timed out"); error.name = "TimeoutError"; throw error;
   } }), { message: "GITHUB_APP_API_TEMPORARY" });
+});
+
+test("GitHub fetch diagnostics log only a fixed failure category", async () => {
+  const original = console.error;
+  const events = [];
+  console.error = (...args) => events.push(args);
+  try {
+    await assert.rejects(listGithubAppInstallations(env, { fetchImpl: async () => {
+      throw new TypeError("DNS resolve failed; secret-value-must-not-appear");
+    } }), { message: "GITHUB_APP_NETWORK_UNAVAILABLE" });
+    assert.equal(events[0][1].failure_kind, "dns");
+    assert.doesNotMatch(JSON.stringify(events), /secret-value-must-not-appear/);
+  } finally { console.error = original; }
+});
+
+test("GitHub App requests never follow redirects with credentials", async () => {
+  let calls = 0;
+  await assert.rejects(listGithubAppInstallations(env, { fetchImpl: async (_url, options) => {
+    calls += 1;
+    assert.equal(options.redirect, "manual");
+    return new Response(null, { status: 302, headers: { location: "https://example.invalid/" } });
+  } }), { message: "GITHUB_APP_REQUEST_REJECTED" });
+  assert.equal(calls, 1);
+});
+
+test("GitHub OAuth exchange rejects redirects without forwarding credentials", async () => {
+  let calls = 0;
+  await assert.rejects(exchangeGithubOAuthCode(env, "one-time-code", "a".repeat(43), { fetchImpl: async (_url, options) => {
+    calls += 1;
+    assert.equal(options.redirect, "manual");
+    return new Response(null, { status: 302, headers: { location: "https://example.invalid/" } });
+  } }), { message: "GITHUB_APP_REQUEST_REJECTED" });
+  assert.equal(calls, 1);
 });
 
 test("GitHub user-scope pagination stays below the bounded response size for 100 repositories", async () => {

@@ -268,8 +268,8 @@ async function githubApiWithUserToken(path, token, fetchImpl) {
   }
   let response;
   try {
-    response = await fetchImpl(`${API_ORIGIN}${path}`, { method: "GET", redirect: "error",
-      headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`,
+    response = await fetchImpl(`${API_ORIGIN}${path}`, { method: "GET", redirect: "manual",
+      headers: { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites", authorization: `Bearer ${token}`,
         "x-github-api-version": API_VERSION }, signal: AbortSignal.timeout(5_000) });
   } catch { throw new Error("GITHUB_USER_AUTHORIZATION_FAILED"); }
   if (response.status === 401 || response.status === 403) throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED");
@@ -292,7 +292,7 @@ export async function exchangeGithubOAuthCode(env, code, codeVerifier, options =
   const fetchImpl = options.fetchImpl || fetch;
   let response;
   try {
-    response = await fetchImpl("https://github.com/login/oauth/access_token", { method: "POST", redirect: "error",
+    response = await fetchImpl("https://github.com/login/oauth/access_token", { method: "POST", redirect: "manual",
       headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ client_id: env.GITHUB_APP_CLIENT_ID,
         client_secret: env.GITHUB_APP_CLIENT_SECRET, code, redirect_uri: env.GITHUB_APP_OAUTH_CALLBACK_URL,
@@ -315,7 +315,7 @@ export async function exchangeGithubOAuthCode(env, code, codeVerifier, options =
 async function refreshGithubOAuthToken(env, refreshToken, fetchImpl) {
   let response;
   try {
-    response = await fetchImpl("https://github.com/login/oauth/access_token", { method: "POST", redirect: "error",
+    response = await fetchImpl("https://github.com/login/oauth/access_token", { method: "POST", redirect: "manual",
       headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ client_id: env.GITHUB_APP_CLIENT_ID,
         client_secret: env.GITHUB_APP_CLIENT_SECRET, grant_type: "refresh_token", refresh_token: refreshToken }),
@@ -525,16 +525,17 @@ export async function disconnectGithubApp(db, owner) {
   return { connected: false, disconnected: true };
 }
 
-async function githubJson(response) {
+async function githubJson(response, maxBytes = 32_768) {
   if (!response.ok || response.status >= 300) {
     if (response.status === 401) throw new Error("GITHUB_APP_AUTH_REJECTED");
+    if (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0") throw new Error("GITHUB_APP_RATE_LIMITED");
     if (response.status === 403) throw new Error("GITHUB_APP_PERMISSION_OR_RATE_LIMIT");
     if (response.status === 404) throw new Error("GITHUB_APP_RESOURCE_NOT_FOUND");
     if (response.status === 429 || response.status >= 500) throw new Error("GITHUB_APP_API_TEMPORARY");
     throw new Error("GITHUB_APP_REQUEST_REJECTED");
   }
   const bytes = await readBoundedResponseBytes(response, {
-    maxBytes: 32_768,
+    maxBytes,
     tooLargeCode: "GITHUB_APP_API_RESPONSE_INVALID",
     missingBodyCode: "GITHUB_APP_API_RESPONSE_INVALID",
   });
@@ -542,22 +543,40 @@ async function githubJson(response) {
   catch { throw new Error("GITHUB_APP_API_RESPONSE_INVALID"); }
 }
 
+// Only emit fixed labels: exception text can contain URLs or credentials.
+function githubFetchFailureKind(error) {
+  const message = [error?.message, error?.cause?.message].filter((value) => typeof value === "string").join(" ").toLowerCase();
+  if (error?.name === "TimeoutError" || error?.name === "AbortError") return "timeout";
+  if (/different request|different invocation|global scope/.test(message)) return "request_context";
+  if (/redirect/.test(message)) return "redirect";
+  if (/dns|resolve|enotfound/.test(message)) return "dns";
+  if (/certificate|\btls\b|\bssl\b/.test(message)) return "tls";
+  if (/subrequest|limit exceeded|too many requests/.test(message)) return "runtime_limit";
+  if (/disallow|not permitted|blocked|forbidden/.test(message)) return "runtime_denied";
+  if (/invalid url|invalid header|invalid request|unsupported/.test(message)) return "request_invalid";
+  if (/connection|fetch failed|network/.test(message)) return "connection";
+  return "other";
+}
+
 async function appRequest(env, path, { method = "GET", body, fetchImpl = fetch, now } = {}) {
   if (!path.startsWith("/app/") || path.includes("..")) throw new Error("GITHUB_APP_API_FAILED");
   const jwt = await createGithubAppJwt(env, now);
   let response;
   try {
-    response = await fetchImpl(`${API_ORIGIN}${path}`, { method, redirect: "error",
-      headers: { accept: "application/vnd.github+json", authorization: `Bearer ${jwt}`,
+    response = await fetchImpl(`${API_ORIGIN}${path}`, { method, redirect: "manual",
+      headers: { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites", authorization: `Bearer ${jwt}`,
         "x-github-api-version": API_VERSION, ...(body ? { "content-type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(5_000) });
   } catch (error) {
     const reason = error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : "network";
     const operation = path.includes("/access_tokens") ? "create_installation_token"
       : path.includes("?") ? "list_app_installations" : "verify_app_installation";
-    console.error("gpu_control_github_app_request_failed", { operation, reason,
+    const failureKind = githubFetchFailureKind(error);
+    console.error("gpu_control_github_app_request_failed", { operation, reason, failure_kind: failureKind,
       error_name: typeof error?.name === "string" && /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : "unknown" });
-    throw new Error(reason === "timeout" ? "GITHUB_APP_API_TEMPORARY" : "GITHUB_APP_NETWORK_UNAVAILABLE");
+    const failure = new Error(reason === "timeout" ? "GITHUB_APP_API_TEMPORARY" : "GITHUB_APP_NETWORK_UNAVAILABLE");
+    failure.failureKind = failureKind;
+    throw failure;
   }
   return githubJson(response);
 }
@@ -673,11 +692,11 @@ export async function listGithubInstallationRepositories(env, installationId, op
     url.searchParams.set("page", String(page));
     let response;
     try {
-      response = await (options.fetchImpl || fetch)(url, { method: "GET", redirect: "error",
-        headers: { accept: "application/vnd.github+json", authorization: `Bearer ${minted.token}`,
+      response = await (options.fetchImpl || fetch)(url, { method: "GET", redirect: "manual",
+        headers: { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites", authorization: `Bearer ${minted.token}`,
           "x-github-api-version": API_VERSION }, signal: AbortSignal.timeout(5_000) });
     } catch { throw new Error("GITHUB_APP_API_FAILED"); }
-    const result = await githubJson(response);
+    const result = await githubJson(response, 512 * 1024);
     if (!Array.isArray(result?.repositories) || result.repositories.length > 25 ||
         !Number.isSafeInteger(result.total_count) || result.total_count > 500) {
       throw new Error("GITHUB_APP_API_RESPONSE_INVALID");

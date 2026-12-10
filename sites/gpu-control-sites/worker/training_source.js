@@ -55,12 +55,12 @@ function validGithubBranch(branch) {
 // The ChatGPT GitHub connector's OAuth token is not available to this Worker.
 export async function resolvePublicDefaultBranchCommit(repository, fetchImpl = fetch, installationToken = null) {
   const slug = parseTrainingRepository(repository);
-  const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28",
+  const headers = { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites", "x-github-api-version": "2022-11-28",
     ...(installationToken ? { authorization: `Bearer ${installationToken}` } : {}) };
   const request = async (url) => {
     let response;
     try {
-      response = await fetchImpl(url, { method: "GET", headers, redirect: "error",
+      response = await fetchImpl(url, { method: "GET", headers, redirect: "manual",
         signal: AbortSignal.timeout(5_000) });
     } catch {
       throw new Error("TRAINING_GITHUB_LOOKUP_FAILED");
@@ -91,7 +91,7 @@ export async function verifyGithubCommit(repository, commit, fetchImpl = fetch, 
   let response;
   try {
     response = await fetchImpl(`https://api.github.com/repos/${source.repository}/git/commits/${source.commit}`, {
-      method: "GET", redirect: "error", headers: { accept: "application/vnd.github+json",
+      method: "GET", redirect: "manual", headers: { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites",
         "x-github-api-version": "2022-11-28",
         ...(installationToken ? { authorization: `Bearer ${installationToken}` } : {}) },
       signal: AbortSignal.timeout(5_000),
@@ -136,7 +136,7 @@ export async function registerTrainingSource(db, owner, input, { resolveCommit =
   }
   return { schema_version: 2, status: "ok",
     human_summary: executionSpecId
-      ? "MAP-44Mの学習ソースと固定学習設定を登録しました。training_listで実行プロファイルを確認できます。"
+      ? "MAP-44Mの設定済み固定コミットと学習設定を登録しました。既定ブランチの最新コミットとは限りません。training_listで実行プロファイルを確認できます。"
       : resolved.visibility === "public"
         ? "GitHub repositoryの既定ブランチからimmutable commitを固定しました。登録だけでは実行できません。次はtraining_previewで実験契約、GPU、runtime、見積もりをまとめて確認します。"
         : "学習ソースを登録しました。登録だけでは実行できません。次はtraining_previewで実験契約、GPU、runtime、見積もりをまとめて確認します。",

@@ -3,6 +3,16 @@ import test from "node:test";
 
 import { resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";
 
+test("source lookups reject redirects without forwarding repository credentials", async () => {
+  let calls = 0;
+  await assert.rejects(resolvePublicDefaultBranchCommit("owner/project", async (_url, options) => {
+    calls += 1;
+    assert.equal(options.redirect, "manual");
+    return new Response(null, { status: 302, headers: { location: "https://example.invalid/" } });
+  }, "private-token"), { message: "TRAINING_GITHUB_LOOKUP_FAILED" });
+  assert.equal(calls, 1);
+});
+
 test("resolves only a public repository default branch to a pinned immutable commit", async () => {
   const urls = [];
   const fetchImpl = async (url, options) => {
@@ -26,7 +36,7 @@ test("resolves only a public repository default branch to a pinned immutable com
   assert.equal(commitUrl.searchParams.get("per_page"), "1");
   for (const { options } of urls) {
     assert.equal(options.method, "GET");
-    assert.equal(options.redirect, "error");
+    assert.equal(options.redirect, "manual");
     assert.equal(options.headers["x-github-api-version"], "2022-11-28");
   }
 });

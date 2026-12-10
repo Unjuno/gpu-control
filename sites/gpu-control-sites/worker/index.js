@@ -119,7 +119,7 @@ export default {
         <p>Viewing this page does not grant execution authority. Stateful tools require an authenticated, allowlisted Sites owner.</p>
         <p><a href="/health">Service health</a></p>`);
     }
-    if (url.pathname === "/health" && request.method === "GET") return json({ ok: true, service: "gpu-control-sites", storage: !!env.DB });
+    if (url.pathname === "/health" && request.method === "GET") return json({ ok: true, service: "gpu-control-sites", storage: !!env.DB, build: "github-fetch-diagnostic-1" });
     if (url.pathname === "/github/setup") return githubOAuthRoutes.setup(request, env);
     if (url.pathname === "/github/oauth/start") return githubOAuthRoutes.start(request, env);
     if (url.pathname === "/github/oauth/callback") return githubOAuthRoutes.callback(request, env);
