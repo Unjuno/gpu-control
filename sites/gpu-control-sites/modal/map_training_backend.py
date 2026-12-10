@@ -3,9 +3,6 @@ import os
 import re
 import time
 import hashlib
-import json
-import subprocess
-import sys
 
 import modal
 
@@ -30,10 +27,22 @@ LEGACY_FUNCTION_ID = "fu-8YPXrdr9QSf7UBK4859fxd"
 
 
 def _legacy_containers_empty():
-    completed = subprocess.run([sys.executable, "-m", "modal", "container", "list",
-        "--app-id", LEGACY_APP_ID, "--env", "main", "--json"], capture_output=True,
-        timeout=8, check=True)
-    return json.loads(completed.stdout) == []
+    # The Modal CLI's TaskList implementation uses this same pinned-SDK RPC.
+    # Run it through the current container's Modal client; a fresh CLI
+    # subprocess cannot reliably inherit the in-container client session.
+    from modal.client import _Client
+    from modal._utils.async_utils import synchronizer
+    from modal_proto import api_pb2
+
+    async def list_containers():
+        client = await _Client.from_env()
+        response = await client._stub.TaskList(
+            api_pb2.TaskListRequest(environment_name="main", app_id=LEGACY_APP_ID),
+            timeout=8, retry=None,
+        )
+        return not response.tasks
+
+    return synchronizer.create_blocking(list_containers)()
 
 
 def legacy_cleanup_evidence(backend, run_id, fingerprint, record, admission_enabled,
