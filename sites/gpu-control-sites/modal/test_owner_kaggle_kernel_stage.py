@@ -1,0 +1,92 @@
+import ast
+import hashlib
+import json
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from owner_kaggle_kernel_stage import MODULES, stage_owner_kernel
+from owner_source_bundle import build_owner_source_bundle
+from test_owner_source_bundle import repository_with_commit
+
+
+def plan():
+    return dict(owner='example', run_id='a' * 32, accelerator='NvidiaTeslaT4',
+                source_sha256='a' * 64, manifest_sha256='b' * 64, lock_sha256='c' * 64,
+                wheelhouse_sha256='d' * 64, entrypoint='train.py', runtime_seconds=60)
+
+
+def test_kernel_stage_is_private_offline_bound_and_deterministic(tmp_path):
+    first = stage_owner_kernel(tmp_path / 'first', **plan())
+    second = stage_owner_kernel(tmp_path / 'second', **plan())
+    assert first == second
+    script = (tmp_path / 'first' / 'runner.py').read_text()
+    assert script == (tmp_path / 'second' / 'runner.py').read_text()
+    ast.parse(script)
+    metadata = json.loads((tmp_path / 'first' / 'kernel-metadata.json').read_text())
+    assert metadata['is_private'] is True and metadata['enable_internet'] is False
+    assert metadata['dataset_sources'] == ['example/gc-source-' + 'a' * 32]
+    assert first['kernel_id'] == metadata['id']
+    assert all((Path(__file__).parent / name).is_file() for name in MODULES)
+
+
+@pytest.mark.parametrize('change', [
+    {'entrypoint': '../secret.py'}, {'source_sha256': 'bad'}, {'runtime_seconds': 3601},
+    {'run_id': '../other'}, {'entrypoint': 'train.py\nprint(1)'},
+])
+def test_invalid_plan_does_not_create_staging(tmp_path, change):
+    args = {**plan(), **change}
+    with pytest.raises(ValueError):
+        stage_owner_kernel(tmp_path / 'bad', **args)
+    assert not (tmp_path / 'bad').exists()
+
+
+def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path):
+    repo, _, git = repository_with_commit(tmp_path)
+    dataset = tmp_path / 'dataset'
+    dataset.mkdir()
+    wheel = dataset / 'fixture-1.0-py3-none-any.whl'
+    with zipfile.ZipFile(wheel, 'w') as z:
+        z.writestr('fixture/__init__.py', 'VALUE = 42\n')
+        z.writestr('fixture-1.0.dist-info/METADATA', 'Metadata-Version: 2.1\nName: fixture\nVersion: 1.0\n')
+        z.writestr('fixture-1.0.dist-info/WHEEL', 'Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n')
+        z.writestr('fixture-1.0.dist-info/RECORD', '')
+    wheel_sha = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    lock = f'fixture==1.0 --hash=sha256:{wheel_sha}\n'.encode()
+    (repo / 'requirements.lock').write_bytes(lock)
+    (repo / '.gpu-control').mkdir()
+    manifest = {'schema_version': 1, 'task': 'train', 'entrypoint': 'train.py',
+                'python_version': f'{sys.version_info.major}.{sys.version_info.minor}',
+                'dependencies_lock': 'requirements.lock', 'gpu_profiles': ['T4'],
+                'outputs': ['metrics.json', 'checkpoint/checkpoint.pt']}
+    manifest_bytes = json.dumps(manifest).encode()
+    (repo / '.gpu-control' / 'experiment.json').write_bytes(manifest_bytes)
+    (repo / 'train.py').write_text('import os, pathlib, fixture; '
+        'pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"], "checkpoint.pt").write_text(str(fixture.VALUE))\n')
+    git('add', 'train.py', 'requirements.lock', '.gpu-control')
+    git('commit', '-qm', 'output')
+    bundle = build_owner_source_bundle(repo, git('rev-parse', 'HEAD'))
+    (dataset / 'source.zip').write_bytes(bundle['archive'])
+    args = {**plan(), 'source_sha256': bundle['sha256'],
+            'manifest_sha256': hashlib.sha256(manifest_bytes).hexdigest(),
+            'lock_sha256': hashlib.sha256(lock).hexdigest(),
+            'wheelhouse_sha256': hashlib.sha256(wheel_sha.encode()).hexdigest()}
+    stage_owner_kernel(tmp_path / 'kernel', **args)
+    output = tmp_path / 'output'
+    output.mkdir()
+    script = (tmp_path / 'kernel' / 'runner.py').read_text()
+    # Substitute the provider mount paths to test on local CPU; the embedded
+    # worker and plan verification remain unchanged.
+    script = script.replace('/kaggle/input/gc-source-' + 'a' * 32, str(dataset))
+    script = script.replace('/kaggle/working', str(output))
+    runner = tmp_path / 'runner.py'
+    runner.write_text(script)
+    subprocess.run([sys.executable, '-I', str(runner)], cwd=tmp_path, check=True,
+                   capture_output=True, timeout=90)
+    result = json.loads((output / 'gpu-control-result.json').read_text())
+    assert result['state'] == 'succeeded'
+    assert result['gpu_usage_evidence'] == 'unverified'
+    assert (output / 'checkpoint' / 'checkpoint.pt').read_bytes() == b'42'

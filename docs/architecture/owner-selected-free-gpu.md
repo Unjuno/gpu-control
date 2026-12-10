@@ -78,6 +78,15 @@ are not imported by the deployed adapter and do not make either new route
 available. The runner deliberately requires a separately isolated worker and
 does not establish a network, process, GPU or secret boundary itself.
 
+The branch can also generate a private offline Kaggle script containing its
+worker modules and plan-bound input digests. A local CPU test executes that
+generated script against an isolated fixture and checks its checkpoint. The
+result marks GPU usage as unverified: a successful process is not evidence of
+GPU use. Kaggle mount layout, Python dependencies, provider-enforced limits,
+network isolation, secret isolation and live output recovery remain unproven.
+The script reads modules from its enclosing provider image, which must be built
+from the reviewed immutable commit before any submission is enabled.
+
 Explicit provider arguments in the training preview/prepare contract return
 `OWNER_SELECTED_PROVIDER_NOT_READY` for Kaggle and Hugging Face until their
 end-to-end routes exist. The existing provider capability entries describe
