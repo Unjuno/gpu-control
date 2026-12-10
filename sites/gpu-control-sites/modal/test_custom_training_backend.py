@@ -24,6 +24,25 @@ def test_stage_binding_obeys_the_same_wheelhouse_size_limit():
     assert not CustomTrainingBackend._valid_stage_binding({**staged, "wheelhouse_bytes": MAX_WHEELHOUSE_BYTES + 1}, plan)
 
 
+def test_timeout_checkpoint_requires_matching_source_and_a_nonzero_exit():
+    plan = {"run_id": "a" * 32, "commit": "b" * 40, "manifest_sha256": "c" * 64,
+            "lock_sha256": "d" * 64, "gpu": "L4"}
+    checkpoint = {"filename": "checkpoint.pt", "sha256": "e" * 64, "size_bytes": 17}
+    payload = {"run_id": plan["run_id"], "source_sha": plan["commit"],
+        "manifest_sha256": plan["manifest_sha256"], "lock_sha256": plan["lock_sha256"],
+        "gpu_profile": "L4", "state": "failed", "failure_code": "TRAINING_RUNTIME_LIMIT",
+        "checkpoint": checkpoint}
+    backend = CustomTrainingBackend(app=None, image=None, source_volume=None, checkpoint_volume=None,
+        create=None, lookup=None, stage=None)
+    result = backend._terminal_result(payload, plan, exit_code=1, cancel_requested=False, cleanup="confirmed")
+    assert result["state"] == "failed" and result["checkpoint"] == checkpoint
+    for invalid_payload, exit_code in [({**payload, "source_sha": "f" * 40}, 1), (payload, 0),
+                                       ({**payload, "failure_code": "OTHER"}, 1)]:
+        result = backend._terminal_result(invalid_payload, plan, exit_code=exit_code,
+            cancel_requested=False, cleanup="confirmed")
+        assert result["checkpoint"] is None
+
+
 def test_stages_before_creation_and_observes_same_sandbox(tmp_path):
     events = []
     gpu_result = {"state": "succeeded", "run_id": "a" * 32, "source_sha": "b" * 40,

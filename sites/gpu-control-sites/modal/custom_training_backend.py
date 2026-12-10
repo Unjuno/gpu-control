@@ -244,16 +244,20 @@ class CustomTrainingBackend:
                                      log_truncated=log_truncated)
 
     def _terminal_result(self, result, plan, *, exit_code, cancel_requested, cleanup, log_truncated=False):
-        expected = result is not None and (
+        bound = isinstance(result, dict) and (
             result.get("run_id") == plan["run_id"] and
             result.get("source_sha") == plan["commit"] and
             result.get("manifest_sha256") == plan["manifest_sha256"] and
             result.get("lock_sha256") == plan["lock_sha256"] and
-            result.get("gpu_profile") == plan["gpu"] and
+            result.get("gpu_profile") == plan["gpu"])
+        expected = bound and exit_code == 0 and (
             result.get("state") == "succeeded" and result.get("gpu_used") is True and
             self._valid_metrics(result.get("metrics")) and
             self._valid_artifacts(result.get("artifacts")))
-        checkpoint = result.get("checkpoint") if expected else None
+        timeout_recovery = (bound and type(exit_code) is int and exit_code != 0 and not cancel_requested and
+                            result.get("state") == "failed" and
+                            result.get("failure_code") == "TRAINING_RUNTIME_LIMIT")
+        checkpoint = result.get("checkpoint") if expected or timeout_recovery else None
         if (not isinstance(checkpoint, dict) or checkpoint.get("filename") != "checkpoint.pt" or
                 not isinstance(checkpoint.get("sha256"), str) or
                 re.fullmatch(r"[0-9a-f]{64}", checkpoint["sha256"]) is None or
@@ -268,7 +272,7 @@ class CustomTrainingBackend:
                 "artifacts": result.get("artifacts") if expected else [],
                 "cleanup": cleanup,
                 "failure_code": (None if state == "succeeded" else
-                                 result.get("failure_code") if isinstance(result, dict) else
+                                 result.get("failure_code") if bound else
                                  "CUSTOM_TRAINING_RESULT_INVALID"),
                 "output": result.get("output", "") if isinstance(result, dict) else "",
                 "output_truncated": log_truncated or bool(result.get("output_truncated")) if isinstance(result, dict) else log_truncated}

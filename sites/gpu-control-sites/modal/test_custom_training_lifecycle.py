@@ -15,6 +15,24 @@ class Store(dict):
         return True
 
 
+def test_timeout_checkpoint_requires_confirmed_cleanup_and_owner():
+    run, fingerprint = "a" * 32, "b" * 64
+    checkpoint = {"filename": "checkpoint.pt", "sha256": "c" * 64, "size_bytes": 5}
+    result = {"state": "failed", "failure_code": "TRAINING_RUNTIME_LIMIT",
+              "cleanup": "confirmed", "checkpoint": checkpoint}
+    store = Store({f"custom-training:{run}": {"owner": "owner", "fingerprint": fingerprint,
+        "state": "failed", "plan": {"run_id": run}, "handle": "custom-training-" + run, "terminal": result}})
+    backend = SimpleNamespace(checkpoint=lambda run_id, metadata, offset, size: {"verified": True})
+    args = {"run_id": run, "plan_fingerprint": fingerprint, "offset": 0, "max_bytes": 5}
+    response = dispatch(store, backend, "owner", "checkpoint", args, validate=lambda *_: None, admission_enabled=False)
+    assert response == {"state": "succeeded", "checkpoint_chunk": {"verified": True}}
+    with pytest.raises(ValueError, match="run_identity_mismatch"):
+        dispatch(store, backend, "other", "checkpoint", args, validate=lambda *_: None, admission_enabled=False)
+    result["cleanup"] = "pending"
+    assert dispatch(store, backend, "owner", "checkpoint", args, validate=lambda *_: None,
+                    admission_enabled=False) == {"state": "checkpoint_not_ready"}
+
+
 def test_one_start_bound_to_owner_and_cancel_until_terminal():
     run = "a" * 32
     plan = {"run_id": run}

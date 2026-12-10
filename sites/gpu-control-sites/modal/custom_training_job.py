@@ -333,6 +333,8 @@ def run_custom_training(repository, commit, entrypoint, runtime_seconds, checkpo
         result = {**result, "state": "failed"}
         failure_code = "TRAINING_OUTPUT_INVALID"
     state = result["state"]
+    if state == "timeout" and failure_code is None:
+        state, failure_code = "failed", "TRAINING_RUNTIME_LIMIT"
     if state == "succeeded" and not result["gpu_activity_seen"]:
         state, failure_code = "failed", "GPU_ACTIVITY_NOT_OBSERVED"
     return {**result, "state": state, **({"failure_code": failure_code} if failure_code else {}),

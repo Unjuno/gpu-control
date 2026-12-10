@@ -14,6 +14,13 @@ def _handle(value):
     return value
 
 
+def _checkpoint_ready(result, checkpoint):
+    if not isinstance(checkpoint, dict) or result.get("cleanup") != "confirmed":
+        return False
+    return result.get("state") == "succeeded" or (
+        result.get("state") == "failed" and result.get("failure_code") == "TRAINING_RUNTIME_LIMIT")
+
+
 def dispatch(store, backend, owner, action, args, *, validate, admission_enabled):
     run_id = args.get("run_id")
     fingerprint = args.get("plan_fingerprint")
@@ -125,7 +132,7 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         result = record["terminal"]
         if action == "checkpoint":
             checkpoint = result.get("checkpoint")
-            if result.get("state") != "succeeded" or not isinstance(checkpoint, dict):
+            if not _checkpoint_ready(result, checkpoint):
                 return {"state": "checkpoint_not_ready"}
             return {"state": "succeeded", "checkpoint_chunk": backend.checkpoint(
                 run_id, checkpoint, args.get("offset"), args.get("max_bytes"))}
@@ -176,7 +183,7 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         record = {**record, "state": result["state"], "terminal": result}
     if action == "checkpoint":
         checkpoint = result.get("checkpoint")
-        if result.get("state") != "succeeded" or not isinstance(checkpoint, dict):
+        if not _checkpoint_ready(result, checkpoint):
             return {"state": "checkpoint_not_ready"}
         return {"state": "succeeded", "checkpoint_chunk": backend.checkpoint(
             run_id, checkpoint, args.get("offset"), args.get("max_bytes"))}

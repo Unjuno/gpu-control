@@ -87,6 +87,16 @@ def test_training_command_preserves_venv_interpreter_path(tmp_path, monkeypatch)
     assert seen["command"][0] == str(venv_python)
     assert 1 <= seen["runtime"] < 5
     assert seen["command"][0] != os.path.realpath(venv_python)
+    def timed_out(_command, _source, _runtime, **kwargs):
+        (kwargs["checkpoint_dir"] / "checkpoint.pt").write_bytes(b"partial")
+        return {"state": "timeout", "exit_code": -9, "output": "", "output_truncated": False,
+                "gpu_activity_seen": True}
+    monkeypatch.setattr(custom_training_job, "run_command", timed_out)
+    timed = run_custom_training(repo, sha, "train.py", 5, tmp_path / "timed-outputs",
+        expected_manifest_sha256=manifest_digest, dependencies_lock="requirements.lock",
+        expected_lock_sha256=lock_digest, run_id="c" * 32, gpu_profile="L4", drop_privileges=False)
+    assert timed["state"] == "failed" and timed["failure_code"] == "TRAINING_RUNTIME_LIMIT"
+    assert timed["checkpoint"]["sha256"] == hashlib.sha256(b"partial").hexdigest()
 
 
 def test_dependency_timeout_does_not_start_training(tmp_path, monkeypatch):
