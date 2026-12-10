@@ -303,11 +303,11 @@ owner-authorized ChatGPT GPU lifecycle with result and cleanup evidence.
 Sandbox image and prints its immutable Modal image ID after a build. Running it
 requires the project's pinned Modal SDK and an authorized Modal workspace; an
 image build can consume compute. It does not deploy the adapter or start a
-training run. The resulting image supports Python 3.12 only. The current plan
-contract also accepts Python 3.11, so admission must remain disabled until the
-configured image's Python version is checked during planning and independently
-validated at the adapter. Do not reuse the MAP-specific image for this lane
-without verifying its contents.
+training run. The resulting image supports Python 3.12 only. Set
+`OWNER_TRAINING_RUNTIME_PYTHON_VERSION=3.12` alongside its image ID in both
+Sites and the adapter; the plan and adapter reject a different manifest Python
+version. Admission stays disabled until the image, runtime and release gates
+are verified. Do not reuse the MAP-specific image without verifying its contents.
 
 For deployment, build the reviewed MAP source with
 `workloads/map-training/build.sh` and provision the private corpus and

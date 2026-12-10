@@ -74,6 +74,17 @@ test("source contract validates pinned inputs without imposing a provider runtim
   assert.equal("execution_available" in result, false);
 });
 
+test("a manifest cannot run on an image with a different Python version", async () => {
+  const config = { image_id: "im-Abcdefgh1234", python_version: "3.11", hourly_microusd: 400000,
+    staging_hourly_microusd: 200000, quote_expires_at: Math.floor(Date.now() / 1000) + 600,
+    max_runtime_seconds: 600, max_cost_microusd: 250000, monthly_microusd: 30000000 };
+  const result = await readPublicTrainingContract(repository, commit, async (url) =>
+    new URL(url).pathname.endsWith("requirements.lock")
+      ? fileResponse("requirements.lock", lockBytes) : responseFor(manifest), null, config);
+  assert.equal(result.execution_available, false);
+  assert.ok(result.readiness.missing.includes("runtime_python_version_mismatch"));
+});
+
 test("uses a short-lived GitHub installation token only for the selected repository reads", async () => {
   const token = "installation-token-must-not-leak";
   const requests = [];

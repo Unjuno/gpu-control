@@ -260,6 +260,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       lockUnavailable = false;
       installedRepo = "sample-owner/sample-model";
       env.OWNER_TRAINING_RUNTIME_IMAGE_ID = "im-Abcdefgh1234";
+      env.OWNER_TRAINING_RUNTIME_PYTHON_VERSION = "3.12";
       env.OWNER_TRAINING_HOURLY_MICROUSD = "100000";
       env.OWNER_TRAINING_STAGING_HOURLY_MICROUSD = "100000";
       env.OWNER_TRAINING_QUOTE_EXPIRES_AT = String(Math.floor(Date.now() / 1000) + 600);
@@ -283,6 +284,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       assert.ok(!customPlan.next_allowed_actions.includes("training_submit"));
       const adapterProfileFingerprint = await trainingRuntimeProfileFingerprint({
         image_id: env.OWNER_TRAINING_RUNTIME_IMAGE_ID,
+        python_version: env.OWNER_TRAINING_RUNTIME_PYTHON_VERSION,
         hourly_microusd: Number(env.OWNER_TRAINING_HOURLY_MICROUSD),
         staging_hourly_microusd: Number(env.OWNER_TRAINING_STAGING_HOURLY_MICROUSD),
         quote_expires_at: Number(env.OWNER_TRAINING_QUOTE_EXPIRES_AT),

@@ -262,7 +262,7 @@ def _dispatch_custom_training(owner, tool, arguments):
         profile = owner_training_profile_settings(os.environ)
         if candidate.get("execution_kind") != "owner_selected_python":
             raise ValueError("custom_training_execution_kind_invalid")
-        validate_custom_plan(candidate, image_id=profile["image_id"],
+        validate_custom_plan(candidate, image_id=profile["image_id"], python_version=profile["python_version"],
             hourly_microusd=profile["hourly_microusd"],
             quote_expires_at=profile["quote_expires_at"], gpu=candidate.get("gpu"),
             manifest=candidate.get("manifest"), lock_sha256=candidate.get("lock_sha256"),
@@ -703,7 +703,7 @@ async def invoke(tool: str, request: Request):
         "MAP_TRAINING_SOURCE_SHA", "MAP_TRAINING_MODAL_IMAGE_ID", "MAP_TRAINING_IMAGE_DIGEST",
         "MAP_TRAINING_RUNTIME_SECONDS", "MAP_TRAINING_HOURLY_MICROUSD",
         "MAP_TRAINING_QUOTE_EXPIRES_AT", "MAP_TRAINING_ADMISSION_ENABLED",
-        "MAP_TRAINING_CONTROL_PLANE_SHA", "OWNER_TRAINING_RUNTIME_IMAGE_ID",
+        "MAP_TRAINING_CONTROL_PLANE_SHA", "OWNER_TRAINING_RUNTIME_IMAGE_ID", "OWNER_TRAINING_RUNTIME_PYTHON_VERSION",
         "OWNER_TRAINING_HOURLY_MICROUSD", "OWNER_TRAINING_QUOTE_EXPIRES_AT",
         "OWNER_TRAINING_STAGING_HOURLY_MICROUSD",
         "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
