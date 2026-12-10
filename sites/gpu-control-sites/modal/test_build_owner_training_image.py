@@ -31,6 +31,27 @@ def test_image_contains_only_fixed_runtime_files():
                for call in calls[2:])
 
 
+def test_build_targets_existing_main_app_only_after_workspace_check(monkeypatch, tmp_path):
+    calls = []
+    image = SimpleNamespace(build=lambda app: calls.append(("build", app)) or "built")
+    monkeypatch.setattr(builder, "owner_training_image", lambda _modal, source: image)
+    class App:
+        @staticmethod
+        def lookup(name, **kwargs):
+            calls.append(("lookup", name, kwargs))
+            return "existing-app"
+    workspace = SimpleNamespace(name="unjuno", hydrate=lambda: None)
+    modal = SimpleNamespace(App=App, Workspace=SimpleNamespace(from_context=lambda: workspace))
+    assert builder.build_reviewed_image(modal, tmp_path) == "built"
+    assert calls == [("lookup", "gpu-control-provider-adapter",
+                      {"environment_name": "main", "create_if_missing": False}), ("build", "existing-app")]
+    calls.clear()
+    workspace.name = "different-workspace"
+    with pytest.raises(ValueError, match="runtime_image_workspace_mismatch"):
+        builder.build_reviewed_image(modal, tmp_path)
+    assert calls == []
+
+
 def test_build_material_comes_from_exact_commit(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     repo.mkdir()
