@@ -528,6 +528,7 @@ export async function disconnectGithubApp(db, owner) {
 async function githubJson(response) {
   if (!response.ok || response.status >= 300) {
     if (response.status === 401) throw new Error("GITHUB_APP_AUTH_REJECTED");
+    if (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0") throw new Error("GITHUB_APP_RATE_LIMITED");
     if (response.status === 403) throw new Error("GITHUB_APP_PERMISSION_OR_RATE_LIMIT");
     if (response.status === 404) throw new Error("GITHUB_APP_RESOURCE_NOT_FOUND");
     if (response.status === 429 || response.status >= 500) throw new Error("GITHUB_APP_API_TEMPORARY");
@@ -563,7 +564,7 @@ async function appRequest(env, path, { method = "GET", body, fetchImpl = fetch, 
   let response;
   try {
     response = await fetchImpl(`${API_ORIGIN}${path}`, { method, redirect: "manual",
-      headers: { accept: "application/vnd.github+json", authorization: `Bearer ${jwt}`,
+      headers: { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites", authorization: `Bearer ${jwt}`,
         "x-github-api-version": API_VERSION, ...(body ? { "content-type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(5_000) });
   } catch (error) {
