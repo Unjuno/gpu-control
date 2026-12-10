@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+import shutil
 
 import pytest
 
@@ -28,6 +29,7 @@ def test_exact_kernel_is_submitted_at_most_once(tmp_path):
     inputs = args(tmp_path, runner)
     first = submit_owner_kernel(**inputs)
     assert first['state'] == 'submitted' and first['version'] == 1
+    shutil.rmtree(inputs['stage'])
     assert submit_owner_kernel(**inputs) == first
     assert len(calls) == 1 and '--timeout' in calls[0]
 
@@ -56,7 +58,8 @@ def test_submit_refuses_wrong_dataset_or_existing_kernel(tmp_path, preflight):
     else:
         inputs['verify_dataset'] = lambda owner, rid: {'dataset_id': owner + '/gc-source-' + rid,
             'private': preflight != 'public', 'status': 'ready', 'version': 2 if preflight == 'different_version' else 1}
-    assert submit_owner_kernel(**inputs)['state'] == 'uncertain'
+    assert submit_owner_kernel(**inputs)['state'] == 'blocked'
+    assert submit_owner_kernel(**inputs)['state'] == 'blocked'
     assert calls == []
 
 

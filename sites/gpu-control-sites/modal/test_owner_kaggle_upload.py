@@ -1,5 +1,6 @@
 import hashlib
 import json
+import shutil
 from types import SimpleNamespace
 
 import pytest
@@ -46,6 +47,7 @@ def test_upload_is_single_shot_and_requires_private_ready_version(tmp_path):
     inputs = args(tmp_path, runner, verify)
     first = upload_owner_dataset(**inputs)
     assert first['state'] == 'verified'
+    shutil.rmtree(inputs['stage'])
     assert upload_owner_dataset(**inputs) == first
     assert len(calls) == 1 and '--public' not in calls[0]
 
@@ -80,14 +82,14 @@ def test_changed_source_or_plan_cannot_reuse_claim(tmp_path):
     assert upload_owner_dataset(**inputs)['state'] == 'uncertain'
     with pytest.raises(ValueError, match='upload_identity_conflict'):
         upload_owner_dataset(**{**inputs, 'fingerprint': 'c' * 64})
-    (inputs['stage'] / 'source.zip').write_bytes(b'changed')
-    with pytest.raises(ValueError, match='source_bundle_digest_mismatch'):
-        upload_owner_dataset(**inputs)
+    shutil.rmtree(inputs['stage'])
+    assert upload_owner_dataset(**inputs)['state'] == 'uncertain'
 
 
 def test_unknown_file_never_reaches_upload(tmp_path):
     calls = []
     inputs = args(tmp_path, lambda argv: calls.append(argv), lambda *_: None)
     (inputs['stage'] / 'extra.txt').write_text('private data')
-    assert upload_owner_dataset(**inputs)['state'] == 'uncertain'
+    assert upload_owner_dataset(**inputs)['state'] == 'blocked'
+    assert upload_owner_dataset(**inputs)['state'] == 'blocked'
     assert calls == []

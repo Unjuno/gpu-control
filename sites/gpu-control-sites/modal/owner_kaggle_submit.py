@@ -38,41 +38,50 @@ def submit_owner_kernel(*, owner, run_id, fingerprint, accelerator, runtime_seco
             type(runtime_seconds) is not int or not 1 <= runtime_seconds <= 3600 or
             type(dataset_version) is not int or dataset_version < 1):
         raise ValueError('invalid_kernel_binding')
-    stage = Path(stage)
-    if stage.is_symlink() or not stage.is_dir():
-        raise ValueError('invalid_kernel_stage')
-    code = _read_regular(stage / 'runner.py', 2 * 1024 * 1024)
-    metadata_bytes = _read_regular(stage / 'kernel-metadata.json', 8192)
-    try:
-        parsed = json.loads(metadata_bytes)
-    except (ValueError, UnicodeDecodeError) as exc:
-        raise ValueError('invalid_kernel_stage') from exc
-    if parsed != metadata or hashlib.sha256(code).hexdigest() != runner_sha256:
-        raise ValueError('invalid_kernel_stage')
     key = 'owner-kaggle-kernel:' + run_id
     binding = {'kernel_id': metadata['id'], 'fingerprint': fingerprint, 'runner_sha256': runner_sha256,
                'dataset_id': metadata['dataset_sources'][0], 'dataset_version': dataset_version,
                'runtime_seconds': runtime_seconds, 'accelerator': accelerator}
-    inserted = store.put(key, {**binding, 'state': 'claimed'}, skip_if_exists=True)
-    record = {**binding, 'state': 'claimed'} if inserted else store.get(key)
+    record = store.get(key)
+    inserted = False
+    if record is None:
+        stage = Path(stage)
+        if stage.is_symlink() or not stage.is_dir():
+            raise ValueError('invalid_kernel_stage')
+        code = _read_regular(stage / 'runner.py', 2 * 1024 * 1024)
+        metadata_bytes = _read_regular(stage / 'kernel-metadata.json', 8192)
+        try:
+            parsed = json.loads(metadata_bytes)
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise ValueError('invalid_kernel_stage') from exc
+        if parsed != metadata or hashlib.sha256(code).hexdigest() != runner_sha256:
+            raise ValueError('invalid_kernel_stage')
+        inserted = store.put(key, {**binding, 'state': 'claimed'}, skip_if_exists=True)
+        record = {**binding, 'state': 'claimed'} if inserted else store.get(key)
     if not isinstance(record, dict) or any(record.get(k) != v for k, v in binding.items()):
         raise ValueError('kernel_identity_conflict')
     if not inserted:
         if record.get('state') == 'submitted' and type(record.get('version')) is int:
             return {'state': 'submitted', 'kernel_id': metadata['id'], 'version': record['version']}
+        if record.get('state') == 'preflight_blocked':
+            return {'state': 'blocked', 'kernel_id': metadata['id']}
         return {'state': 'uncertain', 'kernel_id': metadata['id']}
+    attempted = False
     try:
         observed = verify_dataset(owner, run_id)
         if (not isinstance(observed, dict) or observed.get('dataset_id') != binding['dataset_id'] or
                 observed.get('private') is not True or observed.get('status') != 'ready' or
                 observed.get('version') != dataset_version or type(observed.get('version')) is not int):
-            return {'state': 'uncertain', 'kernel_id': metadata['id']}
+            store.put(key, {**binding, 'state': 'preflight_blocked'})
+            return {'state': 'blocked', 'kernel_id': metadata['id']}
         if verify_absent(metadata['id']) is not True:
-            return {'state': 'uncertain', 'kernel_id': metadata['id']}
+            store.put(key, {**binding, 'state': 'preflight_blocked'})
+            return {'state': 'blocked', 'kernel_id': metadata['id']}
         with tempfile.TemporaryDirectory(prefix='gpu-control-kaggle-kernel-') as temporary:
             target = Path(temporary)
             (target / 'runner.py').write_bytes(code)
             (target / 'kernel-metadata.json').write_text(json.dumps(metadata, sort_keys=True), encoding='utf-8')
+            attempted = True
             result = runner(('kaggle', 'kernels', 'push', '-p', temporary, '--accelerator', accelerator,
                              '--timeout', str(runtime_seconds)))
         if result.returncode != 0:
@@ -83,5 +92,11 @@ def submit_owner_kernel(*, owner, run_id, fingerprint, accelerator, runtime_seco
             return {'state': 'uncertain', 'kernel_id': metadata['id']}
         store.put(key, {**binding, 'state': 'submitted', 'version': 1})
     except Exception:
+        if not attempted:
+            try:
+                store.put(key, {**binding, 'state': 'preflight_blocked'})
+                return {'state': 'blocked', 'kernel_id': metadata['id']}
+            except Exception:
+                pass
         return {'state': 'uncertain', 'kernel_id': metadata['id']}
     return {'state': 'submitted', 'kernel_id': metadata['id'], 'version': 1}
