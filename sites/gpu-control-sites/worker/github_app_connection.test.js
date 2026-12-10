@@ -290,6 +290,9 @@ test("GitHub App API failures keep safe status classes without returning respons
     await assert.rejects(listGithubAppInstallations(env, { fetchImpl: async () =>
       new Response("sensitive provider response", { status }) }), { message: expected });
   }
+  await assert.rejects(listGithubAppInstallations(env, { fetchImpl: async () =>
+    new Response("rate limited", { status: 403, headers: { "x-ratelimit-remaining": "0" } })
+  }), { message: "GITHUB_APP_RATE_LIMITED" });
   await assert.rejects(listGithubAppInstallations(env, { fetchImpl: async () => {
     throw new TypeError("network failure containing private request details");
   } }), { message: "GITHUB_APP_NETWORK_UNAVAILABLE" });
@@ -314,6 +317,16 @@ test("GitHub fetch diagnostics log only a fixed failure category", async () => {
 test("GitHub App requests never follow redirects with credentials", async () => {
   let calls = 0;
   await assert.rejects(listGithubAppInstallations(env, { fetchImpl: async (_url, options) => {
+    calls += 1;
+    assert.equal(options.redirect, "manual");
+    return new Response(null, { status: 302, headers: { location: "https://example.invalid/" } });
+  } }), { message: "GITHUB_APP_REQUEST_REJECTED" });
+  assert.equal(calls, 1);
+});
+
+test("GitHub OAuth exchange rejects redirects without forwarding credentials", async () => {
+  let calls = 0;
+  await assert.rejects(exchangeGithubOAuthCode(env, "one-time-code", "a".repeat(43), { fetchImpl: async (_url, options) => {
     calls += 1;
     assert.equal(options.redirect, "manual");
     return new Response(null, { status: 302, headers: { location: "https://example.invalid/" } });
