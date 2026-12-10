@@ -1,7 +1,7 @@
 import { prepareTrainingPlan } from "./training_prepare.js";
 import { previewTrainingPlan } from "./training_preview.js";
 import { submitTrainingPlan } from "./training_submit.js";
-import { loadApprovedTrainingPlan, loadApprovedTrainingResult, persistTrainingProviderObservation, persistTrainingTerminalResult, trainingPlanState } from "./training_plan_state.js";
+import { loadApprovedTrainingPlan, loadApprovedTrainingResult, persistTrainingProviderObservation, persistTrainingTerminalResult, recordLegacyCleanupEvidence, trainingPlanState } from "./training_plan_state.js";
 import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, registerTrainingSource,
@@ -91,18 +91,27 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     if (state === "succeeded" && Array.isArray(remote.artifacts) && remote.artifacts.length > 0) {
       nextActions.push("training_artifact");
     }
-    const cleanupConfirmed = ["succeeded", "failed", "cancelled"].includes(state) &&
+    let cleanupConfirmed = ["succeeded", "failed", "cancelled"].includes(state) &&
       (remote?.cleanup_state === "confirmed" || remote?.cleanup === "confirmed");
+    if (remote?.legacy_cleanup_evidence) {
+      cleanupConfirmed = cleanupConfirmed && knownTerminal && local.machine_state.state === state &&
+        await recordLegacyCleanupEvidence(env.DB, owner, args.run_id, local.machine_state.plan_fingerprint,
+          remote.legacy_cleanup_evidence, observedAt);
+    }
     if (["succeeded", "failed", "cancelled"].includes(state) && !cleanupConfirmed) nextActions.push("training_status");
     const persistedResult = ["succeeded", "failed", "cancelled"].includes(state) ? { ...remote,
       execution_kind: local.machine_state.execution_kind || "map_training",
       cleanup: cleanupConfirmed ? "confirmed" : "unknown" } : null;
-    if (persistedResult) await persistTrainingTerminalResult(env.DB, owner, args.run_id,
-      local.machine_state.plan_fingerprint, persistedResult, observedAt);
+    if (persistedResult && !await persistTrainingTerminalResult(env.DB, owner, args.run_id,
+      local.machine_state.plan_fingerprint, persistedResult, observedAt) && cleanupConfirmed) {
+      throw new Error("TRAINING_CLEANUP_PERSIST_FAILED");
+    }
+    const { legacy_cleanup_evidence: _internalEvidence, cleanup_state: _remoteCleanup,
+      cleanup: _remoteCleanupAlias, ...publicRemote } = remote;
     return { ...local, human_summary: adapterOutcomeUnknown
         ? "Modalの実行結果を確定できないため、provider resource・cleanup状態は不明です。二重実行を避けて同じrunの照合を続けます。"
         : "Modalの学習実行状態です。",
-      machine_state: { ...local.machine_state, ...remote, state, observed_at: observedAt,
+      machine_state: { ...local.machine_state, ...publicRemote, state, observed_at: observedAt,
         ...(adapterOutcomeUnknown ? { provider_resource_created: "unknown", cleanup_state: "unknown" } : {}),
         ...(cleanupConfirmed ? { cleanup_state: "confirmed" } : {}) },
       next_allowed_actions: nextActions,

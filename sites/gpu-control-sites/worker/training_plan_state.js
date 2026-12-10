@@ -223,3 +223,33 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
     .bind(json, result.cleanup === "confirmed" ? now : null, owner, runId, fingerprint, json).run();
   return (saved?.meta?.changes ?? saved?.changes ?? 0) > 0;
 }
+
+// Only these reviewed pre-receipt runs are eligible. The adapter has already
+// bound the request to the owner, run and fingerprint before observing Modal.
+const LEGACY_MAP_BINDINGS = new Map([
+  ["883d04c4476407d3805398401e275e010eaf23e8d15b6fc2f26eb7269cf13473", "95440cc402327e2de5d50ca8cd56665282d5a09fd5e8fbb50fc17f5f259cb677"],
+  ["af018bf7bcb17369281b5631d2c1e4c56af386e0b8d52a8f608716cbf1e0bc0b", "87e47b9a2fe2d4eae4be4491f2bf25780b6cc454d90462fc2a61db8bf851c741"],
+  ["feaf8210d0481591d475881e330d1255f3dbbed98131bb120d42957b9e4cd903", "98a0b53583b2f3021055b2989fbe2908c7dc8ae64ab1dc882e58d3aa34b28503"],
+  ["4362be406a4d63ada33a79acdbc2b84f1c23d4d3250aad8c301fa4c262455805", "23ac7620e0abdda6c059b6ae1a0602514c1db8e4dbd0cc99a0db166bda35275d"],
+]);
+
+export async function recordLegacyCleanupEvidence(db, owner, runId, fingerprint, evidence, now) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${runId}:${fingerprint}`));
+  const binding = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (!LEGACY_MAP_BINDINGS.has(binding) || !evidence || evidence.kind !== "legacy_map_terminal_idle_v1" ||
+      evidence.app_id !== "ap-51xbjlrZ5sK3IcfLp2kGVl" || evidence.function_id !== "fu-8YPXrdr9QSf7UBK4859fxd" ||
+      evidence.call_id_sha256 !== LEGACY_MAP_BINDINGS.get(binding) || !Number.isInteger(evidence.observed_at) ||
+      evidence.observed_at > now || evidence.observed_at < now - 30 ||
+      [evidence.backlog, evidence.runners, evidence.running_inputs, evidence.app_containers].some((n) => n !== 0) ||
+      evidence.historical_versions !== "unavailable") return false;
+  const bounded = { kind: evidence.kind, observed_at: evidence.observed_at, app_id: evidence.app_id,
+    function_id: evidence.function_id, call_id_sha256: evidence.call_id_sha256, backlog: 0, runners: 0,
+    running_inputs: 0, app_containers: 0, historical_versions: "unavailable" };
+  const saved = await db.prepare(`INSERT OR IGNORE INTO legacy_map_cleanup_evidence
+    (owner_id, run_id, fingerprint, observed_at, evidence_json)
+    SELECT owner_id, id, fingerprint, ?, ? FROM training_plans
+    WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
+      AND cleanup_confirmed_at IS NULL AND provider_result_json IS NOT NULL`)
+    .bind(evidence.observed_at, JSON.stringify(bounded), owner, runId, fingerprint).run();
+  return (saved?.meta?.changes ?? saved?.changes ?? 0) > 0;
+}
