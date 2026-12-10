@@ -81,3 +81,15 @@ def test_stage_sandbox_is_cpu_bounded_and_keeps_token_out_of_gpu_plan():
         expected_manifest_sha256="c" * 64, expected_lock_sha256="d" * 64,
         lock_path="requirements.lock")
     assert all("TOKEN" not in key for key in gpu_options["env"])
+
+
+def test_stage_accepts_long_github_installation_jwt_and_rejects_control_characters():
+    plan = {"run_id": "a" * 32, "repository": "owner/project", "commit": "b" * 40}
+    token = "ghs_123_" + "a" * 250 + "." + "b" * 250 + "." + "c" * 120
+    _, options = create_training_stage_sandbox(plan, app=None, image=None, source_volume=Volume(),
+        checkpoint_volume=Volume(), create=lambda *args, **kwargs: (args, kwargs), source_token=token)
+    assert options["env"]["GPU_CONTROL_SOURCE_TOKEN"] == token
+    for bad in ("x" * 30 + "\r\ninjected", "x" * 4097):
+        with pytest.raises(ValueError, match="invalid_source_token"):
+            create_training_stage_sandbox(plan, app=None, image=None, source_volume=Volume(),
+                checkpoint_volume=Volume(), create=lambda *a, **k: pytest.fail("must not create"), source_token=bad)

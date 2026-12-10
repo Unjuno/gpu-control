@@ -654,6 +654,13 @@ export async function connectOwnedGithubAppInstallation(env, db, owner, options 
     repository_selection: installation.repository_selection, repository_count: repositories.length };
 }
 
+function validInstallationToken(token) {
+  // Treat GitHub's token as opaque. New installation tokens can be longer
+  // than 512 characters and contain dots; control bytes are never valid in a
+  // credential forwarded in an HTTP header.
+  return typeof token === "string" && token.length > 0 && token.length <= 4096 && /^[\x21-\x7e]+$/.test(token);
+}
+
 export async function createGithubInstallationToken(env, installationId, repository, options = {}) {
   if (!validInstallationId(installationId) || typeof repository !== "string" ||
       !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9_.-]{1,100}$/.test(repository)) {
@@ -664,7 +671,7 @@ export async function createGithubInstallationToken(env, installationId, reposit
       permissions: { contents: "read", metadata: "read" } },
   });
   const expires = Date.parse(result?.expires_at);
-  if (typeof result?.token !== "string" || result.token.length > 512 ||
+  if (!validInstallationToken(result?.token) ||
       !Number.isFinite(expires) || expires <= Date.now() ||
       !validReadOnlyPermissions(result.permissions) ||
       !Array.isArray(result.repositories) || result.repositories.length !== 1 ||
@@ -680,7 +687,7 @@ export async function listGithubInstallationRepositories(env, installationId, op
     ...options, method: "POST", body: { permissions: { contents: "read", metadata: "read" } },
   });
   const tokenExpires = Date.parse(minted?.expires_at);
-  if (typeof minted?.token !== "string" || minted.token.length > 512 ||
+  if (!validInstallationToken(minted?.token) ||
       !Number.isFinite(tokenExpires) || tokenExpires <= Date.now() ||
       !validReadOnlyPermissions(minted.permissions)) {
     throw new Error("GITHUB_INSTALLATION_TOKEN_SCOPE_INVALID");

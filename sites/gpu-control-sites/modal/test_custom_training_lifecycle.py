@@ -665,3 +665,23 @@ def test_gpu_start_flag_survives_immediate_terminal_observation():
         validate=lambda *_: None, admission_enabled=True)
     assert result['state'] == 'succeeded'
     assert store[f'custom-training:{run}']['gpu_start_attempted'] is True
+
+
+def test_github_installation_jwt_passes_lifecycle_and_stage_once():
+    from custom_training_sandbox import create_training_stage_sandbox
+    run, fingerprint = "a" * 32, "b" * 64
+    plan = {"run_id": run, "repository": "owner/project", "commit": "c" * 40}
+    token = "ghs_123_" + "a" * 160 + "." + "b" * 160 + "." + "c" * 70
+    calls = []
+    def start(value, source_token=None):
+        create_training_stage_sandbox(value, app=None, image=None, source_volume=None, checkpoint_volume=None,
+            source_token=source_token, create=lambda *args, **kwargs: calls.append(kwargs))
+        return "custom-training-" + run
+    args = {"run_id": run, "plan_fingerprint": fingerprint, "plan": plan, "approved_plan": plan,
+            "source_token": token, "authorization_expires_at": int(time.time()) + 60}
+    store = Store()
+    result = dispatch(store, SimpleNamespace(start=start), "owner", "submit", args,
+                      validate=lambda *_: None, admission_enabled=True)
+    assert result == {"state": "staging"} and len(calls) == 1
+    assert token not in repr(store)
+    assert calls[0]["env"]["GPU_CONTROL_SOURCE_TOKEN"] == token
