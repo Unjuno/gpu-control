@@ -1,4 +1,5 @@
 from pathlib import Path
+import inspect
 import subprocess
 from types import SimpleNamespace
 
@@ -50,6 +51,14 @@ def test_build_targets_existing_main_app_only_after_workspace_check(monkeypatch,
     with pytest.raises(ValueError, match="runtime_image_workspace_mismatch"):
         builder.build_reviewed_image(modal, tmp_path)
     assert calls == []
+
+
+def test_builder_calls_match_the_pinned_modal_sdk():
+    modal = pytest.importorskip("modal")
+    inspect.signature(modal.Image.build).bind(object(), object())
+    inspect.signature(modal.App.lookup).bind("gpu-control-provider-adapter",
+                                             environment_name="main", create_if_missing=False)
+    assert callable(modal.Workspace.from_context)
 
 
 def test_build_material_comes_from_exact_commit(tmp_path, monkeypatch):
