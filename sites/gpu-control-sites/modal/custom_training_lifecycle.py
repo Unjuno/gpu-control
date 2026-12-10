@@ -7,6 +7,7 @@ The store's put(skip_if_exists=True) must be an atomic create operation.
 import hashlib
 import re
 import time
+from custom_training_fetch import valid_source_token
 import uuid
 
 
@@ -250,8 +251,10 @@ def _dispatch_locked(store, backend, owner, action, args, *, validate, admission
             return {"state": "blocked", "reason": "TRAINING_ADMISSION_DISABLED"}
         plan, expiry = args.get("plan"), args.get("authorization_expires_at")
         source_token = args.get("source_token")
-        if source_token is not None and (not isinstance(source_token, str) or not 20 <= len(source_token) <= 512):
-            raise ValueError("invalid_source_token")
+        if source_token is not None and not valid_source_token(source_token):
+            # This rejection is before the durable claim and before any
+            # Sandbox create call, so the Site can safely release admission.
+            return {"state": "blocked", "reason": "TRAINING_SOURCE_TOKEN_INVALID"}
         now = int(time.time())
         approved_plan = args.get("approved_plan")
         if (not isinstance(plan, dict) or not isinstance(approved_plan, dict) or

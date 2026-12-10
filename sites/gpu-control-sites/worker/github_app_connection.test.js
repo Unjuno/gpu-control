@@ -729,3 +729,32 @@ test("installation repository listing keeps response pages bounded for large acc
     "?per_page=25&page=1", "?per_page=25&page=2", "?per_page=25&page=3",
   ]);
 });
+
+test("installation tokens support current long opaque JWT format without weakening scope", async () => {
+  const longToken = `ghs_12345_${"a".repeat(250)}.${"b".repeat(250)}.${"c".repeat(120)}`;
+  const fixture = (token) => async () => mockResponse({ token, expires_at: new Date(Date.now() + 60_000).toISOString(),
+    permissions: { contents: "read", metadata: "read" }, repositories: [{ full_name: "Unjuno/model-as-a-paper" }] });
+  assert.equal((await createGithubInstallationToken(env, "98765", "Unjuno/model-as-a-paper", {
+    fetchImpl: fixture(longToken),
+  })).token, longToken);
+  for (const bad of ["x".repeat(19) + "\r\nX-Injected: value", "x".repeat(4097)]) {
+    await assert.rejects(createGithubInstallationToken(env, "98765", "Unjuno/model-as-a-paper", {
+      fetchImpl: fixture(bad),
+    }), { message: "GITHUB_INSTALLATION_TOKEN_SCOPE_INVALID" });
+  }
+});
+
+test("installation token diagnostic never logs the credential", async () => {
+  const token = `ghs_123_${"a".repeat(200)}.${"b".repeat(200)}.signature`;
+  const logs = [];
+  const original = console.info;
+  console.info = (...values) => logs.push(values);
+  try {
+    await createGithubInstallationToken(env, "98765", "Unjuno/model-as-a-paper", {
+      fetchImpl: async () => mockResponse({ token, expires_at: new Date(Date.now() + 60_000).toISOString(),
+        permissions: { contents: "read", metadata: "read" }, repositories: [{ full_name: "Unjuno/model-as-a-paper" }] }),
+    });
+    assert.deepEqual(logs, [["gpu_control_installation_token_legacy_transport", { compatible: false }]]);
+    assert.equal(JSON.stringify(logs).includes(token), false);
+  } finally { console.info = original; }
+});

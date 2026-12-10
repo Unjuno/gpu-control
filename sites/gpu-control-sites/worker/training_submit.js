@@ -201,7 +201,7 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
       ...(sourceToken ? { source_token: sourceToken } : {}),
     });
     if (response?.state === "blocked" &&
-        ["TRAINING_ADMISSION_DISABLED", "TRAINING_AUTHORIZATION_EXPIRED"].includes(response.reason)) {
+        ["TRAINING_ADMISSION_DISABLED", "TRAINING_AUTHORIZATION_EXPIRED", "TRAINING_SOURCE_TOKEN_INVALID"].includes(response.reason)) {
       await env.DB.prepare(`UPDATE training_plans SET dispatch_rejection=?
         WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL`)
         .bind(response.reason, owner, runId, fingerprint).run();

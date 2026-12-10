@@ -11,6 +11,14 @@ import subprocess
 from pathlib import Path
 
 
+def valid_source_token(value):
+    # GitHub installation tokens are opaque and may contain dots and exceed
+    # 512 characters. Reject whitespace/control bytes before using an HTTP
+    # header; never log or parse the credential.
+    return (isinstance(value, str) and 20 <= len(value) <= 4096 and
+            all(0x21 <= ord(char) <= 0x7e for char in value))
+
+
 def fetch_public_commit(repository, commit, destination, *, timeout=120, source_token=None, _run=subprocess.run):
     if (not isinstance(repository, str) or
             re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", repository) is None or
@@ -27,8 +35,7 @@ def fetch_public_commit(repository, commit, destination, *, timeout=120, source_
            "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
            "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": "https", "LC_ALL": "C"}
     if source_token is not None:
-        if not isinstance(source_token, str) or not 20 <= len(source_token) <= 512 or \
-                any(not (char.isascii() and (char.isalnum() or char in "_-")) for char in source_token):
+        if not valid_source_token(source_token):
             raise ValueError("invalid_source_token")
         # Git reads the exact-repository credential from its environment-based
         # config. The token is absent from argv, files, logs, the run plan and

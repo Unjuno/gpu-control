@@ -40,3 +40,22 @@ def test_fetch_failure_removes_partial_store(tmp_path):
     with pytest.raises(subprocess.TimeoutExpired):
         fetch_public_commit("owner/project", "a" * 40, tmp_path / "objects", _run=fail)
     assert not (tmp_path / "objects").exists()
+
+
+def test_long_installation_token_is_only_in_private_header_environment(tmp_path):
+    import base64
+    from types import SimpleNamespace
+    sha = "a" * 40
+    token = "ghs_123_" + "x" * 260 + "." + "y" * 260 + ".signature"
+    invocations = []
+    def fake_run(args, **kwargs):
+        invocations.append((args, kwargs))
+        return SimpleNamespace(stdout=(sha + "\n").encode())
+    result = fetch_public_commit("owner/project", sha, tmp_path / "objects", source_token=token, _run=fake_run)
+    assert result["commit"] == sha
+    assert len(invocations) == 3
+    for args, kwargs in invocations:
+        assert token not in " ".join(args)
+        header = kwargs["env"]["GIT_CONFIG_VALUE_0"]
+        assert base64.b64decode(header.split()[-1]).decode() == "x-access-token:" + token
+        assert kwargs["stderr"] is subprocess.DEVNULL

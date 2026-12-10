@@ -776,11 +776,11 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       approved_plan: rejectedPlan.approved_plan };
     env.MAP_TRAINING_MONTHLY_MICROUSD = "400000";
     const rejected = await submitTrainingPlan(env, "test-owner", rejectedArgs,
-      async () => ({ state: "blocked", reason: "TRAINING_ADMISSION_DISABLED" }), () => true);
-    assert.equal(rejected.blocking_reason, "TRAINING_ADMISSION_DISABLED");
+      async () => ({ state: "blocked", reason: "TRAINING_SOURCE_TOKEN_INVALID" }), () => true);
+    assert.equal(rejected.blocking_reason, "TRAINING_SOURCE_TOKEN_INVALID");
     const rejectedStatus = await call("test-owner", "training_status", { run_id: rejectedArgs.run_id });
     assert.equal(rejectedStatus.machine_state.state, "blocked");
-    assert.equal(rejectedStatus.machine_state.reason, "TRAINING_ADMISSION_DISABLED");
+    assert.equal(rejectedStatus.machine_state.reason, "TRAINING_SOURCE_TOKEN_INVALID");
     assert.deepEqual(rejectedStatus.next_allowed_actions, []);
     assert.equal((await call("other-owner", "training_status",
       { run_id: submission.run_id })).error, "SITE_USER_NOT_AUTHORIZED");

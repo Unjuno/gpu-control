@@ -5,6 +5,7 @@ current price and budget, trusted image identity, and source staging. This
 module deliberately accepts no credentials and creates no public endpoint.
 """
 import re
+from custom_training_fetch import valid_source_token
 
 from custom_training_plan import validate_custom_command
 
@@ -62,8 +63,7 @@ def create_training_stage_sandbox(plan, *, app, image, source_volume, checkpoint
             re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", plan["repository"]) is None or
             not isinstance(plan.get("commit"), str) or re.fullmatch(r"[0-9a-f]{40}", plan["commit"]) is None):
         raise ValueError("invalid_stage_plan")
-    if source_token is not None and (not isinstance(source_token, str) or not 20 <= len(source_token) <= 512 or
-            any(not (char.isascii() and (char.isalnum() or char in "_-")) for char in source_token)):
+    if source_token is not None and not valid_source_token(source_token):
         raise ValueError("invalid_source_token")
     env = {"GPU_CONTROL_REPOSITORY": plan["repository"], "GPU_CONTROL_COMMIT": plan["commit"],
            "GPU_CONTROL_RUN_ID": plan["run_id"]}
