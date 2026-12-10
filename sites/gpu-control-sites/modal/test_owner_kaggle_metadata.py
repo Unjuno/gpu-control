@@ -1,6 +1,6 @@
 import pytest
 
-from owner_kaggle_metadata import make_owner_kaggle_metadata
+from owner_kaggle_metadata import make_owner_kaggle_metadata, make_owner_dataset_metadata
 
 
 def test_kernel_is_private_offline_and_bound_to_run_dataset():
@@ -13,6 +13,10 @@ def test_kernel_is_private_offline_and_bound_to_run_dataset():
     assert value['enable_gpu'] is True
     assert value['code_file'] == 'runner.py'
     assert value['competition_sources'] == [] and value['kernel_sources'] == []
+    dataset = make_owner_dataset_metadata('example-user', run_id)
+    assert dataset['id'] == value['dataset_sources'][0]
+    assert dataset['licenses'] == [{'name': 'unknown'}]
+    assert 'source.zip' not in str(dataset)
 
 
 @pytest.mark.parametrize('owner, run_id, gpu', [
