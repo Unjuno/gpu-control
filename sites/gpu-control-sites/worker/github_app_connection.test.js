@@ -311,6 +311,16 @@ test("GitHub fetch diagnostics log only a fixed failure category", async () => {
   } finally { console.error = original; }
 });
 
+test("GitHub App requests never follow redirects with credentials", async () => {
+  let calls = 0;
+  await assert.rejects(listGithubAppInstallations(env, { fetchImpl: async (_url, options) => {
+    calls += 1;
+    assert.equal(options.redirect, "manual");
+    return new Response(null, { status: 302, headers: { location: "https://example.invalid/" } });
+  } }), { message: "GITHUB_APP_REQUEST_REJECTED" });
+  assert.equal(calls, 1);
+});
+
 test("GitHub user-scope pagination stays below the bounded response size for 100 repositories", async () => {
   const db = database();
   const intent = await createGithubInstallationUrl(db, "site-owner", env.GITHUB_APP_SLUG, 1_800_000_000);

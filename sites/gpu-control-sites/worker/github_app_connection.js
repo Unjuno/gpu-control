@@ -562,7 +562,7 @@ async function appRequest(env, path, { method = "GET", body, fetchImpl = fetch, 
   const jwt = await createGithubAppJwt(env, now);
   let response;
   try {
-    response = await fetchImpl(`${API_ORIGIN}${path}`, { method, redirect: "error",
+    response = await fetchImpl(`${API_ORIGIN}${path}`, { method, redirect: "manual",
       headers: { accept: "application/vnd.github+json", authorization: `Bearer ${jwt}`,
         "x-github-api-version": API_VERSION, ...(body ? { "content-type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(5_000) });
