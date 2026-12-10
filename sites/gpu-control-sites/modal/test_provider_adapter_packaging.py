@@ -200,7 +200,7 @@ def test_image_allowlist_excludes_untracked_secrets_and_covers_imports() -> None
 
 def test_owner_kaggle_components_and_transitive_imports_are_packaged() -> None:
     graph = _modal_import_graph(ADAPTER.parent)
-    pending = ["owner_kaggle_operations", "owner_kaggle_assembly", "owner_kaggle_provider"]
+    pending = ["owner_kaggle_operations", "owner_kaggle_live_readback", "owner_kaggle_assembly", "owner_kaggle_provider"]
     reachable = set()
     while pending:
         name = pending.pop()
@@ -231,7 +231,7 @@ def test_provider_adapter_imports_with_no_local_credentials(tmp_path: Path) -> N
     empty_cwd.mkdir()
     env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "PYTHONPATH": str(snapshot)}
     subprocess.run([sys.executable, "-c", "import provider_adapter, owner_kaggle_input, "
-                    "owner_kaggle_operations, owner_kaggle_assembly, owner_kaggle_provider; "
+                    "owner_kaggle_operations, owner_kaggle_live_readback, owner_kaggle_assembly, owner_kaggle_provider; "
                     "assert provider_adapter.MODAL_ROOT.is_dir()"],
                    cwd=empty_cwd, env=env, stdin=subprocess.DEVNULL,
                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=True)

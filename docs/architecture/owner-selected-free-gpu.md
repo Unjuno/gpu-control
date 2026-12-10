@@ -110,7 +110,9 @@ and a dataset-version dependency. A draft dispatcher compares verified input
 and runner hashes against its bound resource descriptor; archive and kernel
 verification currently use injected download/status callbacks. A local
 composition test exercises upload, provider readback and recovery with fake
-callbacks. These pieces are not wired to real provider calls or deployed.
+callbacks. Readback helpers now construct the official Kaggle SDK calls with
+explicit versions, but only fake SDK responses have been tested. These pieces
+are not wired to live provider calls or deployed.
 Cooperative deadlines do not
 replace a hard timeout on downloads, decompression and provider callbacks.
 A cancellation can arrive after the send fence and before the
