@@ -2,6 +2,10 @@
 import os
 import re
 import time
+import hashlib
+import json
+import subprocess
+import sys
 
 import modal
 
@@ -12,6 +16,70 @@ from map_training_job import validate_map_plan
 APP_NAME = "gpu-control-map-training"
 FUNCTION_NAME = "train_map"
 CALL_ID = re.compile(r"^fc-[A-Za-z0-9]{8,128}$")
+
+# These four terminal records predate cleanup receipts. This reviewed cohort is
+# intentionally finite; no later run can qualify for this recovery path.
+LEGACY_RUN_BINDINGS = {
+    "883d04c4476407d3805398401e275e010eaf23e8d15b6fc2f26eb7269cf13473": ("95440cc402327e2de5d50ca8cd56665282d5a09fd5e8fbb50fc17f5f259cb677", "failed", "TRAINING_PROVIDER_FAILURE"),
+    "af018bf7bcb17369281b5631d2c1e4c56af386e0b8d52a8f608716cbf1e0bc0b": ("87e47b9a2fe2d4eae4be4491f2bf25780b6cc454d90462fc2a61db8bf851c741", "failed", "TRAINING_RUNTIME_LIMIT"),
+    "feaf8210d0481591d475881e330d1255f3dbbed98131bb120d42957b9e4cd903": ("98a0b53583b2f3021055b2989fbe2908c7dc8ae64ab1dc882e58d3aa34b28503", "succeeded", None),
+    "4362be406a4d63ada33a79acdbc2b84f1c23d4d3250aad8c301fa4c262455805": ("23ac7620e0abdda6c059b6ae1a0602514c1db8e4dbd0cc99a0db166bda35275d", "succeeded", None),
+}
+LEGACY_APP_ID = "ap-51xbjlrZ5sK3IcfLp2kGVl"
+LEGACY_FUNCTION_ID = "fu-8YPXrdr9QSf7UBK4859fxd"
+
+
+def _legacy_containers_empty():
+    completed = subprocess.run([sys.executable, "-m", "modal", "container", "list",
+        "--app-id", LEGACY_APP_ID, "--env", "main", "--json"], capture_output=True,
+        timeout=8, check=True)
+    return json.loads(completed.stdout) == []
+
+
+def legacy_cleanup_evidence(backend, run_id, fingerprint, record, admission_enabled,
+                            containers_empty=_legacy_containers_empty):
+    """Read-only evidence for reviewed legacy calls, never a general cleanup override."""
+    binding = hashlib.sha256(f"{run_id}:{fingerprint}".encode()).hexdigest()
+    plan, terminal = record.get("plan"), record.get("terminal_result")
+    if admission_enabled or binding not in LEGACY_RUN_BINDINGS or not isinstance(plan, dict) or not isinstance(terminal, dict):
+        return None
+    expected = {"run_id": run_id, "repository": "unjuno/model-as-a-paper",
+        "commit": "d32ae5ba1df27f2c93915b68e78ce67a60254c64",
+        "image_digest": "im-5KQ7sh6bu1iVkkO3yxgitS", "gpu": "L4", "runtime_seconds": 120}
+    if any(plan.get(k) != v for k, v in expected.items()) or record.get("state") != terminal.get("state"):
+        return None
+    if terminal.get("state") == "succeeded":
+        if terminal.get("gpu_used") is not True or not isinstance(terminal.get("checkpoint"), dict):
+            return None
+    elif terminal.get("state") != "failed" or terminal.get("failure_code") not in {
+        "TRAINING_PROVIDER_FAILURE", "TRAINING_RUNTIME_LIMIT"}:
+        return None
+    try:
+        call_id = _required_call_id(record.get("call_id"))
+        call_hash = hashlib.sha256(call_id.encode()).hexdigest()
+        if (call_hash, terminal.get("state"), terminal.get("failure_code")) != LEGACY_RUN_BINDINGS[binding]:
+            return None
+        try:
+            backend._call_lookup(call_id).get(timeout=0)
+        except modal.exception.NotFoundError:
+            pass
+        else:
+            return None
+        function = backend._function_lookup()
+        stats = function.get_current_stats()
+        if function.object_id != LEGACY_FUNCTION_ID:
+            return None
+        if any(getattr(stats, name, None) != 0 for name in ("backlog", "num_total_runners", "num_running_inputs")):
+            return None
+        if not containers_empty():
+            return None
+    except Exception:
+        return None
+    return {"kind": "legacy_map_terminal_idle_v1", "observed_at": int(time.time()),
+        "app_id": LEGACY_APP_ID, "function_id": LEGACY_FUNCTION_ID,
+        "call_id_sha256": call_hash,
+        "backlog": 0, "runners": 0, "running_inputs": 0, "app_containers": 0,
+        "historical_versions": "unavailable"}
 
 
 def _required_call_id(value):
@@ -201,6 +269,11 @@ def dispatch_training_tool(store, backend, owner, tool, args, *, admission_enabl
             store.put(key, {**record, "state": result["state"], "terminal_result": result})
     else:
         result = terminal
+    if (tool == "training_status" and result.get("cleanup_state") is None
+            and isinstance(backend, MapTrainingBackend)):
+        evidence = legacy_cleanup_evidence(backend, run_id, fingerprint, record, admission_enabled)
+        if evidence:
+            result = {**result, "cleanup_state": "confirmed", "legacy_cleanup_evidence": evidence}
     if result["state"] == "running" and record["state"] == "cancel_requested":
         result = {"state": "cancel_requested"}
     if tool == "training_checkpoint":

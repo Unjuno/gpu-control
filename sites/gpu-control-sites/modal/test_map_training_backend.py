@@ -267,3 +267,42 @@ def test_map_training_profile_is_shared_and_rejects_invalid_settings():
     ):
         with pytest.raises(ValueError, match="map_training_profile_invalid"):
             map_training_profile_settings(invalid)
+
+
+def test_legacy_cleanup_requires_known_run_terminal_and_empty_provider(monkeypatch):
+    import hashlib
+    import map_training_backend as legacy
+    from map_training_backend import legacy_cleanup_evidence
+
+    run = "5231ede08ac24a60abe0cc09f36a05fa"
+    fingerprint = "3f2c1f2685b36f42d6876fd54529614e6414d3e9c5336d57066eea1bf30c8f4b"
+    binding = hashlib.sha256(f"{run}:{fingerprint}".encode()).hexdigest()
+    monkeypatch.setitem(legacy.LEGACY_RUN_BINDINGS, binding,
+        (hashlib.sha256(b"fc-abcdefgh").hexdigest(), "failed", "TRAINING_PROVIDER_FAILURE"))
+    record = {"plan": {"run_id": run, "repository": "unjuno/model-as-a-paper",
+              "commit": "d32ae5ba1df27f2c93915b68e78ce67a60254c64", "image_digest": "im-5KQ7sh6bu1iVkkO3yxgitS",
+              "gpu": "L4", "runtime_seconds": 120}, "state": "failed", "call_id": "fc-abcdefgh",
+              "terminal_result": {"state": "failed", "failure_code": "TRAINING_PROVIDER_FAILURE"}}
+    class MissingCall:
+        def get(self, *, timeout):
+            raise modal.exception.NotFoundError("not found")
+    stats = SimpleNamespace(backlog=0, num_total_runners=0, num_running_inputs=0)
+    class LazyFunction:
+        hydrated = False
+        @property
+        def object_id(self):
+            if not self.hydrated:
+                raise AttributeError("not hydrated")
+            return "fu-8YPXrdr9QSf7UBK4859fxd"
+        def get_current_stats(self):
+            self.hydrated = True
+            return stats
+    backend = MapTrainingBackend(function_lookup=LazyFunction, call_lookup=lambda _: MissingCall())
+    probe = lambda: True
+    assert legacy_cleanup_evidence(backend, run, fingerprint, record, False, probe)["running_inputs"] == 0
+    assert legacy_cleanup_evidence(backend, run, fingerprint, record, True, probe) is None
+    assert legacy_cleanup_evidence(backend, "a" * 32, fingerprint, record, False, probe) is None
+    assert legacy_cleanup_evidence(backend, run, fingerprint, record, False, lambda: False) is None
+    assert legacy_cleanup_evidence(backend, run, fingerprint, {**record, "call_id": "fc-different"}, False, probe) is None
+    stats.num_total_runners = 1
+    assert legacy_cleanup_evidence(backend, run, fingerprint, record, False, probe) is None
