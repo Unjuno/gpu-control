@@ -69,3 +69,35 @@ workload installation or arbitrary shell interface is implied.
    until the corresponding provider route is deployed and verified.
 5. Review security and test end-to-end under the user's current spending and
    authorization limits. Distinguish local mocks from real provider outcomes.
+
+## Integration status
+
+The branch includes local-only source bundle, safe extraction, run-scoped
+Kaggle metadata, mounted input digest verification and a source runner. They
+are not imported by the deployed adapter and do not make either new route
+available. The runner deliberately requires a separately isolated worker and
+does not establish a network, process, GPU or secret boundary itself.
+
+Explicit provider arguments in the training preview/prepare contract return
+`OWNER_SELECTED_PROVIDER_NOT_READY` for Kaggle and Hugging Face until their
+end-to-end routes exist. The existing provider capability entries describe
+their fixed routes as `registered_workload_only`; specifying an unavailable
+free provider must not silently produce a Modal plan. Existing clients that
+omit the provider retain the current Modal behavior, so client instructions
+and independent ChatGPT acceptance must still verify correct selection.
+
+Before connecting a Kaggle worker, verify that the configured Kaggle account
+owns the run-specific private dataset, bind the approved expected digest to
+the actual mounted bytes, and verify the provider-enforced network/private
+settings. Package the full locked wheelhouse using an independently bounded
+private route; install only with hash checks and no network. Persist a durable
+single-submit identity before dataset/kernel creation and reconcile ambiguous
+responses without another push. Store the exact dataset/kernel version and
+return bounded metrics/checkpoints with independent integrity checks.
+
+The Hugging Face MCP connector observed on 2026-12-11 was authenticated as a
+different account with read-only repository scope; the owner's existing
+`Unjuno` Space was accessible in the signed-in browser. That Space is private
+and has a read token, so it must not be reused as an arbitrary-code worker.
+Do not infer future connector permissions or the availability of another
+ZeroGPU Space from that observation; recheck before a provider write.
