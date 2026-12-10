@@ -200,7 +200,10 @@ def install_locked_dependencies(source, lock_relative_path, wheelhouse, runtime_
                     "--find-links", str(wheelhouse), "-r", str(lock)],
                    cwd=str(source), env=env, stdin=subprocess.DEVNULL,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                   timeout=remaining(90), check=True, **privilege)
+                   # Large, hash-locked CUDA wheels can take more than 90s
+                   # to unpack even after download. Stay inside the caller's
+                   # overall deadline while allowing enough installation time.
+                   timeout=remaining(180), check=True, **privilege)
     return python
 
 
