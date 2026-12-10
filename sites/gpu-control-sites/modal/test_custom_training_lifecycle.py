@@ -685,3 +685,15 @@ def test_github_installation_jwt_passes_lifecycle_and_stage_once():
     assert result == {"state": "staging"} and len(calls) == 1
     assert token not in repr(store)
     assert calls[0]["env"]["GPU_CONTROL_SOURCE_TOKEN"] == token
+
+
+def test_invalid_source_token_is_rejected_before_claim_or_provider_call():
+    run, fingerprint = "a" * 32, "b" * 64
+    plan = {"run_id": run}
+    store = Store()
+    args = {"run_id": run, "plan_fingerprint": fingerprint, "plan": plan, "approved_plan": plan,
+            "source_token": "x" * 30 + "\r\ninvalid", "authorization_expires_at": int(time.time()) + 60}
+    response = dispatch(store, SimpleNamespace(start=lambda *_args, **_kwargs: pytest.fail("must not start")),
+                        "owner", "submit", args, validate=lambda *_: None, admission_enabled=True)
+    assert response == {"state": "blocked", "reason": "TRAINING_SOURCE_TOKEN_INVALID"}
+    assert f"custom-training:{run}" not in store
