@@ -90,3 +90,13 @@ def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path
     assert result['state'] == 'succeeded'
     assert result['gpu_usage_evidence'] == 'unverified'
     assert (output / 'checkpoint' / 'checkpoint.pt').read_bytes() == b'42'
+    # A mutable dataset reference must never permit changed source to run.
+    (dataset / 'source.zip').write_bytes(b'changed')
+    second_output = tmp_path / 'second-output'
+    second_output.mkdir()
+    runner.write_text(script.replace(str(output), str(second_output)))
+    failed = subprocess.run([sys.executable, '-I', str(runner)], cwd=tmp_path,
+                            capture_output=True, timeout=90)
+    assert failed.returncode != 0
+    assert not (second_output / 'gpu-control-result.json').exists()
+    assert not (second_output / 'checkpoint' / 'checkpoint.pt').exists()
