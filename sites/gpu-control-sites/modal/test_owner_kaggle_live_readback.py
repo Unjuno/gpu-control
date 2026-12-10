@@ -118,10 +118,17 @@ def test_pinned_sdk_sends_exact_kernel_version_to_provider(monkeypatch, tmp_path
         requests.append(('status', request.user_name, request.kernel_slug, request.version_label))
         return SimpleNamespace(status='running', failure_message='')
 
+    def get_dataset(request):
+        requests.append(('dataset', request.owner_slug, request.dataset_slug, request.dataset_version_number))
+        return object()
+
     client = SimpleNamespace(kernels=SimpleNamespace(kernels_api_client=SimpleNamespace(
-        get_kernel=get_kernel, get_kernel_session_status=get_status)))
+        get_kernel=get_kernel, get_kernel_session_status=get_status)),
+        datasets=SimpleNamespace(dataset_api_client=SimpleNamespace(download_dataset=get_dataset)),
+        http_client=lambda: None)
     api = KaggleApi()
     monkeypatch.setattr(api, 'build_kaggle_client', lambda: nullcontext(client))
+    monkeypatch.setattr(api, 'download_file', lambda response, outfile, *args: Path(outfile).write_bytes(b'archive'))
     monkeypatch.setattr(api, 'kernels_list_with_response', lambda **_: SimpleNamespace(
         next_page_token='', kernels=[SimpleNamespace(ref=KERNEL, is_private=True, current_version_number=1)]))
     result = verify_private_kernel_contents(owner='example', run_id=RUN, version=1,
@@ -129,6 +136,11 @@ def test_pinned_sdk_sends_exact_kernel_version_to_provider(monkeypatch, tmp_path
         observe_exact=lambda _: observe_private_kernel(api, owner='example', run_id=RUN, version=1),
         pull_exact=lambda _: pull_exact_kernel(api, owner='example', run_id=RUN, version=1, destination=tmp_path))
     assert result['binding_verified'] is True
+    dataset_path = tmp_path / 'dataset'
+    dataset_path.mkdir()
+    archive = download_exact_dataset(api, owner='example', run_id=RUN, version=2, destination=dataset_path)
+    assert archive.read_bytes() == b'archive'
     assert requests == [('status', 'example', 'gc-run-' + RUN, 'v1'),
                         ('pull', 'example', 'gc-run-' + RUN, 'v1'),
-                        ('status', 'example', 'gc-run-' + RUN, 'v1')]
+                        ('status', 'example', 'gc-run-' + RUN, 'v1'),
+                        ('dataset', 'example', 'gc-source-' + RUN, 2)]

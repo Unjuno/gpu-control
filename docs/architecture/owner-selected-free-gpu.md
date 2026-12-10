@@ -113,7 +113,8 @@ composition test exercises upload, provider readback and recovery with fake
 callbacks. Readback helpers now construct the official Kaggle SDK calls with
 explicit versions. An offline contract test also runs the pinned Kaggle 2.2.5
 SDK's request construction with a fake transport and verifies that both status
-and pull send `version_label=v1`; this guards against the earlier SDK bug in
+and pull send `version_label=v1`, and that dataset downloads carry the specified
+version number; this guards against the earlier SDK bug in
 [Kaggle issue 1200](https://github.com/Kaggle/kaggle-cli/issues/1200). It does
 not verify real provider behavior or account access. These pieces
 are not wired to live provider calls or deployed.
