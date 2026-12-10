@@ -59,7 +59,11 @@ def test_repository_is_explicitly_parked_with_active_workload_recorded() -> None
     assert all(value is False for value in parked.values())
     owner_lane = state["owner_selected_gpu_training_lane"]
     assert owner_lane["implementation_allowed_while_parked"] is True
-    assert owner_lane["live_admission_enabled"] is False
+    assert owner_lane["allowed_while_parked"] is True
+    assert owner_lane["live_admission_enabled"] is True
+    assert owner_lane["authenticated_owner_required"] is True
+    assert owner_lane["explicit_current_owner_request_required"] is True
+    assert owner_lane["accounting"]["provider_specific_per_run_ceiling_required"] is True
     assert owner_lane["supported_control_plane"] == "chatgpt_sites"
     assert owner_lane["source_authority"]["repository_must_be_selected_in_owner_github_app_installation"] is True
     assert owner_lane["source_authority"]["commit_must_be_immutable_40_character_sha"] is True

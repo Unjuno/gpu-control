@@ -41,6 +41,12 @@ While parked, do not create a paid workflow, configure or reference provider sec
 The only external-compute exceptions while parked are the exact lanes in
 `policies/repository-state.yaml`. `modal_cpu_smoke_exception` permits the
 registered one-run Modal CPU inference within its fixed bounds.
+`owner_selected_gpu_training_lane` permits an authenticated owner to execute
+an explicitly requested, commit-pinned repository experiment through Sites
+and the fixed Modal training runtime after its release, budget and security
+gates pass. It requires a validated manifest, locked dependencies, a current
+bounded plan and confirmed cleanup; it does not permit an unapproved provider
+fallback, untrusted container image or arbitrary shell execution.
 `map_training_acceptance_exception` permits one owner-confirmed MAP-44M Modal
 L4 run only for its exact source, image, 120-second runtime, $0.25 per-run
 ceiling, and $1 monthly project cap, after its release and account guards pass.
