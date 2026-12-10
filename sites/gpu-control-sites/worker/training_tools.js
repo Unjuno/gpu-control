@@ -1,7 +1,7 @@
 import { prepareTrainingPlan } from "./training_prepare.js";
 import { previewTrainingPlan } from "./training_preview.js";
 import { submitTrainingPlan } from "./training_submit.js";
-import { loadApprovedTrainingPlan, loadApprovedTrainingResult, persistTrainingProviderObservation, persistTrainingTerminalResult, recordLegacyCleanupEvidence, trainingPlanState } from "./training_plan_state.js";
+import { loadApprovedTrainingPlan, loadApprovedTrainingResult, persistTrainingProviderObservation, persistTrainingTerminalResult, recordLegacyCleanupEvidence, trainingPlanState, RECOVERABLE_CHECKPOINT_FAILURES } from "./training_plan_state.js";
 import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, registerTrainingSource,
@@ -23,9 +23,11 @@ export function isTrainingTool(name) {
 export async function handleTrainingTool(name, args, { env, owner, delegate, isConfigured, getSourceToken }) {
   if (name === "training_checkpoint") {
     const local = await trainingPlanState(env, owner, args.run_id);
-    const timeoutRecovery = local.machine_state.state === "failed" &&
-      local.machine_state.failure_code === "TRAINING_RUNTIME_LIMIT";
-    if (local.machine_state.state !== "dispatching" && local.machine_state.state !== "succeeded" && !timeoutRecovery) {
+    const failedRecovery = local.machine_state.state === "failed" &&
+      (local.machine_state.execution_kind === "owner_selected_python"
+        ? RECOVERABLE_CHECKPOINT_FAILURES.has(local.machine_state.failure_code)
+        : local.machine_state.failure_code === "TRAINING_RUNTIME_LIMIT");
+    if (local.machine_state.state !== "dispatching" && local.machine_state.state !== "succeeded" && !failedRecovery) {
       throw new Error("RESULT_NOT_READY");
     }
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
@@ -101,7 +103,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     const nextActions = ["staging", "running"].includes(state) ? ["training_status", "training_cancel"]
       : state === "cleanup_pending" ? ["training_status"]
       : ["cancel_requested", "uncertain"].includes(state) ? ["training_status"]
-      : state === "succeeded" || remote.failure_code === "TRAINING_RUNTIME_LIMIT" ? ["training_checkpoint"] : [];
+      : state === "succeeded" || (local.machine_state.execution_kind === "owner_selected_python"
+        ? RECOVERABLE_CHECKPOINT_FAILURES.has(remote.failure_code)
+        : remote.failure_code === "TRAINING_RUNTIME_LIMIT") ? ["training_checkpoint"] : [];
     if (state === "succeeded" && Array.isArray(remote.artifacts) && remote.artifacts.length > 0) {
       nextActions.push("training_artifact");
     }

@@ -40,4 +40,5 @@ def run_owner_source(archive, expected_sha256, entrypoint, runtime_python, *, wo
         remaining = int(deadline - time.monotonic())
         if remaining < 1:
             raise TimeoutError('owner_source_runtime_expired')
-        return run_command([str(python), str(target)], source, remaining, checkpoint_dir=checkpoint)
+        return run_command([str(python), str(target)], source, remaining,
+                           checkpoint_dir=checkpoint, output_limit=8192)

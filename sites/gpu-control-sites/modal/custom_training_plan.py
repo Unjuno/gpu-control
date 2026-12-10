@@ -8,6 +8,11 @@ import json
 import re
 import time
 
+RECOVERABLE_CHECKPOINT_FAILURES = frozenset({
+    'TRAINING_RUNTIME_LIMIT', 'TRAINING_OUTPUT_INVALID',
+    'TRAINING_METRICS_MISSING', 'TRAINING_PROCESS_SIGNALED',
+})
+
 
 def owner_training_admission_enabled(environ):
     """Use one fail-closed parser for the owner-selected execution gate."""

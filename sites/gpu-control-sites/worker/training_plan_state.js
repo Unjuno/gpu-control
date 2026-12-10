@@ -3,6 +3,10 @@ import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_
 import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 
+export const RECOVERABLE_CHECKPOINT_FAILURES = new Set([
+  "TRAINING_RUNTIME_LIMIT", "TRAINING_OUTPUT_INVALID", "TRAINING_METRICS_MISSING", "TRAINING_PROCESS_SIGNALED",
+]);
+
 export async function trainingPlanState(env, owner, runId, cancel = false, isConfigured = () => true) {
   const db = env.DB;
   const mapConfig = mapTrainingConfiguration(env);
@@ -56,7 +60,9 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const nextAllowedActions = providerResult
     ? [...(providerResult.state === "succeeded" ? ["training_checkpoint",
       ...(Array.isArray(providerResult.artifacts) && providerResult.artifacts.length ? ["training_artifact"] : [])]
-      : providerResult.failure_code === "TRAINING_RUNTIME_LIMIT" ? ["training_checkpoint"] : [])]
+      : (ownerSelected
+        ? RECOVERABLE_CHECKPOINT_FAILURES.has(providerResult.failure_code) && validCheckpoint(providerResult.checkpoint)
+        : providerResult.failure_code === "TRAINING_RUNTIME_LIMIT") ? ["training_checkpoint"] : [])]
     : state === "prepared" ? [...(submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization) ? ["training_submit"] : []), "training_cancel"] : [];
   return { schema_version: 2, status: "ok",
     human_summary: readinessBlocker === "OWNER_TRAINING_ADMISSION_DISABLED"
@@ -133,7 +139,8 @@ export async function loadApprovedTrainingResult(db, owner, runId, fingerprint, 
       row.cleanup_confirmed_at == null || plan?.execution_kind !== "owner_selected_python") return null;
   const result = readProviderResult(row.provider_result_json);
   if (!result || !["succeeded", "failed"].includes(result.state) ||
-      (result.state === "failed" && result.failure_code !== "TRAINING_RUNTIME_LIMIT")) return null;
+      (result.state === "failed" && (!RECOVERABLE_CHECKPOINT_FAILURES.has(result.failure_code) ||
+        !validCheckpoint(result.checkpoint)))) return null;
   return { owner, run_id: runId, fingerprint, commit: plan.commit, image_id: plan.image_id,
     state: result.state, cleanup: "confirmed", checkpoint: result.checkpoint,
     ...(result.failure_code ? { failure_code: result.failure_code } : {}),
@@ -191,6 +198,7 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
   if (!result || !TERMINAL_TRAINING_STATES.has(result.state) ||
       !["confirmed", "unknown"].includes(result.cleanup)) return false;
   const mapTraining = result.execution_kind === "map_training";
+  if (!mapTraining && result.checkpoint != null && !validCheckpoint(result.checkpoint)) return false;
   if (result.exit_code !== undefined && result.exit_code !== null &&
       (!Number.isInteger(result.exit_code) || result.exit_code < 0 || result.exit_code > 255)) return false;
   if (result.gpu_used !== undefined && typeof result.gpu_used !== "boolean") return false;

@@ -5,7 +5,8 @@ import test from "node:test";
 import { handleTrainingTool } from "./training_tools.js";
 import { listTrainingSources } from "./training_source.js";
 
-test("owner training timeout recovers checkpoint only after cleanup and requires assembled hash verification", async () => {
+for (const failureCode of ["TRAINING_RUNTIME_LIMIT", "TRAINING_OUTPUT_INVALID", "TRAINING_METRICS_MISSING", "TRAINING_PROCESS_SIGNALED"]) {
+test(`owner training ${failureCode} recovers checkpoint only after cleanup and requires assembled hash verification`, async () => {
   const db = new DatabaseSync(":memory:");
   try {
     db.exec(`CREATE TABLE training_plans (
@@ -33,13 +34,13 @@ test("owner training timeout recovers checkpoint only after cleanup and requires
       delegate: async (_env, _owner, tool, args) => {
         if (tool === "training_status") return ++observed === 1
           ? { state: "cleanup_pending", cleanup: "pending" }
-          : { state: "failed", cleanup: "confirmed", failure_code: "TRAINING_RUNTIME_LIMIT",
+          : { state: "failed", cleanup: "confirmed", failure_code: failureCode,
               checkpoint: { filename: "checkpoint.pt", size_bytes: bytes.length, sha256 } };
         assert.equal(args.approved_result.owner, "owner");
         assert.equal(args.approved_result.fingerprint, fingerprint);
         assert.equal(args.approved_result.cleanup, "confirmed");
         assert.equal(args.approved_result.commit, plan.commit);
-        assert.equal(args.approved_result.failure_code, "TRAINING_RUNTIME_LIMIT");
+        assert.equal(args.approved_result.failure_code, failureCode);
         const chunk = bytes.subarray(args.offset, args.offset + args.max_bytes);
         return { state: "succeeded", checkpoint_chunk: { offset: args.offset, data: chunk.toString("base64"),
           next_offset: args.offset + chunk.length, eof: args.offset + chunk.length === bytes.length,
@@ -68,6 +69,7 @@ test("owner training timeout recovers checkpoint only after cleanup and requires
       { ...services, owner: "other" }), { message: "RUN_NOT_FOUND" });
   } finally { db.close(); }
 });
+}
 
 test("missing owner-training adapter journal stays uncertain and cannot resubmit", async () => {
   const runId = "a".repeat(32);

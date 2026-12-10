@@ -60,9 +60,21 @@ def test_invalid_artifact_is_not_reported_and_checkpoint_is_retained(tmp_path):
 
 def test_timeout_is_classified_and_partial_checkpoint_remains_available(tmp_path):
     (tmp_path / 'checkpoint.pt').write_bytes(b'partial')
-    result = collect_owner_outputs({'state': 'timeout'}, tmp_path, [])
+    result = collect_owner_outputs({'state': 'timeout', 'exit_code': -9}, tmp_path, [])
     assert result['state'] == 'failed' and result['failure_code'] == 'TRAINING_RUNTIME_LIMIT'
+    assert result['exit_code'] is None
     assert result['checkpoint']['sha256'] == hashlib.sha256(b'partial').hexdigest()
+
+
+def test_missing_checkpoint_cannot_be_recorded_as_success(tmp_path):
+    (tmp_path / 'metrics.json').write_text('{"loss": 1.0}')
+    result = collect_owner_outputs({'state': 'succeeded', 'exit_code': 0}, tmp_path, [])
+    assert result['state'] == 'failed' and result['failure_code'] == 'TRAINING_CHECKPOINT_MISSING'
+
+
+def test_signaled_process_has_bounded_failure_code(tmp_path):
+    result = collect_owner_outputs({'state': 'failed', 'exit_code': -9}, tmp_path, [])
+    assert result['exit_code'] is None and result['failure_code'] == 'TRAINING_PROCESS_SIGNALED'
 
 
 def test_reads_exact_mounted_archive_only_if_digest_matches(tmp_path):

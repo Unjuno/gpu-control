@@ -27,6 +27,21 @@ def test_runner_executes_only_bound_snapshot_and_scrubs_environment(tmp_path, mo
     assert (output / 'checkpoint.pt').read_bytes() == b'ok'
 
 
+def test_runner_output_fits_central_ledger_limit(tmp_path):
+    repo, _, git = repository_with_commit(tmp_path)
+    (repo / 'train.py').write_text('print("x" * 10000)\n')
+    git('add', 'train.py')
+    git('commit', '-qm', 'bounded log')
+    bundle = build_owner_source_bundle(repo, git('rev-parse', 'HEAD'))
+    output = tmp_path / 'output'
+    output.mkdir()
+    result = run_owner_source(bundle['archive'], bundle['sha256'], 'train.py', sys.executable,
+                              work_root=tmp_path, checkpoint_dir=output, runtime_seconds=5)
+    assert result['state'] == 'succeeded'
+    assert len(result['output'].encode('utf-8')) == 8192
+    assert result['output_truncated'] is True
+
+
 @pytest.mark.parametrize('entrypoint', ['../train.py', '/tmp/train.py', 'train.py;echo bad', 'missing.py'])
 def test_runner_rejects_invalid_or_missing_entrypoint(tmp_path, entrypoint):
     repo, commit, _ = repository_with_commit(tmp_path)

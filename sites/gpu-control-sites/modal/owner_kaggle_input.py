@@ -44,8 +44,16 @@ def collect_owner_outputs(result, output_dir, artifact_paths):
         result = {**result, 'state': 'failed', 'failure_code': 'TRAINING_OUTPUT_INVALID'}
     elif result['state'] == 'succeeded' and metrics is None:
         result = {**result, 'state': 'failed', 'failure_code': 'TRAINING_METRICS_MISSING'}
+    elif result['state'] == 'succeeded' and checkpoint is None:
+        result = {**result, 'state': 'failed', 'failure_code': 'TRAINING_CHECKPOINT_MISSING'}
     elif result['state'] == 'timeout':
         result = {**result, 'state': 'failed', 'failure_code': 'TRAINING_RUNTIME_LIMIT'}
+    if type(result.get('exit_code')) is int and result['exit_code'] < 0:
+        # Signals are negative in Python but are not process exit codes. The
+        # central ledger accepts null and preserves the bounded failure code.
+        result = {**result, 'exit_code': None}
+        if result['state'] == 'failed' and not result.get('failure_code'):
+            result['failure_code'] = 'TRAINING_PROCESS_SIGNALED'
     return {**result, 'checkpoint': checkpoint, 'metrics': metrics, 'artifacts': artifacts}
 
 

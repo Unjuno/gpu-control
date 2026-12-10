@@ -9,6 +9,7 @@ import stat
 
 from custom_training_sandbox import create_training_sandbox, create_training_stage_sandbox
 from custom_training_dependencies import MAX_WHEELHOUSE_BYTES
+from custom_training_plan import RECOVERABLE_CHECKPOINT_FAILURES
 
 
 def _handle(value):
@@ -316,10 +317,10 @@ class CustomTrainingBackend:
             result.get("state") == "succeeded" and result.get("gpu_used") is True and
             self._valid_metrics(result.get("metrics")) and
             self._valid_artifacts(result.get("artifacts")))
-        timeout_recovery = (bound and type(exit_code) is int and exit_code != 0 and not cancel_requested and
+        failed_recovery = (bound and type(exit_code) is int and exit_code != 0 and not cancel_requested and
                             result.get("state") == "failed" and
-                            result.get("failure_code") == "TRAINING_RUNTIME_LIMIT")
-        checkpoint = result.get("checkpoint") if expected or timeout_recovery else None
+                            result.get("failure_code") in RECOVERABLE_CHECKPOINT_FAILURES)
+        checkpoint = result.get("checkpoint") if expected or failed_recovery else None
         if (not isinstance(checkpoint, dict) or checkpoint.get("filename") != "checkpoint.pt" or
                 not isinstance(checkpoint.get("sha256"), str) or
                 re.fullmatch(r"[0-9a-f]{64}", checkpoint["sha256"]) is None or

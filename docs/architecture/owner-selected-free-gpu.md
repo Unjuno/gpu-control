@@ -84,7 +84,11 @@ generated script against an isolated fixture and checks its checkpoint,
 metrics and declared artifact hashes. Missing metrics or invalid declared
 artifacts fail the result; a valid checkpoint's identity is retained on output
 failure. These local records are not yet copied into the central run ledger. The
-provider deadline must reserve time for output hashing and collection after
+existing owner-training receipt flow now also allows a bounded checkpoint from
+selected output-validation failures, after owner/plan binding and confirmed
+cleanup. Chunked reads remain unverified until the assembled SHA-256 matches.
+This extends the existing Modal route; it does not itself connect Kaggle reads.
+The provider deadline must reserve time for output hashing and collection after
 the workload stops; a provider-enforced timeout may otherwise prevent the
 result file or partial checkpoint from being returned. Before collecting
 outputs, the provider must also establish that no workload process can keep
