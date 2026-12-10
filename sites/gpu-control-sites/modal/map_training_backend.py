@@ -54,6 +54,7 @@ def legacy_cleanup_evidence(backend, run_id, fingerprint, record, admission_enab
     elif terminal.get("state") != "failed" or terminal.get("failure_code") not in {
         "TRAINING_PROVIDER_FAILURE", "TRAINING_RUNTIME_LIMIT"}:
         return None
+    stage = "call"
     try:
         call_id = _required_call_id(record.get("call_id"))
         call_hash = hashlib.sha256(call_id.encode()).hexdigest()
@@ -65,15 +66,20 @@ def legacy_cleanup_evidence(backend, run_id, fingerprint, record, admission_enab
             pass
         else:
             return None
+        stage = "function_stats"
         function = backend._function_lookup()
         stats = function.get_current_stats()
         if function.object_id != LEGACY_FUNCTION_ID:
             return None
         if any(getattr(stats, name, None) != 0 for name in ("backlog", "num_total_runners", "num_running_inputs")):
             return None
+        stage = "container_list"
         if not containers_empty():
+            print("legacy_cleanup_observation_unavailable stage=container_list result=not_empty")
             return None
-    except Exception:
+    except Exception as exc:
+        # Stage and exception class only: no tokens, handles, or provider output.
+        print(f"legacy_cleanup_observation_unavailable stage={stage} error={type(exc).__name__}")
         return None
     return {"kind": "legacy_map_terminal_idle_v1", "observed_at": int(time.time()),
         "app_id": LEGACY_APP_ID, "function_id": LEGACY_FUNCTION_ID,
