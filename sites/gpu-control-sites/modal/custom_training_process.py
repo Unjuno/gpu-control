@@ -26,7 +26,7 @@ def run_command(command, source_dir, runtime_seconds, *, cancelled=lambda: False
         raise ValueError("invalid_source_directory")
     # No inherited provider credentials or arbitrary ambient environment.
     env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp",
-           "PYTHONUNBUFFERED": "1"}
+           "LOGNAME": "gpu-control", "PYTHONUNBUFFERED": "1"}
     if checkpoint_dir is not None:
         checkpoint_path = Path(checkpoint_dir).resolve(strict=True)
         if not checkpoint_path.is_dir():
