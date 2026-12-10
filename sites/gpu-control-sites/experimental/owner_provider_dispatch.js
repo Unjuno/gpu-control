@@ -1,8 +1,8 @@
 // Internal orchestration only. Callers must authenticate the owner, create and
 // validate the exact immutable plan/binding, and verify quota before dispatch.
 import { advanceOwnerProviderOperation, claimOwnerProviderOperation, getOwnerProviderOperation } from './owner_provider_claims.js';
-import { canonicalJson } from './canonical_json.js';
-import { sha256Hex } from './sha256.js';
+import { canonicalJson } from '../worker/canonical_json.js';
+import { sha256Hex } from '../worker/sha256.js';
 
 const HEX64 = /^[a-f0-9]{64}$/;
 const ACCOUNT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$/;

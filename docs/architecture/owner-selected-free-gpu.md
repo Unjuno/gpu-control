@@ -104,12 +104,14 @@ verified immutable version. Mounted content hashes prevent execution of
 different bytes, but they do not prove that no GPU was allocated or that the
 dataset stayed private. These gaps must be resolved or explicitly enforced by
 the deployment boundary before a live route is enabled.
-An append-only D1 migration and internal claim functions now model one-time
+An append-only D1 migration and experimental claim functions now model one-time
 dataset and kernel operations with owner/plan binding, cancellation checks,
 and a dataset-version dependency. A draft dispatcher compares verified input
 and runner hashes against its bound resource descriptor; archive and kernel
-verification currently use injected download/status callbacks. These pieces
-are not wired to real provider calls or deployed. Cooperative deadlines do not
+verification currently use injected download/status callbacks. A local
+composition test exercises upload, provider readback and recovery with fake
+callbacks. These pieces are not wired to real provider calls or deployed.
+Cooperative deadlines do not
 replace a hard timeout on downloads, decompression and provider callbacks.
 A cancellation can arrive after the send fence and before the
 provider call; status, cancellation and cleanup must reconcile that race.
