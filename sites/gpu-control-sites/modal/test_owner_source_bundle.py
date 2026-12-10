@@ -49,6 +49,15 @@ def test_bundle_refuses_symlink_and_size_overflow(tmp_path):
         build_owner_source_bundle(repo, git('rev-parse', 'HEAD~1'), max_source_bytes=1)
 
 
+def test_bundle_refuses_paths_its_extractor_cannot_safely_accept(tmp_path):
+    repo, _, git = repository_with_commit(tmp_path)
+    (repo / 'bad\\name').write_text('x')
+    git('add', 'bad\\name')
+    git('commit', '-qm', 'unsafe name')
+    with pytest.raises(ValueError, match='unsafe_bundle'):
+        build_owner_source_bundle(repo, git('rev-parse', 'HEAD'))
+
+
 def test_extract_verifies_digest_before_writing(tmp_path):
     repo, commit, _ = repository_with_commit(tmp_path)
     bundle = build_owner_source_bundle(repo, commit)

@@ -19,6 +19,12 @@ MAX_SOURCE_FILES = 10000
 MAX_ARCHIVE_BYTES = MAX_SOURCE_BYTES + 4 * 1024 * 1024
 
 
+def _valid_bundle_path(name):
+    return (isinstance(name, str) and bool(name) and len(name.encode('utf-8')) <= 4096 and
+            '\\' not in name and all(part and part not in {'.', '..'} and
+                                     all(ord(c) >= 32 for c in part) for part in name.split('/')))
+
+
 def build_owner_source_bundle(repository, commit, *, max_source_bytes=MAX_SOURCE_BYTES):
     if type(max_source_bytes) is not int or not 1 <= max_source_bytes <= MAX_SOURCE_BYTES:
         raise ValueError('invalid_source_limit')
@@ -32,7 +38,10 @@ def build_owner_source_bundle(repository, commit, *, max_source_bytes=MAX_SOURCE
         with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_STORED) as bundle:
             for path in sorted(source.rglob('*')):
                 if path.is_file():
-                    info = zipfile.ZipInfo(path.relative_to(source).as_posix(), (1980, 1, 1, 0, 0, 0))
+                    relative = path.relative_to(source).as_posix()
+                    if not _valid_bundle_path(relative):
+                        raise ValueError('unsafe_bundle')
+                    info = zipfile.ZipInfo(relative, (1980, 1, 1, 0, 0, 0))
                     info.external_attr = 0o100600 << 16
                     bundle.writestr(info, path.read_bytes())
         archive = output.getvalue()
@@ -61,10 +70,8 @@ def extract_owner_source_bundle(archive, expected_sha256, destination):
             seen, total = set(), 0
             for entry in entries:
                 name = entry.filename
-                parts = name.split('/')
                 mode = entry.external_attr >> 16
-                if (not name or len(name.encode('utf-8')) > 4096 or '\\' in name or
-                        any(not part or part in {'.', '..'} or any(ord(c) < 32 for c in part) for part in parts) or
+                if (not _valid_bundle_path(name) or
                         name in seen or entry.is_dir() or entry.compress_type != zipfile.ZIP_STORED or
                         entry.flag_bits & ~0x800 or
                         stat.S_IFMT(mode) not in (0, stat.S_IFREG)):
