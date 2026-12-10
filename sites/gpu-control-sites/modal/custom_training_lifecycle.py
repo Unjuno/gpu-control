@@ -6,6 +6,7 @@ The store's put(skip_if_exists=True) must be an atomic create operation.
 """
 import re
 import time
+import uuid
 
 
 def _handle(value):
@@ -21,7 +22,96 @@ def _checkpoint_ready(result, checkpoint):
         result.get("state") == "failed" and result.get("failure_code") == "TRAINING_RUNTIME_LIMIT")
 
 
-def dispatch(store, backend, owner, action, args, *, validate, admission_enabled):
+def dispatch(store, backend, owner, action, args, *, validate, admission_enabled,
+             holder_id=None, holder_terminal=None):
+    """Serialize each run; cancellation requested during an operation is durable.
+
+    An interrupted holder is never replaced on age alone. Recovery requires
+    provider evidence that the exact holder has finished.
+    """
+    run_id, fingerprint = args.get("run_id"), args.get("plan_fingerprint")
+    if (not isinstance(owner, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}", owner) is None or
+            not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None or
+            not isinstance(fingerprint, str) or re.fullmatch(r"[a-f0-9]{64}", fingerprint) is None):
+        raise ValueError("invalid_run_identity")
+    key, intent_key, lock_key = (f"custom-training:{run_id}", f"custom-training-cancel:{run_id}",
+                                 f"custom-training-lock:{run_id}")
+    identity = {"owner": owner, "fingerprint": fingerprint}
+    current = store.get(key)
+    if current is not None and (current.get("owner") != owner or current.get("fingerprint") != fingerprint):
+        raise ValueError("run_identity_mismatch")
+    if action == "cancel":
+        plan = args.get("approved_plan")
+        if current is None and (not isinstance(plan, dict) or plan.get("run_id") != run_id):
+            raise ValueError("run_identity_mismatch")
+        store.put(intent_key, identity, skip_if_exists=True)
+    intent = store.get(intent_key)
+    if intent is not None and intent != identity:
+        raise ValueError("run_identity_mismatch")
+    lock = {**identity, "holder_id": holder_id, "token": uuid.uuid4().hex}
+    if not store.put(lock_key, lock, skip_if_exists=True):
+        old_lock = store.get(lock_key)
+        if (isinstance(old_lock, dict) and old_lock.get("owner") == owner and
+                old_lock.get("fingerprint") == fingerprint and
+                isinstance(old_lock.get("holder_id"), str) and
+                isinstance(old_lock.get("token"), str) and callable(holder_terminal)):
+            recovery_key = f"custom-training-recovery:{run_id}:{old_lock['token']}"
+            if store.put(recovery_key, identity, skip_if_exists=True):
+                try:
+                    if holder_terminal(old_lock["holder_id"]) is True and store.get(lock_key) == old_lock:
+                        store.pop(lock_key, None)
+                finally:
+                    store.pop(recovery_key, None)
+        if not store.put(lock_key, lock, skip_if_exists=True):
+            return {"state": "cancel_requested" if action == "cancel" else "uncertain"}
+    try:
+        intent = store.get(intent_key)
+        if intent is not None and intent != identity:
+            raise ValueError("run_identity_mismatch")
+        if intent is not None and action == "submit":
+            return {"state": "cancel_requested"}
+        effective_action = "cancel" if intent is not None and action == "status" else action
+        if intent is not None and action in {"checkpoint", "artifact"}:
+            current = store.get(key)
+            if not isinstance(current, dict) or current.get("terminal") is None:
+                return {"state": "checkpoint_not_ready" if action == "checkpoint" else "artifact_not_ready"}
+        set_cancel_probe = getattr(backend, "set_cancel_probe", None)
+        if callable(set_cancel_probe):
+            set_cancel_probe(lambda: store.get(intent_key) == identity)
+        set_gpu_start_claim = getattr(backend, "set_gpu_start_claim", None)
+        if callable(set_gpu_start_claim):
+            def claim_gpu_start():
+                claim_key = f"custom-training-gpu-claim:{run_id}"
+                if store.put(claim_key, identity, skip_if_exists=True):
+                    return True
+                if store.get(claim_key) != identity:
+                    raise ValueError("run_identity_mismatch")
+                return False
+            set_gpu_start_claim(claim_gpu_start)
+        set_gpu_start_probe = getattr(backend, "set_gpu_start_probe", None)
+        if callable(set_gpu_start_probe):
+            def gpu_start_claimed():
+                claim = store.get(f"custom-training-gpu-claim:{run_id}")
+                if claim is not None and claim != identity:
+                    raise ValueError("run_identity_mismatch")
+                return claim is not None
+            set_gpu_start_probe(gpu_start_claimed)
+        result = _dispatch_locked(store, backend, owner, effective_action, args,
+                                  validate=validate, admission_enabled=admission_enabled)
+        # A cancel may have arrived while this holder was inspecting staging
+        # or creating a GPU. Process it before another caller can confirm
+        # cleanup; never publish a terminal cancel while a create is in flight.
+        late_intent = store.get(intent_key)
+        if late_intent == identity and action in {"status", "submit"} and effective_action != "cancel":
+            result = _dispatch_locked(store, backend, owner, "cancel", args,
+                                      validate=validate, admission_enabled=admission_enabled)
+        return result
+    finally:
+        if store.get(lock_key) == lock:
+            store.pop(lock_key, None)
+
+
+def _dispatch_locked(store, backend, owner, action, args, *, validate, admission_enabled):
     run_id = args.get("run_id")
     fingerprint = args.get("plan_fingerprint")
     if action in {"status", "cancel"} and fingerprint is None:
@@ -108,7 +198,8 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         raise ValueError("run_identity_mismatch")
     if "handle" not in record:
         if action == "cancel" and record.get("state") != "cancel_requested":
-            record = {**record, "state": "cancel_requested"}
+            record = {**record, "state": "cancel_requested",
+                      "stage_create_uncertain": record.get("state") == "dispatching"}
             store.put(key, record)
         # A Sandbox create can succeed while its response is lost. Recover the
         # deterministic provider name before declaring uncertainty; never
@@ -117,6 +208,8 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         handle = recover(record.get("plan", {})) if callable(recover) else None
         if not isinstance(handle, str):
             if record.get("state") == "cancel_requested":
+                if record.get("stage_create_uncertain") is True:
+                    return {"state": "cancel_requested"}
                 reconcile = getattr(backend, "reconcile_cancelled_stage", None)
                 cancelled = reconcile(run_id) if callable(reconcile) else None
                 if (isinstance(cancelled, dict) and cancelled.get("state") == "cancelled" and

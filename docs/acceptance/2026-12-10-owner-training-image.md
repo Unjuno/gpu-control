@@ -26,3 +26,15 @@ runtime profile was unconfigured, the adapter runtime profile and control-plane
 identity were unconfigured, and admission was false. No GPU Sandbox was started.
 The immediately observed Workspace billing summary remained $0.40 metered and
 $0.00 billed; reporting may lag actual consumption.
+
+## Unreleased cancellation and crash recovery work
+
+A local, not-yet-deployed candidate serializes a run's status, submit and
+cancel actions and records GPU start intent before allocation. Offline tests
+exercise overlapping cancellation and a lost GPU-create response. The provider
+adapter does not yet supply a verified terminal holder identity for lock
+recovery. An interrupted holder can therefore leave a run locked; this is an
+availability blocker, not evidence that recovery is complete. The proposed
+recovery protocol and Modal ASGI call identity must be independently verified
+before enabling owner-selected admission. A missing sandbox after an ambiguous
+GPU create now preserves source and returns unknown cleanup in the candidate.

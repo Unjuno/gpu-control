@@ -28,6 +28,18 @@ class CustomTrainingBackend:
         self.cleanup_checkpoint = cleanup_checkpoint
         self.checkpoint_root = checkpoint_root
         self.source_root = source_root
+        self.cancel_probe = lambda: False
+        self.gpu_start_claim = None
+        self.gpu_start_probe = None
+
+    def set_cancel_probe(self, probe):
+        self.cancel_probe = probe
+
+    def set_gpu_start_claim(self, claim):
+        self.gpu_start_claim = claim
+
+    def set_gpu_start_probe(self, probe):
+        self.gpu_start_probe = probe
 
     def start(self, plan, source_token=None):
         # Create only a deterministic CPU staging Sandbox here. GitHub/PyPI
@@ -136,6 +148,18 @@ class CustomTrainingBackend:
         sandbox_plan = {key: plan[key] for key in ("run_id", "commit", "command", "runtime_seconds", "gpu",
                                                    "manifest_sha256", "lock_sha256", "dependencies_lock")}
         sandbox_plan["python_version"] = python_version
+        if self.cancel_probe():
+            cleanup = self._finish_stage(stage, plan["run_id"], cleanup=True)
+            return {"state": "cancelled" if cleanup else "cleanup_pending", "gpu_used": False,
+                    "checkpoint": None, "cleanup": "confirmed" if cleanup else "pending"}
+        # A provider name may be reused after termination. Persist an
+        # independent one-shot claim before any GPU create attempt; an
+        # ambiguous outcome is reconciled, never submitted again.
+        if not callable(self.gpu_start_claim):
+            return {"state": "uncertain"}
+        if not self.gpu_start_claim():
+            existing = self.lookup(handle)
+            return existing if existing is not None else {"state": "uncertain"}
         try:
             sandbox = create_training_sandbox(sandbox_plan, app=self.app, image=self.image,
                                               source_volume=self.source_volume,
@@ -187,6 +211,10 @@ class CustomTrainingBackend:
         if sandbox is None:
             stage = self.lookup(f"custom-training-stage-{plan['run_id']}")
             if stage is None:
+                # A create request may complete after its caller loses the
+                # response. Missing lookup results do not prove termination.
+                if not callable(self.gpu_start_probe) or self.gpu_start_probe():
+                    return {"state": "uncertain", "cleanup": "unknown"}
                 saved_result = self._read_saved_result(plan)
                 if saved_result is not None:
                     cleanup = ("confirmed" if self.cleanup_source is not None and
@@ -329,6 +357,10 @@ class CustomTrainingBackend:
         if sandbox is not None:
             sandbox.terminate(wait=True)
             return {"state": "cancel_requested"}
+        # A claimed create can still complete after its response is lost.
+        # Absence from lookup is not proof that no GPU will appear later.
+        if not callable(self.gpu_start_probe) or self.gpu_start_probe():
+            return {"state": "uncertain"}
         stage = self.lookup(f"custom-training-stage-{handle.removeprefix('custom-training-')}")
         if stage is None:
             return {"state": "uncertain"}
@@ -340,6 +372,8 @@ class CustomTrainingBackend:
         """Retry cleanup only after the provider confirms both sandboxes are absent."""
         if not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None:
             raise ValueError("invalid_run_id")
+        if not callable(self.gpu_start_probe) or self.gpu_start_probe():
+            return {"state": "uncertain"}
         sandbox = self.lookup(f"custom-training-{run_id}")
         if sandbox is not None:
             return {"state": "uncertain"}
