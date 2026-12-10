@@ -47,14 +47,16 @@ while_parked:
   scheduled_paid_execution_allowed: false
   repository_dispatch_paid_execution_allowed: false
 
-# Product direction for owner-selected experiments. This defines the intended
-# bounded execution lane while keeping it dormant until implementation,
-# review, and exact-head verification are complete. It is distinct from
-# generic arbitrary external-container execution.
+# Authenticated owner-selected experiments are a bounded exception to parked
+# mode. This is distinct from generic external-container execution.
 owner_selected_gpu_training_lane:
   purpose: run_owner_selected_github_training_and_evaluation_from_chatgpt
   implementation_allowed_while_parked: true
-  live_admission_enabled: false
+  allowed_while_parked: true
+  # This records policy permission, not an observation of deployed settings.
+  live_admission_enabled: true
+  authenticated_owner_required: true
+  explicit_current_owner_request_required: true
   supported_control_plane: chatgpt_sites
   source_authority:
     repository_must_be_selected_in_owner_github_app_installation: true
