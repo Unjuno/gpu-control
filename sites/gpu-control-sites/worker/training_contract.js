@@ -1,3 +1,5 @@
+import { trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
+export { trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
 import { parseTrainingSource } from "./training_source.js";
 import { sha256Hex } from "./sha256.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
@@ -62,27 +64,11 @@ function validateDependencyLock(bytes) {
   return packages.size > 0;
 }
 
-export function trainingRuntimeProfileConfigured(executionConfig, now = Math.floor(Date.now() / 1000)) {
-  return Boolean(executionConfig &&
-    /^im-[A-Za-z0-9]{8,128}$/.test(executionConfig.image_id || "") &&
-    Number.isSafeInteger(executionConfig.hourly_microusd) && executionConfig.hourly_microusd > 0 &&
-    executionConfig.hourly_microusd <= 1_000_000_000 &&
-    Number.isSafeInteger(executionConfig.staging_hourly_microusd) &&
-    executionConfig.staging_hourly_microusd > 0 && executionConfig.staging_hourly_microusd <= 1_000_000_000 &&
-    Number.isSafeInteger(executionConfig.quote_expires_at) && executionConfig.quote_expires_at > now &&
-    executionConfig.quote_expires_at <= now + 30 * 86400 &&
-    Number.isSafeInteger(executionConfig.max_runtime_seconds) && executionConfig.max_runtime_seconds >= 120 &&
-    executionConfig.max_runtime_seconds <= 3000 &&
-    Number.isSafeInteger(executionConfig.max_cost_microusd) && executionConfig.max_cost_microusd >= 1 &&
-    executionConfig.max_cost_microusd <= 1_000_000 &&
-    Number.isSafeInteger(executionConfig.monthly_microusd) && executionConfig.monthly_microusd > 0 &&
-    executionConfig.monthly_microusd <= 30_000_000);
-}
 
 export async function trainingRuntimeProfileFingerprint(executionConfig, now = Math.floor(Date.now() / 1000)) {
   if (!trainingRuntimeProfileConfigured(executionConfig, now) ||
       !trainingControlPlaneConfigured(executionConfig.control_plane_sha)) return null;
-  const fields = ["image_id", "hourly_microusd", "staging_hourly_microusd", "quote_expires_at",
+  const fields = ["image_id", "python_version", "hourly_microusd", "staging_hourly_microusd", "quote_expires_at",
     "max_runtime_seconds", "max_cost_microusd", "monthly_microusd", "control_plane_sha"];
   const canonical = JSON.stringify(fields.map((field) => executionConfig[field]));
   return sha256Hex(canonical);
@@ -114,6 +100,7 @@ function manifestReadiness(manifest, lockfile, executionConfig) {
   const missing = [...source.missing];
   const runtimeConfigured = trainingRuntimeProfileConfigured(executionConfig);
   if (!runtimeConfigured) missing.push("reviewed_runtime_image_and_provider_quote");
+  else if (manifest.python_version !== executionConfig.python_version) missing.push("runtime_python_version_mismatch");
   return { checks, missing, ready: missing.length === 0 };
 }
 
@@ -224,5 +211,7 @@ export async function readPublicTrainingContract(repository, commit, fetchImpl =
     readiness, execution_available: readiness.ready,
     execution_blocking_reason: readiness.ready ? null :
       readiness.missing.length === 1 && readiness.missing[0] === "reviewed_runtime_image_and_provider_quote"
-        ? "CUSTOM_TRAINING_RUNTIME_NOT_CONNECTED" : "TRAINING_MANIFEST_OR_LOCK_INVALID" };
+        ? "CUSTOM_TRAINING_RUNTIME_NOT_CONNECTED" :
+      readiness.missing.includes("runtime_python_version_mismatch")
+        ? "TRAINING_RUNTIME_PYTHON_MISMATCH" : "TRAINING_MANIFEST_OR_LOCK_INVALID" };
 }

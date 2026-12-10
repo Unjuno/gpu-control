@@ -1,8 +1,9 @@
 import { prepareTrainingPlan } from "./training_prepare.js";
 import { previewTrainingPlan } from "./training_preview.js";
 import { submitTrainingPlan } from "./training_submit.js";
-import { loadApprovedTrainingPlan, persistTrainingProviderObservation, persistTrainingTerminalResult, trainingPlanState } from "./training_plan_state.js";
+import { loadApprovedTrainingPlan, loadApprovedTrainingResult, persistTrainingProviderObservation, persistTrainingTerminalResult, trainingPlanState } from "./training_plan_state.js";
 import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
+import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, registerTrainingSource,
   resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";
 import { inspectTrainingSource } from "./training_inspection.js";
@@ -28,13 +29,17 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     }
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint);
+    const approvedResult = await loadApprovedTrainingResult(env.DB, owner, args.run_id,
+      local.machine_state.plan_fingerprint, approvedPlan);
     const remote = await delegate(env, owner, name, {
       ...args, plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
+      approved_result: approvedResult,
     });
     if (["not_found", "uncertain", "checkpoint_not_ready"].includes(remote?.state)) throw new Error("RESULT_NOT_READY");
     if (remote?.state !== "succeeded" || !remote.checkpoint_chunk) throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
-    return { schema_version: 2, status: "ok", human_summary: "チェックポイントの一部を取得しました。",
-      machine_state: { run_id: args.run_id, ...remote.checkpoint_chunk },
+    return { schema_version: 2, status: "ok", human_summary: "checkpointの一部です。部分保存の可能性があり、読み込みや再開は未検証です。全chunkを結合してSHA-256を照合してください。",
+      machine_state: { run_id: args.run_id, ...remote.checkpoint_chunk,
+        integrity: "unverified_until_full_file_sha256_matches", checkpoint_completeness: "unknown" },
       next_allowed_actions: remote.checkpoint_chunk.eof ? [] : ["training_checkpoint"], blocking_reason: null };
   }
   if (name === "training_artifact") {
@@ -44,13 +49,17 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     }
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint);
+    const approvedResult = await loadApprovedTrainingResult(env.DB, owner, args.run_id,
+      local.machine_state.plan_fingerprint, approvedPlan);
     const remote = await delegate(env, owner, name, {
       ...args, plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
+      approved_result: approvedResult,
     });
     if (["not_found", "uncertain", "artifact_not_ready"].includes(remote?.state)) throw new Error("RESULT_NOT_READY");
     if (remote?.state !== "succeeded" || !remote.artifact_chunk) throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
-    return { schema_version: 2, status: "ok", human_summary: "宣言済み成果物の一部を取得しました。",
-      machine_state: { run_id: args.run_id, ...remote.artifact_chunk },
+    return { schema_version: 2, status: "ok", human_summary: "宣言済み成果物の一部です。全chunkを結合してSHA-256を照合してください。",
+      machine_state: { run_id: args.run_id, ...remote.artifact_chunk,
+        integrity: "unverified_until_full_file_sha256_matches" },
       next_allowed_actions: remote.artifact_chunk.eof ? [] : ["training_artifact"], blocking_reason: null };
   }
   if (name === "training_status" || name === "training_cancel") {
@@ -108,17 +117,20 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     getSourceToken, ownerTrainingExecutionConfig(env));
   if (name === "training_register") {
     const repository = parseTrainingRepository(args.repository);
-    const isMap = repository === MAP_TRAINING_REPOSITORY;
+    const configuredMapSha = mapTrainingConfiguration(env).source_sha;
+    const isMap = repository === MAP_TRAINING_REPOSITORY &&
+      /^[0-9a-f]{40}$/.test(configuredMapSha || "") && args.commit === configuredMapSha;
     let installationToken = null;
     if (!isMap && (args.dataset !== undefined || args.run_name !== undefined || args.steps !== undefined)) {
-      return registerTrainingSource(env.DB, owner, args);
+      return registerTrainingSource(env.DB, owner, args, { executionKind: "owner_selected_python" });
     }
     if (!isMap) installationToken = await getSourceToken(repository);
     if (!isMap && args.commit !== undefined) {
       await verifyGithubCommit(repository, args.commit, fetch, installationToken);
     }
     const resolver = (slug) => resolvePublicDefaultBranchCommit(slug, fetch, installationToken);
-    return registerTrainingSource(env.DB, owner, args, { resolveCommit: resolver });
+    return registerTrainingSource(env.DB, owner, args, { resolveCommit: resolver,
+      executionKind: isMap ? "map_training" : "owner_selected_python" });
   }
   throw new Error("TRAINING_TOOL_NOT_SUPPORTED");
 }

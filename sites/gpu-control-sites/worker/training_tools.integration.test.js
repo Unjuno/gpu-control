@@ -1,7 +1,72 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { handleTrainingTool } from "./training_tools.js";
+
+test("owner training timeout recovers checkpoint only after cleanup and requires assembled hash verification", async () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE training_plans (
+      owner_id TEXT NOT NULL, id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, plan_json TEXT NOT NULL,
+      expires_at INTEGER NOT NULL, cancelled_at INTEGER, dispatch_claimed_at INTEGER,
+      dispatch_rejection TEXT, cleanup_confirmed_at INTEGER, provider_result_json TEXT, provider_observation_json TEXT
+    ); CREATE TABLE training_authorizations (
+      plan_id TEXT, owner_id TEXT, fingerprint TEXT, authorization_id TEXT, authorization_source TEXT,
+      authorization_reference TEXT, decision_record_id TEXT, authorized_by TEXT, control_plane_sha TEXT,
+      target_repository TEXT, target_sha TEXT, image_digest TEXT, provider TEXT, provider_resource_id TEXT,
+      gpu_count INTEGER, runtime_seconds INTEGER, max_cost_microusd INTEGER, authorized_at INTEGER,
+      expires_at INTEGER, consumed_at INTEGER
+    );`);
+    const runId = "a".repeat(32), fingerprint = "b".repeat(64);
+    const plan = { execution_kind: "owner_selected_python", run_id: runId, commit: "c".repeat(40), image_id: "im-12345678" };
+    db.prepare(`INSERT INTO training_plans (owner_id,id,fingerprint,plan_json,expires_at,dispatch_claimed_at)
+      VALUES (?,?,?,?,?,?)`).run("owner", runId, fingerprint, JSON.stringify(plan), 2000000000, 1);
+    const DB = { prepare(sql) { return { bind(...values) { const statement = db.prepare(sql); return {
+      first: async () => statement.get(...values),
+      run: async () => { const result = statement.run(...values); return { meta: { changes: Number(result.changes) } }; },
+    }; } }; } };
+    const bytes = Buffer.from("partial-checkpoint"), sha256 = createHash("sha256").update(bytes).digest("hex");
+    let observed = 0;
+    const services = { env: { DB }, owner: "owner", isConfigured: () => true,
+      delegate: async (_env, _owner, tool, args) => {
+        if (tool === "training_status") return ++observed === 1
+          ? { state: "cleanup_pending", cleanup: "pending" }
+          : { state: "failed", cleanup: "confirmed", failure_code: "TRAINING_RUNTIME_LIMIT",
+              checkpoint: { filename: "checkpoint.pt", size_bytes: bytes.length, sha256 } };
+        assert.equal(args.approved_result.owner, "owner");
+        assert.equal(args.approved_result.fingerprint, fingerprint);
+        assert.equal(args.approved_result.cleanup, "confirmed");
+        assert.equal(args.approved_result.commit, plan.commit);
+        assert.equal(args.approved_result.failure_code, "TRAINING_RUNTIME_LIMIT");
+        const chunk = bytes.subarray(args.offset, args.offset + args.max_bytes);
+        return { state: "succeeded", checkpoint_chunk: { offset: args.offset, data: chunk.toString("base64"),
+          next_offset: args.offset + chunk.length, eof: args.offset + chunk.length === bytes.length,
+          size_bytes: bytes.length, sha256 } };
+      } };
+    assert.equal((await handleTrainingTool("training_status", { run_id: runId }, services)).machine_state.cleanup_state, "unknown");
+    await assert.rejects(handleTrainingTool("training_checkpoint", { run_id: runId, offset: 0, max_bytes: 8 }, services),
+      { message: "RESULT_NOT_READY" });
+    const terminal = await handleTrainingTool("training_status", { run_id: runId }, services);
+    assert.equal(terminal.machine_state.state, "failed");
+    assert.equal(terminal.machine_state.cleanup_state, "confirmed");
+    const pieces = [];
+    for (let offset = 0; offset < bytes.length;) {
+      const response = await handleTrainingTool("training_checkpoint", { run_id: runId, offset, max_bytes: 8,
+        approved_result: { owner: "attacker" } }, services);
+      assert.equal(response.machine_state.integrity, "unverified_until_full_file_sha256_matches");
+      assert.equal(response.machine_state.checkpoint_completeness, "unknown");
+      pieces.push(Buffer.from(response.machine_state.data, "base64"));
+      offset = response.machine_state.next_offset;
+    }
+    assert.equal(createHash("sha256").update(Buffer.concat(pieces)).digest("hex"), sha256);
+    const corrupted = Buffer.from(Buffer.concat(pieces));
+    corrupted[0] ^= 1;
+    assert.notEqual(createHash("sha256").update(corrupted).digest("hex"), sha256);
+    await assert.rejects(handleTrainingTool("training_checkpoint", { run_id: runId, offset: 0, max_bytes: 8 },
+      { ...services, owner: "other" }), { message: "RUN_NOT_FOUND" });
+  } finally { db.close(); }
+});
 
 test("missing owner-training adapter journal stays uncertain and cannot resubmit", async () => {
   const runId = "a".repeat(32);
@@ -55,6 +120,22 @@ test("missing owner-training adapter journal stays uncertain and cannot resubmit
     { tool: "training_status", args: { run_id: runId, plan_fingerprint: fingerprint, approved_plan: plan } },
     { tool: "training_cancel", args: { run_id: runId, plan_fingerprint: fingerprint, approved_plan: plan } },
   ]);
+});
+
+test("checkpoint read during dispatching still warns that it may be partial", async () => {
+  const runId = "a".repeat(32), fingerprint = "b".repeat(64);
+  const row = { fingerprint, plan_json: JSON.stringify({ execution_kind: "owner_selected_python", run_id: runId }),
+    expires_at: 2000000000, cancelled_at: null, dispatch_claimed_at: 1, dispatch_rejection: null,
+    cleanup_confirmed_at: null, provider_result_json: null, provider_observation_json: null };
+  const env = { DB: { prepare(sql) { return { bind() { return {
+    first: async () => sql.includes("FROM training_plans") ? row : null,
+  }; } }; } } };
+  const response = await handleTrainingTool("training_checkpoint", { run_id: runId, offset: 0, max_bytes: 8 }, {
+    env, owner: "owner", isConfigured: () => true,
+    delegate: async () => ({ state: "succeeded", checkpoint_chunk: { data: "YQ==", offset: 0, eof: true } }),
+  });
+  assert.equal(response.machine_state.checkpoint_completeness, "unknown");
+  assert.match(response.human_summary, /部分保存/);
 });
 
 test("a durable terminal training result survives adapter journal loss", async () => {
@@ -213,4 +294,25 @@ test("MAP runtime-limit failures keep one checkpoint-recovery action available",
     assert.equal(calls[0].tool, "training_checkpoint");
     assert.deepEqual(calls[0].args.approved_plan, { ...plan, run_id: runId });
   } finally { db.close(); }
+});
+
+test("artifact chunks require assembled SHA-256 verification", async () => {
+  const runId = 'a'.repeat(32), fingerprint = 'b'.repeat(64);
+  const plan = { execution_kind: 'owner_selected_python', run_id: runId, commit: 'c'.repeat(40), image_id: 'im-12345678' };
+  const row = { fingerprint, plan_json: JSON.stringify(plan), expires_at: 2000000000, cancelled_at: null,
+    dispatch_claimed_at: 1, dispatch_rejection: null, cleanup_confirmed_at: 2,
+    provider_result_json: JSON.stringify({state:'succeeded', checkpoint:{filename:'checkpoint.pt',size_bytes:5,sha256:'d'.repeat(64)}, artifacts:[]}),
+    provider_observation_json: null };
+  const DB = { prepare(sql) { return { bind() { return { first: async () => {
+    if (sql.includes('FROM training_plans')) return row;
+    if (sql.includes('FROM training_authorizations')) return null;
+    throw new Error('unexpected query');
+  } }; } }; } };
+  const response = await handleTrainingTool('training_artifact',
+    {run_id:runId,artifact_id:'e'.repeat(64),offset:0,max_bytes:5}, {
+      env:{DB}, owner:'owner', isConfigured:()=>true,
+      delegate:async()=>({state:'succeeded',artifact_chunk:{data:'aGVsbG8=',eof:true,sha256:'f'.repeat(64)}})
+    });
+  assert.equal(response.machine_state.integrity, 'unverified_until_full_file_sha256_matches');
+  assert.match(response.human_summary, /SHA-256/);
 });

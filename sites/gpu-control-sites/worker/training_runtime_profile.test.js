@@ -6,6 +6,7 @@ import { ownerTrainingAdmissionEnabled, ownerTrainingExecutionConfig } from "./t
 test("owner training profile is parsed through one normalized configuration", () => {
   const config = ownerTrainingExecutionConfig({
     OWNER_TRAINING_RUNTIME_IMAGE_ID: "im-Abcdefgh1234",
+    OWNER_TRAINING_RUNTIME_PYTHON_VERSION: "3.12",
     OWNER_TRAINING_HOURLY_MICROUSD: "100000",
     OWNER_TRAINING_STAGING_HOURLY_MICROUSD: "25000",
     OWNER_TRAINING_QUOTE_EXPIRES_AT: "1600",
@@ -17,6 +18,7 @@ test("owner training profile is parsed through one normalized configuration", ()
 
   assert.deepEqual(config, {
     image_id: "im-Abcdefgh1234",
+    python_version: "3.12",
     hourly_microusd: 100000,
     staging_hourly_microusd: 25000,
     quote_expires_at: 1600,

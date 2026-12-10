@@ -8,6 +8,7 @@ import re
 import stat
 
 from custom_training_sandbox import create_training_sandbox, create_training_stage_sandbox
+from custom_training_dependencies import MAX_WHEELHOUSE_BYTES
 
 
 def _handle(value):
@@ -16,17 +17,42 @@ def _handle(value):
     return value
 
 
+def _open_owned_file(root, parts):
+    """Open below the trusted mount without following any path component."""
+    directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for part in parts[:-1]:
+            next_directory = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+            os.close(directory)
+            directory = next_directory
+        return os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    finally:
+        os.close(directory)
+
+
 class CustomTrainingBackend:
     def __init__(self, *, app, image, stage_image=None, source_volume, checkpoint_volume, create, lookup, stage,
-                 cleanup_source=None, cleanup_checkpoint=None, commit_source=None,
-                 commit_output=None, reload_output=None, checkpoint_root=None, source_root="/source-store"):
+                 cleanup_source=None, cleanup_checkpoint=None, reload_source=None,
+                 reload_output=None, checkpoint_root=None, source_root="/source-store"):
         self.app, self.image, self.stage_image = app, image, stage_image or image
         self.source_volume, self.checkpoint_volume = source_volume, checkpoint_volume
         self.create, self.lookup, self.stage = create, lookup, stage
-        self.cleanup_source, self.commit_output, self.reload_output = cleanup_source, commit_output, reload_output
-        self.cleanup_checkpoint, self.commit_source = cleanup_checkpoint, commit_source
+        self.cleanup_source, self.reload_source, self.reload_output = cleanup_source, reload_source, reload_output
+        self.cleanup_checkpoint = cleanup_checkpoint
         self.checkpoint_root = checkpoint_root
         self.source_root = source_root
+        self.cancel_probe = lambda: False
+        self.gpu_start_claim = None
+        self.gpu_start_probe = None
+
+    def set_cancel_probe(self, probe):
+        self.cancel_probe = probe
+
+    def set_gpu_start_claim(self, claim):
+        self.gpu_start_claim = claim
+
+    def set_gpu_start_probe(self, probe):
+        self.gpu_start_probe = probe
 
     def start(self, plan, source_token=None):
         # Create only a deterministic CPU staging Sandbox here. GitHub/PyPI
@@ -49,7 +75,7 @@ class CustomTrainingBackend:
                 type(staged.get("wheelhouse_packages")) is int and
                 1 <= staged["wheelhouse_packages"] <= 128 and
                 type(staged.get("wheelhouse_bytes")) is int and
-                1 <= staged["wheelhouse_bytes"] <= 1024 ** 3)
+                1 <= staged["wheelhouse_bytes"] <= MAX_WHEELHOUSE_BYTES)
 
     @staticmethod
     def _valid_metrics(value):
@@ -95,11 +121,10 @@ class CustomTrainingBackend:
             return {"state": "cancelled" if cleanup else "cleanup_pending", "gpu_used": False,
                     "checkpoint": None, "cleanup": "confirmed" if cleanup else "pending"}
         if type(code) is not int or code != 0:
-            self._finish_stage(stage, plan["run_id"], cleanup=True)
+            cleanup = self._finish_stage(stage, plan["run_id"], cleanup=True)
             return {"state": "failed", "exit_code": code if type(code) is int else None,
                     "gpu_used": False, "checkpoint": None,
-                    "cleanup": "confirmed" if self.cleanup_source(plan["run_id"]) and
-                    self.cleanup_checkpoint(plan["run_id"]) else "pending",
+                    "cleanup": "confirmed" if cleanup else "pending",
                     "failure_code": "TRAINING_SOURCE_STAGE_FAILED"}
         if not self._finish_stage(stage, plan["run_id"], cleanup=False):
             return {"state": "staging", "phase": "source_commit_pending"}
@@ -114,12 +139,18 @@ class CustomTrainingBackend:
         except Exception:
             staged = None
         if not self._valid_stage_binding(staged, plan):
-            self._finish_stage(stage, plan["run_id"], cleanup=True)
+            cleanup = self._finish_stage(stage, plan["run_id"], cleanup=True)
             return {"state": "failed", "exit_code": code, "gpu_used": False,
                     "checkpoint": None,
-                    "cleanup": "confirmed" if self.cleanup_source(plan["run_id"]) and
-                    self.cleanup_checkpoint(plan["run_id"]) else "pending",
+                    "cleanup": "confirmed" if cleanup else "pending",
                     "failure_code": "TRAINING_SOURCE_BINDING_MISMATCH"}
+        if not self._stage_checkpoint_visible(plan["run_id"]):
+            # Termination and reload have completed; don't retain a lease forever
+            # if the checkpoint volume was not committed correctly.
+            cleanup = self._finish_stage(stage, plan["run_id"], cleanup=True)
+            return {"state": "failed", "exit_code": code, "gpu_used": False,
+                    "checkpoint": None, "cleanup": "confirmed" if cleanup else "pending",
+                    "failure_code": "TRAINING_CHECKPOINT_STAGE_MISSING"}
         manifest = plan.get("manifest")
         python_version = manifest.get("python_version") if isinstance(manifest, dict) else None
         if python_version not in {"3.11", "3.12"}:
@@ -130,6 +161,18 @@ class CustomTrainingBackend:
         sandbox_plan = {key: plan[key] for key in ("run_id", "commit", "command", "runtime_seconds", "gpu",
                                                    "manifest_sha256", "lock_sha256", "dependencies_lock")}
         sandbox_plan["python_version"] = python_version
+        if self.cancel_probe():
+            cleanup = self._finish_stage(stage, plan["run_id"], cleanup=True)
+            return {"state": "cancelled" if cleanup else "cleanup_pending", "gpu_used": False,
+                    "checkpoint": None, "cleanup": "confirmed" if cleanup else "pending"}
+        # A provider name may be reused after termination. Persist an
+        # independent one-shot claim before any GPU create attempt; an
+        # ambiguous outcome is reconciled, never submitted again.
+        if not callable(self.gpu_start_claim):
+            return {"state": "uncertain"}
+        if not self.gpu_start_claim():
+            existing = self.lookup(handle)
+            return existing if existing is not None else {"state": "uncertain"}
         try:
             sandbox = create_training_sandbox(sandbox_plan, app=self.app, image=self.image,
                                               source_volume=self.source_volume,
@@ -144,6 +187,18 @@ class CustomTrainingBackend:
             raise
         return sandbox
 
+    def _stage_checkpoint_visible(self, run_id):
+        if self.checkpoint_root is None:
+            return False
+        try:
+            directory = os.path.join(self.checkpoint_root, run_id)
+            if not stat.S_ISDIR(os.lstat(directory).st_mode):
+                return False
+            info = os.lstat(os.path.join(directory, ".gpu-control-run"))
+            return stat.S_ISREG(info.st_mode) and info.st_size == 0
+        except OSError:
+            return False
+
     def _finish_stage(self, stage, run_id, *, cleanup):
         try:
             stage.terminate(wait=True)
@@ -151,10 +206,10 @@ class CustomTrainingBackend:
             if type(exc).__name__ != "NotFoundError":
                 return False
         try:
-            if self.commit_source is not None:
-                self.commit_source()
-            if self.commit_output is not None:
-                self.commit_output()
+            if self.reload_source is not None:
+                self.reload_source()
+            if self.reload_output is not None:
+                self.reload_output()
             if cleanup:
                 source_ok = self.cleanup_source is not None and self.cleanup_source(run_id) is True
                 checkpoint_ok = self.cleanup_checkpoint is not None and self.cleanup_checkpoint(run_id) is True
@@ -169,6 +224,10 @@ class CustomTrainingBackend:
         if sandbox is None:
             stage = self.lookup(f"custom-training-stage-{plan['run_id']}")
             if stage is None:
+                # A create request may complete after its caller loses the
+                # response. Missing lookup results do not prove termination.
+                if not callable(self.gpu_start_probe) or self.gpu_start_probe():
+                    return {"state": "uncertain", "cleanup": "unknown"}
                 saved_result = self._read_saved_result(plan)
                 if saved_result is not None:
                     cleanup = ("confirmed" if self.cleanup_source is not None and
@@ -192,8 +251,8 @@ class CustomTrainingBackend:
             sandbox = staged_result
         if sandbox is None:
             try:
-                if self.commit_output is not None:
-                    self.commit_output()
+                if self.reload_output is not None:
+                    self.reload_output()
                 cleanup = ("confirmed" if self.cleanup_source is not None and
                            self.cleanup_source(plan["run_id"]) is True else "pending")
             except Exception:
@@ -232,8 +291,8 @@ class CustomTrainingBackend:
                 cleanup = "pending"
         if cleanup == "confirmed":
             try:
-                if self.commit_output is not None:
-                    self.commit_output()
+                if self.reload_output is not None:
+                    self.reload_output()
                 if self.cleanup_source is None or self.cleanup_source(plan["run_id"]) is not True:
                     cleanup = "pending"
             except Exception:
@@ -245,16 +304,20 @@ class CustomTrainingBackend:
                                      log_truncated=log_truncated)
 
     def _terminal_result(self, result, plan, *, exit_code, cancel_requested, cleanup, log_truncated=False):
-        expected = result is not None and (
+        bound = isinstance(result, dict) and (
             result.get("run_id") == plan["run_id"] and
             result.get("source_sha") == plan["commit"] and
             result.get("manifest_sha256") == plan["manifest_sha256"] and
             result.get("lock_sha256") == plan["lock_sha256"] and
-            result.get("gpu_profile") == plan["gpu"] and
+            result.get("gpu_profile") == plan["gpu"])
+        expected = bound and exit_code == 0 and (
             result.get("state") == "succeeded" and result.get("gpu_used") is True and
             self._valid_metrics(result.get("metrics")) and
             self._valid_artifacts(result.get("artifacts")))
-        checkpoint = result.get("checkpoint") if expected else None
+        timeout_recovery = (bound and type(exit_code) is int and exit_code != 0 and not cancel_requested and
+                            result.get("state") == "failed" and
+                            result.get("failure_code") == "TRAINING_RUNTIME_LIMIT")
+        checkpoint = result.get("checkpoint") if expected or timeout_recovery else None
         if (not isinstance(checkpoint, dict) or checkpoint.get("filename") != "checkpoint.pt" or
                 not isinstance(checkpoint.get("sha256"), str) or
                 re.fullmatch(r"[0-9a-f]{64}", checkpoint["sha256"]) is None or
@@ -269,7 +332,7 @@ class CustomTrainingBackend:
                 "artifacts": result.get("artifacts") if expected else [],
                 "cleanup": cleanup,
                 "failure_code": (None if state == "succeeded" else
-                                 result.get("failure_code") if isinstance(result, dict) else
+                                 result.get("failure_code") if bound else
                                  "CUSTOM_TRAINING_RESULT_INVALID"),
                 "output": result.get("output", "") if isinstance(result, dict) else "",
                 "output_truncated": log_truncated or bool(result.get("output_truncated")) if isinstance(result, dict) else log_truncated}
@@ -280,8 +343,9 @@ class CustomTrainingBackend:
         try:
             if self.reload_output is not None:
                 self.reload_output()
-            path = os.path.join(self.checkpoint_root, plan["run_id"], "result.json")
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            if not isinstance(plan.get("run_id"), str) or re.fullmatch(r"[a-f0-9]{32}", plan["run_id"]) is None:
+                return None
+            fd = _open_owned_file(self.checkpoint_root, [plan["run_id"], "result.json"])
             with os.fdopen(fd, "rb") as stream:
                 info = os.fstat(stream.fileno())
                 if not stat.S_ISREG(info.st_mode) or not 1 <= info.st_size <= 262144:
@@ -307,6 +371,10 @@ class CustomTrainingBackend:
         if sandbox is not None:
             sandbox.terminate(wait=True)
             return {"state": "cancel_requested"}
+        # A claimed create can still complete after its response is lost.
+        # Absence from lookup is not proof that no GPU will appear later.
+        if not callable(self.gpu_start_probe) or self.gpu_start_probe():
+            return {"state": "uncertain"}
         stage = self.lookup(f"custom-training-stage-{handle.removeprefix('custom-training-')}")
         if stage is None:
             return {"state": "uncertain"}
@@ -318,6 +386,8 @@ class CustomTrainingBackend:
         """Retry cleanup only after the provider confirms both sandboxes are absent."""
         if not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None:
             raise ValueError("invalid_run_id")
+        if not callable(self.gpu_start_probe) or self.gpu_start_probe():
+            return {"state": "uncertain"}
         sandbox = self.lookup(f"custom-training-{run_id}")
         if sandbox is not None:
             return {"state": "uncertain"}
@@ -325,10 +395,10 @@ class CustomTrainingBackend:
         if stage is not None:
             return {"state": "uncertain"}
         try:
-            if self.commit_source is not None:
-                self.commit_source()
-            if self.commit_output is not None:
-                self.commit_output()
+            if self.reload_source is not None:
+                self.reload_source()
+            if self.reload_output is not None:
+                self.reload_output()
             source_ok = self.cleanup_source is not None and self.cleanup_source(run_id) is True
             checkpoint_ok = self.cleanup_checkpoint is not None and self.cleanup_checkpoint(run_id) is True
         except Exception:
@@ -347,8 +417,9 @@ class CustomTrainingBackend:
                 type(offset) is not int or not 0 <= offset < manifest["size_bytes"] or
                 type(max_bytes) is not int or not 1 <= max_bytes <= 24576):
             raise ValueError("invalid_checkpoint_range")
-        path = os.path.join(self.checkpoint_root, run_id, "checkpoint", "checkpoint.pt")
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        if self.reload_output is not None:
+            self.reload_output()
+        fd = _open_owned_file(self.checkpoint_root, [run_id, "checkpoint", "checkpoint.pt"])
         with os.fdopen(fd, "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_size != manifest["size_bytes"]:
@@ -369,23 +440,13 @@ class CustomTrainingBackend:
                 type(offset) is not int or not 0 <= offset < manifest["size_bytes"] or
                 type(max_bytes) is not int or not 1 <= max_bytes <= 24576):
             raise ValueError("invalid_artifact_range")
-        root = os.path.join(self.checkpoint_root, run_id, "checkpoint")
-        current = root
-        for part in parts[:-1]:
-            current = os.path.join(current, part)
-            if not stat.S_ISDIR(os.lstat(current).st_mode):
-                raise ValueError("invalid_artifact_path")
-        path = os.path.join(root, *parts)
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        if self.reload_output is not None:
+            self.reload_output()
+        fd = _open_owned_file(self.checkpoint_root, [run_id, "checkpoint", *parts])
         with os.fdopen(fd, "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_size != manifest["size_bytes"]:
                 raise ValueError("artifact_manifest_mismatch")
-            digest = hashlib.sha256()
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(chunk)
-            if digest.hexdigest() != manifest["sha256"]:
-                raise ValueError("artifact_checksum_mismatch")
             stream.seek(offset)
             chunk = stream.read(min(max_bytes, manifest["size_bytes"] - offset))
         return {"artifact_id": manifest["artifact_id"], "path": manifest["path"],

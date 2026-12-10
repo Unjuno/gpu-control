@@ -1,7 +1,16 @@
+import { ownerTrainingExecutionConfig, trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 
 export const MAP_TRAINING_REPOSITORY = "unjuno/model-as-a-paper";
+
+// Rows created before migration, including old-worker inserts during rollout,
+// keep the historic repository-based routing without modifying their history.
+export function resolveRegistrationLane(row) {
+  if (row.execution_kind !== "legacy_unclassified") return row;
+  return { ...row, execution_kind: row.repository === MAP_TRAINING_REPOSITORY
+    ? "map_training" : "owner_selected_python" };
+}
 
 // Parse a source reference without accepting arbitrary network destinations.
 export function parseTrainingRepository(repository) {
@@ -102,10 +111,12 @@ export async function verifyGithubCommit(repository, commit, fetchImpl = fetch, 
   return { ...source, visibility: value.repository?.private === true ? "private" : "public" };
 }
 
-export async function registerTrainingSource(db, owner, input, { resolveCommit = resolvePublicDefaultBranchCommit } = {}) {
+export async function registerTrainingSource(db, owner, input, { resolveCommit = resolvePublicDefaultBranchCommit,
+  executionKind = null } = {}) {
   const repository = parseTrainingRepository(input.repository);
+  const lane = executionKind || (repository === MAP_TRAINING_REPOSITORY ? "map_training" : "owner_selected_python");
   const hasMapOverrides = input.dataset !== undefined || input.run_name !== undefined || input.steps !== undefined;
-  if (hasMapOverrides && repository !== MAP_TRAINING_REPOSITORY) return {
+  if (hasMapOverrides && lane !== "map_training") return {
     schema_version: 2, status: "blocked",
     human_summary: "dataset、run_name、stepsの登録設定は現在MAP-44Mでのみ利用できます。",
     machine_state: { repository, ...(input.commit ? { commit: input.commit } : {}) }, next_allowed_actions: [],
@@ -116,13 +127,18 @@ export async function registerTrainingSource(db, owner, input, { resolveCommit =
     : { repository, commit: input.commit, visibility: "unspecified" };
   const { commit } = parseTrainingSource(repository, resolved.commit);
   const id = crypto.randomUUID().replaceAll("-", "");
-  await db.prepare(`INSERT INTO training_registrations (id, owner_id, repository, source_sha, created_at)
-    VALUES (?, ?, ?, ?, ?) ON CONFLICT(owner_id, repository, source_sha) DO NOTHING`)
-    .bind(id, owner, repository, commit, Math.floor(Date.now() / 1000)).run();
-  const row = await db.prepare(`SELECT id, repository, source_sha FROM training_registrations
-    WHERE owner_id = ? AND repository = ? AND source_sha = ?`).bind(owner, repository, commit).first();
+  await db.prepare(`INSERT INTO training_registrations (id, owner_id, repository, source_sha, created_at, execution_kind)
+    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id, repository, source_sha) DO NOTHING`)
+    .bind(id, owner, repository, commit, Math.floor(Date.now() / 1000), lane).run();
+  const row = resolveRegistrationLane(await db.prepare(`SELECT id, repository, source_sha, execution_kind FROM training_registrations
+    WHERE owner_id = ? AND repository = ? AND source_sha = ?`).bind(owner, repository, commit).first());
+  if (row.execution_kind !== lane) return { schema_version: 2, status: "blocked",
+    human_summary: "このコミットは別の実行経路ですでに登録されています。既存の実験履歴を維持するため、自動で切り替えません。",
+    machine_state: { repository, commit, existing_execution_kind: row.execution_kind,
+      requested_execution_kind: lane }, next_allowed_actions: ["training_list"],
+    blocking_reason: "TRAINING_REGISTRATION_LANE_CONFLICT" };
   let executionSpecId;
-  const execution = repository === MAP_TRAINING_REPOSITORY
+  const execution = row.execution_kind === "map_training"
     ? { dataset: input.dataset ?? "papers", run_name: input.run_name ?? "map44m", steps: input.steps ?? 100000 }
     : {};
   if (Object.keys(execution).length) {
@@ -141,6 +157,7 @@ export async function registerTrainingSource(db, owner, input, { resolveCommit =
         ? "GitHub repositoryの既定ブランチからimmutable commitを固定しました。登録だけでは実行できません。次はtraining_previewで実験契約、GPU、runtime、見積もりをまとめて確認します。"
         : "学習ソースを登録しました。登録だけでは実行できません。次はtraining_previewで実験契約、GPU、runtime、見積もりをまとめて確認します。",
     machine_state: { registration_id: row.id, repository: row.repository, commit: row.source_sha,
+      execution_kind: row.execution_kind,
       ...(resolved.visibility === "public" ? { visibility: resolved.visibility, default_branch: resolved.default_branch } : {}),
       ...(executionSpecId ? { execution_spec_id: executionSpecId } : {}),
       state: "registered" },
@@ -149,14 +166,17 @@ export async function registerTrainingSource(db, owner, input, { resolveCommit =
 
 function hasConfiguredExecutionProfile(row, env) {
   const config = mapTrainingConfiguration(env);
-  if (row.repository !== MAP_TRAINING_REPOSITORY || row.commit !== config.source_sha) return false;
+  if (row.execution_kind === "owner_selected_python") {
+    return trainingRuntimeProfileConfigured(ownerTrainingExecutionConfig(env));
+  }
+  if (row.commit !== config.source_sha) return false;
   const imageId = config.image_id;
   if (imageId) return /^im-[A-Za-z0-9]{8,128}$/.test(imageId);
   return /^sha256:[0-9a-f]{64}$/.test(config.image_digest || "");
 }
 
 export async function listTrainingSources(db, owner, env = {}) {
-  const { results } = await db.prepare(`SELECT id AS registration_id, repository, source_sha AS "commit", created_at
+  const { results } = await db.prepare(`SELECT id AS registration_id, repository, source_sha AS "commit", created_at, execution_kind
     FROM training_registrations WHERE owner_id = ?
     ORDER BY created_at DESC, id DESC LIMIT 50`).bind(owner).all();
   const { results: storedRuns } = await db.prepare(`SELECT p.id AS run_id, r.repository, r.source_sha AS "commit",
@@ -186,10 +206,15 @@ export async function listTrainingSources(db, owner, env = {}) {
   const { results: specs } = await db.prepare(`SELECT id AS execution_spec_id, registration_id, spec_json, created_at
     FROM training_execution_specs WHERE owner_id=?
     ORDER BY created_at DESC, id DESC LIMIT 50`).bind(owner).all();
-  const registrations = results.map((row) => {
+  const registrations = results.map((storedRow) => {
+    const row = resolveRegistrationLane(storedRow);
     const executionProfileConfigured = hasConfiguredExecutionProfile(row, env);
+    // A custom source has not been read here: GitHub access, manifest and
+    // budget still need preview, even when the shared runtime is configured.
+    const customSource = row.execution_kind === "owner_selected_python";
     return { ...row, state: "registered", execution_profile_configured: executionProfileConfigured,
-      can_prepare: executionProfileConfigured };
+      can_prepare: customSource ? false : executionProfileConfigured,
+      ...(customSource ? { preview_available: true, source_readiness: "unchecked" } : {}) };
   });
   // Preview performs the same manifest/lock checks as inspect and adds current
   // runtime, GPU, quote and budget readiness. Keep inspect available as an
@@ -197,7 +222,7 @@ export async function listTrainingSources(db, owner, env = {}) {
   const nextActions = registrations.length ? ["training_preview"] : [];
   if (runs.length) nextActions.push("training_status");
   return { schema_version: 2, status: "ok",
-    human_summary: "登録済みソースと送信済み学習計画の一覧です。can_prepare=trueのソースはtraining_previewで条件と費用を確認できます。実行結果はtraining_statusで確認できます。",
+    human_summary: "登録済みソースと学習計画の一覧です。独自ソースのcan_prepareは未確認のためfalseです。preview_available=trueならtraining_previewでアクセス・manifest・条件・費用を確認してください。実行結果はtraining_statusで確認できます。",
     machine_state: { registrations, runs,
       execution_specs: specs.map(({ spec_json, ...item }) => ({ ...item, ...JSON.parse(spec_json) })) },
     next_allowed_actions: nextActions, blocking_reason: null };
@@ -208,18 +233,18 @@ export async function getOwnedTrainingSource(db, owner, registrationId) {
   if (typeof registrationId !== "string" || !/^[0-9a-f]{32}$/.test(registrationId)) {
     throw new Error("TRAINING_REGISTRATION_NOT_FOUND");
   }
-  const row = await db.prepare(`SELECT id AS registration_id, repository, source_sha AS "commit"
+  const row = await db.prepare(`SELECT id AS registration_id, repository, source_sha AS "commit", execution_kind
     FROM training_registrations WHERE owner_id = ? AND id = ?`)
     .bind(owner, registrationId).first();
   if (!row) throw new Error("TRAINING_REGISTRATION_NOT_FOUND");
-  return row;
+  return resolveRegistrationLane(row);
 }
 
 export async function findOwnedTrainingSource(db, owner, input) {
   const { repository, commit } = parseTrainingSource(input.repository, input.commit);
-  const row = await db.prepare(`SELECT id AS registration_id, repository, source_sha AS "commit"
+  const row = await db.prepare(`SELECT id AS registration_id, repository, source_sha AS "commit", execution_kind
     FROM training_registrations WHERE owner_id = ? AND repository = ? AND source_sha = ?`)
     .bind(owner, repository, commit).first();
   if (!row) throw new Error("TRAINING_REGISTRATION_NOT_FOUND");
-  return row;
+  return resolveRegistrationLane(row);
 }

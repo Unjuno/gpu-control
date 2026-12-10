@@ -1,26 +1,27 @@
 """Fetch only hash-pinned Python wheels; package code is never run here."""
 import hashlib
-import os
+import json
 import re
 import shutil
-import subprocess
-import sys
+import signal
+import threading
+import time
 from pathlib import Path
+from urllib.parse import quote, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
+from packaging.tags import compatible_tags, cpython_tags, platform_tags
+from packaging.utils import InvalidWheelFilename, canonicalize_name, parse_wheel_filename
+from packaging.version import InvalidVersion, Version
 
 
 MAX_LOCK_BYTES = 64 * 1024
 MAX_PACKAGES = 128
-MAX_WHEELHOUSE_BYTES = 1024 * 1024 * 1024
+MAX_WHEELHOUSE_BYTES = 4 * 1024 * 1024 * 1024
+MAX_INDEX_BYTES = 4 * 1024 * 1024
 PACKAGE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]{0,127})==([A-Za-z0-9][A-Za-z0-9.!+_-]{0,127})$")
 HASH = re.compile(r"^--hash=sha256:([0-9a-f]{64})$")
-
-
-def _sha256_file(path):
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def validate_hashed_lock(path):
@@ -45,7 +46,7 @@ def validate_hashed_lock(path):
         name = re.sub(r"[-_.]+", "-", match.group(1)).lower()
         if name in packages:
             raise ValueError("training_lock_duplicate_package")
-        packages[name] = {value.group(1) for value in hashes}
+        packages[name] = {"version": match.group(2), "hashes": {value.group(1) for value in hashes}}
         if len(packages) > MAX_PACKAGES:
             raise ValueError("training_lock_package_limit")
     if not packages:
@@ -53,51 +54,146 @@ def validate_hashed_lock(path):
     return packages
 
 
-def download_locked_wheels(lock_path, destination, *, python_version, timeout=90, run=subprocess.run):
-    """Download binary wheels from PyPI without executing package build hooks."""
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *_args, **_kwargs):
+        return None
+
+
+def _trusted_url(url, host):
+    if not isinstance(url, str) or len(url) > 4096:
+        return False
+    parsed = urlsplit(url)
+    return (parsed.scheme == "https" and parsed.hostname == host and parsed.netloc == host and
+            not parsed.username and not parsed.password and not parsed.query and not parsed.fragment)
+
+
+def _supports_entire_python_minor(requirement, python_version):
+    """Do not guess the GPU image's patch version from its minor version."""
+    if not requirement:
+        return True
+    specifiers = SpecifierSet(requirement)
+    target = tuple(int(part) for part in python_version.split("."))
+    for specifier in specifiers:
+        if specifier.operator == "===":
+            return False
+        version = Version(specifier.version.removesuffix(".*"))
+        if len(version.release) >= 3 and version.release[:2] == target:
+            # This lower bound includes every normal patch in the minor.
+            if not (specifier.operator == ">=" and version.release[2:] == (0,)
+                    and not version.is_prerelease and not version.is_postrelease
+                    and version.local is None):
+                return False
+    return all(specifiers.contains(f"{python_version}.{patch}", prereleases=True)
+               for patch in (0, 1, 999999))
+
+
+def download_locked_wheels(lock_path, destination, *, python_version, timeout=220, open_url=None):
+    """Stream locked PyPI wheels under a process-wide hard deadline.
+
+    The dedicated trusted staging process is single-threaded and owns SIGALRM.
+    Refuse when another thread or timer already owns that process state.
+    """
+    if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not 0 < timeout <= 300:
+        raise ValueError("training_download_timeout_invalid")
+    if threading.current_thread() is not threading.main_thread() or signal.getitimer(signal.ITIMER_REAL)[0] != 0:
+        raise ValueError("training_download_deadline_unavailable")
+    previous = signal.getsignal(signal.SIGALRM)
+    def alarm(_signum, _frame):
+        raise TimeoutError("training_download_timeout")
+    signal.signal(signal.SIGALRM, alarm)
+    try:
+        signal.setitimer(signal.ITIMER_REAL, timeout)
+        return _download_locked_wheels(lock_path, destination, python_version=python_version,
+                                       timeout=timeout, open_url=open_url)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def _download_locked_wheels(lock_path, destination, *, python_version, timeout, open_url):
     if python_version not in {"3.11", "3.12"}:
         raise ValueError("training_python_version_invalid")
     lock_path = Path(lock_path)
     expected = validate_hashed_lock(lock_path)
     destination = Path(destination)
     destination.mkdir(mode=0o700, parents=False, exist_ok=False)
-    pip = [sys.executable, "-m", "pip", "download", "--disable-pip-version-check",
-           "--no-deps", "--only-binary=:all:", "--require-hashes", "--no-cache-dir",
-           "--python-version", python_version, "--implementation", "cp",
-           "--abi", f"cp{python_version.replace('.', '')}", "--abi", "abi3", "--abi", "none",
-           "--dest", str(destination), "--index-url", "https://pypi.org/simple",
-           "-r", str(lock_path)]
-    env = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
-           "HOME": "/dev/null", "PIP_CONFIG_FILE": "/dev/null", "PIP_NO_INPUT": "1",
-           "PIP_DISABLE_PIP_VERSION_CHECK": "1", "PIP_NO_CACHE_DIR": "1",
-           "PYTHONNOUSERSITE": "1", "LC_ALL": "C"}
+    opener = open_url or build_opener(_NoRedirect()).open
     try:
-        run(pip, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL, check=True, timeout=timeout)
-        from packaging.utils import parse_wheel_filename
-        found = set()
         total = 0
-        for item in destination.iterdir():
-            if item.is_symlink() or not item.is_file() or item.suffix != ".whl":
-                raise ValueError("training_wheelhouse_invalid")
-            try:
-                package, _version, _build, _tags = parse_wheel_filename(item.name)
-            except Exception as exc:
-                raise ValueError("training_wheelhouse_invalid") from exc
-            name = re.sub(r"[-_.]+", "-", str(package)).lower()
-            digest = _sha256_file(item)
-            if name not in expected or digest not in expected[name]:
-                raise ValueError("training_wheel_hash_mismatch")
-            found.add(name)
-            total += item.stat().st_size
-            if total > MAX_WHEELHOUSE_BYTES:
-                raise ValueError("training_wheelhouse_too_large")
-        if found != set(expected):
-            raise ValueError("training_wheelhouse_incomplete")
         wheel_hashes = []
-        for item in destination.iterdir():
-            wheel_hashes.append(_sha256_file(item))
-        return {"packages": len(found), "bytes": total,
+        deadline = time.monotonic() + timeout
+        py = tuple(int(part) for part in python_version.split("."))
+        platforms = list(platform_tags())
+        tags = list(cpython_tags(python_version=py, platforms=platforms)) + list(
+            compatible_tags(python_version=py, interpreter=f"cp{py[0]}{py[1]}", platforms=platforms))
+        rank = {tag: index for index, tag in reversed(list(enumerate(tags)))}
+        def remaining_time():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("training_download_timeout")
+            return min(remaining, 30)
+        for requested_name, record in expected.items():
+            remaining = MAX_WHEELHOUSE_BYTES - total
+            if remaining <= 0:
+                raise ValueError("training_wheelhouse_too_large")
+            index_url = f"https://pypi.org/pypi/{quote(requested_name, safe='')}/{quote(record['version'], safe='')}/json"
+            with opener(Request(index_url, headers={"User-Agent": "gpu-control-sites"}), timeout=remaining_time()) as response:
+                raw = response.read(MAX_INDEX_BYTES + 1)
+            if len(raw) > MAX_INDEX_BYTES:
+                raise ValueError("training_package_index_too_large")
+            try:
+                payload = json.loads(raw)
+                urls = payload["urls"]
+                requested_version = Version(record["version"])
+            except (ValueError, TypeError, KeyError, InvalidVersion) as exc:
+                raise ValueError("training_package_index_invalid") from exc
+            if not isinstance(urls, list) or len(urls) > 10_000:
+                raise ValueError("training_package_index_invalid")
+            candidates = []
+            for item in urls:
+                if not isinstance(item, dict) or item.get("packagetype") != "bdist_wheel" or item.get("yanked") is True:
+                    continue
+                filename, url, size = item.get("filename"), item.get("url"), item.get("size")
+                digest = item.get("digests", {}).get("sha256") if isinstance(item.get("digests"), dict) else None
+                if (not isinstance(filename, str) or len(filename) > 255 or Path(filename).name != filename or
+                        not _trusted_url(url, "files.pythonhosted.org") or type(size) is not int or
+                        size <= 0 or size > remaining or digest not in record["hashes"]):
+                    continue
+                try:
+                    package, version, _build, wheel_tags = parse_wheel_filename(filename)
+                    python_requires = item.get("requires_python")
+                    if not _supports_entire_python_minor(python_requires, python_version):
+                        continue
+                except (InvalidWheelFilename, InvalidSpecifier, InvalidVersion, TypeError):
+                    continue
+                if canonicalize_name(str(package)) != requested_name or version != requested_version:
+                    continue
+                matching = [rank[tag] for tag in wheel_tags if tag in rank]
+                if matching:
+                    candidates.append((min(matching), filename, url, size, digest))
+            if not candidates:
+                raise ValueError("training_locked_wheel_unavailable")
+            _, filename, url, size, expected_digest = min(candidates)
+            digest = hashlib.sha256()
+            written = 0
+            path = destination / filename
+            with opener(Request(url, headers={"User-Agent": "gpu-control-sites"}), timeout=remaining_time()) as response:
+                with path.open("xb") as stream:
+                    while True:
+                        remaining_time()
+                        chunk = response.read(min(1024 * 1024, remaining - written + 1))
+                        if not chunk:
+                            break
+                        written += len(chunk)
+                        if written > remaining or written > size:
+                            raise ValueError("training_wheelhouse_too_large")
+                        stream.write(chunk)
+                        digest.update(chunk)
+            if written != size or digest.hexdigest() != expected_digest:
+                raise ValueError("training_wheel_hash_mismatch")
+            total += written
+            wheel_hashes.append(expected_digest)
+        return {"packages": len(expected), "bytes": total,
                 "sha256": hashlib.sha256("\n".join(sorted(wheel_hashes)).encode("ascii")).hexdigest()}
     except Exception:
         shutil.rmtree(destination, ignore_errors=True)

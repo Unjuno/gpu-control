@@ -23,6 +23,7 @@ def owner_training_profile_settings(environ):
         return int(value)
 
     return {"image_id": environ.get("OWNER_TRAINING_RUNTIME_IMAGE_ID", ""),
+            "python_version": environ.get("OWNER_TRAINING_RUNTIME_PYTHON_VERSION", ""),
             "hourly_microusd": integer("OWNER_TRAINING_HOURLY_MICROUSD"),
             "staging_hourly_microusd": integer("OWNER_TRAINING_STAGING_HOURLY_MICROUSD"),
             "quote_expires_at": integer("OWNER_TRAINING_QUOTE_EXPIRES_AT"),
@@ -51,6 +52,7 @@ def owner_training_profile_status(config, *, admission_enabled, now=None):
     monthly = integer(config.get("monthly_microusd"))
     profile_configured = (
         isinstance(config.get("image_id"), str) and re.fullmatch(r"im-[A-Za-z0-9]{8,128}", config["image_id"]) is not None and
+        isinstance(config.get("python_version"), str) and config["python_version"] in {"3.11", "3.12"} and
         hourly is not None and 1 <= hourly <= 1_000_000_000 and
         staging_hourly is not None and 1 <= staging_hourly <= 1_000_000_000 and
         quote_expires is not None and now < quote_expires <= now + 30 * 86400 and
@@ -67,7 +69,7 @@ def owner_training_profile_status(config, *, admission_enabled, now=None):
         "OWNER_TRAINING_ADMISSION_DISABLED")
     profile_fingerprint = None
     if profile_configured and control_plane_configured:
-        fields = ("image_id", "hourly_microusd", "staging_hourly_microusd", "quote_expires_at",
+        fields = ("image_id", "python_version", "hourly_microusd", "staging_hourly_microusd", "quote_expires_at",
                   "max_runtime_seconds", "max_cost_microusd", "monthly_microusd", "control_plane_sha")
         canonical = json.dumps([config[field] for field in fields], separators=(",", ":"))
         profile_fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
@@ -110,7 +112,7 @@ def validate_output_paths(outputs):
     return [output for output in outputs if output.startswith("artifacts/")]
 
 
-def validate_custom_plan(plan, *, image_id, hourly_microusd, quote_expires_at, gpu,
+def validate_custom_plan(plan, *, image_id, python_version, hourly_microusd, quote_expires_at, gpu,
                          manifest, lock_sha256, staging_hourly_microusd, max_runtime_seconds,
                          max_cost_ceiling_microusd, monthly_microusd, control_plane_sha, now=None):
     keys = {"execution_kind", "run_id", "registration_id", "execution_spec_id", "repository", "commit", "command",
@@ -143,6 +145,7 @@ def validate_custom_plan(plan, *, image_id, hourly_microusd, quote_expires_at, g
             plan["manifest"] != manifest or
             manifest.get("schema_version") != 1 or manifest.get("task") not in {"train", "evaluate"} or
             manifest.get("python_version") not in {"3.11", "3.12"} or
+            manifest.get("python_version") != python_version or
             not isinstance(manifest.get("gpu_profiles"), list) or
             any(profile not in {"T4", "L4"} for profile in manifest["gpu_profiles"]) or
             not isinstance(manifest.get("outputs"), list) or
@@ -180,12 +183,12 @@ def validate_custom_plan(plan, *, image_id, hourly_microusd, quote_expires_at, g
             type(budget) is not int or not 1 <= budget <= min(1_000_000, max_cost_ceiling_microusd) or
             type(plan.get("monthly_budget_microusd")) is not int or plan["monthly_budget_microusd"] != monthly_microusd or
             plan.get("staging_hourly_microusd") != staging_hourly_microusd or
-            plan.get("staging_runtime_seconds") != 300 or plan.get("staging_cpu_cores") != 1 or
+            plan.get("staging_runtime_seconds") != 600 or plan.get("staging_cpu_cores") != 1 or
             plan.get("staging_memory_mib") != 1024 or
             plan.get("task") not in {"train", "evaluate"} or
             type(plan.get("estimated_cost_microusd")) is not int or
             plan["estimated_cost_microusd"] !=
-              (hourly_microusd * (runtime + 300) + staging_hourly_microusd * 300 + 3239) // 3240 or
+              (hourly_microusd * (runtime + 300) + staging_hourly_microusd * 600 + 3239) // 3240 or
             plan["estimated_cost_microusd"] > budget or
-            hourly_microusd * (runtime + 300) + staging_hourly_microusd * 300 > budget * 3240):
+            hourly_microusd * (runtime + 300) + staging_hourly_microusd * 600 > budget * 3240):
         raise ValueError("training_budget_invalid")

@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import subprocess
 import sys
 
 import pytest
@@ -70,6 +71,7 @@ def test_training_command_preserves_venv_interpreter_path(tmp_path, monkeypatch)
 
     def run(command, _source, _runtime, **kwargs):
         seen["command"] = command
+        seen["runtime"] = _runtime
         output = kwargs["checkpoint_dir"]
         (output / "checkpoint.pt").write_bytes(b"weights")
         (output / "metrics.json").write_text('{"loss":1.0}')
@@ -83,7 +85,40 @@ def test_training_command_preserves_venv_interpreter_path(tmp_path, monkeypatch)
 
     assert result["state"] == "succeeded"
     assert seen["command"][0] == str(venv_python)
+    assert 1 <= seen["runtime"] < 5
     assert seen["command"][0] != os.path.realpath(venv_python)
+    def timed_out(_command, _source, _runtime, **kwargs):
+        (kwargs["checkpoint_dir"] / "checkpoint.pt").write_bytes(b"partial")
+        return {"state": "timeout", "exit_code": -9, "output": "", "output_truncated": False,
+                "gpu_activity_seen": True}
+    monkeypatch.setattr(custom_training_job, "run_command", timed_out)
+    timed = run_custom_training(repo, sha, "train.py", 5, tmp_path / "timed-outputs",
+        expected_manifest_sha256=manifest_digest, dependencies_lock="requirements.lock",
+        expected_lock_sha256=lock_digest, run_id="c" * 32, gpu_profile="L4", drop_privileges=False)
+    assert timed["state"] == "failed" and timed["failure_code"] == "TRAINING_RUNTIME_LIMIT"
+    assert timed["checkpoint"]["sha256"] == hashlib.sha256(b"partial").hexdigest()
+
+
+def test_dependency_timeout_does_not_start_training(tmp_path, monkeypatch):
+    repo, _ = make_repo(tmp_path)
+    (repo / ".gpu-control").mkdir()
+    manifest = repo / ".gpu-control" / "experiment.json"
+    manifest.write_text(json.dumps({"entrypoint": "train.py", "outputs": ["checkpoints", "metrics.json"]}))
+    lock = repo / "requirements.lock"
+    lock.write_text("torch==2.0.0\n")
+    git(repo, "add", ".gpu-control/experiment.json", "requirements.lock")
+    git(repo, "commit", "-m", "deadline fixture")
+    commit = git(repo, "rev-parse", "HEAD")
+    def timeout(*_args, **_kwargs):
+        raise subprocess.TimeoutExpired("pip", 1)
+    monkeypatch.setattr(custom_training_job, "install_locked_dependencies", timeout)
+    monkeypatch.setattr(custom_training_job, "run_command", lambda *_args, **_kwargs: pytest.fail("training started"))
+    result = run_custom_training(repo, commit, "train.py", 5, tmp_path / "out",
+        expected_manifest_sha256=hashlib.sha256(manifest.read_bytes()).hexdigest(),
+        dependencies_lock="requirements.lock", expected_lock_sha256=hashlib.sha256(lock.read_bytes()).hexdigest(),
+        run_id="a" * 32, gpu_profile="L4", drop_privileges=False)
+    assert result["state"] == "failed" and result["failure_code"] == "TRAINING_RUNTIME_LIMIT"
+    assert result["gpu_used"] is False
 
 
 def test_checkpoint_symlink_is_not_followed(tmp_path):

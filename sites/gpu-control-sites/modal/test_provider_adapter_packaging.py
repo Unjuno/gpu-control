@@ -2,9 +2,14 @@
 from __future__ import annotations
 
 import ast
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 
 import pytest
+from provider_image_manifest import PROVIDER_IMAGE_FILES, ignore_provider_image_path, provider_source_root
 
 
 ADAPTER = Path(__file__).with_name("provider_adapter.py")
@@ -122,7 +127,8 @@ def test_adapter_packages_sites_owned_provider_runtime() -> None:
     assert "gateway/gpu_gateway" not in source
     assert 'remote_path="/root/gateway"' not in source
     assert 'from provider_runtime.settings import ProviderSettings' in source
-    assert '.add_local_dir(str(MODAL_ROOT), remote_path="/root/site-modal", copy=True)' in source
+    assert '.add_local_dir(str(MODAL_ROOT), remote_path="/root/site-modal", copy=True,' in source
+    assert 'ignore=ignore_provider_image_path' in source
     assert "WORKLOAD_ROOT" not in source
     assert 'from workload_registry import WORKLOADS' in source
     assert (ADAPTER.with_name("workload_registry.py")).is_file()
@@ -169,6 +175,49 @@ def test_configuration_owner_guard_rejects_duplicate_interpretation() -> None:
 def test_modal_runtime_import_graph_is_acyclic() -> None:
     graph = _modal_import_graph(ADAPTER.parent)
     _assert_acyclic(graph)
+
+
+def test_image_allowlist_excludes_untracked_secrets_and_covers_imports() -> None:
+    graph = _modal_import_graph(ADAPTER.parent)
+    reachable, pending = set(), ["provider_adapter", "custom_training_stage_entrypoint"]
+    while pending:
+        name = pending.pop()
+        if name in reachable:
+            continue
+        reachable.add(name)
+        pending.extend(graph.get(name, ()))
+    for module in reachable:
+        relative = module.replace(".", "/") + ".py"
+        assert relative in PROVIDER_IMAGE_FILES, f"missing runtime import: {relative}"
+    for relative in PROVIDER_IMAGE_FILES:
+        path = ADAPTER.parent / relative
+        assert path.is_file() and not path.is_symlink(), relative
+        assert not ignore_provider_image_path(Path(relative))
+    for unsafe in (".env", "credentials.json", "provider_runtime/.env",
+                   "provider_runtime/workloads/secret.txt", "__pycache__/token.pyc"):
+        assert ignore_provider_image_path(Path(unsafe))
+
+
+def test_provider_source_root_uses_checkout_or_container_fallback(tmp_path: Path) -> None:
+    root = tmp_path / "checkout" / "sites" / "gpu-control-sites" / "modal"
+    root.mkdir(parents=True)
+    assert provider_source_root(root / "provider_adapter.py") == root
+    fallback = tmp_path / "container" / "site-modal"
+    assert provider_source_root(fallback / "provider_adapter.py", fallback=fallback) == fallback
+
+
+def test_provider_adapter_imports_with_no_local_credentials(tmp_path: Path) -> None:
+    snapshot = tmp_path / "snapshot" / "sites" / "gpu-control-sites" / "modal"
+    for relative in PROVIDER_IMAGE_FILES:
+        target = snapshot / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ADAPTER.parent / relative, target)
+    empty_cwd = tmp_path / "empty"
+    empty_cwd.mkdir()
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "PYTHONPATH": str(snapshot)}
+    subprocess.run([sys.executable, "-c", "import provider_adapter; assert provider_adapter.MODAL_ROOT.is_dir()"],
+                   cwd=empty_cwd, env=env, stdin=subprocess.DEVNULL,
+                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=True)
 
 
 def test_modal_import_cycle_check_reports_the_dependency_path() -> None:

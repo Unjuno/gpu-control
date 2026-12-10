@@ -454,6 +454,31 @@ domain allowlist is a beta control: DNS itself is unrestricted, and SNI-based
 domain filtering does not prevent domain fronting. The training GPU Sandbox
 has all network egress blocked and never receives the GitHub token.
 
+The stager selects compatible, hash-pinned wheels from PyPI and streams each
+directly into the run-scoped source Volume, enforcing a 4 GiB total wheelhouse
+limit without a second local wheel copy. Repository Git objects and extracted
+source use additional space and do not share this wheel limit. A 220-second
+download deadline runs inside the 600-second staging Sandbox. The staging and
+GPU image platform tags must be independently verified to match before this
+lane is enabled; large CUDA dependency transfer, Volume persistence and GPU
+installation still need real end-to-end checks.
+
+The runtime image builder bounds its Git installation function to one CPU,
+1 GiB and 180 seconds. This bound does not apply to the preceding base-image
+build, subsequent image layers, storage or control-plane charges; it is not a
+whole-build monetary ceiling.
+
+The Modal provider adapter must be deployed with the SDK pinned in
+`sites/gpu-control-sites/modal/requirements-provider-deploy.txt` (currently
+`modal==1.6.4`). SDK 1.5.5 cannot accept the explicit `runtime="gvisor"`
+Sandbox setting and fails before creating the Sandbox. The deploy SDK version
+is independent of the SDK previously used to build the fixed runtime image.
+Use `prepare_provider_deploy.py --commit <reviewed-full-sha>` to build a local
+snapshot containing only committed allowlisted provider files. After the
+release gates pass, the same helper with `--execute` checks the SDK and
+Workspace and deploys that snapshot to the existing `main` adapter. The helper
+does not itself approve or enable an experiment.
+
 At this stage, `training_inspect` validates the manifest and returns structured
 compatibility checks. The current branch contains a gated Modal prototype for
 fixed CPU source staging followed by a network-blocked GPU Sandbox. It is not

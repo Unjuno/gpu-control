@@ -10,7 +10,7 @@ from custom_training_plan import (owner_training_admission_enabled, owner_traini
 @pytest.fixture
 def inputs():
     now = 1_800_000_000
-    settings = {"image_id": "im-Abcdefgh1234", "gpu": "L4", "hourly_microusd": 400000,
+    settings = {"image_id": "im-Abcdefgh1234", "python_version": "3.12", "gpu": "L4", "hourly_microusd": 400000,
                 "staging_hourly_microusd": 200000,
                 "quote_expires_at": now + 600, "max_runtime_seconds": 600,
                 "max_cost_ceiling_microusd": 250000, "monthly_microusd": 30000000,
@@ -28,8 +28,8 @@ def inputs():
             "provider": "modal", "provider_resource_id": "gpu-control-provider-adapter/owner_training",
             "gpu": "L4", "gpu_count": 1, "runtime_seconds": 120,
             "max_cost_microusd": 100000, "hourly_microusd": 400000, "quote_expires_at": now + 600,
-            "estimated_cost_microusd": 70371, "monthly_budget_microusd": 30000000, "task": "train",
-            "staging_hourly_microusd": 200000, "staging_runtime_seconds": 300,
+            "estimated_cost_microusd": 88889, "monthly_budget_microusd": 30000000, "task": "train",
+            "staging_hourly_microusd": 200000, "staging_runtime_seconds": 600,
             "staging_cpu_cores": 1, "staging_memory_mib": 1024, "control_plane_sha": "1" * 40}
     settings.update(manifest=manifest, lock_sha256="f" * 64)
     return plan, settings
@@ -38,6 +38,8 @@ def inputs():
 def test_accepts_only_current_configured_plan(inputs):
     plan, settings = inputs
     validate_custom_plan(plan, **settings)
+    with pytest.raises(ValueError, match="training_manifest_mismatch"):
+        validate_custom_plan(plan, **{**settings, "python_version": "3.11"})
     for changed in ({"image_id": "im-Other12345"}, {"gpu_count": True}):
         with pytest.raises(ValueError, match="training_profile_mismatch"):
             validate_custom_plan({**plan, **changed}, **settings)
@@ -99,6 +101,7 @@ def test_owner_training_readiness_reports_only_current_bounded_profile_state():
         admission_enabled=True, now=contract["now"])["blocker"] == "TRAINING_AUTHORIZATION_NOT_CONFIGURED"
     malformed_settings = owner_training_profile_settings({
         "OWNER_TRAINING_RUNTIME_IMAGE_ID": config["image_id"],
+        "OWNER_TRAINING_RUNTIME_PYTHON_VERSION": config["python_version"],
         "OWNER_TRAINING_HOURLY_MICROUSD": "400000.0",
         "OWNER_TRAINING_STAGING_HOURLY_MICROUSD": "200000",
         "OWNER_TRAINING_QUOTE_EXPIRES_AT": str(config["quote_expires_at"]),

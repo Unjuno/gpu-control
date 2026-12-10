@@ -102,12 +102,20 @@ except sqlite3.IntegrityError:
 oauth_migration = next(path for path in paths if path.name == "0036_mcp_oauth_clients.sql")
 conn.executescript(oauth_migration.read_text(encoding="utf-8"))
 for path in paths[paths.index(oauth_migration) + 1:]:
+    if path.name == "0049_training_registration_lane.sql":
+        conn.execute("INSERT INTO training_registrations (id,owner_id,repository,source_sha,created_at) VALUES (?,?,?,?,?)",
+                     ("9" * 32, "owner", "unjuno/model-as-a-paper", "d" * 40, shared_created_at))
     if path.name == "0039_colab_positive_cu_attestation.sql":
         conn.execute("""INSERT INTO gateway_delegated_authorizations
             (authorization_id,owner_id,plan_id,fingerprint,authorization_source,authorized_at,expires_at,consumed_at)
             VALUES (?,?,?,?,?,?,?,?)""",
             ("c" * 32, "owner", "a" * 32, "d" * 64, "chatgpt_mcp_write_confirmation", 150, 200, 150))
     conn.executescript(path.read_text(encoding="utf-8"))
+assert conn.execute("SELECT execution_kind FROM training_registrations WHERE id=?", ("9" * 32,)).fetchone() == ("legacy_unclassified",)
+assert conn.execute("SELECT execution_kind FROM training_registrations WHERE id=?", ("8" * 32,)).fetchone() == ("legacy_unclassified",)
+conn.execute("INSERT INTO training_registrations (id,owner_id,repository,source_sha,created_at) VALUES (?,?,?,?,?)",
+             ("7" * 32, "owner", "owner/rolling-deploy", "c" * 40, shared_created_at))
+assert conn.execute("SELECT execution_kind FROM training_registrations WHERE id=?", ("7" * 32,)).fetchone() == ("legacy_unclassified",)
 assert "provider_observation_json" in {row[1] for row in conn.execute("PRAGMA table_info(training_plans)")}
 assert conn.execute("SELECT provider_observation_json FROM training_plans WHERE id=?", ("2" * 32,)).fetchone() == (None,)
 assert {row[1] for row in conn.execute("PRAGMA table_info(experiment_run_context)")} == {

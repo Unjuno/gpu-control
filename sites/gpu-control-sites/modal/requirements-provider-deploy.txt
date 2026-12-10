@@ -1,0 +1,5 @@
+# Use this pinned SDK for the provider adapter; earlier 1.5.x releases do not
+# accept the explicit Sandbox runtime option required by owner training.
+modal==1.6.4
+# The deploy CLI imports the adapter module locally before packaging it.
+fastapi==0.162.2

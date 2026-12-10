@@ -15,8 +15,8 @@ def lifecycle_arguments(tool, arguments, *, plan=None):
         "training_submit": ("run_id", "plan_fingerprint", "authorization_expires_at", "source_token"),
         "training_status": ("run_id", "plan_fingerprint", "approved_plan"),
         "training_cancel": ("run_id", "plan_fingerprint", "approved_plan"),
-        "training_checkpoint": ("run_id", "plan_fingerprint", "approved_plan", "offset", "max_bytes"),
-        "training_artifact": ("run_id", "plan_fingerprint", "approved_plan", "artifact_id", "offset", "max_bytes"),
+        "training_checkpoint": ("run_id", "plan_fingerprint", "approved_plan", "approved_result", "offset", "max_bytes"),
+        "training_artifact": ("run_id", "plan_fingerprint", "approved_plan", "approved_result", "artifact_id", "offset", "max_bytes"),
     }
     if tool not in fields or not isinstance(arguments, dict):
         raise ValueError("invalid_training_action")

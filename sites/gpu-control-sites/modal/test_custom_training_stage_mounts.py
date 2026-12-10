@@ -38,7 +38,9 @@ def test_trusted_stage_writes_verified_binding_without_persisting_installation_t
     assert (source_root / ("a" * 32) / "objects").is_file()
     assert (source_root / ("a" * 32) / "wheelhouse" / "torch.whl").is_file()
     assert (source_root / ("a" * 32) / "wheelhouse").stat().st_mode & 0o777 == 0o555
+    assert (source_root / ("a" * 32)).stat().st_mode & 0o777 == 0o555
     assert (source_root / ("a" * 32) / "wheelhouse" / "torch.whl").stat().st_mode & 0o777 == 0o444
     marker = json.loads((source_root / ("a" * 32) / ".gpu-control-stage.json").read_text())
     assert marker == result and "source_token" not in marker
     assert (checkpoint_root / ("a" * 32) / ".gpu-control-run").is_file()
+    assert (checkpoint_root / ("a" * 32)).stat().st_mode & 0o777 == 0o711

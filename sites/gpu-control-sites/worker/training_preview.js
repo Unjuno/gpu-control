@@ -1,4 +1,4 @@
-import { findOwnedTrainingSource, getOwnedTrainingSource, MAP_TRAINING_REPOSITORY } from "./training_source.js";
+import { findOwnedTrainingSource, getOwnedTrainingSource } from "./training_source.js";
 import { previewModalOwnerTrainingPlan } from "./modal_owner_training_plan.js";
 import { previewMapTrainingPlan } from "./map_training_plan.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
@@ -19,7 +19,7 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
   // and prepared with only its registration ID. MAP keeps its reviewed fixed
   // bounds; an owner-selected source defaults to a short run and the
   // independently configured per-run ceiling. The caller may narrow either.
-  if (source.repository === MAP_TRAINING_REPOSITORY) {
+  if (source.execution_kind === "map_training") {
     args = { ...args,
       runtime_seconds: args.runtime_seconds ?? MAP_TRAINING_MAX_RUNTIME_SECONDS,
       max_cost_microusd: args.max_cost_microusd ?? MAP_TRAINING_MAX_COST_MICROUSD };
@@ -32,10 +32,10 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
         ? configuredCost : OWNER_TRAINING_MAX_COST_MICROUSD, OWNER_TRAINING_MAX_COST_MICROUSD) };
   }
   const budgetPolicy = await readProviderBudgetPolicy(env.DB);
-  const laneMonthlyLimit = source.repository === MAP_TRAINING_REPOSITORY
+  const laneMonthlyLimit = source.execution_kind === "map_training"
     ? mapConfig.monthly_microusd
     : ownerConfig.monthly_microusd;
-  const laneMonthlyMaximum = source.repository === MAP_TRAINING_REPOSITORY
+  const laneMonthlyMaximum = source.execution_kind === "map_training"
     ? MAP_TRAINING_MAX_MONTHLY_MICROUSD : OWNER_TRAINING_MAX_MONTHLY_MICROUSD;
   const budgetAssessment = assessModalTrainingBudget(budgetPolicy, { maxCostMicrousd: args.max_cost_microusd,
     monthlyLimitMicrousd: laneMonthlyLimit, monthlyMaximumMicrousd: laneMonthlyMaximum, requireRemaining: true });
@@ -50,7 +50,7 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
     machine_state: { provider: "modal", per_run_limit_usd: modalBudget.per_run_limit_usd,
       monthly_limit_usd: modalBudget.monthly_limit_usd },
     next_allowed_actions: [], blocking_reason: "TRAINING_BUDGET_EXCEEDS_MODAL_PROVIDER_POLICY" };
-  if (source.repository === MAP_TRAINING_REPOSITORY) return previewMapTrainingPlan(env, owner, args, source);
+  if (source.execution_kind === "map_training") return previewMapTrainingPlan(env, owner, args, source);
   return previewModalOwnerTrainingPlan(env, args, source, getSourceToken);
 }
 

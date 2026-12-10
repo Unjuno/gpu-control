@@ -24,6 +24,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from canonical_json import canonical_json_bytes
 from custom_training_tool_args import uses_custom_training_lane
+from provider_image_manifest import ignore_provider_image_path, provider_source_root
 
 
 APP_NAME = "gpu-control-provider-adapter"
@@ -36,11 +37,7 @@ OWNER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$")
 NONCE = re.compile(r"^[0-9a-f]{32}$")
 RUNPOD_ENDPOINT_ID = "wwlos460xbfw5q"
 
-REPOSITORY_ROOT = next(
-    (parent for parent in Path(__file__).resolve().parents if (parent / "sites" / "gpu-control-sites" / "modal").is_dir()),
-    Path("/root"),
-)
-MODAL_ROOT = REPOSITORY_ROOT / "sites" / "gpu-control-sites" / "modal"
+MODAL_ROOT = provider_source_root(__file__)
 
 app = modal.App(APP_NAME)
 data_volume = modal.Volume.from_name("gpu-control-provider-adapter-data", create_if_missing=True)
@@ -68,7 +65,8 @@ adapter_image = (
 )
 adapter_image = (
     adapter_image
-    .add_local_dir(str(MODAL_ROOT), remote_path="/root/site-modal", copy=True)
+    .add_local_dir(str(MODAL_ROOT), remote_path="/root/site-modal", copy=True,
+                   ignore=ignore_provider_image_path)
     .env({"PYTHONPATH": "/root/provider-runtime:/root/site-modal"})
 )
 
@@ -192,6 +190,7 @@ def _custom_training_backend():
     def cleanup_source(run_id):
         if re.fullmatch(r"[a-f0-9]{32}", run_id or "") is None:
             return False
+        custom_source_volume.reload()
         root = Path("/source-store")
         target = root / run_id
         if target.is_symlink():
@@ -207,6 +206,7 @@ def _custom_training_backend():
     def cleanup_checkpoint(run_id):
         if re.fullmatch(r"[a-f0-9]{32}", run_id or "") is None:
             return False
+        custom_checkpoint_volume.reload()
         root = Path("/checkpoint-store")
         target = root / run_id
         if target.is_symlink():
@@ -240,13 +240,33 @@ def _custom_training_backend():
         create=create, lookup=lookup,
         stage=stage, cleanup_source=cleanup_source,
         cleanup_checkpoint=cleanup_checkpoint,
-        commit_source=custom_source_volume.commit,
-        commit_output=custom_checkpoint_volume.commit, reload_output=custom_checkpoint_volume.reload,
+        reload_source=custom_source_volume.reload, reload_output=custom_checkpoint_volume.reload,
         checkpoint_root="/checkpoint-store",
     )
 
 
-def _dispatch_custom_training(owner, tool, arguments):
+def _custom_holder_terminal(holder_id, *, lookup=None):
+    """Release a lock only on a terminal result for its exact spawned call."""
+    if not isinstance(holder_id, str) or re.fullmatch(r"fc-[A-Za-z0-9]{8,128}", holder_id) is None:
+        return False
+    try:
+        result = (lookup or modal.FunctionCall.from_id)(holder_id).get(timeout=0)
+        return (isinstance(result, dict) and result.get("kind") == "owner-training-worker-v1" and
+                result.get("holder_id") == holder_id)
+    except modal.exception.FunctionTimeoutError:
+        # Modal emits this terminal result after the invocation timeout and
+        # exhausted retries, rather than for a zero-time poll of a live call.
+        return True
+    except modal.exception.OutputExpiredError:
+        # Pinned SDK 1.6.4 emits this only when the call has no unfinished
+        # inputs and its result is no longer retained. It is evidence about
+        # the worker call, not about any Sandbox create RPC or cleanup.
+        return True
+    except Exception:
+        return False
+
+
+def _dispatch_custom_training(owner, tool, arguments, *, holder_id):
     from custom_training_lifecycle import dispatch
     from custom_training_plan import (owner_training_admission_enabled,
                                       owner_training_profile_settings, validate_custom_plan)
@@ -262,7 +282,7 @@ def _dispatch_custom_training(owner, tool, arguments):
         profile = owner_training_profile_settings(os.environ)
         if candidate.get("execution_kind") != "owner_selected_python":
             raise ValueError("custom_training_execution_kind_invalid")
-        validate_custom_plan(candidate, image_id=profile["image_id"],
+        validate_custom_plan(candidate, image_id=profile["image_id"], python_version=profile["python_version"],
             hourly_microusd=profile["hourly_microusd"],
             quote_expires_at=profile["quote_expires_at"], gpu=candidate.get("gpu"),
             manifest=candidate.get("manifest"), lock_sha256=candidate.get("lock_sha256"),
@@ -276,7 +296,96 @@ def _dispatch_custom_training(owner, tool, arguments):
     custom_args = lifecycle_arguments(tool, arguments, plan=plan)
     admission = owner_training_admission_enabled(os.environ)
     return dispatch(submission_store, _custom_training_backend(), owner, tool.removeprefix("training_"),
-                    custom_args, validate=validate, admission_enabled=admission)
+                    custom_args, validate=validate, admission_enabled=admission,
+                    holder_id=holder_id, holder_terminal=_custom_holder_terminal)
+
+
+def _seal_custom_worker(owner, tool, arguments):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    key_id, key = _auth_key()
+    derived = hmac.new(key, b"gpu-control-owner-training-worker-v1", hashlib.sha256).digest()
+    payload = canonical_json_bytes({"owner": owner, "tool": tool, "arguments": arguments,
+                                    "issued_at": int(time.time())})
+    if len(payload) > MAX_BODY_BYTES:
+        raise ValueError("invalid_worker_envelope")
+    nonce = os.urandom(12)
+    ciphertext = AESGCM(derived).encrypt(nonce, payload, key_id.encode())
+    return {"key_id": key_id, "nonce": base64.b64encode(nonce).decode(),
+            "ciphertext": base64.b64encode(ciphertext).decode()}
+
+
+def _open_custom_worker(envelope):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    try:
+        if not isinstance(envelope, dict) or set(envelope) != {"key_id", "nonce", "ciphertext"}:
+            raise ValueError()
+        key_id, key = _auth_key()
+        if envelope["key_id"] != key_id or not isinstance(envelope["ciphertext"], str) or len(envelope["ciphertext"]) > 100000:
+            raise ValueError()
+        nonce = base64.b64decode(envelope["nonce"], validate=True)
+        ciphertext = base64.b64decode(envelope["ciphertext"], validate=True)
+        if len(nonce) != 12:
+            raise ValueError()
+        derived = hmac.new(key, b"gpu-control-owner-training-worker-v1", hashlib.sha256).digest()
+        value = json.loads(AESGCM(derived).decrypt(nonce, ciphertext, key_id.encode()))
+        now = int(time.time())
+        if (not isinstance(value, dict) or set(value) != {"owner", "tool", "arguments", "issued_at"} or
+                not isinstance(value["owner"], str) or OWNER.fullmatch(value["owner"]) is None or
+                value["tool"] not in {"training_submit", "training_status", "training_cancel"} or
+                not isinstance(value["arguments"], dict) or type(value["issued_at"]) is not int or
+                not now - MAX_LIFETIME_SECONDS <= value["issued_at"] <= now + MAX_CLOCK_SKEW_SECONDS):
+            raise ValueError()
+        return value["owner"], value["tool"], value["arguments"]
+    except Exception as exc:
+        raise ValueError("invalid_worker_envelope") from exc
+
+
+def _run_custom_training_worker(envelope_input):
+    holder_id = modal.current_function_call_id()
+    if not isinstance(holder_id, str) or re.fullmatch(r"fc-[A-Za-z0-9]{8,128}", holder_id) is None:
+        raise RuntimeError("custom_training_holder_missing")
+    envelope = {"kind": "owner-training-worker-v1", "holder_id": holder_id}
+    try:
+        owner, tool, arguments = _open_custom_worker(envelope_input)
+        result = _dispatch_custom_training(owner, tool, arguments, holder_id=holder_id)
+        # FunctionCall results can be retained by Modal. Do not copy private
+        # metrics, logs, checkpoints or artifact metadata into that store.
+        return {**envelope, "result": {key: result[key] for key in
+            ("state", "phase", "execution_state", "reason") if key in result}}
+    except ValueError:
+        return {**envelope, "error": "invalid_delegation"}
+    except Exception as exc:
+        print(f"Owner training worker failure: {type(exc).__module__}.{type(exc).__name__}")
+        return {**envelope, "error": "provider_operation_failed"}
+
+
+def _call_custom_training_worker(owner, tool, arguments):
+    call = custom_training_worker.spawn(_seal_custom_worker(owner, tool, arguments))
+    try:
+        value = call.get(timeout=15)
+    except TimeoutError:
+        # The spawned call may still be operating. Never submit it again here;
+        # subsequent requests reconcile through the durable run record.
+        return {"state": "uncertain"}
+    if (not isinstance(value, dict) or value.get("kind") != "owner-training-worker-v1" or
+            value.get("holder_id") != call.object_id):
+        raise RuntimeError("custom_training_worker_response_invalid")
+    if value.get("error") == "invalid_delegation":
+        raise ValueError("invalid_delegation")
+    if value.get("error") is not None or not isinstance(value.get("result"), dict):
+        raise RuntimeError("custom_training_worker_failed")
+    result = value["result"]
+    if result.get("state") in {"succeeded", "failed", "cancelled"}:
+        run_id = arguments.get("run_id")
+        record = submission_store.get(f"custom-training:{run_id}") if isinstance(run_id, str) else None
+        if (not isinstance(record, dict) or record.get("owner") != owner or
+                record.get("fingerprint") != arguments.get("plan_fingerprint")):
+            raise ValueError("run_identity_mismatch")
+        terminal = record.get("terminal")
+        if not isinstance(terminal, dict) or terminal.get("state") != result["state"]:
+            return {"state": "uncertain"}
+        return terminal
+    return result
 
 
 def _submission_binding(owner: str) -> str:
@@ -658,9 +767,12 @@ async def invoke(tool: str, request: Request):
             existing_custom = (submission_store.get(f"custom-training:{custom_run_id}")
                                if isinstance(custom_run_id, str) else None)
             if uses_custom_training_lane(verified_tool, arguments, existing_custom):
-                # The adapter is single-container and this synchronous lane
-                # serializes status/cancel around the staging-to-GPU handoff.
-                result = _dispatch_custom_training(owner, verified_tool, arguments)
+                if verified_tool in {"training_checkpoint", "training_artifact"}:
+                    result = await asyncio.to_thread(_dispatch_custom_training, owner, verified_tool, arguments,
+                                                     holder_id=None)
+                else:
+                    # Web request IDs do not support FunctionCall.get recovery.
+                    result = await asyncio.to_thread(_call_custom_training_worker, owner, verified_tool, arguments)
             else:
                 if verified_tool == "training_artifact":
                     raise ValueError("artifact_not_available_for_registered_workload")
@@ -697,19 +809,32 @@ async def invoke(tool: str, request: Request):
         return _error("provider_operation_failed", 503)
 
 
-@app.function(
-    image=adapter_image, secrets=[provider_secret, adapter_auth_secret],
-    env={key: os.environ[key] for key in (
+def _training_environment():
+    return {key: os.environ[key] for key in (
         "MAP_TRAINING_SOURCE_SHA", "MAP_TRAINING_MODAL_IMAGE_ID", "MAP_TRAINING_IMAGE_DIGEST",
         "MAP_TRAINING_RUNTIME_SECONDS", "MAP_TRAINING_HOURLY_MICROUSD",
         "MAP_TRAINING_QUOTE_EXPIRES_AT", "MAP_TRAINING_ADMISSION_ENABLED",
-        "MAP_TRAINING_CONTROL_PLANE_SHA", "OWNER_TRAINING_RUNTIME_IMAGE_ID",
+        "MAP_TRAINING_CONTROL_PLANE_SHA", "OWNER_TRAINING_RUNTIME_IMAGE_ID", "OWNER_TRAINING_RUNTIME_PYTHON_VERSION",
         "OWNER_TRAINING_HOURLY_MICROUSD", "OWNER_TRAINING_QUOTE_EXPIRES_AT",
         "OWNER_TRAINING_STAGING_HOURLY_MICROUSD",
         "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
         "OWNER_TRAINING_MONTHLY_MICROUSD",
         "OWNER_TRAINING_ADMISSION_ENABLED",
-    ) if key in os.environ},
+    ) if key in os.environ}
+
+
+@app.function(
+    image=adapter_image, secrets=[adapter_auth_secret], env=_training_environment(),
+    volumes={"/source-store": custom_source_volume, "/checkpoint-store": custom_checkpoint_volume},
+    timeout=120, cpu=1, memory=1024, max_containers=4, retries=0,
+)
+def custom_training_worker(envelope: dict[str, str]) -> dict[str, Any]:
+    return _run_custom_training_worker(envelope)
+
+
+@app.function(
+    image=adapter_image, secrets=[provider_secret, adapter_auth_secret],
+    env=_training_environment(),
     volumes={"/data": data_volume, "/source-store": custom_source_volume,
              "/checkpoint-store": custom_checkpoint_volume}, timeout=120, cpu=1, memory=1024,
     max_containers=1,

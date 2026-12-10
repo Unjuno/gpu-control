@@ -93,7 +93,7 @@ def stage_to_mounts(repository, commit, run_id, *, source_root="/source-store",
     try:
         with tempfile.TemporaryDirectory(prefix="gpu-control-stage-") as temp:
             root = Path(temp)
-            objects, verification, wheelhouse = root / "objects", root / "verification", root / "wheelhouse"
+            objects, verification = root / "objects", root / "verification"
             if source_token is None:
                 fetch(repository, commit, objects)
             else:
@@ -126,6 +126,10 @@ def stage_to_mounts(repository, commit, run_id, *, source_root="/source-store",
                 raise ValueError("training_source_file_missing")
             if python_version not in {"3.11", "3.12"}:
                 raise ValueError("training_manifest_invalid")
+            # Stream verified wheels directly to the run-scoped source Volume;
+            # avoid a second full wheelhouse on ephemeral disk.
+            shutil.copytree(objects, source_target)
+            wheelhouse = source_target / "wheelhouse"
             wheels = download(lock_file, wheelhouse, python_version=python_version)
             _make_wheelhouse_readable(wheelhouse)
             binding = {"commit": staged["commit"],
@@ -134,13 +138,16 @@ def stage_to_mounts(repository, commit, run_id, *, source_root="/source-store",
                        "dependencies_lock": lock_path, "entrypoint": entrypoint,
                        "wheelhouse_sha256": wheels["sha256"],
                        "wheelhouse_packages": wheels["packages"], "wheelhouse_bytes": wheels["bytes"]}
-            shutil.copytree(objects, source_target)
-            shutil.copytree(wheelhouse, source_target / "wheelhouse")
             marker = source_target / ".gpu-control-stage.json"
             marker.write_text(json.dumps(binding, sort_keys=True, separators=(",", ":")), encoding="utf-8")
             marker.chmod(0o600)
-            checkpoint_target.mkdir(mode=0o700, parents=False)
+            checkpoint_target.mkdir(mode=0o711, parents=False)
+            checkpoint_target.chmod(0o711)
             (checkpoint_target / ".gpu-control-run").write_bytes(b"")
+            # The sandbox mounts these run directories as roots. The workload
+            # runs as uid 10001 and must traverse them without being able to
+            # modify the trusted source or the checkpoint parent.
+            source_target.chmod(0o555)
         return binding
     except Exception:
         shutil.rmtree(source_target, ignore_errors=True)
