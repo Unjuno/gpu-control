@@ -44,3 +44,13 @@ def test_mounted_source_runs_bound_code_and_keeps_output(tmp_path):
                                      work_root=tmp_path, checkpoint_dir=output, runtime_seconds=5)
     assert result['state'] == 'succeeded'
     assert (output / 'checkpoint.pt').read_bytes() == b'ok'
+
+
+def test_mounted_source_never_executes_when_digest_mismatches(tmp_path, monkeypatch):
+    (tmp_path / 'source.zip').write_bytes(b'changed')
+    def must_not_run(*args, **kwargs):
+        pytest.fail('digest mismatch must stop before execution')
+    monkeypatch.setattr('owner_kaggle_input.run_owner_source', must_not_run)
+    with pytest.raises(ValueError, match='source_bundle_digest_mismatch'):
+        run_mounted_owner_source(tmp_path, '0' * 64, 'train.py', sys.executable,
+                                 work_root=tmp_path, checkpoint_dir=tmp_path, runtime_seconds=5)
