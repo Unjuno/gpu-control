@@ -525,7 +525,7 @@ export async function disconnectGithubApp(db, owner) {
   return { connected: false, disconnected: true };
 }
 
-async function githubJson(response) {
+async function githubJson(response, maxBytes = 32_768) {
   if (!response.ok || response.status >= 300) {
     if (response.status === 401) throw new Error("GITHUB_APP_AUTH_REJECTED");
     if (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0") throw new Error("GITHUB_APP_RATE_LIMITED");
@@ -535,7 +535,7 @@ async function githubJson(response) {
     throw new Error("GITHUB_APP_REQUEST_REJECTED");
   }
   const bytes = await readBoundedResponseBytes(response, {
-    maxBytes: 32_768,
+    maxBytes,
     tooLargeCode: "GITHUB_APP_API_RESPONSE_INVALID",
     missingBodyCode: "GITHUB_APP_API_RESPONSE_INVALID",
   });
@@ -696,7 +696,7 @@ export async function listGithubInstallationRepositories(env, installationId, op
         headers: { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites", authorization: `Bearer ${minted.token}`,
           "x-github-api-version": API_VERSION }, signal: AbortSignal.timeout(5_000) });
     } catch { throw new Error("GITHUB_APP_API_FAILED"); }
-    const result = await githubJson(response);
+    const result = await githubJson(response, 512 * 1024);
     if (!Array.isArray(result?.repositories) || result.repositories.length > 25 ||
         !Number.isSafeInteger(result.total_count) || result.total_count > 500) {
       throw new Error("GITHUB_APP_API_RESPONSE_INVALID");

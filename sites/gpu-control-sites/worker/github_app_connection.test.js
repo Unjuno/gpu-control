@@ -201,7 +201,7 @@ test("existing read-only App installation binds to the authenticated Sites owner
     if (parsed.pathname === "/app/installations/98765") return mockResponse({ id: 98765,
       account: { login: "Unjuno" }, repository_selection: "all", suspended_at: null,
       permissions: { contents: "read", metadata: "read" } });
-    if (parsed.pathname === "/installation/repositories") return mockResponse({ total_count: 2, repositories: [
+    if (parsed.pathname === "/installation/repositories") return mockResponse({ total_count: 2, padding: "x".repeat(140_000), repositories: [
       { id: 7, full_name: "Unjuno/model-as-a-paper", private: false, default_branch: "main" },
       { id: 8, full_name: "Unjuno/private-research", private: true, default_branch: "main" },
     ] });
