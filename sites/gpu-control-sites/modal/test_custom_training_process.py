@@ -15,6 +15,13 @@ def test_command_runs_as_argv_without_inheriting_credentials(tmp_path, monkeypat
     assert result["output"].strip() == "absent"
 
 
+def test_workload_has_username_when_uid_has_no_passwd_entry(tmp_path):
+    code = "import getpass, pwd; pwd.getpwuid = lambda _: (_ for _ in ()).throw(KeyError()); print(getpass.getuser())"
+    result = run_command([sys.executable, "-c", code], tmp_path, 5)
+    assert result["state"] == "succeeded"
+    assert result["output"].strip() == "gpu-control"
+
+
 def test_timeout_and_output_truncation(tmp_path):
     result = run_command([sys.executable, "-c", "import time; print('x'*100, flush=True); time.sleep(10)"],
                          tmp_path, 1, output_limit=10)
