@@ -96,6 +96,14 @@ credential-bound Kaggle owner and a control worker isolated from workloads.
 It uploads a fresh private snapshot of verified files and treats uncertain
 responses as uncertain instead of retrying. None of these prerequisites or
 Kaggle's private-upload behavior has been established in a live run yet.
+The draft one-shot kernel push helper is also unconnected. Kaggle's
+existence-check and push are separate operations: a conflicting writer can
+create the slug between them, and detecting version 2 happens after the push.
+Similarly the dataset reference in kernel metadata is a mutable slug, not a
+verified immutable version. Mounted content hashes prevent execution of
+different bytes, but they do not prove that no GPU was allocated or that the
+dataset stayed private. These gaps must be resolved or explicitly enforced by
+the deployment boundary before a live route is enabled.
 
 Explicit provider arguments in the training preview/prepare contract return
 `OWNER_SELECTED_PROVIDER_NOT_READY` for Kaggle and Hugging Face until their
