@@ -12,13 +12,15 @@ from owner_kaggle_stage import stage_owner_kaggle_to_mounts
 from test_custom_training_source import git, make_repo
 
 
-def fixture(tmp_path, python_version='3.11', runtime_packages=None, runtime_in_lock=False, selection_only=False):
+def fixture(tmp_path, python_version='3.11', runtime_packages=None, runtime_in_lock=False, selection_only=False, arguments=None):
     repo, _ = make_repo(tmp_path)
     (repo / '.gpu-control').mkdir()
     manifest = {'schema_version': 1, 'task': 'train', 'entrypoint': 'train.py', 'python_version': python_version,
                 'dependencies_lock': 'requirements.lock', 'gpu_profiles': ['T4'], 'outputs': ['metrics.json', 'checkpoints']}
     if runtime_packages and not selection_only:
         manifest['kaggle_runtime_packages'] = runtime_packages
+    if arguments is not None:
+        manifest['arguments'] = arguments
     raw = json.dumps(manifest).encode()
     lock = ((f'torch=={runtime_packages["torch"]} --hash=sha256:' + 'c' * 64 + '\n').encode()
             if runtime_packages and runtime_in_lock else b'# provider packages only\n' if runtime_packages else
@@ -34,6 +36,9 @@ def fixture(tmp_path, python_version='3.11', runtime_packages=None, runtime_in_l
     if selection_only:
         plan['kaggle_runtime_package_names'] = sorted(runtime_packages)
         plan['kaggle_runtime_packages'] = runtime_packages
+    if arguments is not None:
+        plan['manifest'] = manifest
+        plan['command'].extend(arguments)
     source, checkpoints = tmp_path / 'source', tmp_path / 'checkpoints'
     source.mkdir()
     checkpoints.mkdir()
@@ -148,6 +153,41 @@ def test_plan_overlay_stages_from_unmodified_repository_at_exact_commit(tmp_path
     with pytest.raises(ValueError,match='invalid_kaggle_stage'):
         stage_owner_kaggle_to_mounts({**plan,'run_id':'b'*32,'experiment_overlay':{**overlay,'lock_text':lock+'tampered'}},
             account='example',accelerator='NvidiaTeslaT4',source_root=source,checkpoint_root=checkpoints,stage=stage)
+
+
+def test_stage_sandbox_and_bundle_keep_the_same_bound_arguments(tmp_path):
+    arguments=['--output','{output_dir}','--steps','3']
+    plan, source, checkpoints, stage=fixture(tmp_path,arguments=arguments)
+    _,options=create_owner_kaggle_stage_sandbox(plan,account='example',accelerator='NvidiaTeslaT4',
+        app=object(),image=object(),source_volume=object(),checkpoint_volume=object(),
+        create=lambda *args,**kwargs:(args,kwargs))
+    assert json.loads(options['env']['GPU_CONTROL_ARGUMENTS'])==arguments
+    result=stage_owner_kaggle_to_mounts(plan,account='example',accelerator='NvidiaTeslaT4',
+        source_token='fixture-token-'+'x'*32,source_root=source,checkpoint_root=checkpoints,stage=stage)
+    archive=source/(plan['run_id']+'-kaggle')/'dataset'/'source.zip'
+    with zipfile.ZipFile(archive) as bundle:
+        assert json.loads(bundle.read('.gpu-control/experiment.json'))['arguments']==arguments
+    assert result['manifest_sha256']==plan['manifest_sha256']
+    with pytest.raises(ValueError,match='invalid_kaggle_stage'):
+        stage_owner_kaggle_to_mounts({**plan,'run_id':'b'*32,'command':['python','train.py','--changed']},
+            account='example',accelerator='NvidiaTeslaT4',source_root=source,checkpoint_root=checkpoints,stage=stage)
+
+
+def test_stage_entrypoint_reconstructs_exact_argument_vector(tmp_path,monkeypatch,capsys):
+    import owner_kaggle_stage_entrypoint as entrypoint
+    arguments=['--output','{output_dir}','--steps','3']
+    plan,_,_,_=fixture(tmp_path,arguments=arguments)
+    _,options=create_owner_kaggle_stage_sandbox(plan,account='example',accelerator='NvidiaTeslaT4',
+        app=object(),image=object(),source_volume=object(),checkpoint_volume=object(),
+        create=lambda *args,**kwargs:(args,kwargs))
+    for name,value in options['env'].items(): monkeypatch.setenv(name,value)
+    def invoke(received,**kwargs):
+        assert received['command']==['python','train.py',*arguments]
+        assert received['manifest']['arguments']==arguments
+        return {'state':'fixture'}
+    monkeypatch.setattr(entrypoint,'stage_owner_kaggle_to_mounts',invoke)
+    entrypoint.main()
+    assert json.loads(capsys.readouterr().out)=={'state':'fixture'}
 
 
 def test_failed_assembly_cleans_only_this_new_stage(tmp_path):
