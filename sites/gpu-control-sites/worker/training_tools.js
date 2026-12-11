@@ -683,9 +683,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
   if (name === "training_register") {
     const repository = parseTrainingRepository(args.repository);
     const configuredMapSha = mapTrainingConfiguration(env).source_sha;
-    const freeProvider = ["kaggle", "huggingface_space"].includes(args.provider);
-    const existingFreeSource = async (result) => {
-      if (!freeProvider || result.blocking_reason !== "TRAINING_REGISTRATION_LANE_CONFLICT") return result;
+    const selectedProvider = ["kaggle", "huggingface_space", "runpod_gpu"].includes(args.provider);
+    const existingSelectedSource = async (result) => {
+      if (!selectedProvider || result.blocking_reason !== "TRAINING_REGISTRATION_LANE_CONFLICT") return result;
       const source = await findOwnedTrainingSource(env.DB, owner, { repository, commit: result.machine_state.commit });
       return { schema_version: 2, status: "ok",
         human_summary: "既存の固定コミット登録を使用します。選択したプロバイダーで実験契約を確認してください。",
@@ -696,10 +696,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       const selected = await resolvePublicDefaultBranchCommit(repository, fetch, token, args.branch);
       const result = await registerTrainingSource(env.DB, owner, {...args,commit:selected.commit},
         {executionKind:'owner_selected_python'});
-      const selectedResult = await existingFreeSource(result);
+      const selectedResult = await existingSelectedSource(result);
       return {...selectedResult, machine_state:{...selectedResult.machine_state,source_branch:args.branch}};
     }
-    const isMap = !freeProvider && repository === MAP_TRAINING_REPOSITORY &&
+    const isMap = !selectedProvider && repository === MAP_TRAINING_REPOSITORY &&
       /^[0-9a-f]{40}$/.test(configuredMapSha || "") && args.commit === configuredMapSha;
     let installationToken = null;
     if (!isMap && (args.dataset !== undefined || args.run_name !== undefined || args.steps !== undefined)) {
@@ -712,7 +712,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     const resolver = (slug) => resolvePublicDefaultBranchCommit(slug, fetch, installationToken);
     const result = await registerTrainingSource(env.DB, owner, args, { resolveCommit: resolver,
       executionKind: isMap ? "map_training" : "owner_selected_python" });
-    return existingFreeSource(result);
+    return existingSelectedSource(result);
   }
   throw new Error("TRAINING_TOOL_NOT_SUPPORTED");
 }

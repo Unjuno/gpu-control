@@ -10,16 +10,25 @@ import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { inspectOwnerFreePlan } from "./free_owner_training_plan.js";
 import { resolveOwnerEvaluationCheckpoint } from "./owner_evaluation_checkpoint.js";
 import { buildOwnerKagglePlan } from "./owner_kaggle_plan.js";
+import { inspectOwnerRunpodSource } from "./owner_runpod_preview.js";
 
 /** Resolve an owner source and build the currently supported exact plan. */
 export async function previewTrainingPlan(env, owner, args, getSourceToken = async () => null) {
   // Do not silently route a new or unsupported explicit provider to Modal.
-  // The public schema rejects these inputs too, but internal callers must have
-  // the same boundary until a provider-specific execution lane is implemented.
-  if (args.provider !== undefined && !['modal', 'kaggle', 'huggingface_space'].includes(args.provider)) {
+  // The public schema rejects unknown providers too, but internal callers must
+  // have the same boundary until a provider-specific execution lane exists.
+  if (args.provider !== undefined && !['modal', 'kaggle', 'huggingface_space', 'runpod_gpu'].includes(args.provider)) {
     return { schema_version: 2, status: 'blocked', blocking_reason: 'OWNER_SELECTED_PROVIDER_NOT_READY',
       human_summary: '指定されたプロバイダーでのリポジトリ実行はまだ利用できません。別のプロバイダーには切り替えていません。',
       machine_state: { provider: args.provider, paid_fallback_allowed: false }, next_allowed_actions: [] };
+  }
+  if (args.provider === 'runpod_gpu') {
+    if (!env.DB || typeof env.DB.prepare !== 'function') return {schema_version:2,status:'blocked',
+      blocking_reason:'OWNER_RUNPOD_ADAPTER_NOT_READY',human_summary:'RunPodの独自リポジトリ実行はまだ準備中です。',
+      machine_state:{provider:'runpod_gpu',execution_available:false,paid_fallback_allowed:false},next_allowed_actions:[]};
+    const source = args.registration_id ? await getOwnedTrainingSource(env.DB,owner,args.registration_id)
+      : await findOwnedTrainingSource(env.DB,owner,args);
+    return inspectOwnerRunpodSource(source,args,getSourceToken);
   }
   if (args.provider === "kaggle" || args.provider === "huggingface_space") {
     if (env.DB && typeof env.DB.prepare === "function") {

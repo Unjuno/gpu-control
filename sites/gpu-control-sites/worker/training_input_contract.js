@@ -14,7 +14,7 @@ export function normalizeTrainingArguments(name, input, env) {
   const args = { ...input };
   const canonicalRepository = typeof args.repository === "string"
     ? args.repository.replace(/^https:\/\/github\.com\//i, "").toLowerCase() : "";
-  if (name === "training_register" && !["kaggle", "huggingface_space"].includes(args.provider) &&
+  if (name === "training_register" && !["kaggle", "huggingface_space", "runpod_gpu"].includes(args.provider) &&
       args.commit === undefined && args.branch === undefined &&
       canonicalRepository === MAP_TRAINING_REPOSITORY) {
     args.commit = mapTrainingConfiguration(env).source_sha;
@@ -51,9 +51,9 @@ export function validTrainingToolArguments(name, args, env) {
   }
   if (name === "training_preview") {
     const provider = args.provider;
-    if (provider !== undefined && !["modal", "kaggle", "huggingface_space"].includes(provider)) return false;
+    if (provider !== undefined && !["modal", "kaggle", "huggingface_space", "runpod_gpu"].includes(provider)) return false;
     if (args.experiment_manifest !== undefined || args.dependency_lock_text !== undefined) {
-      if (!['kaggle','huggingface_space'].includes(provider) || !args.experiment_manifest ||
+      if (!['kaggle','huggingface_space','runpod_gpu'].includes(provider) || !args.experiment_manifest ||
           typeof args.experiment_manifest !== 'object' || Array.isArray(args.experiment_manifest) ||
           typeof args.dependency_lock_text !== 'string' ||
           new TextEncoder().encode(args.dependency_lock_text).length < 1 ||
@@ -95,7 +95,7 @@ export function validTrainingToolArguments(name, args, env) {
       typeof args.commit === "string" && args.commit.length === 40;
     if (byRegistration) return true;
     return (byId || bySource || bySpec) &&
-      (!bySpec || (args.runtime_seconds === MAP_TRAINING_MAX_RUNTIME_SECONDS &&
+      (!bySpec || ["kaggle", "huggingface_space", "runpod_gpu"].includes(provider) || (args.runtime_seconds === MAP_TRAINING_MAX_RUNTIME_SECONDS &&
         args.max_cost_microusd <= MAP_TRAINING_MAX_COST_MICROUSD)) &&
       Number.isSafeInteger(args.runtime_seconds) &&
       args.runtime_seconds >= (freeProvider ? 1 : 120) && args.runtime_seconds <= 3000 &&
@@ -114,8 +114,8 @@ export function validTrainingToolArguments(name, args, env) {
     const hasPinnedMapCommit = args.commit === mapConfig.source_sha &&
       canonicalRepository === MAP_TRAINING_REPOSITORY;
     return keys.includes("repository") && keys.every((key) => allowed.has(key)) &&
-      (args.provider === undefined || ["modal", "kaggle", "huggingface_space"].includes(args.provider)) &&
-      (!["kaggle", "huggingface_space"].includes(args.provider) ||
+      (args.provider === undefined || ["modal", "kaggle", "huggingface_space", "runpod_gpu"].includes(args.provider)) &&
+      (!["kaggle", "huggingface_space", "runpod_gpu"].includes(args.provider) ||
         (args.dataset === undefined && args.run_name === undefined && args.steps === undefined)) &&
       typeof args.repository === "string" && args.repository.length <= 159 &&
       (args.branch === undefined || validGithubBranch(args.branch)) && !(args.branch !== undefined && args.commit !== undefined) &&

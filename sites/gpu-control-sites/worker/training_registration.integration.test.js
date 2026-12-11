@@ -284,7 +284,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
         {repository:'Sample-Owner/Sample-Model',branch:'feat/experiment',commit:'e'.repeat(40)})).error,'INVALID_ARGUMENTS');
       // Exercise the advertised MCP input through authentication and the real
       // GitHub App access checks, not only the internal registration handler.
-      for (const provider of ['kaggle', 'huggingface_space']) {
+      for (const provider of ['kaggle', 'huggingface_space', 'runpod_gpu']) {
         const registeredForProvider = await call('selected-owner', 'training_register',
           {repository:'sample-owner/sample-model',provider});
         assert.equal(registeredForProvider.status,'ok');
@@ -293,6 +293,16 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       }
       assert.equal((await call('other-owner','training_register',
         {repository:'sample-owner/sample-model',provider:'kaggle'})).error,'SITE_USER_NOT_AUTHORIZED');
+      const runpodCandidate = await call('selected-owner','training_prepare', {
+        registration_id:selectedRepo.machine_state.registration_id,provider:'runpod_gpu',
+        runtime_seconds:120,max_cost_microusd:10000});
+      assert.equal(runpodCandidate.status,'blocked');
+      assert.equal(runpodCandidate.blocking_reason,'OWNER_RUNPOD_ADAPTER_NOT_READY');
+      assert.equal(runpodCandidate.machine_state.commit,'d'.repeat(40));
+      assert.equal(runpodCandidate.machine_state.execution_available,false);
+      assert.equal(runpodCandidate.machine_state.provider_quote,'unverified');
+      assert.equal(runpodCandidate.next_allowed_actions.includes('training_submit'),false);
+      assert.equal(JSON.stringify(runpodCandidate).includes('single-repo-token'),false);
       const kaggleCandidate = await call("selected-owner", "training_prepare", {
         registration_id: selectedRepo.machine_state.registration_id, provider: "kaggle", runtime_seconds: 60, max_cost_microusd: 0 });
       assert.equal(kaggleCandidate.blocking_reason, "OWNER_SELECTED_PROVIDER_NOT_READY");

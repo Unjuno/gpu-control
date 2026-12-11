@@ -28,11 +28,18 @@ test('provider selection preserves existing Modal bounds and rejects unknown pro
     runtime_seconds: 60, max_cost_microusd: 0 }, {}), false);
 });
 
-test('an internal request for RunPod cannot silently select Modal', async () => {
+test('a RunPod request is accepted but cannot silently select Modal or submit', async () => {
+  assert.equal(validTrainingToolArguments('training_preview',
+    {registration_id:'a'.repeat(32),provider:'runpod_gpu'}, {}),true);
+  assert.equal(validTrainingToolArguments('training_register',
+    {repository:'owner/model',provider:'runpod_gpu'}, {}),true);
+  assert.equal(validTrainingToolArguments('training_preview', {
+    registration_id:'a'.repeat(32),provider:'runpod_gpu',execution_spec_id:'b'.repeat(32),
+    runtime_seconds:120,max_cost_microusd:10000 },{}),true);
   const result = await previewTrainingPlan({ DB: null }, 'owner',
     { registration_id: 'a'.repeat(32), provider: 'runpod_gpu' });
   assert.equal(result.status, 'blocked');
-  assert.equal(result.blocking_reason, 'OWNER_SELECTED_PROVIDER_NOT_READY');
+  assert.equal(result.blocking_reason, 'OWNER_RUNPOD_ADAPTER_NOT_READY');
   assert.equal(result.machine_state.provider, 'runpod_gpu');
   assert.equal(result.machine_state.paid_fallback_allowed, false);
   assert.deepEqual(result.next_allowed_actions, []);
@@ -43,6 +50,6 @@ test('runtime package selection is bounded, explicit, and Kaggle-only', () => {
   assert.equal(validTrainingToolArguments('training_preview',{...base,kaggle_runtime_package_names:['torch','triton']},{}),true);
   for (const names of [[],['torch','torch'],['Torch'],['torch;command'],Array.from({length:33},(_,i)=>`pkg-${i}`)])
     assert.equal(validTrainingToolArguments('training_preview',{...base,kaggle_runtime_package_names:names},{}),false);
-  for (const provider of ['modal','huggingface_space'])
+  for (const provider of ['modal','huggingface_space','runpod_gpu'])
     assert.equal(validTrainingToolArguments('training_preview',{...base,provider,kaggle_runtime_package_names:['torch']},{}),false);
 });

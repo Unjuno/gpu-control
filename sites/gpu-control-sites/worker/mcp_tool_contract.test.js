@@ -39,10 +39,11 @@ test("advertises the bounded registered inference contract", async () => {
   assert.match(trainingRegister.description, /current default-branch commit is pinned/);
   assert.match(trainingRegister.description, /explicit branch to resolve and pin its current commit/);
   assert.match(trainingRegister.inputSchema.properties.branch.description, /immutable commit/);
-  assert.deepEqual(trainingRegister.inputSchema.properties.provider.enum, ["modal", "kaggle", "huggingface_space"]);
+  assert.deepEqual(trainingRegister.inputSchema.properties.provider.enum, ["modal", "kaggle", "huggingface_space", "runpod_gpu"]);
   assert.equal(validToolArguments("training_register", {repository:"unjuno/model-as-a-paper", provider:"kaggle"}, {}), true);
   assert.equal(validToolArguments("training_register", {repository:"unjuno/model-as-a-paper", provider:"runpod"}, {}), false);
-  assert.match(trainingRegister.description, /Explicit Kaggle or Hugging Face selection/);
+  assert.match(trainingRegister.description, /Explicit Kaggle, Hugging Face, or RunPod selection/);
+  assert.match(trainingRegister.description, /RunPod source registration does not make owner-selected RunPod execution available/);
   assert.match(trainingRegister.description, /reuse a matching legacy source after verifying access/);
   assert.match(trainingRegister.description, /For a run request, continue directly to training_prepare/);
   assert.match(trainingRegister.description, /do not repeat these checks before prepare/);
