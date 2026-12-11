@@ -187,7 +187,8 @@ For this Kaggle/HF candidate, a declared `checkpoint/<relative-file>` or
 When the usual `checkpoint.pt` is absent, exactly one present declared file
 is linked to `checkpoint.pt` for the existing readback contract. Multiple
 present candidates fail instead of being guessed; symlinked paths are refused.
-The established `checkpoint.pt` name takes precedence when already present.
+If `checkpoint.pt` and a different declared checkpoint both exist, collection
+fails as ambiguous rather than choosing one.
 Input verification, offline installation and execution share the plan's
 runtime deadline. Cooperative checks cannot interrupt a blocked system call,
 so the isolated caller must still enforce an independent hard deadline.

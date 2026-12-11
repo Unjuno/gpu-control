@@ -99,6 +99,22 @@ def test_declared_checkpoints_do_not_follow_links_or_guess_between_files(tmp_pat
     assert not (tmp_path / 'checkpoint.pt').exists()
 
 
+def test_declared_checkpoint_conflicts_with_existing_standard_checkpoint(tmp_path):
+    (tmp_path / 'metrics.json').write_text('{"loss": 0.5}')
+    (tmp_path / 'checkpoint.pt').write_bytes(b'old')
+    (tmp_path / 'best.safetensors').write_bytes(b'best')
+    result = collect_owner_outputs({'state': 'succeeded', 'exit_code': 0}, tmp_path, [],
+        declared_outputs=['metrics.json', 'checkpoint/best.safetensors'])
+    assert result['failure_code'] == 'TRAINING_OUTPUT_INVALID'
+    assert result['checkpoint'] is None
+    assert (tmp_path / 'checkpoint.pt').read_bytes() == b'old'
+    (tmp_path / 'best.safetensors').unlink()
+    result = collect_owner_outputs({'state': 'succeeded', 'exit_code': 0}, tmp_path, [],
+        declared_outputs=['metrics.json', 'checkpoint/best.safetensors'])
+    assert result['failure_code'] == 'TRAINING_OUTPUT_INVALID'
+    assert result['checkpoint'] is None
+
+
 def test_signaled_process_has_bounded_failure_code(tmp_path):
     result = collect_owner_outputs({'state': 'failed', 'exit_code': -9}, tmp_path, [])
     assert result['exit_code'] is None and result['failure_code'] == 'TRAINING_PROCESS_SIGNALED'

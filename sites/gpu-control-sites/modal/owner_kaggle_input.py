@@ -37,15 +37,24 @@ def _normalize_declared_checkpoint(output_dir, outputs):
     root_fd = os.open(output_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         try:
-            os.stat('checkpoint.pt', dir_fd=root_fd, follow_symlinks=False)
-            return  # Preserve the established checkpoint.pt contract.
+            root_checkpoint = os.stat('checkpoint.pt', dir_fd=root_fd, follow_symlinks=False)
+            if not stat.S_ISREG(root_checkpoint.st_mode):
+                raise ValueError('invalid_checkpoint')
+            root_present = True
         except FileNotFoundError:
-            pass
+            root_present = False
         matches = []
+        standard_declared = any(value.lower() in {'checkpoint', 'checkpoints'} or
+            len(value.split('/')) == 2 and value.split('/')[0].lower() in {'checkpoint', 'checkpoints'}
+            and value.split('/')[1] == 'checkpoint.pt' for value in outputs)
+        alternative_declared = False
         for declared in outputs:
             parts = declared.split('/')
             if len(parts) < 2 or parts[0].lower() not in {'checkpoint', 'checkpoints'}:
                 continue
+            if parts[1:] == ['checkpoint.pt']:
+                continue  # The standard filename was checked above.
+            alternative_declared = True
             parent = os.dup(root_fd)
             try:
                 for part in parts[1:-1]:
@@ -64,8 +73,10 @@ def _normalize_declared_checkpoint(output_dir, outputs):
                 continue
             finally:
                 os.close(parent)
-        if len(matches) > 1:
+        if len(matches) > 1 or root_present and (matches or alternative_declared and not standard_declared):
             raise ValueError('ambiguous_checkpoint')
+        if root_present:
+            return
         if not matches:
             return
         parts, device, inode = matches[0]
