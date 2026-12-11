@@ -82,6 +82,24 @@ def test_untrusted_export_receipt_is_rejected(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir())==[]
 
 
+def test_stream_failure_does_not_disclose_signed_url_or_publish(tmp_path, monkeypatch):
+    monkeypatch.setattr(export,'_list_allowed_urls',lambda *_args:{
+        'checkpoint/checkpoint.pt':'https://storage.googleapis.com/file?signature=secret-marker'})
+    class BrokenResponse(Response):
+        def iter_content(self, chunk_size):
+            yield DATA[:5]
+            raise RuntimeError('https://storage.googleapis.com/file?signature=secret-marker')
+        def close(self):
+            raise RuntimeError('https://storage.googleapis.com/file?signature=secret-marker')
+    store=Store()
+    with pytest.raises(ValueError) as error:
+        export.export_owner_kaggle_checkpoint(None,**options(tmp_path,store,
+            fetch=lambda *_args,**_kwargs:BrokenResponse()))
+    assert str(error.value)=='checkpoint_export_download_failed'
+    assert error.value.__suppress_context__ is True
+    assert store.calls==0 and list(tmp_path.iterdir())==[]
+
+
 def test_export_uses_private_hub_store_and_immutable_redownload(tmp_path, monkeypatch):
     from provider_runtime import ProviderSettings
     from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore

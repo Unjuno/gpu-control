@@ -106,8 +106,19 @@ def export_owner_kaggle_checkpoint(api, *, owner, run_id, version, descriptor,
                     raise ValueError('checkpoint_export_download_failed')
                 digest, received = hashlib.sha256(), 0
                 with path.open('xb') as out:
-                    for chunk in response.iter_content(chunk_size=1024 * 1024):
+                    try:
+                        chunks = iter(response.iter_content(chunk_size=1024 * 1024))
+                    except Exception:
+                        raise ValueError('checkpoint_export_download_failed') from None
+                    while True:
                         remaining()
+                        try:
+                            chunk = next(chunks)
+                        except StopIteration:
+                            break
+                        except Exception:
+                            # Streaming failures can contain the signed URL.
+                            raise ValueError('checkpoint_export_download_failed') from None
                         if not isinstance(chunk, bytes) or received + len(chunk) > size:
                             raise ValueError('checkpoint_export_download_failed')
                         received += len(chunk)
@@ -116,7 +127,12 @@ def export_owner_kaggle_checkpoint(api, *, owner, run_id, version, descriptor,
                 if received != size or digest.hexdigest() != expected:
                     raise ValueError('checkpoint_export_checksum_mismatch')
             finally:
-                response.close()
+                try:
+                    response.close()
+                except Exception:
+                    # A cleanup error must not replace the primary result or
+                    # expose transport details in a user-facing exception.
+                    pass
             if _terminal_status(observe_exact, owner, run_id, version, ref) != before:
                 raise ValueError('output_identity_unverified')
             remaining()
