@@ -39,7 +39,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   try { plan = JSON.parse(row.plan_json); } catch {}
   const mcpSubmitAuthorization = supportsMcpTrainingSubmit(plan);
   const ownerSelected = plan.execution_kind === "owner_selected_python";
-  const admission = ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
+  const kaggleDraft = ownerSelected && plan.provider === "kaggle";
+  const admission = kaggleDraft ? false : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
   const providerConfigured = isConfigured(env);
   const budgetPolicy = state === "prepared" ? await readProviderBudgetPolicy(db) : null;
   const monthlyLimit = ownerSelected ? plan.monthly_budget_microusd : mapConfig.monthly_microusd;
@@ -52,6 +53,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const budgetWithinPolicy = budgetAssessment?.limitsSatisfied === true;
   const submitAdmissionReady = admission && gpuAdmissionReady && budgetWithinPolicy;
   const readinessBlocker = state !== "prepared" ? null
+    : kaggleDraft ? "OWNER_SELECTED_PROVIDER_NOT_READY"
     : !modalPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE"
     : !gpuAdmissionReady ? "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
     : !budgetWithinPolicy ? "TRAINING_BUDGET_EXCEEDS_MODAL_PROVIDER_POLICY"
@@ -67,7 +69,9 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         : providerResult.failure_code === "TRAINING_RUNTIME_LIMIT") ? ["training_checkpoint"] : [])]
     : state === "prepared" ? [...(submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization) ? ["training_submit"] : []), "training_cancel"] : [];
   return { schema_version: 2, status: "ok",
-    human_summary: readinessBlocker === "OWNER_TRAINING_ADMISSION_DISABLED"
+    human_summary: readinessBlocker === "OWNER_SELECTED_PROVIDER_NOT_READY"
+      ? "Kaggle計画は保存済みですが、quota、アカウント権限と実行経路はまだ確認されていません。"
+      : readinessBlocker === "OWNER_TRAINING_ADMISSION_DISABLED"
       ? "保存済み計画は確認できましたが、owner-selected GPUの受付は停止中です。"
       : readinessBlocker === "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
       ? "Modal GPUの共通受付ポリシーが停止中です。"
