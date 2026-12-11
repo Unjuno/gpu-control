@@ -28,6 +28,16 @@ test('provider selection preserves existing Modal bounds and rejects unknown pro
     runtime_seconds: 60, max_cost_microusd: 0 }, {}), false);
 });
 
+test('an internal request for RunPod cannot silently select Modal', async () => {
+  const result = await previewTrainingPlan({ DB: null }, 'owner',
+    { registration_id: 'a'.repeat(32), provider: 'runpod_gpu' });
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.blocking_reason, 'OWNER_SELECTED_PROVIDER_NOT_READY');
+  assert.equal(result.machine_state.provider, 'runpod_gpu');
+  assert.equal(result.machine_state.paid_fallback_allowed, false);
+  assert.deepEqual(result.next_allowed_actions, []);
+});
+
 test('runtime package selection is bounded, explicit, and Kaggle-only', () => {
   const base={registration_id:'a'.repeat(32),provider:'kaggle'};
   assert.equal(validTrainingToolArguments('training_preview',{...base,kaggle_runtime_package_names:['torch','triton']},{}),true);

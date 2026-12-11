@@ -13,6 +13,14 @@ import { buildOwnerKagglePlan } from "./owner_kaggle_plan.js";
 
 /** Resolve an owner source and build the currently supported exact plan. */
 export async function previewTrainingPlan(env, owner, args, getSourceToken = async () => null) {
+  // Do not silently route a new or unsupported explicit provider to Modal.
+  // The public schema rejects these inputs too, but internal callers must have
+  // the same boundary until a provider-specific execution lane is implemented.
+  if (args.provider !== undefined && !['modal', 'kaggle', 'huggingface_space'].includes(args.provider)) {
+    return { schema_version: 2, status: 'blocked', blocking_reason: 'OWNER_SELECTED_PROVIDER_NOT_READY',
+      human_summary: '指定されたプロバイダーでのリポジトリ実行はまだ利用できません。別のプロバイダーには切り替えていません。',
+      machine_state: { provider: args.provider, paid_fallback_allowed: false }, next_allowed_actions: [] };
+  }
   if (args.provider === "kaggle" || args.provider === "huggingface_space") {
     if (env.DB && typeof env.DB.prepare === "function") {
       const source = args.registration_id
