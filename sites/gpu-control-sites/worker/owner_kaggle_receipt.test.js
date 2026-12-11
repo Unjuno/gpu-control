@@ -102,21 +102,22 @@ test('status uses only the exact saved owner and provider version without a seco
     const receipt = await loadOwnerKaggleStatusContext(f.db, f.owner, f.runId, 200);
     assert.equal(receipt.runner_sha256, '2'.repeat(64));
     await assert.rejects(loadOwnerKaggleStatusContext(f.db, 'other', f.runId, 200), /RUN_NOT_FOUND/);
-    let providerState = 'running', calls = 0;
+    let providerState = 'queued', calls = 0;
     const services = { env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
       delegate: async (_env, owner, name, args) => {
         calls++;
         assert.equal(owner, f.owner);
         assert.equal(name, 'training_status');
         assert.deepEqual(args.kaggle_status_receipt, receipt);
-        return { state: providerState === 'complete' ? 'cleanup_pending' : 'running', provider_state: providerState,
+        return { state: providerState === 'complete' ? 'cleanup_pending' : providerState === 'queued' ? 'staging' : 'running', provider_state: providerState,
           kernel_id: `example/gc-run-${f.runId}`, version: 1, runner_sha256: '2'.repeat(64),
           binding_verified: true, private: true };
       } };
-    const running = await handleTrainingTool('training_status', { run_id: f.runId }, services);
-    assert.equal(running.machine_state.state, 'running');
-    assert.equal(running.machine_state.cleanup_state, 'unknown');
-    assert.deepEqual(running.next_allowed_actions, ['training_status']);
+    const queued = await handleTrainingTool('training_status', { run_id: f.runId }, services);
+    assert.equal(queued.machine_state.state, 'staging');
+    assert.equal(queued.machine_state.provider_state, 'queued');
+    assert.equal(queued.machine_state.cleanup_state, 'unknown');
+    assert.deepEqual(queued.next_allowed_actions, ['training_status']);
     const cancelled = await handleTrainingTool('training_cancel', { run_id: f.runId }, services);
     assert.equal(cancelled.blocking_reason, 'PROVIDER_CANCEL_UNSUPPORTED');
     assert.equal(f.sqlite.prepare('SELECT cancel_requested_at FROM training_plans').get().cancel_requested_at, null);

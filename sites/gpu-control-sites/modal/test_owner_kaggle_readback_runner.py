@@ -130,7 +130,8 @@ def test_status_boundary_rejects_wrong_run_and_never_proves_cleanup(tmp_path, mo
     monkeypatch.setattr('owner_kaggle_readback_runner._ENTRYPOINT', entrypoint)
     args = {**inputs(tmp_path), 'operation': 'status', 'timeout_seconds': 12}
     assert readback_owner_kaggle(**args) == value
-    for change in ({'kernel_id': 'other/gc-run-' + RUN}, {'state': 'succeeded'}, {'private': False}):
+    for change in ({'kernel_id': 'other/gc-run-' + RUN}, {'state': 'succeeded'}, {'private': False},
+                   {'state': 'running', 'provider_state': 'queued'}):
         entrypoint.write_text(f'import json\nprint(json.dumps({{**{value!r}, **{change!r}}}))\n')
         assert readback_owner_kaggle(**args)['reason'] == 'PROVIDER_READBACK_FAILED'
 

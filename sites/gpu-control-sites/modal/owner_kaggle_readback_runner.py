@@ -232,7 +232,8 @@ def readback_owner_kaggle(*, operation, owner, run_id, version, trusted_root,
                         value.get('kernel_id') == f'{owner}/gc-run-{run_id}' and type(value.get('version')) is int and
                         value['version'] == version and value.get('runner_sha256') == runner_sha256 and
                         value.get('binding_verified') is True and value.get('private') is True and
-                        ((value.get('state') == 'running' and value.get('provider_state') in ('queued', 'pending', 'running')) or
+                        ((value.get('state') == 'staging' and value.get('provider_state') in ('queued', 'pending')) or
+                         (value.get('state') == 'running' and value.get('provider_state') == 'running') or
                          (value.get('state') == 'cleanup_pending' and value.get('provider_state') in ('complete', 'error', 'cancelled'))))
                     return value if valid else {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
                 if operation == 'chunk':

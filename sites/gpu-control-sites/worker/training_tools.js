@@ -128,7 +128,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     const knownTerminal = ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(local.machine_state.state);
     // An unavailable adapter is not a new provider result. Preserve the
     // durable Kaggle output while continuing to report cleanup as unknown.
-    if ((adapterOutcomeUnknown || ["running", "cleanup_pending"].includes(remote?.state)) &&
+    if ((adapterOutcomeUnknown || ["staging", "running", "cleanup_pending"].includes(remote?.state)) &&
         local.machine_state.state === "completed_gpu_unverified") {
       return { ...local, human_summary: "処理は終了しましたがGPU使用とcleanupは確認できていません。同じrunを照合します。",
         machine_state: { ...local.machine_state, cleanup_state: "unknown" },

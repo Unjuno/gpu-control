@@ -99,7 +99,8 @@ def run_readback(api, args):
                     type(observed.get('versionNumber')) is not int or observed['versionNumber'] != args.version or
                     status not in {'queued', 'pending', 'running', 'complete', 'error', 'cancelled'}):
                 raise ValueError('readback_identity_mismatch')
-            state = 'running' if status in {'queued', 'pending', 'running'} else 'cleanup_pending'
+            state = ('staging' if status in {'queued', 'pending'} else
+                     'running' if status == 'running' else 'cleanup_pending')
             return {'state': state, 'provider_state': status, 'kernel_id': expected_kernel,
                     'version': args.version, 'runner_sha256': args.runner_sha256,
                     'binding_verified': True, 'private': True}

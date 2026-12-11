@@ -102,7 +102,7 @@ def test_chunk_is_read_only_after_exact_kernel_verification(monkeypatch):
     assert value['chunk']['data'] == 'YWJj' and value['kernel_id'] == 'example/gc-run-' + args.run_id
 
 
-@pytest.mark.parametrize('provider_state,expected', [('queued', 'running'), ('pending', 'running'),
+@pytest.mark.parametrize('provider_state,expected', [('queued', 'staging'), ('pending', 'staging'),
     ('running', 'running'), ('complete', 'cleanup_pending'), ('error', 'cleanup_pending'),
     ('cancelled', 'cleanup_pending')])
 def test_status_checks_exact_kernel_and_never_infers_cleanup(monkeypatch, provider_state, expected):

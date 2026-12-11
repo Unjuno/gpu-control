@@ -88,7 +88,8 @@ export async function readOwnerKaggleStatus(db, owner, runId, now, delegate) {
       Object.keys(value).sort().join(',') !== 'binding_verified,kernel_id,private,provider_state,runner_sha256,state,version' ||
       value.kernel_id !== `${context.account}/gc-run-${runId}` || value.version !== context.version ||
       value.runner_sha256 !== context.runner_sha256 || value.private !== true || value.binding_verified !== true ||
-      !(value.state === 'running' && ['queued', 'pending', 'running'].includes(value.provider_state) ||
+      !(value.state === 'staging' && ['queued', 'pending'].includes(value.provider_state) ||
+        value.state === 'running' && value.provider_state === 'running' ||
         value.state === 'cleanup_pending' && ['complete', 'error', 'cancelled'].includes(value.provider_state)))
     throw new Error('PROVIDER_RESULT_INVALID');
   return { state: value.state, provider_state: value.provider_state };

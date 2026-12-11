@@ -815,7 +815,7 @@ def _dispatch_owner_kaggle_status(owner, arguments):
     if not _linux_readback_ready() or scratch is None:
         raise RuntimeError('owner_kaggle_scratch_unavailable')
     result = readback_owner_kaggle(**options, trusted_root=scratch, timeout_seconds=12)
-    if result.get('state') not in {'running', 'cleanup_pending'}:
+    if result.get('state') not in {'staging', 'running', 'cleanup_pending'}:
         raise RuntimeError('owner_kaggle_readback_failed')
     return result
 
