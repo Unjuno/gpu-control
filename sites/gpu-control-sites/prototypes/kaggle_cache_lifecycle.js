@@ -4,6 +4,8 @@ import { reserveVerifiedKaggleCache } from './kaggle_cache_reservation.js';
 import { KAGGLE_ARTIFACT_PAGE_BYTES } from './kaggle_artifact_cache.js';
 
 function pageKey(runId, binding, generation, page) { return `kaggle-cache/${runId}/${binding}/${generation}/${page}`; }
+// Leave room for D1 and other R2 calls within a single Worker invocation.
+const CLEANUP_PAGE_BATCH = 64;
 
 /** Verify bytes in page order against the saved full-artifact SHA-256. */
 export async function verifyCachedKaggleArtifact(env, owner, runId, selection, { partial = false } = {}) {
@@ -184,21 +186,26 @@ async function cleanupCacheGeneration(env, owner, runId, binding, generation) {
     .bind(binding, generation).first();
   if (!pending || !Number.isSafeInteger(pending.n)) throw new Error('CACHE_INVALID');
   if (pending.n > 0) return { state: 'writers_pending' };
-  const pages = await env.DB.prepare(`SELECT page FROM cache_page_writers WHERE binding=? AND generation=? AND state='written'`)
+  const pages = await env.DB.prepare(`SELECT page FROM cache_page_writers WHERE binding=? AND generation=? AND state='written'
+    ORDER BY page LIMIT ${CLEANUP_PAGE_BATCH}`)
     .bind(binding, generation).all();
-  if (!Array.isArray(pages?.results) || pages.results.length > 1200 ||
+  if (!Array.isArray(pages?.results) || pages.results.length > CLEANUP_PAGE_BATCH ||
       pages.results.some(({ page }) => !Number.isSafeInteger(page) || page < 0 || page >= 1200)) throw new Error('CACHE_INVALID');
   const keys = pages.results.map(({ page }) => pageKey(runId, binding, generation, page));
-  for (let i = 0; i < keys.length; i += 1000) await env.BUCKET.delete(keys.slice(i, i + 1000));
+  if (keys.length) await env.BUCKET.delete(keys);
   for (const key of keys) if (await env.BUCKET.get(key)) throw new Error('CACHE_DELETE_UNCONFIRMED');
-  await env.DB.batch([
-    env.DB.prepare(`DELETE FROM cache_page_writers WHERE binding=? AND generation=? AND state='written'`).bind(binding, generation),
+  const statements = [];
+  if (keys.length) statements.push(env.DB.prepare(`DELETE FROM cache_page_writers
+    WHERE binding=? AND generation=? AND state='written' AND page IN (${keys.map(() => '?').join(',')})`)
+    .bind(binding, generation, ...pages.results.map(({ page }) => page)));
+  statements.push(
     env.DB.prepare(`DELETE FROM cache_reservations WHERE binding=? AND generation=? AND owner_id=? AND run_id=? AND state='deleting'
       AND NOT EXISTS (SELECT 1 FROM cache_page_writers WHERE binding=? AND generation=?)`).bind(binding, generation, owner, runId, binding, generation),
-  ]);
+  );
+  await env.DB.batch(statements);
   const remaining = await env.DB.prepare('SELECT state FROM cache_reservations WHERE binding=? AND generation=? AND owner_id=? AND run_id=?')
     .bind(binding, generation, owner, runId).first();
-  return { state: remaining ? 'writers_pending' : 'cleaned' };
+  return { state: remaining ? 'cleanup_pending' : 'cleaned' };
 }
 
 async function staleCacheError(env, owner, runId, binding, generation) {

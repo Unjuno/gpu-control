@@ -449,6 +449,37 @@ test('unconfirmed storage deletion never releases reserved capacity', async () =
   } finally { Date.now = originalNow; f.sqlite.close(); }
 });
 
+test('large cache cleanup is bounded, resumable, and retains capacity across a failed batch', async () => {
+  const f = await setup(), objects = new Set(), binding = 'b'.repeat(64), generation = 'c'.repeat(32);
+  let failDelete = false, reads = 0;
+  const bucket = {
+    async delete(keys) { if (failDelete) throw new Error('storage unavailable'); for (const key of keys) objects.delete(key); },
+    async get(key) { reads++; return objects.has(key) ? {} : null; },
+  };
+  try {
+    f.sqlite.exec(readFileSync(new URL('../drizzle/0058_owner_kaggle_checkpoint_cache.sql', import.meta.url), 'utf8'));
+    f.sqlite.prepare('INSERT INTO cache_reservations VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(binding, f.owner, f.runId, f.fingerprint, 'd'.repeat(64), 100, 1, 1000, 'active', generation);
+    for (let page = 0; page < 65; page++) {
+      f.sqlite.prepare('INSERT INTO cache_page_writers VALUES(?,?,?,?,?)')
+        .run(binding, generation, page, 'e'.repeat(32), 'written');
+      objects.add(`kaggle-cache/${f.runId}/${binding}/${generation}/${page}`);
+    }
+    const env = { DB: f.db, BUCKET: bucket };
+    assert.equal((await cleanupOwnedKaggleCacheBinding(env, f.owner, f.runId, binding)).state, 'cleanup_pending');
+    assert.equal(reads, 64);
+    assert.equal(objects.size, 1);
+    assert.equal(f.sqlite.prepare('SELECT reserved_bytes FROM cache_reservations').get().reserved_bytes, 100);
+    failDelete = true;
+    await assert.rejects(cleanupOwnedKaggleCacheBinding(env, f.owner, f.runId, binding), /storage unavailable/);
+    assert.equal(f.sqlite.prepare('SELECT reserved_bytes FROM cache_reservations').get().reserved_bytes, 100);
+    failDelete = false;
+    assert.equal((await cleanupOwnedKaggleCacheBinding(env, f.owner, f.runId, binding)).state, 'cleaned');
+    assert.equal(objects.size, 0);
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM cache_reservations').get().n, 0);
+  } finally { f.sqlite.close(); }
+});
+
 test('a missing reservation does not claim that storage cleanup was confirmed', async () => {
   const f = await setup(), originalNow = Date.now;
   try {

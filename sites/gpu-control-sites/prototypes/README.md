@@ -24,7 +24,10 @@ it. Verification has per-invocation and workspace-day page-read limits, which
 are not a dollar cap and do not count every cleanup or storage operation. A
 failed or ambiguous writer remains pending: reconciliation is not implemented.
 The modules do not limit provider call charges or expose production APIs. Their
-test-only tables are not production D1 migrations. The earlier standalone
+test-only tables are not production D1 migrations. Cleanup deletes at most 64
+confirmed pages per invocation and retains its reservation until all pages
+are confirmed deleted. The caller must retry `cleanup_pending`; there is no
+production scheduler or automatic recovery yet. The earlier standalone
 page-cache prototype is not fenced and must not be used as a production write
 path.
 
