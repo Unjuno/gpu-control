@@ -314,6 +314,7 @@ def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manif
                                   work_root=work_root, checkpoint_dir=checkpoint_dir,
                                   runtime_seconds=remaining, deadline=deadline, arguments=arguments,
                                   **({'pythonpath':manifest['pythonpath']} if 'pythonpath' in manifest else {}),
+                                  **({'entrypoint_module':manifest['entrypoint_module']} if 'entrypoint_module' in manifest else {}),
                                   **({'input_checkpoint':input_checkpoint} if input_checkpoint is not None else {}))
         return collect_owner_outputs(result, checkpoint_dir, artifact_paths,
             require_checkpoint=not allow_evaluation_without_checkpoint, declared_outputs=manifest['outputs'])

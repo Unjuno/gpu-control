@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { readPublicTrainingContract, readTrainingSourceContract } from "./training_contract.js";
+import { readPublicTrainingContract, readTrainingSourceContract, validateTrainingManifest } from "./training_contract.js";
 
 const repository = "owner/project";
 const commit = "a".repeat(40);
@@ -15,6 +15,13 @@ const manifest = {
   outputs: ["checkpoints", "metrics.json"],
 };
 const lockBytes = Buffer.from(`torch==2.0.0 --hash=sha256:${"a".repeat(64)}\n`);
+
+test('module entrypoints accept only bounded Python module names', () => {
+  assert.equal(validateTrainingManifest({...manifest, entrypoint:'src/example/train.py', entrypoint_module:'example.train', pythonpath:['src']}), true);
+  assert.equal(validateTrainingManifest({...manifest, entrypoint_module:'example.train', pythonpath:['src']}), false);
+  for (const value of ['../example', 'example.train;touch', 'example..train', '', '4example', 'x'.repeat(241)])
+    assert.equal(validateTrainingManifest({...manifest, entrypoint_module:value}), false);
+});
 
 function responseFor(value, status = 200) {
   const content = Buffer.from(JSON.stringify(value));

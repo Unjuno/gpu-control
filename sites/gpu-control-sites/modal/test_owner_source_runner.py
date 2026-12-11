@@ -81,6 +81,31 @@ def test_explicit_source_pythonpath_supports_src_layout_without_external_paths(t
                 work_root=tmp_path,checkpoint_dir=output,runtime_seconds=5,pythonpath=paths)
 
 
+def test_module_entrypoint_runs_relative_imports_and_rejects_other_targets(tmp_path):
+    repo, _, git=repository_with_commit(tmp_path)
+    (repo/'src'/'example').mkdir(parents=True)
+    (repo/'src'/'example'/'__init__.py').write_text('')
+    (repo/'src'/'example'/'config.py').write_text('VALUE = 42\n')
+    (repo/'src'/'example'/'train.py').write_text('from .config import VALUE; print(VALUE)\n')
+    git('add','.'); git('commit','-qm','module entrypoint')
+    bundle=build_owner_source_bundle(repo,git('rev-parse','HEAD'))
+    output=tmp_path/'output'; output.mkdir()
+    kwargs=dict(work_root=tmp_path,checkpoint_dir=output,runtime_seconds=5,pythonpath=['src'])
+    result=run_owner_source(bundle['archive'],bundle['sha256'],'src/example/train.py',sys.executable,
+                            entrypoint_module='example.train',**kwargs)
+    assert result['state']=='succeeded' and result['output'].strip()=='42'
+    for module in ['example.config', '../outside', 'example.train;exit', 'os']:
+        with pytest.raises(ValueError,match='invalid_entrypoint_module'):
+            run_owner_source(bundle['archive'],bundle['sha256'],'src/example/train.py',sys.executable,
+                             entrypoint_module=module,**kwargs)
+    (repo/'example.py').write_text('raise RuntimeError("must not be imported")\n')
+    git('add','example.py'); git('commit','-qm','shadow module')
+    shadowed=build_owner_source_bundle(repo,git('rev-parse','HEAD'))
+    with pytest.raises(ValueError,match='invalid_entrypoint_module'):
+        run_owner_source(shadowed['archive'],shadowed['sha256'],'src/example/train.py',sys.executable,
+                         entrypoint_module='example.train',**kwargs)
+
+
 def test_evaluation_receives_input_checkpoint_separately_from_output(tmp_path):
     repo, _, git = repository_with_commit(tmp_path)
     (repo / 'train.py').write_text('import os, pathlib; '

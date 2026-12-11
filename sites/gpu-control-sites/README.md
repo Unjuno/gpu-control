@@ -293,6 +293,13 @@ before a free Kaggle GPU job. That is a candidate implementation, not proof of
 a live end-to-end run; staging can incur Modal charges. Hugging Face and RunPod
 fixed workloads do not imply arbitrary-repository support.
 
+For Python packages using relative imports, a free-provider manifest may set
+`entrypoint` to `src/example/train.py`, `pythonpath` to `["src"]`, and
+`entrypoint_module` to `example.train`. The pinned source file must match that
+module; ambiguous shadowing is rejected. The same fields work in an explicit
+plan-bound manifest without modifying the repository. This is candidate source,
+not evidence that Kaggle or ZeroGPU has executed the project.
+
 Kaggle stage-stop evidence and the sender precreation fence preserve the prior
 run's reserved budget and leave cleanup unconfirmed. If a private Dataset was
 already created, its sender must also be confirmed stopped before a fenced

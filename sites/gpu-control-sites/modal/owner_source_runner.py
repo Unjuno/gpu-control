@@ -14,7 +14,8 @@ from custom_training_plan import validate_custom_command
 
 
 def run_owner_source(archive, expected_sha256, entrypoint, runtime_python, *, work_root, checkpoint_dir,
-                     runtime_seconds, deadline=None, input_checkpoint=None, arguments=None, pythonpath=None):
+                     runtime_seconds, deadline=None, input_checkpoint=None, arguments=None, pythonpath=None,
+                     entrypoint_module=None):
     if type(runtime_seconds) is not int or not 1 <= runtime_seconds <= 3600:
         raise ValueError('invalid_runtime')
     own_deadline = time.monotonic() + runtime_seconds
@@ -25,6 +26,9 @@ def run_owner_source(archive, expected_sha256, entrypoint, runtime_python, *, wo
         raise ValueError('invalid_entrypoint')
     args = [] if arguments is None else arguments
     validate_custom_command(['python', entrypoint, *args] if isinstance(args,list) else None, allow_arguments=True)
+    if entrypoint_module is not None and (not isinstance(entrypoint_module, str) or len(entrypoint_module) > 240 or
+            re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*', entrypoint_module) is None):
+        raise ValueError('invalid_entrypoint_module')
     if pythonpath is not None and (not isinstance(pythonpath,list) or not 1 <= len(pythonpath) <= 4 or
             any(not isinstance(path,str) or len(path)>240 or path != '.' and any(
                 not part or part in {'.','..'} or re.fullmatch(r'[A-Za-z0-9_.-]+',part) is None
@@ -73,7 +77,29 @@ def run_owner_source(archive, expected_sha256, entrypoint, runtime_python, *, wo
                 if candidate.is_symlink() or not candidate.is_dir() or not candidate.resolve(strict=True).is_relative_to(source):
                     raise ValueError('invalid_pythonpath')
                 paths.append(str(candidate.resolve(strict=True)))
-        return run_command([str(python), str(target), *resolved_args], source, remaining,
+        command = [str(python), str(target), *resolved_args]
+        if entrypoint_module is not None:
+            relative_module = Path(*entrypoint_module.split('.'))
+            roots = [source] + [Path(path) for path in (paths or []) if Path(path) != source]
+            matches = [base / relative_module.with_suffix('.py') for base in roots]
+            # Do not allow a package or different source root to shadow the
+            # entrypoint the owner inspected and pinned in the plan.
+            for index, (base, match) in enumerate(zip(roots, matches)):
+                package = base / relative_module / '__init__.py'
+                if package.exists() or match.exists():
+                    if package.exists() or match.resolve(strict=True) != target.resolve(strict=True):
+                        raise ValueError('invalid_entrypoint_module')
+                    first = entrypoint_module.split('.')[0]
+                    if any((prior / first).exists() or (prior / f'{first}.py').exists() for prior in roots[:index]):
+                        raise ValueError('invalid_entrypoint_module')
+                    parts = entrypoint_module.split('.')[:-1]
+                    if any((base.joinpath(*parts[:i]).with_suffix('.py')).exists() for i in range(1, len(parts) + 1)):
+                        raise ValueError('invalid_entrypoint_module')
+                    break
+            else:
+                raise ValueError('invalid_entrypoint_module')
+            command = [str(python), '-m', entrypoint_module, *resolved_args]
+        return run_command(command, source, remaining,
                            checkpoint_dir=checkpoint, output_limit=8192,
                            **({'source_pythonpath':paths} if paths is not None else {}),
                            **({'input_checkpoint':input_checkpoint} if input_checkpoint is not None else {}))

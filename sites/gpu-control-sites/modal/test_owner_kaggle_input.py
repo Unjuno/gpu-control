@@ -144,7 +144,8 @@ def test_refuses_symlink_and_nonregular_input(tmp_path):
 
 
 @pytest.mark.parametrize('checkpoint_name', ['checkpoint.pt', 'model.bin'])
-def test_mounted_source_runs_bound_code_and_keeps_output(tmp_path, checkpoint_name):
+@pytest.mark.parametrize('module_mode', [False, True])
+def test_mounted_source_runs_bound_code_and_keeps_output(tmp_path, checkpoint_name, module_mode):
     repo, _, git = repository_with_commit(tmp_path)
     dataset = tmp_path / 'dataset'
     dataset.mkdir()
@@ -162,20 +163,26 @@ def test_mounted_source_runs_bound_code_and_keeps_output(tmp_path, checkpoint_na
                 'python_version': f'{sys.version_info.major}.{sys.version_info.minor}',
                 'dependencies_lock': 'requirements.lock', 'gpu_profiles': ['T4'],
                 'outputs': ['metrics.json', f'checkpoint/{checkpoint_name}', 'artifacts/summary.txt']}
+    if module_mode:
+        manifest.update(entrypoint='src/example/train.py', entrypoint_module='example.train', pythonpath=['src'])
+        (repo/'src'/'example').mkdir(parents=True)
+        (repo/'src'/'example'/'__init__.py').write_text('')
+        (repo/'src'/'example'/'config.py').write_text('VALUE = 42\n')
     manifest_bytes = json.dumps(manifest).encode()
     (repo / '.gpu-control' / 'experiment.json').write_bytes(manifest_bytes)
-    (repo / 'train.py').write_text('import os, pathlib, fixture; '
+    target = repo / manifest['entrypoint']
+    target.write_text(('from .config import VALUE; ' if module_mode else 'import fixture; VALUE = fixture.VALUE; ') + 'import os, pathlib; '
         'p=pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"]); '
-        f'(p / {checkpoint_name!r}).write_text(str(fixture.VALUE)); '
+        f'(p / {checkpoint_name!r}).write_text(str(VALUE)); '
         '(p / "metrics.json").write_text("{\\"loss\\": 0.5}"); '
         '(p / "artifacts").mkdir(); (p / "artifacts/summary.txt").write_text("complete")\n')
-    git('add', 'train.py', 'requirements.lock', '.gpu-control')
+    git('add', '.', 'requirements.lock', '.gpu-control')
     git('commit', '-qm', 'output')
     bundle = build_owner_source_bundle(repo, git('rev-parse', 'HEAD'))
     (dataset / 'source.zip').write_bytes(bundle['archive'])
     output = tmp_path / 'output'
     output.mkdir()
-    result = run_mounted_owner_source(dataset, bundle['sha256'], 'train.py',
+    result = run_mounted_owner_source(dataset, bundle['sha256'], manifest['entrypoint'],
         manifest_sha256=hashlib.sha256(manifest_bytes).hexdigest(),
         lock_sha256=hashlib.sha256(lock).hexdigest(), wheelhouse_sha256=hashlib.sha256(wheel_sha.encode()).hexdigest(),
         work_root=tmp_path, checkpoint_dir=output, runtime_seconds=60)
