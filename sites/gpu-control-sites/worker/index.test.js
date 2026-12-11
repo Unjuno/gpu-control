@@ -1723,6 +1723,36 @@ test("delegated private artifact uses the exact persisted immutable reference", 
   }
 });
 
+test("unsupported provider cancellation does not overwrite saved result or status", async () => {
+  const runId='8'.repeat(32), saved=JSON.stringify({status:'ok',machine_state:{state:'succeeded',result:{score:1}}});
+  const plan={id:runId,owner_id:'test-owner',fingerprint:'d'.repeat(64),workload:'orbitune-zero-gpu-eval-v1',
+    approved_plan_json:JSON.stringify({provider:'huggingface_space'}),state:'submitted',
+    provider_handle_json:JSON.stringify({provider:'huggingface_space',run_id:runId}),provider_state:'succeeded',
+    provider_response_json:saved};
+  const env=environment(); let writes=0;
+  env.PROVIDER_ADAPTER_URL='https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run';
+  env.PROVIDER_ADAPTER_KEY_ID='sites-v1';
+  env.PROVIDER_ADAPTER_HMAC_KEY_B64=Buffer.alloc(32,7).toString('base64');
+  env.PROVIDER_ADAPTER_PROXY_TOKEN_ID='wk-adaptertest123';
+  env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET='ws-adaptertestsecret123';
+  env.DB.prepare=(sql)=>({bind(){return {async first(){
+    if (sql.includes('gateway_delegated_plans')) return plan;
+    if (sql.includes("p.provider='runpod_gpu'")) return null;
+    throw new Error('unexpected read');
+  },async run(){writes++; return {meta:{changes:1}};}};}});
+  const originalFetch=globalThis.fetch;
+  globalThis.fetch=async()=>Response.json({schema_version:2,status:'blocked',human_summary:'unsupported',
+    machine_state:{run_id:runId,cancellation_supported:false,provider_handle:{provider:'huggingface_space',run_id:runId}},
+    next_allowed_actions:['experiment_status'],blocking_reason:'CANCELLATION_UNSUPPORTED'});
+  try {
+    const response=await maybeDelegateRunTool(env,'test-owner','experiment_cancel',{run_id:runId});
+    assert.equal(response.blocking_reason,'CANCELLATION_UNSUPPORTED');
+    assert.equal(writes,0);
+    assert.equal(plan.provider_state,'succeeded');
+    assert.equal(plan.provider_response_json,saved);
+  } finally {globalThis.fetch=originalFetch;}
+});
+
 test("explicit reconciliation advances one active delegated provider run", async () => {
   const runId = "6".repeat(32);
   const plan = {

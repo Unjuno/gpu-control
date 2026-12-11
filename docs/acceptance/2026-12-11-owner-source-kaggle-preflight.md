@@ -24,6 +24,23 @@ candidate configuration: current Kaggle runtime compatibility, free quota,
 GPU allocation and package binaries remain unverified. Kaggle's provider
 image and managed packages are not hash-pinned by this plan.
 
+On 2026-12-12 the published Site still reported version 119 and an active MCP
+connection. Its database overview listed the existing training tables but no
+owner Kaggle provider-claim or export tables; the new candidate migrations
+therefore cannot be assumed deployed. Its production environment did not list
+the candidate `OWNER_KAGGLE` or `OWNER_HF` settings. The local Hugging Face
+CLI identity was authenticated, but could not read the existing private Space
+with its current token. This does not determine the separate server token's
+permissions. The approved Space contract remains the fixed Orbitune endpoint,
+not an owner-selected code executor.
+The candidate also treats an absent Space journal as unknown rather than a
+confirmed failure or cancellation. For compatibility with the currently
+pinned older Space, status-only `failed` and `cancelled` responses remain
+ambiguous; a failure directly returned by the evaluation endpoint is retained.
+The adapter reports cancellation unsupported because this Space cannot stop a
+running GPU call. These changes are source-only until the adapter is deployed;
+the new Space behavior also requires a separately deployed and pinned revision.
+
 An earlier production Modal integration run for this commit recorded a
 178,349,951-byte checkpoint. The existing ordinary Kaggle output readback is
 bounded to 64 MiB, so this observation exposes a material remaining gap:

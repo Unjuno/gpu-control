@@ -192,6 +192,19 @@ def test_terminal_observation_requires_cleanup_and_kaggle_cancel_is_blocked():
     assert cancelled["blocking_reason"] == "CANCELLATION_UNSUPPORTED"
 
 
+def test_huggingface_cancel_is_not_claimed_when_the_space_cannot_stop():
+    class NeverCancel(FakeBackend):
+        def cancel(self,handle):
+            pytest.fail('Space has no verified cancellation operation')
+    run='a'*32
+    adapter=ProviderAdapter(None,NeverCancel('huggingface_space'),clock=lambda:1000)
+    result=adapter.observe('experiment_cancel',{'run_id':run,
+        'provider_handle':{'run_id':run,'provider':'huggingface_space'}})
+    assert result['blocking_reason']=='CANCELLATION_UNSUPPORTED'
+    assert result['machine_state']['cancellation_supported'] is False
+    assert 'state' not in result['machine_state']
+
+
 def test_external_artifact_is_read_only_through_exact_run_binding():
     class FakeArtifactStore:
         def read(self, reference, *, offset, max_bytes):

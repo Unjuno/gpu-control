@@ -362,9 +362,9 @@ class ProviderAdapter:
         if handle.get("run_id") != arguments["run_id"]:
             raise AdapterError("provider_handle_mismatch", 409)
         if tool == "experiment_cancel":
-            if provider == "kaggle":
-                return _envelope(status="blocked", summary="Kaggleは信頼できる取消APIを提供していません。",
-                    state={"run_id": arguments["run_id"], "state": "running", "provider_handle": handle},
+            if provider in {"kaggle", "huggingface_space"}:
+                return _envelope(status="blocked", summary="このプロバイダーには確認済みの実行取消APIがありません。",
+                    state={"run_id": arguments["run_id"], "cancellation_supported": False, "provider_handle": handle},
                     next_actions=["experiment_status"], blocker="CANCELLATION_UNSUPPORTED")
             backend.cancel(handle)
             return _envelope(status="pending", summary="取消を要求しました。",
