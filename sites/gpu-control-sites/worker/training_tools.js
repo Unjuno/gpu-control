@@ -11,7 +11,7 @@ import { recordCancelledStageAdmission } from "./cancelled_stage_proof.js";
 import { readOwnerKaggleChunk, readOwnerKaggleStatus, readOwnerKaggleOutput, reserveOwnerKaggleStatus } from "./owner_kaggle_receipt.js";
 import { recordOwnerKaggleStageRejection } from "./owner_kaggle_rejection.js";
 import { restoreOwnerProviderOperation, reconcileOwnerProviderOperation, dispatchOwnerProviderOperation, ownerProviderBindingDigest } from "./owner_provider_dispatch.js";
-import { recordOwnerKaggleSandboxIntent, recordOwnerKaggleSandboxObservation } from "./owner_provider_claims.js";
+import { recordOwnerKagglePrecreateBlock, recordOwnerKaggleSandboxIntent, recordOwnerKaggleSandboxObservation } from "./owner_provider_claims.js";
 import { recordOwnerKaggleStageReceipt } from "./owner_kaggle_stage_receipt.js";
 import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
 
@@ -118,7 +118,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       let sandboxRow = null, trackingTableAvailable = true;
       try {
         sandboxRow = await env.DB.prepare(`SELECT operation,binding_sha256,sandbox_id FROM owner_kaggle_sandboxes
-          WHERE plan_id=? AND owner_id=? AND fingerprint=? AND stopped_at IS NULL
+          WHERE plan_id=? AND owner_id=? AND fingerprint=? AND stopped_at IS NULL AND not_created_at IS NULL
           ORDER BY CASE operation WHEN 'kaggle_dataset_create' THEN 0 ELSE 1 END LIMIT 1`)
           .bind(args.run_id,owner,local.machine_state.plan_fingerprint).first();
       } catch (error) {
@@ -162,6 +162,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             plan_fingerprint:local.machine_state.plan_fingerprint,approved_plan:approvedPlan,
             kaggle_sandbox_receipt:{owner,run_id:args.run_id,fingerprint:local.machine_state.plan_fingerprint,
               operation:sandboxRow.operation,binding_sha256:sandboxRow.binding_sha256}});
+          if (observed?.state === 'precreate_blocked' &&
+              await recordOwnerKagglePrecreateBlock(env.DB,saved.identity,observed,Math.floor(Date.now()/1000)))
+            state='not_created';
           if (observed && ['running','stopped'].includes(observed.state) &&
               typeof observed.sandbox_id === 'string' && /^sb-[A-Za-z0-9]{8,128}$/.test(observed.sandbox_id) &&
               (!sandboxRow.sandbox_id || sandboxRow.sandbox_id === observed.sandbox_id) &&
@@ -169,12 +172,14 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             state=observed.state; sandboxId=observed.sandbox_id;
           }
         } catch { /* Unknown is not proof of absence or cleanup. */ }
-        return { ...local, human_summary: state === 'stopped'
+        return { ...local, human_summary: state === 'not_created'
+          ? 'この送信用Sandboxは作成されませんでした。先行する資源と予算の状態は引き続き確認が必要です。'
+          : state === 'stopped'
           ? '送信用Sandboxの停止を確認しました。次の状態確認で実験本体を照合します。'
           : '送信用Sandboxの状態を確認中です。停止を確認するまでcleanupは未確定です。',
           machine_state: { ...local.machine_state, cleanup_state:'unknown',
             control_sandbox: { operation:sandboxRow.operation, state, ...(sandboxId ? {sandbox_id:sandboxId} : {}) } },
-          next_allowed_actions:['training_status'], blocking_reason:state === 'unknown' ? 'SANDBOX_STATE_UNCONFIRMED' : null };
+          next_allowed_actions:['training_status'], blocking_reason:state === 'not_created' ? 'SENDER_NOT_CREATED' : state === 'unknown' ? 'SANDBOX_STATE_UNCONFIRMED' : null };
       }
     }
     // Refresh the provider cancellation intent even if its shorter-lived
@@ -195,6 +200,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           .bind(args.run_id, owner, local.machine_state.plan_fingerprint).first();
         kagglePhaseDetermined = true;
         if (kernel) {
+          if (kernel.state === 'preflight_blocked') return { ...local, status:'blocked',
+            human_summary:'kernel送信用Sandboxは作成されませんでした。先行資源と予算の状態は未確認です。',
+            machine_state:{...local.machine_state,cleanup_state:'unknown'},next_allowed_actions:['training_status'],
+            blocking_reason:'SENDER_NOT_CREATED' };
           if (kernel.state === 'completed' && local.machine_state.state === 'cleanup_pending' &&
               !(local.machine_state.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT' &&
                 /^[a-f0-9]{64}$/.test(local.machine_state.checkpoint_reported_sha256 || '')) &&
@@ -231,6 +240,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             const dataset = await restoreOwnerProviderOperation(env.DB, owner, args.run_id,
               local.machine_state.plan_fingerprint, 'kaggle_dataset_create', now);
             if (!dataset) throw new Error('OWNER_PROVIDER_BINDING_INVALID');
+            if (dataset.state === 'preflight_blocked') return { ...local, status:'blocked',
+              human_summary:'dataset送信用Sandboxは作成されませんでした。先行資源と予算の状態は未確認です。',
+              machine_state:{...local.machine_state,cleanup_state:'unknown'},next_allowed_actions:['training_status'],
+              blocking_reason:'SENDER_NOT_CREATED' };
             if (dataset.descriptor.resource !== `${approvedPlan.kaggle_owner}/gc-source-${args.run_id}`)
               throw new Error('OWNER_PROVIDER_BINDING_INVALID');
             let reconciled = null;
@@ -283,6 +296,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
                   if (sent?.sandbox_id) await recordOwnerKaggleSandboxObservation(env.DB, identity, sent.sandbox_id, false, issuedAt);
                   return sent;
                 });
+                if (result.reason === 'SENDER_NOT_CREATED') return { ...local, status:'blocked',
+                  human_summary:'kernel送信用Sandboxは作成されませんでした。先行資源と予算の状態は未確認です。',
+                  machine_state:{...local.machine_state,cleanup_state:'unknown',
+                    control_sandbox:{operation:identity.operation,state:'not_created'}},
+                  next_allowed_actions:['training_status'],blocking_reason:'SENDER_NOT_CREATED' };
                 remote = { state: 'uncertain', phase: result.state === 'completed' ? 'kernel_submitted' : 'kernel_unconfirmed' };
               }
             }
@@ -330,6 +348,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
                     if (sent?.sandbox_id) await recordOwnerKaggleSandboxObservation(env.DB, identity, sent.sandbox_id, false, issuedAt);
                     return sent;
                   });
+                  if (result.reason === 'SENDER_NOT_CREATED') return { ...local, status:'blocked',
+                    human_summary:'dataset送信用Sandboxは作成されませんでした。先行資源と予算の状態は未確認です。',
+                    machine_state:{...local.machine_state,cleanup_state:'unknown',
+                      control_sandbox:{operation:identity.operation,state:'not_created'}},
+                    next_allowed_actions:['training_status'],blocking_reason:'SENDER_NOT_CREATED' };
                   // A missing worker, ambiguous response or rejection never
                   // triggers a second send; status must use read-only recovery.
                   remote = { state: result.state === 'completed' ? 'staging' : 'uncertain',

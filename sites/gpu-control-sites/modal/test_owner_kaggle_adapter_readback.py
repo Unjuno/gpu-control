@@ -525,6 +525,7 @@ def test_dataset_send_ticket_is_owner_bound_short_lived_and_single_use(monkeypat
             if key in items: return False
             items[key] = value
             return True
+        def get(self, key): return items.get(key)
     monkeypatch.setattr(adapter, 'submission_store', Store())
     with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_dataset_ticket('other', args)
     expired = dict(ticket, expires_at=now - 1)
@@ -532,9 +533,10 @@ def test_dataset_send_ticket_is_owner_bound_short_lived_and_single_use(monkeypat
     modified = dict(ticket, source_sha256='f' * 64)
     with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_dataset_ticket('owner', {**args, 'kaggle_dataset_send_ticket': modified})
     assert not items
-    assert adapter._dispatch_owner_kaggle_dataset_ticket('owner', args)['reason'] == 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'
-    assert not items
-    assert adapter._dispatch_owner_kaggle_dataset_ticket('owner', args)['reason'] == 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'
+    rejected=adapter._dispatch_owner_kaggle_dataset_ticket('owner', args)
+    assert rejected == {'state':'precreate_blocked','owner':'owner','run_id':run,'fingerprint':fingerprint,
+        'operation':'kaggle_dataset_create','binding_sha256':digest}
+    assert adapter._dispatch_owner_kaggle_dataset_ticket('owner', args) == rejected
 
 
 def test_signed_dataset_ticket_route_blocks_nonce_and_new_nonce_replay(monkeypatch):
@@ -554,6 +556,7 @@ def test_signed_dataset_ticket_route_blocks_nonce_and_new_nonce_replay(monkeypat
             if key in self.items: return False
             self.items[key] = value
             return True
+        def get(self, key): return self.items.get(key)
     monkeypatch.setattr(adapter, '_auth_key', lambda: ('test-key', key))
     monkeypatch.setattr(adapter, 'nonce_store', Store())
     monkeypatch.setattr(adapter, 'submission_store', Store())
@@ -567,9 +570,9 @@ def test_signed_dataset_ticket_route_blocks_nonce_and_new_nonce_replay(monkeypat
         request = Request({'type': 'http', 'method': 'POST', 'path': '/internal/sites/v1/tools/training_submit',
             'headers': [(b'x-gpu-control-sites-signature', signature.encode())]}, receive)
         return asyncio.run(adapter.invoke('training_submit', request))
-    assert invoke('3' * 32)['reason'] == 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'
+    assert invoke('3' * 32)['state'] == 'precreate_blocked'
     assert getattr(invoke('3' * 32), 'status_code', None) in (400, 403, 409)
-    assert invoke('4' * 32)['reason'] == 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'
+    assert invoke('4' * 32)['state'] == 'precreate_blocked'
 
 
 def test_ticket_launch_path_uses_only_dedicated_secret_and_exact_image(monkeypatch):
@@ -617,6 +620,7 @@ def test_kernel_ticket_binding_is_single_use_and_cannot_launch_when_not_ready(mo
         def put(self, key, value, skip_if_exists):
             if key in items: return False
             items[key] = value; return True
+        def get(self, key): return items.get(key)
     monkeypatch.setattr(adapter, 'submission_store', Store())
     with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_kernel_ticket('other', args)
     with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_kernel_ticket('owner',
@@ -624,10 +628,58 @@ def test_kernel_ticket_binding_is_single_use_and_cannot_launch_when_not_ready(mo
     with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_kernel_ticket('owner',
         {**args, 'kaggle_kernel_send_ticket': {**ticket, 'expires_at': now - 1}})
     assert not items
-    assert adapter._dispatch_owner_kaggle_kernel_ticket('owner', args) == {
-        'state': 'blocked', 'reason': 'OWNER_KAGGLE_KERNEL_WORKER_NOT_DEPLOYED'}
-    assert not items
-    assert adapter._dispatch_owner_kaggle_kernel_ticket('owner', args)['reason'] == 'OWNER_KAGGLE_KERNEL_WORKER_NOT_DEPLOYED'
+    rejected=adapter._dispatch_owner_kaggle_kernel_ticket('owner', args)
+    assert rejected == {'state':'precreate_blocked','owner':'owner','run_id':run,'fingerprint':fp,
+        'operation':'kaggle_kernel_push','binding_sha256':digest}
+    assert adapter._dispatch_owner_kaggle_kernel_ticket('owner', args) == rejected
+
+
+def test_precreate_tombstone_fences_a_competing_sender(monkeypatch):
+    items = {}
+    class Store:
+        def put(self, key, value, skip_if_exists):
+            if key in items: return False
+            items[key]=value; return True
+        def get(self, key): return items.get(key)
+    monkeypatch.setattr(adapter,'submission_store',Store())
+    ticket={'run_id':'a'*32,'fingerprint':'b'*64,'binding_sha256':'c'*64}
+    proof=adapter._claim_owner_kaggle_ticket('owner',ticket,'kaggle_dataset_create',False)
+    assert proof['state']=='precreate_blocked'
+    with pytest.raises(ValueError,match='kaggle_ticket_already_consumed'):
+        adapter._claim_owner_kaggle_ticket('owner',ticket,'kaggle_dataset_create',True)
+    items.clear()
+    assert adapter._claim_owner_kaggle_ticket('owner',ticket,'kaggle_dataset_create',True) is None
+    with pytest.raises(ValueError,match='kaggle_ticket_already_consumed'):
+        adapter._claim_owner_kaggle_ticket('owner',ticket,'kaggle_dataset_create',False)
+
+
+@pytest.mark.parametrize('failure', ['image_mismatch','secret_unavailable'])
+def test_sender_precreate_prerequisite_failure_records_tombstone(monkeypatch, failure):
+    args0=request_args();run,fp,plan=args0['run_id'],args0['plan_fingerprint'],args0['approved_plan']
+    plan.update(image_digest='im-12345678')
+    desc={'resource':'UnjunoOrg/gc-source-'+run,'source_sha256':'d'*64,'wheelhouse_sha256':'e'*64}
+    digest=hashlib.sha256(canonical_json_bytes({'owner':'owner','run_id':run,'fingerprint':fp,
+        'operation':'kaggle_dataset_create','dataset_version':None,'descriptor':desc})).hexdigest()
+    now=int(time.time());ticket={'owner':'owner','run_id':run,'fingerprint':fp,'binding_sha256':digest,
+        'dataset_id':desc['resource'],'source_sha256':desc['source_sha256'],
+        'wheelhouse_sha256':desc['wheelhouse_sha256'],'issued_at':now,'expires_at':now+30}
+    items={}
+    class Store:
+        def put(self,key,value,skip_if_exists):
+            if key in items:return False
+            items[key]=value;return True
+        def get(self,key):return items.get(key)
+    monkeypatch.setattr(adapter,'submission_store',Store())
+    monkeypatch.setattr(adapter,'_owner_kaggle_upload_worker_ready',lambda:True)
+    monkeypatch.setenv('MODAL_IMAGE_ID','im-Different123' if failure=='image_mismatch' else 'im-12345678')
+    monkeypatch.setattr(adapter.modal.Image,'from_id',lambda _id:'image')
+    def secret(*_args,**_kwargs):raise RuntimeError('private details')
+    monkeypatch.setattr(adapter.modal.Secret,'from_name',secret)
+    result=adapter._dispatch_owner_kaggle_dataset_ticket('owner',{'run_id':run,'plan_fingerprint':fp,
+        'approved_plan':plan,'kaggle_dataset_send_ticket':ticket})
+    assert result['state']=='precreate_blocked' and result['binding_sha256']==digest
+    assert list(items.values())[0]['state']=='precreate_blocked'
+    assert 'private details' not in json.dumps(result)
 
 
 def test_control_sandbox_lookup_checks_bound_tags_and_never_treats_missing_as_stopped(monkeypatch):
@@ -641,12 +693,19 @@ def test_control_sandbox_lookup_checks_bound_tags_and_never_treats_missing_as_st
     receipt={'owner':'owner','run_id':run,'fingerprint':fp,'operation':'kaggle_dataset_create','binding_sha256':'d'*64}
     args={'run_id':run,'plan_fingerprint':fp,'approved_plan':plan,'kaggle_sandbox_receipt':receipt}
     monkeypatch.setattr(adapter,'KAGGLE_ACCOUNT','UnjunoOrg')
+    monkeypatch.setattr(adapter,'submission_store',SimpleNamespace(get=lambda _key:None))
     class Sandbox:
         object_id='sb-Abcdefgh1234'
         def get_tags(self): return {'gpu-control-run':run,'gpu-control-operation':receipt['operation'],'gpu-control-binding':receipt['binding_sha256']}
         def poll(self): return 0
     calls=[]
     monkeypatch.setattr(adapter.modal.Sandbox,'from_name',lambda app,name,**kwargs: calls.append((app,name,kwargs)) or Sandbox())
+    marker={'owner':'owner','fingerprint':fp,'binding_sha256':receipt['binding_sha256'],'state':'precreate_blocked'}
+    monkeypatch.setattr(adapter,'submission_store',SimpleNamespace(get=lambda _key:marker))
+    assert adapter._dispatch_owner_kaggle_sandbox_status('owner',args)=={
+        'state':'precreate_blocked',**receipt}
+    assert calls == []
+    monkeypatch.setattr(adapter,'submission_store',SimpleNamespace(get=lambda _key:None))
     assert adapter._dispatch_owner_kaggle_sandbox_status('owner',args)=={'state':'stopped','sandbox_id':'sb-Abcdefgh1234'}
     assert calls[0][1]=='owner-kaggle-upload-'+run and calls[0][2]['include_terminated'] is True
     assert calls[0][2]['environment_name'] == 'main'

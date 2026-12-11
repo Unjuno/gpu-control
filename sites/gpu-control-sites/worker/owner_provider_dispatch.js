@@ -1,6 +1,6 @@
 // Internal orchestration only. Callers must authenticate the owner, create and
 // validate the exact immutable plan/binding, and verify quota before dispatch.
-import { advanceOwnerProviderOperation, claimOwnerProviderOperation, getOwnerProviderOperation } from './owner_provider_claims.js';
+import { advanceOwnerProviderOperation, claimOwnerProviderOperation, getOwnerProviderOperation, recordOwnerKagglePrecreateBlock } from './owner_provider_claims.js';
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
 
@@ -74,6 +74,13 @@ export async function dispatchOwnerProviderOperation(db, identity, descriptor, d
   if (!fence) return { state: 'blocked' };
   let response;
   try { response = await delegate(); } catch { return { state: 'uncertain' }; }
+  if (response?.state === 'precreate_blocked') {
+    try {
+      if (await recordOwnerKagglePrecreateBlock(db,identity,response,identity.now))
+        return {state:'blocked',reason:'SENDER_NOT_CREATED'};
+    } catch { /* A failed durable write remains uncertain. */ }
+    return {state:'uncertain'};
+  }
   // Even a worker-not-deployed rejection is not proof that no other
   // adapter revision or in-flight request started work. Once 'sending' is
   // durable, only verified readback may complete it; never release or resend.

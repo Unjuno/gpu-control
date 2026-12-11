@@ -43,7 +43,7 @@ async function setup(checkpointPath = 'checkpoint/checkpoint.pt', task = 'train'
     CREATE TABLE provider_free_policies(provider TEXT,max_cost_microusd INTEGER,paid_fallback_allowed INTEGER);
     INSERT INTO provider_free_policies VALUES('kaggle',0,0);
     CREATE TABLE modal_compute_budget_reservations(run_id TEXT,source TEXT,plan_fingerprint TEXT,reserved_microusd INTEGER);`);
-  for (const file of ['0053_owner_provider_operation_claims.sql', '0054_owner_provider_descriptors.sql', '0055_owner_kaggle_status_limit.sql', '0056_owner_kaggle_stage_receipts.sql', '0057_owner_kaggle_sandbox_tracking.sql'])
+  for (const file of ['0053_owner_provider_operation_claims.sql', '0054_owner_provider_descriptors.sql', '0055_owner_kaggle_status_limit.sql', '0056_owner_kaggle_stage_receipts.sql', '0057_owner_kaggle_sandbox_tracking.sql', '0059_kaggle_precreate_rejection.sql'])
     sqlite.exec(readFileSync(new URL(`../drizzle/${file}`, import.meta.url), 'utf8'));
   const runId = 'a'.repeat(32), owner = 'owner';
   const plan = { provider: 'kaggle', execution_kind: 'owner_selected_python', kaggle_owner: 'example',
@@ -1590,6 +1590,30 @@ test('only a durable sending claim can produce the short-lived dataset grant', a
   } finally {f.sqlite.close();}
 });
 
+test('an immediate exact sender tombstone is reported without claiming run cleanup', async () => {
+  const f=await setup();
+  try {
+    f.sqlite.prepare('DELETE FROM owner_provider_operation_claims WHERE plan_id=?').run(f.runId);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_stage_receipts WHERE plan_id=?').run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    const binding={commit:f.plan.commit,repository:f.plan.repository,manifest_sha256:f.plan.manifest_sha256,
+      lock_sha256:f.plan.lock_sha256,dependencies_lock:f.plan.dependencies_lock,entrypoint:f.plan.command[1],
+      runtime_seconds:f.plan.runtime_seconds,source_sha256:'f'.repeat(64),wheelhouse_sha256:'1'.repeat(64),
+      runner_sha256:'2'.repeat(64),dataset_id:`example/gc-source-${f.runId}`,kernel_id:`example/gc-run-${f.runId}`};
+    const result=await handleTrainingTool('training_status',{run_id:f.runId},{env:enabledKaggleEnv(f.db),
+      owner:f.owner,isConfigured:()=>true,delegate:async (_env,owner,tool,args)=>{
+        if(tool==='training_status') return {state:'staging',phase:'source_ready',stage_binding:binding,dataset_upload_ready:true};
+        const ticket=args.kaggle_dataset_send_ticket;
+        return {state:'precreate_blocked',owner,run_id:ticket.run_id,fingerprint:ticket.fingerprint,
+          operation:'kaggle_dataset_create',binding_sha256:ticket.binding_sha256};
+      }});
+    assert.equal(result.blocking_reason,'SENDER_NOT_CREATED');
+    assert.equal(result.machine_state.control_sandbox.state,'not_created');
+    assert.equal(result.machine_state.cleanup_state,'unknown');
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM modal_compute_budget_reservations WHERE run_id=?').get(f.runId).n,1);
+  } finally {f.sqlite.close();}
+});
+
 test('ambiguous kernel push reconciles exact private runner without another submit', async () => {
   const f=await setup();
   try {
@@ -1609,6 +1633,65 @@ test('ambiguous kernel push reconciles exact private runner without another subm
     assert.equal(result.machine_state.cleanup_state,'unknown');
     const claim=f.sqlite.prepare("SELECT state,provider_version FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").get(f.runId);
     assert.equal(claim.state,'completed'); assert.equal(claim.provider_version,1);
+  } finally {f.sqlite.close();}
+});
+
+test('lost sender rejection is recovered from exact tombstone without confirming whole-run cleanup', async () => {
+  const f=await setup();
+  try {
+    f.sqlite.prepare("UPDATE owner_provider_operation_claims SET state='sending',provider_version=NULL WHERE plan_id=? AND operation='kaggle_kernel_push'").run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    f.sqlite.prepare(`INSERT INTO owner_kaggle_sandboxes(plan_id,owner_id,fingerprint,operation,binding_sha256)
+      SELECT plan_id,owner_id,fingerprint,operation,binding_sha256 FROM owner_provider_operation_claims
+      WHERE plan_id=? AND operation='kaggle_kernel_push'`).run(f.runId);
+    let calls=0;
+    const services={env:{DB:f.db},owner:f.owner,isConfigured:()=>true,delegate:async (_env,_owner,tool,args)=>{
+      calls++;assert.equal(tool,'training_status');const receipt=args.kaggle_sandbox_receipt;
+      return {state:'precreate_blocked',owner:receipt.owner,run_id:receipt.run_id,fingerprint:receipt.fingerprint,
+        operation:receipt.operation,binding_sha256:receipt.binding_sha256};
+    }};
+    const {recordOwnerKagglePrecreateBlock}=await import('./owner_provider_claims.js');
+    const current=await loadOwnerKaggleStatusContext(f.db,f.owner,f.runId,Math.floor(Date.now()/1000));
+    const saved=await (await import('./owner_provider_dispatch.js')).restoreOwnerProviderOperation(
+      f.db,f.owner,f.runId,current.fingerprint,'kaggle_kernel_push',Math.floor(Date.now()/1000));
+    const fake={state:'precreate_blocked',owner:'other',run_id:f.runId,fingerprint:f.fingerprint,
+      operation:'kaggle_kernel_push',binding_sha256:saved.identity.bindingSha256};
+    assert.equal(await recordOwnerKagglePrecreateBlock(f.db,saved.identity,fake,Math.floor(Date.now()/1000)),false);
+    f.sqlite.prepare("UPDATE owner_kaggle_sandboxes SET sandbox_id='sb-Abcdefgh1234' WHERE plan_id=?").run(f.runId);
+    assert.equal(await recordOwnerKagglePrecreateBlock(f.db,saved.identity,{...fake,owner:f.owner},Math.floor(Date.now()/1000)),false);
+    assert.equal(f.sqlite.prepare("SELECT state FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").get(f.runId).state,'sending');
+    f.sqlite.prepare('UPDATE owner_kaggle_sandboxes SET sandbox_id=NULL WHERE plan_id=?').run(f.runId);
+    const status=await handleTrainingTool('training_status',{run_id:f.runId},services);
+    assert.equal(status.machine_state.control_sandbox.state,'not_created');
+    assert.equal(status.machine_state.cleanup_state,'unknown');
+    assert.equal(status.blocking_reason,'SENDER_NOT_CREATED');
+    assert.equal(f.sqlite.prepare("SELECT state FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").get(f.runId).state,'preflight_blocked');
+    assert.ok(f.sqlite.prepare("SELECT not_created_at FROM owner_kaggle_sandboxes WHERE plan_id=? AND operation='kaggle_kernel_push'").get(f.runId).not_created_at);
+    const again=await handleTrainingTool('training_status',{run_id:f.runId},services);
+    assert.equal(again.blocking_reason,'SENDER_NOT_CREATED');assert.equal(calls,1);
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM modal_compute_budget_reservations WHERE run_id=?').get(f.runId).n,1);
+  } finally {f.sqlite.close();}
+});
+
+test('immediate precreate tombstone is persisted and never permits a second sender', async () => {
+  const f=await setup();
+  try {
+    f.sqlite.prepare('DELETE FROM owner_provider_operation_claims WHERE plan_id=?').run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    const identity={owner:f.owner,runId:f.runId,fingerprint:f.fingerprint,operation:'kaggle_dataset_create',
+      datasetId:`example/gc-source-${f.runId}`,datasetVersion:null,now:200};
+    const descriptor={resource:identity.datasetId,source_sha256:'f'.repeat(64),wheelhouse_sha256:'1'.repeat(64)};
+    identity.bindingSha256=await ownerProviderBindingDigest(identity,descriptor);
+    const {recordOwnerKaggleSandboxIntent}=await import('./owner_provider_claims.js');
+    let calls=0;
+    const send=async()=>{calls++;assert.equal(await recordOwnerKaggleSandboxIntent(f.db,identity),true);
+      return {state:'precreate_blocked',owner:f.owner,run_id:f.runId,fingerprint:f.fingerprint,
+        operation:identity.operation,binding_sha256:identity.bindingSha256};};
+    assert.deepEqual(await dispatchOwnerProviderOperation(f.db,identity,descriptor,send),{state:'blocked',reason:'SENDER_NOT_CREATED'});
+    assert.equal(f.sqlite.prepare('SELECT not_created_at FROM owner_kaggle_sandboxes WHERE plan_id=?').get(f.runId).not_created_at,200);
+    assert.equal((await dispatchOwnerProviderOperation(f.db,identity,descriptor,send)).state,'blocked');
+    assert.equal(calls,1);
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM modal_compute_budget_reservations WHERE run_id=?').get(f.runId).n,1);
   } finally {f.sqlite.close();}
 });
 

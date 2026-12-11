@@ -104,11 +104,14 @@ submit preflight; submit still checks the exact owner-bound plan, quota,
 personal token scopes, stage image, sender/readback configuration, and shared
 Modal staging reservation. GPU quota does not cover Modal control calls,
 storage, or egress. Existing production flags and credentials are unchanged.
-If release is withdrawn after Sites records a send intent, an adapter-side
-pre-create rejection does not by itself prove that another request or adapter
-revision did not create a resource. The run and budget remain uncertain;
-durable no-create evidence and reconciliation are still required to recover
-that case without risking a duplicate send.
+If release is withdrawn after Sites records a send intent, the candidate
+adapter atomically records a ticket tombstone before returning pre-create
+rejection. That tombstone excludes another sender using the same ticket and
+can be recovered after a lost response. Migration 0059 records this exact
+sender as not created. It does not confirm cleanup of the earlier stage,
+Dataset or GPU, or release the reserved budget; those still require separate
+reconciliation. Older adapters without the tombstone leave the outcome
+uncertain and never authorize another send.
 
 The offline Hugging Face input assembler and verifier can carry an optional
 checkpoint (up to 1 GiB) alongside the pinned source and locked wheels. They

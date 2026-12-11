@@ -159,6 +159,34 @@ export async function recordOwnerKaggleSandboxIntent(db, identity) {
   return Boolean(result);
 }
 
+/** Record only an authenticated adapter tombstone bound to this exact claim.
+ * This says nothing about prior source-stage resources or the run's budget. */
+export async function recordOwnerKagglePrecreateBlock(db, identity, proof, now) {
+  validate(identity);
+  const { owner,runId,fingerprint,operation,bindingSha256,datasetId,datasetVersion }=identity;
+  if (!Number.isSafeInteger(now) || now < 0 || !proof || typeof proof !== 'object' || Array.isArray(proof) ||
+      Object.keys(proof).sort().join(',') !== 'binding_sha256,fingerprint,operation,owner,run_id,state' ||
+      proof.state !== 'precreate_blocked' || proof.owner !== owner || proof.run_id !== runId ||
+      proof.fingerprint !== fingerprint || proof.operation !== operation || proof.binding_sha256 !== bindingSha256)
+    return false;
+  const claim = db.prepare(`UPDATE owner_provider_operation_claims SET state='preflight_blocked',updated_at=?
+    WHERE plan_id=? AND owner_id=? AND fingerprint=? AND operation=? AND binding_sha256=?
+      AND dataset_id=? AND dataset_version IS ? AND state IN ('sending','preflight_blocked')
+      AND EXISTS (SELECT 1 FROM owner_kaggle_sandboxes s WHERE s.plan_id=owner_provider_operation_claims.plan_id
+        AND s.owner_id=? AND s.fingerprint=? AND s.operation=? AND s.binding_sha256=?
+        AND s.sandbox_id IS NULL AND s.stopped_at IS NULL)`)
+    .bind(now,runId,owner,fingerprint,operation,bindingSha256,datasetId,datasetVersion,
+      owner,fingerprint,operation,bindingSha256);
+  const sandbox = db.prepare(`UPDATE owner_kaggle_sandboxes SET not_created_at=COALESCE(not_created_at,?)
+    WHERE plan_id=? AND owner_id=? AND fingerprint=? AND operation=? AND binding_sha256=?
+      AND sandbox_id IS NULL AND stopped_at IS NULL AND EXISTS (SELECT 1 FROM owner_provider_operation_claims c
+        WHERE c.plan_id=owner_kaggle_sandboxes.plan_id AND c.owner_id=? AND c.fingerprint=?
+          AND c.operation=? AND c.binding_sha256=? AND c.state='preflight_blocked')`)
+    .bind(now,runId,owner,fingerprint,operation,bindingSha256,owner,fingerprint,operation,bindingSha256);
+  const results=await db.batch([claim,sandbox]);
+  return results?.[0]?.meta?.changes === 1 && results?.[1]?.meta?.changes === 1;
+}
+
 export async function recordOwnerKaggleSandboxObservation(db, identity, sandboxId, stopped, now) {
   validate(identity);
   if (typeof sandboxId !== 'string' || !/^sb-[A-Za-z0-9]{8,128}$/.test(sandboxId) ||
@@ -167,7 +195,7 @@ export async function recordOwnerKaggleSandboxObservation(db, identity, sandboxI
   const result=await db.prepare(`UPDATE owner_kaggle_sandboxes SET sandbox_id=COALESCE(sandbox_id,?),
       stopped_at=CASE WHEN ? THEN COALESCE(stopped_at,?) ELSE stopped_at END
     WHERE plan_id=? AND owner_id=? AND fingerprint=? AND operation=? AND binding_sha256=?
-      AND (sandbox_id IS NULL OR sandbox_id=?) AND (stopped_at IS NULL OR ?=1)
+      AND not_created_at IS NULL AND (sandbox_id IS NULL OR sandbox_id=?) AND (stopped_at IS NULL OR ?=1)
     RETURNING sandbox_id,stopped_at`).bind(sandboxId,stopped ? 1 : 0,now,runId,owner,fingerprint,operation,
       bindingSha256,sandboxId,stopped ? 1 : 0).first();
   return Boolean(result);

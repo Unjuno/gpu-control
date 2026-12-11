@@ -1004,6 +1004,14 @@ def _dispatch_owner_kaggle_sandbox_status(owner, arguments):
         raise ValueError('invalid_sandbox_receipt')
     from owner_kaggle_stage_lifecycle import _validate_identity
     _validate_identity(owner, arguments['run_id'], arguments['plan_fingerprint'], arguments['approved_plan'], KAGGLE_ACCOUNT)
+    key = ('owner-kaggle-dataset-ticket:' if receipt['operation'] == 'kaggle_dataset_create'
+           else 'owner-kaggle-kernel-ticket:') + receipt['run_id']
+    tombstone = {'owner': owner, 'fingerprint': receipt['fingerprint'],
+                 'binding_sha256': receipt['binding_sha256'], 'state':'precreate_blocked'}
+    if submission_store.get(key) == tombstone:
+        return {'state':'precreate_blocked', 'owner':owner, 'run_id':receipt['run_id'],
+                'fingerprint':receipt['fingerprint'], 'operation':receipt['operation'],
+                'binding_sha256':receipt['binding_sha256']}
     prefix = 'owner-kaggle-upload-' if receipt['operation'] == 'kaggle_dataset_create' else 'owner-kaggle-kernel-'
     try:
         expected_tags = {'gpu-control-run': receipt['run_id'], 'gpu-control-operation': receipt['operation'],
@@ -1022,6 +1030,20 @@ def _dispatch_owner_kaggle_sandbox_status(owner, arguments):
     except Exception:
         pass
     return {'state': 'unknown'}
+
+
+def _claim_owner_kaggle_ticket(owner, ticket, operation, ready):
+    prefix = 'owner-kaggle-dataset-ticket:' if operation == 'kaggle_dataset_create' else 'owner-kaggle-kernel-ticket:'
+    key = prefix + ticket['run_id']
+    marker = {'owner':owner, 'fingerprint':ticket['fingerprint'], 'binding_sha256':ticket['binding_sha256'],
+              'state':'claimed' if ready else 'precreate_blocked'}
+    inserted = submission_store.put(key, marker, skip_if_exists=True) is True
+    if not inserted and (ready or submission_store.get(key) != marker):
+        raise ValueError('kaggle_ticket_already_consumed')
+    if not ready:
+        return {'state':'precreate_blocked', 'owner':owner, 'run_id':ticket['run_id'],
+                'fingerprint':ticket['fingerprint'], 'operation':operation, 'binding_sha256':ticket['binding_sha256']}
+    return None
 
 
 def _dispatch_owner_kaggle_dataset_ticket(owner, arguments):
@@ -1056,23 +1078,25 @@ def _dispatch_owner_kaggle_dataset_ticket(owner, arguments):
     digest = hashlib.sha256(canonical_json_bytes(expected)).hexdigest()
     if not isinstance(ticket['binding_sha256'], str) or not hmac.compare_digest(ticket['binding_sha256'], digest):
         raise ValueError('invalid_dataset_send_ticket')
-    # Fail closed until the fixed entrypoint, its network transport, exact
-    # image contents and dedicated named Secret are reviewed and deployed.
-    if not _owner_kaggle_upload_worker_ready():
-        return {'state': 'blocked', 'reason': 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'}
-    # A different signed envelope/nonce must not reissue a ticket for this run.
-    if submission_store.put('owner-kaggle-dataset-ticket:' + ticket['run_id'],
-                            {'owner': owner, 'fingerprint': ticket['fingerprint'], 'binding_sha256': digest},
-                            skip_if_exists=True) is not True:
-        raise ValueError('dataset_ticket_already_consumed')
     image_id = os.environ.get('MODAL_IMAGE_ID', '')
-    if (not re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) or plan.get('image_digest') != image_id):
-        raise ValueError('dataset_upload_image_mismatch')
+    ready = (_owner_kaggle_upload_worker_ready() and re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) is not None
+             and plan.get('image_digest') == image_id)
+    image = secret = None
+    if ready:
+        try:
+            image = modal.Image.from_id(image_id)
+            secret = modal.Secret.from_name('gpu-control-kaggle-dataset-only', required_keys=['KAGGLE_API_TOKEN'])
+            ready = image is not None and secret is not None
+        except Exception:
+            ready = False
+    # The atomic marker fences any competing sender even when release is off.
+    blocked = _claim_owner_kaggle_ticket(owner, ticket, 'kaggle_dataset_create', ready)
+    if blocked is not None:
+        return blocked
     from custom_training_sandbox import create_owner_kaggle_upload_sandbox
     # This Secret is a separate operator-provisioned credential; the multi-
     # provider worker Secret and adapter authentication key never enter it.
-    secret = modal.Secret.from_name('gpu-control-kaggle-dataset-only', required_keys=['KAGGLE_API_TOKEN'])
-    sandbox = create_owner_kaggle_upload_sandbox(plan, ticket, app=app, image=modal.Image.from_id(image_id),
+    sandbox = create_owner_kaggle_upload_sandbox(plan, ticket, app=app, image=image,
         source_volume=custom_source_volume, create=modal.Sandbox.create, kaggle_secret=secret)
     sandbox_id = getattr(sandbox, 'object_id', None)
     # Creating a sandbox is not evidence of upload or cleanup.
@@ -1111,17 +1135,22 @@ def _dispatch_owner_kaggle_kernel_ticket(owner, arguments):
     digest = hashlib.sha256(canonical_json_bytes(expected)).hexdigest()
     if not isinstance(t['binding_sha256'], str) or not hmac.compare_digest(t['binding_sha256'], digest):
         raise ValueError('invalid_kernel_send_ticket')
-    if not _owner_kaggle_kernel_worker_ready():
-        return {'state': 'blocked', 'reason': 'OWNER_KAGGLE_KERNEL_WORKER_NOT_DEPLOYED'}
-    if submission_store.put('owner-kaggle-kernel-ticket:' + t['run_id'],
-        {'owner': owner, 'fingerprint': t['fingerprint'], 'binding_sha256': digest}, skip_if_exists=True) is not True:
-        raise ValueError('kernel_ticket_already_consumed')
     image_id = os.environ.get('MODAL_IMAGE_ID', '')
-    if not re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) or plan.get('image_digest') != image_id:
-        raise ValueError('kernel_image_mismatch')
+    ready = (_owner_kaggle_kernel_worker_ready() and re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) is not None
+             and plan.get('image_digest') == image_id)
+    image = secret = None
+    if ready:
+        try:
+            image = modal.Image.from_id(image_id)
+            secret = modal.Secret.from_name('gpu-control-kaggle-kernel-only', required_keys=['KAGGLE_API_TOKEN'])
+            ready = image is not None and secret is not None
+        except Exception:
+            ready = False
+    blocked = _claim_owner_kaggle_ticket(owner, t, 'kaggle_kernel_push', ready)
+    if blocked is not None:
+        return blocked
     from custom_training_sandbox import create_owner_kaggle_kernel_sandbox
-    secret = modal.Secret.from_name('gpu-control-kaggle-kernel-only', required_keys=['KAGGLE_API_TOKEN'])
-    sandbox = create_owner_kaggle_kernel_sandbox(plan, t, app=app, image=modal.Image.from_id(image_id),
+    sandbox = create_owner_kaggle_kernel_sandbox(plan, t, app=app, image=image,
         source_volume=custom_source_volume, create=modal.Sandbox.create, kaggle_secret=secret)
     sandbox_id = getattr(sandbox, 'object_id', None)
     return {'state': 'uncertain', **({'sandbox_id': sandbox_id} if isinstance(sandbox_id, str) and
