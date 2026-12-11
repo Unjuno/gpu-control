@@ -113,6 +113,10 @@ def test_declared_checkpoint_conflicts_with_existing_standard_checkpoint(tmp_pat
         declared_outputs=['metrics.json', 'checkpoint/best.safetensors'])
     assert result['failure_code'] == 'TRAINING_OUTPUT_INVALID'
     assert result['checkpoint'] is None
+    result = collect_owner_outputs({'state': 'succeeded', 'exit_code': 0}, tmp_path, [],
+        declared_outputs=['metrics.json', 'checkpoints', 'checkpoints/best.safetensors'])
+    assert result['failure_code'] == 'TRAINING_OUTPUT_INVALID'
+    assert result['checkpoint'] is None
 
 
 def test_signaled_process_has_bounded_failure_code(tmp_path):

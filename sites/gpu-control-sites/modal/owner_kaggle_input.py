@@ -44,8 +44,7 @@ def _normalize_declared_checkpoint(output_dir, outputs):
         except FileNotFoundError:
             root_present = False
         matches = []
-        standard_declared = any(value.lower() in {'checkpoint', 'checkpoints'} or
-            len(value.split('/')) == 2 and value.split('/')[0].lower() in {'checkpoint', 'checkpoints'}
+        standard_declared = any(len(value.split('/')) == 2 and value.split('/')[0].lower() in {'checkpoint', 'checkpoints'}
             and value.split('/')[1] == 'checkpoint.pt' for value in outputs)
         alternative_declared = False
         for declared in outputs:
