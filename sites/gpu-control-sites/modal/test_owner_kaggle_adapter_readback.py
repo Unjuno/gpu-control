@@ -222,16 +222,17 @@ def test_signed_readiness_reads_user_quota_but_does_not_claim_org_or_image_verif
     monkeypatch.delenv('MODAL_IMAGE_ID', raising=False)
     calls = []
     monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **kw: calls.append(kw) or
-                        {'state': 'ok', 'remaining_seconds': 320})
+                        {'state': 'ok', 'remaining_seconds': 320, 'personal_namespace_verified': True})
     async def receive():
         return {'type': 'http.request', 'body': raw, 'more_body': False}
     request = Request({'type': 'http', 'method': 'POST', 'path': '/internal/sites/v1/tools/experiment_capabilities',
         'headers': [(b'x-gpu-control-sites-signature', signature.encode())]}, receive)
     result = asyncio.run(adapter.invoke('experiment_capabilities', request))
     readiness = result['machine_state']['owner_kaggle_stage']
-    assert calls == [{'operation': 'quota', 'trusted_root': str(tmp_path), 'timeout_seconds': 12}]
+    assert calls == [{'operation': 'quota', 'owner': adapter.KAGGLE_ACCOUNT, 'trusted_root': str(tmp_path), 'timeout_seconds': 12}]
     assert readiness['free_quota_available'] is True and readiness['quota_scope'] == 'authenticated_user'
     assert readiness['quota_state'] == 'sufficient'
+    assert readiness['personal_namespace_verified'] is True
     assert readiness['account_authorized'] is False and readiness['stage_image_digest'] is None
     assert 'token' not in json.dumps(result)
 

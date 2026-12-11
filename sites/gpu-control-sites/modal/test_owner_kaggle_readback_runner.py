@@ -158,13 +158,13 @@ def test_quota_worker_accepts_only_bounded_integer_and_cleans_temp(tmp_path, mon
     entrypoint = tmp_path / 'quota.py'
     monkeypatch.setenv('KAGGLE_API_TOKEN', 'fixture-token')
     monkeypatch.setattr('owner_kaggle_readback_runner._ENTRYPOINT', entrypoint)
-    for value, valid in [({'state': 'ok', 'remaining_seconds': 150}, True),
+    for value, valid in [({'state': 'ok', 'remaining_seconds': 150, 'personal_namespace_verified': True}, True),
                          ({'state': 'ok', 'remaining_seconds': True}, False),
                          ({'state': 'ok', 'remaining_seconds': -1}, False),
                          ({'state': 'ok', 'remaining_seconds': 150, 'token': 'private'}, False)]:
         entrypoint.write_text(f'import json\nprint(json.dumps({value!r}))\n')
-        result = readback_owner_kaggle(operation='quota', trusted_root=tmp_path, timeout_seconds=2)
+        result = readback_owner_kaggle(operation='quota', owner='example', trusted_root=tmp_path, timeout_seconds=2)
         assert (result.get('state') == 'ok') is valid
         assert 'token' not in result
     with pytest.raises(ValueError):
-        readback_owner_kaggle(operation='quota', owner='example', trusted_root=tmp_path, timeout_seconds=2)
+        readback_owner_kaggle(operation='quota', owner='example', run_id='a' * 32, trusted_root=tmp_path, timeout_seconds=2)

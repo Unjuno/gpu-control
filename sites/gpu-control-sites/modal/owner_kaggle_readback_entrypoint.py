@@ -27,7 +27,8 @@ from owner_kaggle_provider import verify_private_dataset
 
 def validate_readback_args(args):
     if args.operation == 'quota':
-        if args.owner is not None or args.run_id is not None or args.version is not None:
+        if (not isinstance(args.owner, str) or re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,49}', args.owner) is None or
+                args.run_id is not None or args.version is not None):
             raise ValueError('invalid_readback')
         values = ()
     elif args.operation == 'dataset':
@@ -65,7 +66,15 @@ def run_readback(api, args):
         total_seconds, used_seconds = total.total_seconds(), used.total_seconds()
         if not 0 <= total_seconds <= 315360000 or not 0 <= used_seconds <= 315360000:
             raise ValueError('quota_unavailable')
-        return {'state': 'ok', 'remaining_seconds': max(0, int(total_seconds - used_seconds))}
+        # KaggleApi.authenticate introspects an access token and sets username
+        # only when the token is active. This proves a personal username match,
+        # not membership or write permission in an organization namespace.
+        config = getattr(api, 'config_values', None)
+        personal_match = (getattr(api, '_authenticated', False) is True and isinstance(config, dict) and
+            config.get('auth_method') == 'ACCESS_TOKEN' and
+            isinstance(config.get('username'), str) and config['username'] == args.owner)
+        return {'state': 'ok', 'remaining_seconds': max(0, int(total_seconds - used_seconds)),
+                'personal_namespace_verified': personal_match}
     with tempfile.TemporaryDirectory(prefix='gpu-control-kaggle-readback-') as directory:
         if args.operation == 'dataset':
             def identity(owner, run_id):

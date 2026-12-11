@@ -134,7 +134,8 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
         raise ValueError('invalid_readback')
     timeout = _TIMEOUT if timeout_seconds is None else timeout_seconds
     if operation == 'quota':
-        if owner is not None or run_id is not None or version is not None:
+        if (not isinstance(owner, str) or re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,49}', owner) is None or
+                run_id is not None or version is not None):
             raise ValueError('invalid_readback')
         hashes = ()
     elif operation == 'dataset':
@@ -162,7 +163,9 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
     if not token or token != token.strip() or any(ch.isspace() for ch in token):
         raise ValueError('kaggle_token_unavailable')
     args = [sys.executable, str(_ENTRYPOINT), operation]
-    if operation != 'quota':
+    if operation == 'quota':
+        args += ['--owner', owner]
+    else:
         args += ['--owner', owner, '--run-id', run_id, '--version', str(version)]
     if operation == 'quota':
         pass
@@ -234,8 +237,9 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                 except (ValueError, UnicodeDecodeError):
                     return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
                 if operation == 'quota':
-                    if (not isinstance(value, dict) or set(value) != {'state', 'remaining_seconds'} or
+                    if (not isinstance(value, dict) or set(value) != {'state', 'remaining_seconds', 'personal_namespace_verified'} or
                             value['state'] != 'ok' or type(value['remaining_seconds']) is not int or
+                            type(value['personal_namespace_verified']) is not bool or
                             not 0 <= value['remaining_seconds'] <= 315360000):
                         return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
                     return value

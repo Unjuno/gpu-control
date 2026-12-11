@@ -133,9 +133,14 @@ def test_quota_uses_authenticated_user_gpu_allowance_and_rounds_down(capsys):
     from datetime import timedelta
     quota = SimpleNamespace(gpu_quota=SimpleNamespace(total_time_allowed=timedelta(seconds=3600),
                                                       time_used=timedelta(seconds=30, microseconds=250000)))
-    api = SimpleNamespace(quota_view=lambda: quota)
-    assert main(['quota'], api_factory=lambda: api, apply_limits=lambda: None) == 0
-    assert json.loads(capsys.readouterr().out) == {'state': 'ok', 'remaining_seconds': 3569}
+    api = SimpleNamespace(quota_view=lambda: quota, _authenticated=True,
+                          config_values={'auth_method': 'ACCESS_TOKEN', 'username': 'example'})
+    assert main(['quota', '--owner', 'example'], api_factory=lambda: api, apply_limits=lambda: None) == 0
+    assert json.loads(capsys.readouterr().out) == {'state': 'ok', 'remaining_seconds': 3569, 'personal_namespace_verified': True}
+    for changes in ({'username': 'organization'}, {'auth_method': 'LEGACY_API_KEY'}, {'username': None}):
+        api.config_values = {'auth_method': 'ACCESS_TOKEN', 'username': 'example', **changes}
+        assert main(['quota', '--owner', 'example'], api_factory=lambda: api, apply_limits=lambda: None) == 0
+        assert json.loads(capsys.readouterr().out)['personal_namespace_verified'] is False
 
 
 def test_quota_missing_or_invalid_is_not_reported_available(capsys):
@@ -143,12 +148,12 @@ def test_quota_missing_or_invalid_is_not_reported_available(capsys):
     for quota in (None, SimpleNamespace(total_time_allowed='3600', time_used=timedelta()),
                   SimpleNamespace(total_time_allowed=timedelta(days=-1), time_used=timedelta())):
         api = SimpleNamespace(quota_view=lambda: SimpleNamespace(gpu_quota=quota))
-        assert main(['quota'], api_factory=lambda: api, apply_limits=lambda: None) == 1
+        assert main(['quota', '--owner', 'example'], api_factory=lambda: api, apply_limits=lambda: None) == 1
         assert json.loads(capsys.readouterr().out)['reason'] == 'PROVIDER_READBACK_FAILED'
 
 
-def test_quota_rejects_run_or_account_arguments(capsys):
+def test_quota_rejects_missing_account_or_run_arguments(capsys):
     calls = []
-    assert main(['quota', '--owner', 'example'], api_factory=lambda: calls.append(True), apply_limits=lambda: None) == 1
+    assert main(['quota', '--owner', 'example', '--run-id', 'a' * 32], api_factory=lambda: calls.append(True), apply_limits=lambda: None) == 1
     assert calls == []
     assert json.loads(capsys.readouterr().out)['reason'] == 'PROVIDER_READBACK_FAILED'
