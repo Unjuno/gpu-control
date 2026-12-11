@@ -84,6 +84,89 @@ def test_invalid_input_does_not_create_or_consume_output_directory(tmp_path):
         stream.close()
 
 
+def test_input_verification_timeout_does_not_start_or_consume_output(tmp_path,monkeypatch):
+    import owner_hf_input
+    repo,wheels,plan,binding=fixture(tmp_path)
+    stream,descriptor=assemble_owner_hf_inputs(objects=repo,wheelhouse=wheels,plan=plan,stage_binding=binding)
+    output=tmp_path / 'outputs'
+    calls=0
+    def expired_after_start(_deadline):
+        nonlocal calls
+        calls += 1
+        if calls >= 3:
+            raise TimeoutError('owner_source_runtime_expired')
+    monkeypatch.setattr(owner_hf_input,'check_deadline',expired_after_start)
+    monkeypatch.setattr(evaluation,'run_mounted_owner_source',lambda *a,**k: pytest.fail('must not start after timeout'))
+    try:
+        with pytest.raises(TimeoutError,match='owner_source_runtime_expired'):
+            evaluation.run_verified_owner_hf_evaluation(stream,descriptor,plan,work_root=tmp_path,output_dir=output)
+        assert not output.exists()
+        assert not list(tmp_path.glob('gpu-control-hf-input-*'))
+    finally:
+        stream.close()
+
+
+def test_input_time_is_subtracted_from_the_workload_deadline(tmp_path,monkeypatch):
+    import owner_hf_input
+    from types import SimpleNamespace
+    repo,wheels,plan,binding=fixture(tmp_path)
+    stream,descriptor=assemble_owner_hf_inputs(objects=repo,wheelhouse=wheels,plan=plan,stage_binding=binding)
+    ticks=iter([100.0,107.0])
+    monkeypatch.setattr(evaluation,'time',SimpleNamespace(monotonic=lambda:next(ticks)))
+    monkeypatch.setattr(evaluation,'check_deadline',lambda _:None)
+    monkeypatch.setattr(owner_hf_input,'check_deadline',lambda _:None)
+    def runner(*args,**kwargs):
+        assert kwargs['runtime_seconds']==53
+        return {'state':'succeeded'}
+    monkeypatch.setattr(evaluation,'run_mounted_owner_source',runner)
+    try:
+        assert evaluation.run_verified_owner_hf_evaluation(stream,descriptor,plan,
+            work_root=tmp_path,output_dir=tmp_path / 'outputs')['state']=='succeeded'
+    finally:
+        stream.close()
+
+
+@pytest.mark.parametrize('expired_check',[1,2])
+def test_expiry_before_dispatch_never_consumes_output(tmp_path,monkeypatch,expired_check):
+    import owner_hf_input
+    repo,wheels,plan,binding=fixture(tmp_path)
+    stream,descriptor=assemble_owner_hf_inputs(objects=repo,wheelhouse=wheels,plan=plan,stage_binding=binding)
+    output=tmp_path / 'outputs'
+    calls=0
+    def expire(_deadline):
+        nonlocal calls
+        calls+=1
+        if calls==expired_check:
+            raise TimeoutError('owner_source_runtime_expired')
+    monkeypatch.setattr(owner_hf_input,'check_deadline',lambda _:None)
+    monkeypatch.setattr(evaluation,'check_deadline',expire)
+    monkeypatch.setattr(evaluation,'run_mounted_owner_source',lambda *a,**k:pytest.fail('must not dispatch'))
+    try:
+        with pytest.raises(TimeoutError,match='owner_source_runtime_expired'):
+            evaluation.run_verified_owner_hf_evaluation(stream,descriptor,plan,work_root=tmp_path,output_dir=output)
+        assert not output.exists()
+        assert not list(tmp_path.glob('gpu-control-hf-input-*'))
+        assert not list(tmp_path.glob('gpu-control-hf-stage-*'))
+    finally:
+        stream.close()
+
+
+def test_ambiguous_runner_failure_preserves_output(tmp_path,monkeypatch):
+    repo,wheels,plan,binding=fixture(tmp_path)
+    stream,descriptor=assemble_owner_hf_inputs(objects=repo,wheelhouse=wheels,plan=plan,stage_binding=binding)
+    output=tmp_path / 'outputs'
+    def runner(*args,**kwargs):
+        (kwargs['checkpoint_dir'] / 'partial.pt').write_bytes(b'partial')
+        raise RuntimeError('lost worker response')
+    monkeypatch.setattr(evaluation,'run_mounted_owner_source',runner)
+    try:
+        with pytest.raises(RuntimeError,match='lost worker response'):
+            evaluation.run_verified_owner_hf_evaluation(stream,descriptor,plan,work_root=tmp_path,output_dir=output)
+        assert (output / 'partial.pt').read_bytes()==b'partial'
+    finally:
+        stream.close()
+
+
 def test_full_local_evaluation_installs_locked_wheel_and_reads_checkpoint(tmp_path):
     repo,wheels,plan,binding=fixture(tmp_path)
     wheel=next(wheels.iterdir())

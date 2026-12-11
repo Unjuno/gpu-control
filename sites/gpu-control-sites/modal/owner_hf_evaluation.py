@@ -8,10 +8,12 @@ Never invoke it in a credential-bearing Space process.
 import os
 import re
 import tempfile
+import time
 from pathlib import Path
 
 from owner_hf_input import verified_owner_hf_input
 from owner_kaggle_input import run_mounted_owner_source
+from owner_source_bundle import check_deadline
 
 
 def run_verified_owner_hf_evaluation(stream, descriptor, plan, *, work_root, output_dir):
@@ -44,20 +46,37 @@ def run_verified_owner_hf_evaluation(stream, descriptor, plan, *, work_root, out
     if (not root.is_dir() or not requested_output.is_absolute() or
             requested_output.name in {'', '.', '..'} or requested_output.parent.resolve(strict=True) != root):
         raise ValueError('invalid_hf_work_root')
-    with verified_owner_hf_input(stream, descriptor, temporary_parent=root) as verified:
+    deadline = time.monotonic() + plan['runtime_seconds']
+    with verified_owner_hf_input(stream, descriptor, temporary_parent=root, deadline=deadline) as verified:
         # Invalid inputs must not consume the run's unique output directory.
+        check_deadline(deadline)
         try:
             requested_output.mkdir(mode=0o700, exist_ok=False)
         except OSError as exc:
             raise ValueError('invalid_hf_work_root') from exc
         output = requested_output.resolve(strict=True)
-        with tempfile.TemporaryDirectory(prefix='gpu-control-hf-stage-', dir=root) as temporary:
-            stage = Path(temporary)
-            for item in verified.iterdir():
-                if item.name != 'checkpoint.pt':
-                    os.link(item, stage / item.name, follow_symlinks=False)
-            return run_mounted_owner_source(stage, descriptor['source_sha256'], plan['command'][1],
-                manifest_sha256=plan['manifest_sha256'], lock_sha256=plan['lock_sha256'],
-                wheelhouse_sha256=descriptor['wheelhouse_sha256'], work_root=root, checkpoint_dir=output,
-                runtime_seconds=plan['runtime_seconds'], allow_evaluation_without_checkpoint=True,
-                **({'input_checkpoint':verified / 'checkpoint.pt'} if reference is not None else {}))
+        dispatched = False
+        try:
+            with tempfile.TemporaryDirectory(prefix='gpu-control-hf-stage-', dir=root) as temporary:
+                stage = Path(temporary)
+                for item in verified.iterdir():
+                    check_deadline(deadline)
+                    if item.name != 'checkpoint.pt':
+                        os.link(item, stage / item.name, follow_symlinks=False)
+                remaining = int(deadline - time.monotonic())
+                if remaining < 1:
+                    raise TimeoutError('owner_source_runtime_expired')
+                # Once the runner is called, preserve output even on an
+                # ambiguous failure; it may contain a partial checkpoint.
+                dispatched = True
+                return run_mounted_owner_source(stage, descriptor['source_sha256'], plan['command'][1],
+                    manifest_sha256=plan['manifest_sha256'], lock_sha256=plan['lock_sha256'],
+                    wheelhouse_sha256=descriptor['wheelhouse_sha256'], work_root=root, checkpoint_dir=output,
+                    runtime_seconds=remaining, allow_evaluation_without_checkpoint=True,
+                    **({'input_checkpoint':verified / 'checkpoint.pt'} if reference is not None else {}))
+        finally:
+            if not dispatched:
+                try:
+                    output.rmdir()  # Never delete nonempty or ambiguous output.
+                except OSError:
+                    pass

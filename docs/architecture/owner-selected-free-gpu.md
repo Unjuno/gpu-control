@@ -145,6 +145,9 @@ The local evaluation worker composes this verified input with the existing
 locked-dependency runner. When a checkpoint is present, the evaluation
 process receives its verified private path as `GPU_CONTROL_INPUT_CHECKPOINT`;
 `GPU_CONTROL_CHECKPOINT_DIR` remains the separate writable output directory.
+Input verification, offline installation and execution share the plan's
+runtime deadline. Cooperative checks cannot interrupt a blocked system call,
+so the isolated caller must still enforce an independent hard deadline.
 The caller must provide an isolated worker and private bounded storage. This
 source-level composition does not isolate a Space process, establish GPU use,
 enforce quota, or make the Hugging Face route executable.

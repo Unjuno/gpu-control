@@ -13,16 +13,17 @@ import tempfile
 import zipfile
 
 from custom_training_dependencies import MAX_PACKAGES, MAX_WHEELHOUSE_BYTES
-from owner_source_bundle import MAX_ARCHIVE_BYTES
+from owner_source_bundle import MAX_ARCHIVE_BYTES, check_deadline
 
 
 @contextmanager
-def verified_owner_hf_input(stream, descriptor, *, temporary_parent=None):
+def verified_owner_hf_input(stream, descriptor, *, temporary_parent=None, deadline=None):
     """Yield verified bytes privately; caller supplies quota and isolation.
 
     A matching checkpoint hash proves byte identity, not safe deserialization,
     checkpoint provenance, GPU execution, or workload isolation.
     """
+    check_deadline(deadline)
     checkpoint = descriptor.get('checkpoint') if isinstance(descriptor, dict) else None
     if (checkpoint is not None and (not isinstance(checkpoint, dict) or set(checkpoint) != {'size_bytes', 'sha256'} or
             type(checkpoint['size_bytes']) is not int or not 1 <= checkpoint['size_bytes'] <= 1024**3 or
@@ -65,6 +66,7 @@ def verified_owner_hf_input(stream, descriptor, *, temporary_parent=None):
             hashes, total = [], 0
             root = Path(temporary)
             for entry in entries:
+                check_deadline(deadline)
                 name = entry.filename
                 is_source = name == 'source.zip'
                 is_checkpoint = name == 'checkpoint.pt' and checkpoint is not None
@@ -82,6 +84,7 @@ def verified_owner_hf_input(stream, descriptor, *, temporary_parent=None):
                 digest, size = hashlib.sha256(), 0
                 with archive.open(entry) as source, (root / ('source.zip' if is_source else 'checkpoint.pt' if is_checkpoint else wheel_name)).open('xb') as out:
                     while chunk := source.read(1024 * 1024):
+                        check_deadline(deadline)
                         size += len(chunk)
                         if size > entry.file_size:
                             raise ValueError('invalid_hf_input_archive')
@@ -103,6 +106,7 @@ def verified_owner_hf_input(stream, descriptor, *, temporary_parent=None):
             actual = hashlib.sha256('\n'.join(sorted(hashes)).encode('ascii')).hexdigest()
             if total != descriptor['wheelhouse_bytes'] or actual != descriptor['wheelhouse_sha256']:
                 raise ValueError('hf_wheelhouse_digest_mismatch')
+            check_deadline(deadline)
             yield root
     except (zipfile.BadZipFile, EOFError) as exc:
         raise ValueError('invalid_hf_input_archive') from exc
