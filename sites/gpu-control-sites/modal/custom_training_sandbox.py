@@ -100,6 +100,10 @@ def create_owner_kaggle_stage_sandbox(plan, *, account, accelerator, app, image,
         env['GPU_CONTROL_KAGGLE_RUNTIME_SELECTION'] = json.dumps({
             'names':plan['kaggle_runtime_package_names'], 'packages':plan['kaggle_runtime_packages']},
             sort_keys=True, separators=(',', ':'))
+    if 'experiment_overlay' in plan:
+        import json
+        env['GPU_CONTROL_EXPERIMENT_OVERLAY'] = json.dumps(plan['experiment_overlay'], ensure_ascii=False,
+            sort_keys=True, separators=(',', ':'))
     if source_token is not None:
         env['GPU_CONTROL_SOURCE_TOKEN'] = source_token
     return create('python', '/root/site-modal/owner_kaggle_stage_entrypoint.py',

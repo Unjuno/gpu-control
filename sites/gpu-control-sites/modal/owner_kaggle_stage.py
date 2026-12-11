@@ -29,6 +29,7 @@ def stage_owner_kaggle_to_mounts(plan, *, account, accelerator, source_token=Non
                         checkpoint_root=str(checkpoint_root), source_token=source_token,
                         max_dataset_bytes=OWNER_KAGGLE_RECOVERY_MAX_BYTES,
                         allow_kaggle_runtime_packages=True,
+                        **({'experiment_overlay':plan['experiment_overlay']} if 'experiment_overlay' in plan else {}),
                         **({'kaggle_runtime_selection': {'names':plan['kaggle_runtime_package_names'],
                             'packages':plan['kaggle_runtime_packages']}}
                            if 'kaggle_runtime_package_names' in plan else {}))

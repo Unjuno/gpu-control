@@ -20,6 +20,12 @@ def main():
         if not isinstance(value, dict) or set(value) != {'names','packages'}:
             raise ValueError('invalid_kaggle_stage')
         plan['kaggle_runtime_package_names'], plan['kaggle_runtime_packages'] = value['names'], value['packages']
+    overlay = os.environ.get('GPU_CONTROL_EXPERIMENT_OVERLAY')
+    if overlay is not None:
+        if len(overlay.encode('utf-8')) > 49152:
+            raise ValueError('invalid_kaggle_stage')
+        plan['experiment_overlay'] = json.loads(overlay)
+        plan['manifest'] = json.loads(plan['experiment_overlay']['manifest_json'])
     result = stage_owner_kaggle_to_mounts(plan, account=os.environ['GPU_CONTROL_KAGGLE_ACCOUNT'],
         accelerator=os.environ['GPU_CONTROL_KAGGLE_ACCELERATOR'],
         source_token=os.environ.get('GPU_CONTROL_SOURCE_TOKEN') or None)

@@ -38,6 +38,31 @@ def test_bundle_is_deterministic_and_bound_to_immutable_commit(tmp_path):
         assert bundle.read('train.py') == b'print("first")\n'
 
 
+def test_private_experiment_overlay_does_not_modify_commit_and_is_bound_to_bundle(tmp_path):
+    repo, commit, git = repository_with_commit(tmp_path)
+    overlay={'manifest_json':'{"task":"train"}', 'lock_text':'example==1.0 --hash=sha256:' + 'a' * 64 + '\n'}
+    first=build_owner_source_bundle(repo,commit,overlay=overlay)
+    assert first == build_owner_source_bundle(repo,commit,overlay=overlay)
+    assert git('status','--porcelain') == ''
+    with zipfile.ZipFile(io.BytesIO(first['archive'])) as bundle:
+        assert bundle.read('.gpu-control/experiment.json').decode() == overlay['manifest_json']
+        assert bundle.read('.gpu-control/generated-requirements.lock').decode() == overlay['lock_text']
+        assert bundle.read('train.py') == b'print("first")\n'
+    changed=build_owner_source_bundle(repo,commit,overlay={**overlay,'manifest_json':'{"task":"evaluate"}'})
+    assert changed['sha256'] != first['sha256']
+    (repo / '.gpu-control').mkdir(); (repo / '.gpu-control/experiment.json').write_text('existing')
+    git('add','.gpu-control'); git('commit','-qm','existing')
+    with pytest.raises(ValueError,match='experiment_overlay_conflict'):
+        build_owner_source_bundle(repo,git('rev-parse','HEAD'),overlay=overlay)
+    assert (repo / '.gpu-control/experiment.json').read_text() == 'existing'
+    (repo / '.gpu-control/experiment.json').unlink()
+    (repo / '.gpu-control/generated-requirements.lock').write_text('existing lock')
+    git('add','-A'); git('commit','-qm','existing lock')
+    with pytest.raises(ValueError,match='experiment_overlay_conflict'):
+        build_owner_source_bundle(repo,git('rev-parse','HEAD'),overlay=overlay)
+    assert (repo / '.gpu-control/generated-requirements.lock').read_text() == 'existing lock'
+
+
 def test_bundle_refuses_symlink_and_size_overflow(tmp_path):
     repo, _, git = repository_with_commit(tmp_path)
     (repo / 'link').symlink_to('train.py')

@@ -51,7 +51,7 @@ function validManifest(value) {
   return true;
 }
 
-function validateDependencyLock(bytes, runtimePackages = null) {
+export function validateDependencyLock(bytes, runtimePackages = null) {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 || bytes.byteLength > 64 * 1024) return false;
   let text;
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
@@ -70,6 +70,46 @@ function validateDependencyLock(bytes, runtimePackages = null) {
     if (packages.size > 128) return false;
   }
   return packages.size > 0 || Boolean(runtimePackages);
+}
+
+/** Build explicit owner-provided experiment data without modifying the Git commit. */
+export async function inlineTrainingSourceContract(repository, commit, manifest, lockText, fetchImpl = fetch, installationToken = null) {
+  const source=parseTrainingSource(repository,commit);
+  if (!validManifest(manifest) || manifest.dependencies_lock !== '.gpu-control/generated-requirements.lock' ||
+      typeof lockText !== 'string') throw new Error('TRAINING_EXPERIMENT_MANIFEST_INVALID');
+  if (lockText.split(/\r?\n/).some(line => line.trim().startsWith('#') && line.trim() !== '# no additional wheels'))
+    throw new Error('TRAINING_EXPERIMENT_MANIFEST_INVALID');
+  const manifestJson=JSON.stringify(manifest), manifestBytes=new TextEncoder().encode(manifestJson),
+    lockBytes=new TextEncoder().encode(lockText);
+  if (manifestBytes.length > MAX_MANIFEST_BYTES || lockBytes.length < 1 || lockBytes.length > 32768 ||
+      new TextEncoder().encode(JSON.stringify({manifest_json:manifestJson,lock_text:lockText})).length > 49152 ||
+      !validateDependencyLock(lockBytes,manifest.kaggle_runtime_packages))
+    throw new Error('TRAINING_EXPERIMENT_MANIFEST_INVALID');
+  // Probe only fixed paths at the selected commit. A successful HEAD is not
+  // proof that an entrypoint is a safe regular file; trusted staging checks it.
+  const paths=[manifest.entrypoint,MANIFEST_PATH,manifest.dependencies_lock];
+  let statuses;
+  try {
+    statuses=await Promise.all(paths.map(async path => {
+      const encoded=path.split('/').map(encodeURIComponent).join('/');
+      const url=new URL(`https://api.github.com/repos/${source.repository}/contents/${encoded}`);
+      url.searchParams.set('ref',source.commit);
+      const response=await fetchImpl(url.toString(),{method:'HEAD',redirect:'manual',
+        headers:{accept:'application/vnd.github+json','user-agent':'gpu-control-sites',
+          'x-github-api-version':'2022-11-28',...(installationToken ? {authorization:`Bearer ${installationToken}`} : {})},
+        signal:AbortSignal.timeout(5000)});
+      return response.status;
+    }));
+  } catch { throw new Error('TRAINING_GITHUB_LOOKUP_FAILED'); }
+  if (statuses[0] === 404) throw new Error('TRAINING_SOURCE_FILE_INVALID');
+  if (statuses[0] !== 200 || statuses.slice(1).some(status => ![200,404].includes(status)))
+    throw new Error('TRAINING_GITHUB_LOOKUP_FAILED');
+  if (statuses[1] === 200 || statuses[2] === 200) throw new Error('TRAINING_EXPERIMENT_OVERLAY_CONFLICT');
+  return {repository:source.repository,commit:source.commit,manifest_path:'plan://experiment',manifest,
+    manifest_sha256:await sha256Hex(manifestBytes),
+    dependency_lock:{path:manifest.dependencies_lock,size_bytes:lockBytes.length,sha256:await sha256Hex(lockBytes),bytes:lockBytes},
+    experiment_overlay:{manifest_json:manifestJson,lock_text:lockText},entrypoint_presence:'present_not_type_verified',
+    source_readiness:sourceManifestReadiness(manifest,lockBytes)};
 }
 
 

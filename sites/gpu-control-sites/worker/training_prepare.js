@@ -36,6 +36,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       const plan = { execution_kind: 'owner_selected_python', provider: 'huggingface_space',
         registration_id: source.registration_id, execution_spec_id: candidate.execution_spec_id,
         repository: source.repository, commit: source.commit, manifest,
+        ...(candidate.experiment_overlay ? {experiment_overlay:candidate.experiment_overlay} : {}),
         manifest_sha256: candidate.manifest_sha256, lock_sha256: candidate.lock_sha256,
         dependencies_lock: candidate.dependencies_lock, command: ['python', candidate.entrypoint],
         accelerator: 'ZeroGPU', gpu_count: 1, runtime_seconds: candidate.runtime_seconds,
@@ -50,6 +51,10 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
 
   const { executable, ...plan } = preview.machine_state;
   const json = JSON.stringify(plan);
+  if (plan.experiment_overlay && new TextEncoder().encode(json).length > 48 * 1024) return {
+    schema_version:2,status:'blocked',human_summary:'実験設定と依存lockの合計が送信上限を超えています。計画は保存していません。',
+    machine_state:{repository:plan.repository,commit:plan.commit},next_allowed_actions:[],
+    blocking_reason:'TRAINING_EXPERIMENT_PLAN_TOO_LARGE' };
   const fingerprint = await sha256Hex(JSON.stringify([owner, json]));
   const now = Math.floor(Date.now() / 1000);
   const expires = plan.provider === 'huggingface_space' ? now + 600 : Math.min(now + 600, plan.quote_expires_at);
@@ -94,6 +99,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       ? "ZeroGPU評価計画を保存しました。無料quota、秘密情報の隔離、成果物とcleanupの経路は未確認のため送信できません。準備・制御処理の費用も未確認です。"
       : kaggleDraft
       ? "Kaggle計画を保存しました。sourceと依存wheelは合計64 MiBまでです。GPUセッションの時間上限には、結果の保存に最大60秒を確保します。準備と実験に使える時間はそれより短くなります。CPU準備は最大600秒、Dataset送信とkernel投入は各最大60秒として同じ予算枠で見積もります。制御関数・通信・保存等の料金は別です。" +
+        (plan.experiment_overlay ? "実験設定と依存lockはこの計画に保存し、リポジトリは変更しません。" : "") +
         (plan.manifest?.kaggle_runtime_packages || plan.kaggle_runtime_packages ? "指定された組み込みパッケージはバージョン確認のみでハッシュ固定されず、他の組み込みパッケージも参照できます。" : "") +
         (executableNow ? "送信時にquota・権限・実行経路を再確認します。" : "quota・権限・実行経路が未確認のため、まだ送信できません。")
       : !admission

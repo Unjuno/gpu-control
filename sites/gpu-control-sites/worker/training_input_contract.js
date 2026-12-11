@@ -51,6 +51,17 @@ export function validTrainingToolArguments(name, args, env) {
   if (name === "training_preview") {
     const provider = args.provider;
     if (provider !== undefined && !["modal", "kaggle", "huggingface_space"].includes(provider)) return false;
+    if (args.experiment_manifest !== undefined || args.dependency_lock_text !== undefined) {
+      if (!['kaggle','huggingface_space'].includes(provider) || !args.experiment_manifest ||
+          typeof args.experiment_manifest !== 'object' || Array.isArray(args.experiment_manifest) ||
+          typeof args.dependency_lock_text !== 'string' ||
+          new TextEncoder().encode(args.dependency_lock_text).length < 1 ||
+          new TextEncoder().encode(args.dependency_lock_text).length > 32768) return false;
+      let json; try { json=JSON.stringify(args.experiment_manifest); } catch { return false; }
+      if (new TextEncoder().encode(json).length > 8192) return false;
+      const {experiment_manifest:_manifest,dependency_lock_text:_lock,...remaining}=args;
+      args=remaining;
+    }
     if (args.kaggle_runtime_package_names !== undefined) {
       const names=args.kaggle_runtime_package_names;
       if (provider !== 'kaggle' || !Array.isArray(names) || names.length < 1 || names.length > 32 ||

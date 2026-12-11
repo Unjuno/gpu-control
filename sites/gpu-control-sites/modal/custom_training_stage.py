@@ -100,7 +100,7 @@ def stage_to_mounts(repository, commit, run_id, *, source_root="/source-store",
                     checkpoint_root="/checkpoint-store", source_token=None,
                     fetch=fetch_public_commit, download=download_locked_wheels,
                     materialize=stage_commit, max_dataset_bytes=None, allow_kaggle_runtime_packages=False,
-                    kaggle_runtime_selection=None):
+                    kaggle_runtime_selection=None, experiment_overlay=None):
     """Stage only through this fixed trusted CPU entrypoint inside a bounded Sandbox."""
     if not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None:
         raise ValueError("invalid_run_id")
@@ -119,6 +119,9 @@ def stage_to_mounts(repository, commit, run_id, *, source_root="/source-store",
             else:
                 fetch(repository, commit, objects, source_token=source_token)
             staged = materialize(objects, commit, verification)
+            if experiment_overlay is not None:
+                from owner_source_bundle import apply_owner_experiment_overlay
+                apply_owner_experiment_overlay(verification, experiment_overlay)
             manifest_path = verification / ".gpu-control" / "experiment.json"
             if manifest_path.is_symlink() or not manifest_path.is_file():
                 raise ValueError("training_manifest_missing")

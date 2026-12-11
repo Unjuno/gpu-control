@@ -72,7 +72,9 @@ async function fixture({ task = 'train' } = {}) {
     OWNER_TRAINING_MONTHLY_MICROUSD:'30000000',MAP_TRAINING_CONTROL_PLANE_SHA:control,
     OWNER_TRAINING_MAX_COST_MICROUSD:'100000',OWNER_KAGGLE_ACCOUNT:'example'};
   const oldFetch=globalThis.fetch;
-  globalThis.fetch=async (url)=>{ const path=new URL(url).pathname.endsWith('requirements.lock')?'requirements.lock':'.gpu-control/experiment.json';
+  globalThis.fetch=async (url,options)=>{
+    if (options?.method === 'HEAD') return new Response(null,{status:new URL(url).pathname.endsWith('/train.py') ? 200 : 404});
+    const path=new URL(url).pathname.endsWith('requirements.lock')?'requirements.lock':'.gpu-control/experiment.json';
     const bytes=path==='requirements.lock'?lockBytes:manifestBytes;
     return new Response(JSON.stringify({type:'file',path,size:bytes.length,encoding:'base64',content:bytes.toString('base64')})); };
   const readiness={admission_enabled:true,free_quota_available:true,account:'example',account_authorized:false,
@@ -428,6 +430,37 @@ test('plan-selected runtime packages stay bound across prepare and the one-shot 
     assert.deepEqual(calls,['experiment_capabilities','training_submit']);
     assert.equal(validTrainingToolArguments('training_preview',{provider:'huggingface_space',
       registration_id:f.plan.registration_id,kaggle_runtime_package_names:['torch']},f.env),false);
+  } finally {f.close();}
+});
+
+test('owner can bind an explicit manifest and lock without changing the fixed repository', async()=>{
+  const f=await fixture(), calls=[];
+  try {
+    const manifest={...f.plan.manifest,dependencies_lock:'.gpu-control/generated-requirements.lock'};
+    const lock=`torch==2.0.0 --hash=sha256:${'d'.repeat(64)}\n`;
+    const input={provider:'kaggle',registration_id:f.plan.registration_id,
+      experiment_manifest:manifest,dependency_lock_text:lock,kaggle_runtime_package_names:['torch'],
+      idempotency_key:'owner-inline-plan'};
+    assert.equal(validTrainingToolArguments('training_prepare',input,f.env),true);
+    const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.deepEqual(JSON.parse(prepared.approved_plan.experiment_overlay.manifest_json),manifest);
+    assert.equal(prepared.approved_plan.experiment_overlay.lock_text,lock);
+    assert.equal(prepared.approved_plan.commit,f.plan.commit);
+    assert.deepEqual(prepared.approved_plan.kaggle_runtime_packages,{torch:'2.0.0'});
+    const submit={run_id:prepared.machine_state.run_id,plan_fingerprint:prepared.machine_state.plan_fingerprint,
+      approved_plan:prepared.approved_plan};
+    assert.equal(validTrainingToolArguments('training_submit',submit,f.env),true);
+    const result=await submitTrainingPlan(f.env,f.owner,submit,async (_env,_owner,tool,request)=>{
+      calls.push(tool);
+      if (tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:f.readiness}};
+      assert.deepEqual(request.plan.experiment_overlay,prepared.approved_plan.experiment_overlay);
+      return {state:'staging'};
+    },()=>true,async()=>null);
+    assert.equal(result.machine_state.state,'staging');
+    assert.deepEqual(calls,['experiment_capabilities','training_submit']);
+    const invalid=await prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'inline-unsafe-lock',
+      dependency_lock_text:'--extra-index-url https://example.com\n'},async()=>null,()=>true);
+    assert.equal(invalid.blocking_reason,'TRAINING_EXPERIMENT_MANIFEST_INVALID');
   } finally {f.close();}
 });
 

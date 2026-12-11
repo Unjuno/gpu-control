@@ -45,6 +45,7 @@ export async function buildOwnerKagglePlan(env, preview, now) {
     registration_id: preview.machine_state.registration_id, execution_spec_id: c.execution_spec_id,
     repository: c.repository, commit: c.commit, control_plane_sha: config.control_plane_sha,
     manifest, manifest_sha256: c.manifest_sha256, lock_sha256: c.lock_sha256,
+    ...(c.experiment_overlay ? {experiment_overlay:c.experiment_overlay} : {}),
     dependencies_lock: c.dependencies_lock, command: ['python', c.entrypoint], image_digest: image,
     kaggle_owner: account, accelerator: c.accelerator,
     provider_resource_id: 'gpu-control-provider-adapter/owner_kaggle_stage', gpu_count: 1,

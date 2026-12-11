@@ -1,4 +1,6 @@
 """Validate only the inputs to the fixed Kaggle source stage."""
+import hashlib
+import json
 import re
 from custom_training_fetch import valid_source_token
 from custom_training_plan import validate_custom_command
@@ -28,6 +30,22 @@ def validate_stage_inputs(plan, account, accelerator, source_token):
     manifest = plan.get('manifest', {})
     if not isinstance(manifest, dict) or manifest.get('task', 'train') not in ('train', 'evaluate'):
         raise ValueError('invalid_kaggle_stage')
+    overlay = plan.get('experiment_overlay')
+    if overlay is not None:
+        if (not isinstance(overlay, dict) or set(overlay) != {'manifest_json','lock_text'} or
+                not isinstance(overlay['manifest_json'], str) or not isinstance(overlay['lock_text'], str) or
+                not 1 <= len(overlay['manifest_json'].encode('utf-8')) <= 8192 or
+                not 1 <= len(overlay['lock_text'].encode('utf-8')) <= 32768 or
+                len(json.dumps(overlay,ensure_ascii=False,sort_keys=True,separators=(',', ':')).encode('utf-8')) > 49152 or
+                hashlib.sha256(overlay['manifest_json'].encode('utf-8')).hexdigest() != plan['manifest_sha256'] or
+                hashlib.sha256(overlay['lock_text'].encode('utf-8')).hexdigest() != plan['lock_sha256'] or
+                plan['dependencies_lock'] != '.gpu-control/generated-requirements.lock'):
+            raise ValueError('invalid_kaggle_stage')
+        try:
+            if json.loads(overlay['manifest_json']) != manifest:
+                raise ValueError('invalid_kaggle_stage')
+        except (ValueError, TypeError):
+            raise ValueError('invalid_kaggle_stage') from None
     names, packages = plan.get('kaggle_runtime_package_names'), plan.get('kaggle_runtime_packages')
     if names is not None or packages is not None:
         if (not isinstance(names, list) or not 1 <= len(names) <= 32 or

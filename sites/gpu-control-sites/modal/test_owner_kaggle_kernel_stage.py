@@ -144,3 +144,37 @@ def test_generated_script_reports_expired_setup_without_running_source(tmp_path)
     failure = verify_owner_kaggle_output(output, artifact_paths=[])
     assert failure['state'] == 'failed' and failure['failure_code'] == 'TRAINING_RUNTIME_LIMIT'
     assert failure['checkpoint'] is None and failure['gpu_used'] is None
+
+
+def test_generated_script_runs_plan_overlay_without_modifying_repository(tmp_path):
+    repo, _, git = repository_with_commit(tmp_path)
+    (repo/'train.py').write_text('import os,pathlib,fixture; p=pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"]); '
+        '(p/"checkpoint.pt").write_bytes(b"ok"); (p/"metrics.json").write_text(\'{"score":42}\')\n')
+    git('add','train.py'); git('commit','-qm','training source'); commit=git('rev-parse','HEAD')
+    root=tmp_path/'input'; dataset=root/('gc-source-'+'a'*32); dataset.mkdir(parents=True)
+    wheel=dataset/'fixture-1.0-py3-none-any.whl'
+    with zipfile.ZipFile(wheel,'w') as z:
+        z.writestr('fixture/__init__.py','VALUE = 42\n')
+        z.writestr('fixture-1.0.dist-info/METADATA','Metadata-Version: 2.1\nName: fixture\nVersion: 1.0\n')
+        z.writestr('fixture-1.0.dist-info/WHEEL','Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n')
+        z.writestr('fixture-1.0.dist-info/RECORD','')
+    whash=hashlib.sha256(wheel.read_bytes()).hexdigest()
+    manifest={'schema_version':1,'task':'train','entrypoint':'train.py',
+        'python_version':f'{sys.version_info.major}.{sys.version_info.minor}',
+        'dependencies_lock':'.gpu-control/generated-requirements.lock','gpu_profiles':['T4'],
+        'outputs':['metrics.json','checkpoints']}
+    overlay={'manifest_json':json.dumps(manifest,separators=(',',':')),
+        'lock_text':f'fixture==1.0 --hash=sha256:{whash}\n'}
+    bundle=build_owner_source_bundle(repo,commit,overlay=overlay)
+    (dataset/'source.zip').write_bytes(bundle['archive'])
+    stage_owner_kernel(tmp_path/'kernel',**{**plan(),'source_sha256':bundle['sha256'],
+        'manifest_sha256':hashlib.sha256(overlay['manifest_json'].encode()).hexdigest(),
+        'lock_sha256':hashlib.sha256(overlay['lock_text'].encode()).hexdigest(),
+        'wheelhouse_sha256':hashlib.sha256(whash.encode()).hexdigest()})
+    output=tmp_path/'output'; output.mkdir()
+    script=(tmp_path/'kernel'/'runner.py').read_text().replace('/kaggle/input',str(root)).replace('/kaggle/working',str(output))
+    runner=tmp_path/'runner.py'; runner.write_text(script)
+    subprocess.run([sys.executable,'-I',str(runner)],cwd=tmp_path,check=True,capture_output=True,timeout=90)
+    verified=verify_owner_kaggle_output(output,artifact_paths=[])
+    assert verified['state']=='completed_gpu_unverified' and verified['metrics']['values']=={'score':42}
+    assert git('status','--porcelain')=='' and not (repo/'.gpu-control').exists()

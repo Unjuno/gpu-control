@@ -1,11 +1,12 @@
-import { readTrainingSourceContract } from './training_contract.js';
+import { readTrainingSourceContract, inlineTrainingSourceContract } from './training_contract.js';
 import { ownerKaggleDatasetLimit } from './training_policy.js';
 import { sha256Hex } from './sha256.js';
 import { findTrainingBranchCandidates } from './training_branch_candidates.js';
 
 const PUBLIC_SOURCE_ERRORS = new Set(['TRAINING_SOURCE_INVALID', 'TRAINING_GITHUB_RATE_LIMITED',
   'TRAINING_EXPERIMENT_MANIFEST_NOT_FOUND', 'TRAINING_EXPERIMENT_MANIFEST_TOO_LARGE',
-  'TRAINING_EXPERIMENT_MANIFEST_INVALID', 'TRAINING_GITHUB_RESPONSE_INVALID', 'TRAINING_SOURCE_FILE_INVALID']);
+  'TRAINING_EXPERIMENT_MANIFEST_INVALID', 'TRAINING_GITHUB_RESPONSE_INVALID', 'TRAINING_SOURCE_FILE_INVALID',
+  'TRAINING_EXPERIMENT_OVERLAY_CONFLICT']);
 
 function selectedRuntimePackages(names, manifest, lockBytes) {
   if (names === undefined) return null;
@@ -35,13 +36,19 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
   let contract, token;
   try {
     token = await getSourceToken(source.repository);
-    contract = await readTrainingSourceContract(source.repository, source.commit, fetchImpl, token);
+    contract = args.experiment_manifest !== undefined || args.dependency_lock_text !== undefined
+      ? await inlineTrainingSourceContract(source.repository,source.commit,args.experiment_manifest,args.dependency_lock_text,fetchImpl,token)
+      : await readTrainingSourceContract(source.repository, source.commit, fetchImpl, token);
   } catch (error) {
     const branches = error?.message === 'TRAINING_EXPERIMENT_MANIFEST_NOT_FOUND'
       ? await findTrainingBranchCandidates(source, provider, token, fetchImpl) : null;
     return { schema_version: 2, status: 'blocked',
       human_summary: branches?.candidates.length
         ? '指定commitに実験設定はありません。設定を持つ別ブランチ候補を確認しました。commitは変更しておらず、実験も開始していません。'
+        : error?.message === 'TRAINING_EXPERIMENT_OVERLAY_CONFLICT'
+        ? '指定commitに同名の設定ファイルがあるため、一時計画で上書きできません。既存設定を確認してください。実験は開始していません。'
+        : error?.message === 'TRAINING_SOURCE_FILE_INVALID'
+        ? '指定commitに実行するPythonファイルが見つかりません。実験は開始していません。'
         : '固定commitの実験manifestと依存lockを確認できません。実験は開始していません。',
       machine_state: { provider, repository: source.repository, commit: source.commit,
         paid_fallback_allowed: false, execution_available: false,
@@ -108,7 +115,9 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
     machine_state: { ...common, candidate_plan: { execution_kind: 'owner_selected_python',
       execution_spec_id: executionSpecId, repository: source.repository, commit: source.commit,
       manifest_sha256: contract.manifest_sha256, dependencies_lock: contract.manifest.dependencies_lock,
-      lock_sha256: dependencyLock.sha256, entrypoint: contract.manifest.entrypoint, entrypoint_presence: 'unverified',
+      ...(contract.experiment_overlay ? {experiment_overlay:contract.experiment_overlay} : {}),
+      lock_sha256: dependencyLock.sha256, entrypoint: contract.manifest.entrypoint,
+      entrypoint_presence: contract.entrypoint_presence || 'unverified',
       task: contract.manifest.task, python_version: contract.manifest.python_version,
       gpu: provider === 'kaggle' ? profile : 'provider_dynamic',
       accelerator: provider === 'kaggle' ? (profile === 'T4' ? 'NvidiaTeslaT4' : 'NvidiaL4') : 'ZeroGPU', runtime_seconds: runtime,

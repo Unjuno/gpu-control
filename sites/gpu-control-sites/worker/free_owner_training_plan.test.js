@@ -91,6 +91,64 @@ test('Kaggle plan binds explicit runtime names to versions from the original loc
   assert.equal(invalid.machine_state.execution_available,false);
 });
 
+test('inline source configuration is strict and cannot supply install commands or arbitrary files', async () => {
+  const inline={...manifest,dependencies_lock:'.gpu-control/generated-requirements.lock'};
+  const args={provider:'kaggle',experiment_manifest:inline,
+    dependency_lock_text:`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`};
+  const fetcher=async (url,options)=>{
+    assert.equal(options.method,'HEAD');
+    return new Response(null,{status:new URL(url).pathname.endsWith('/src/train.py') ? 200 : 404});
+  };
+  const result=await inspectOwnerKagglePlan(source,args,async()=>null,fetcher);
+  assert.equal(result.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+  assert.equal(result.machine_state.candidate_plan.experiment_overlay.lock_text,args.dependency_lock_text);
+  for (const change of [
+    {experiment_manifest:{...inline,entrypoint:'../malicious.py'}},
+    {experiment_manifest:{...inline,dependencies_lock:'../../elsewhere.lock'}},
+    {dependency_lock_text:'--extra-index-url https://example.invalid\n'},
+    {dependency_lock_text:'# secret or arbitrary text\n'},
+  ]) {
+    const invalid=await inspectOwnerKagglePlan(source,{...args,...change},async()=>null,fetcher);
+    assert.equal(invalid.blocking_reason,'TRAINING_EXPERIMENT_MANIFEST_INVALID');
+  }
+});
+
+test('inline source checks the selected commit and rejects missing entrypoints or file collisions before staging', async () => {
+  const args={provider:'kaggle',experiment_manifest:{...manifest,dependencies_lock:'.gpu-control/generated-requirements.lock'},
+    dependency_lock_text:`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`};
+  for (const mode of ['missing','collision','unavailable']) {
+    const urls=[];
+    const fetcher=async (raw,options)=>{
+      const url=new URL(raw); urls.push(url);
+      assert.equal(url.origin,'https://api.github.com'); assert.equal(url.searchParams.get('ref'),source.commit);
+      assert.equal(options.headers.authorization,'Bearer owner-token');
+      const entry=url.pathname.endsWith('/src/train.py');
+      const existing=url.pathname.endsWith('/.gpu-control/experiment.json');
+      return new Response(null,{status:mode==='unavailable' ? 403 : entry ? mode==='missing' ? 404 : 200 :
+        existing && mode==='collision' ? 200 : 404});
+    };
+    const result=await inspectOwnerKagglePlan(source,args,async()=> 'owner-token',fetcher);
+    assert.equal(result.blocking_reason,mode==='missing' ? 'TRAINING_SOURCE_FILE_INVALID' :
+      mode==='collision' ? 'TRAINING_EXPERIMENT_OVERLAY_CONFLICT' : 'TRAINING_GITHUB_LOOKUP_FAILED');
+    assert.equal(result.machine_state.execution_available,false);
+    assert.ok(!JSON.stringify(result).includes('owner-token'));
+    assert.equal(urls.length,3);
+  }
+});
+
+test('inline lock accepts a realistic long hash-pinned lock while bounding serialized overlay', async () => {
+  const inline={...manifest,dependencies_lock:'.gpu-control/generated-requirements.lock'};
+  const fetcher=async (url)=>new Response(null,{status:new URL(url).pathname.endsWith('/src/train.py') ? 200 : 404});
+  const line='torch==2.0.0 ' + Array.from({length:370},()=>`--hash=sha256:${'c'.repeat(64)}`).join(' ') + '\n';
+  assert.ok(Buffer.byteLength(line)>16384 && Buffer.byteLength(line)<32768);
+  const plan=await inspectOwnerKagglePlan(source,{provider:'kaggle',experiment_manifest:inline,dependency_lock_text:line},async()=>null,fetcher);
+  assert.equal(plan.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+  assert.equal(plan.machine_state.candidate_plan.experiment_overlay.lock_text,line);
+  const invalid=await inspectOwnerKagglePlan(source,{provider:'kaggle',experiment_manifest:inline,
+    dependency_lock_text:`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`+'\n'.repeat(32000)},async()=>null,fetcher);
+  assert.equal(invalid.blocking_reason,'TRAINING_EXPERIMENT_MANIFEST_INVALID');
+});
+
 test('ZeroGPU candidate permits evaluation without a checkpoint output and rejects training', async () => {
   const fetchFor = (task) => async (url) => new URL(url).pathname.endsWith('requirements.lock')
     ? file('requirements.lock', Buffer.from(`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`))

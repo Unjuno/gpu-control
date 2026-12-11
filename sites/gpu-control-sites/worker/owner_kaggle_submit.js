@@ -62,8 +62,11 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
     if (token != null && (typeof token !== 'string' || !/^[\x21-\x7e]{20,4096}$/.test(token))) {
       return blocked(runId, 'TRAINING_SOURCE_TOKEN_INVALID', 'リポジトリの読取認証を確認できません。');
     }
+    const overlay = plan.experiment_overlay;
+    const inline = overlay ? {experiment_manifest:JSON.parse(overlay.manifest_json),dependency_lock_text:overlay.lock_text} : {};
     preview = await previewTrainingPlan(env, owner, { provider: 'kaggle', registration_id: plan.registration_id,
       execution_spec_id: plan.execution_spec_id, runtime_seconds: plan.runtime_seconds, max_cost_microusd: 0,
+      ...inline,
       ...(plan.kaggle_runtime_package_names ? {kaggle_runtime_package_names:plan.kaggle_runtime_package_names} : {}) }, async () => token);
     // Cap control-function calls even when readiness remains unavailable. The
     // call-count guard is not a dollar-denominated billing ceiling.
@@ -78,6 +81,7 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
       !Array.isArray(plan.command) || plan.command.length !== 2 || plan.command[0] !== 'python' || plan.command[1] !== candidate.entrypoint ||
       (plan.kaggle_runtime_package_names && (canonicalJson(plan.kaggle_runtime_package_names) !== canonicalJson(candidate.kaggle_runtime_package_names) ||
         canonicalJson(plan.kaggle_runtime_packages) !== canonicalJson(candidate.runtime_packages))) ||
+      (plan.experiment_overlay && canonicalJson(plan.experiment_overlay) !== canonicalJson(candidate.experiment_overlay)) ||
       canonicalJson(preview.machine_state.manifest) !== canonicalJson(plan.manifest)) {
     return blocked(runId, 'TRAINING_PLAN_EXPIRED', '固定commitの実験条件が計画と一致しません。');
   }

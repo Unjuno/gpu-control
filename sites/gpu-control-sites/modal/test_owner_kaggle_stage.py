@@ -113,6 +113,43 @@ def test_plan_selection_stages_runtime_without_changing_manifest_or_lock(tmp_pat
     assert 'kaggle_runtime_selection' in runner and '2.11.0+cu130' in runner
 
 
+def test_plan_overlay_stages_from_unmodified_repository_at_exact_commit(tmp_path):
+    repo, commit = make_repo(tmp_path)
+    manifest={'schema_version':1,'task':'train','entrypoint':'train.py','python_version':'3.12',
+        'dependencies_lock':'.gpu-control/generated-requirements.lock','gpu_profiles':['T4'],
+        'outputs':['metrics.json','checkpoints']}
+    manifest_json=json.dumps(manifest,separators=(',',':'))
+    lock='example==1.0 --hash=sha256:' + 'c' * 64 + '\n'
+    overlay={'manifest_json':manifest_json,'lock_text':lock}
+    plan={'repository':'owner/project','commit':commit,'run_id':'a'*32,'manifest':manifest,
+        'manifest_sha256':hashlib.sha256(manifest_json.encode()).hexdigest(),
+        'lock_sha256':hashlib.sha256(lock.encode()).hexdigest(),
+        'dependencies_lock':manifest['dependencies_lock'],'command':['python','train.py'],
+        'runtime_seconds':60,'experiment_overlay':overlay}
+    source=tmp_path/'source'; checkpoints=tmp_path/'checkpoints'; source.mkdir(); checkpoints.mkdir()
+    def fetch(_repo,requested,target,*,source_token):
+        assert requested==commit and source_token=='fixture-token-'+'x'*32
+        subprocess.run(['git','clone','--bare',str(repo),str(target)],check=True,capture_output=True)
+    def download(lock_path,destination,*,python_version,max_total_bytes):
+        assert lock_path.read_text()==lock and python_version=='3.12'
+        destination.mkdir(); wheel=b'fixture wheel'; (destination/'example-1.0-py3-none-any.whl').write_bytes(wheel)
+        digest=hashlib.sha256(wheel).hexdigest()
+        return {'packages':1,'bytes':len(wheel),'sha256':hashlib.sha256(digest.encode()).hexdigest()}
+    def stage(*args,**kwargs): return stage_to_mounts(*args,**kwargs,fetch=fetch,download=download)
+    result=stage_owner_kaggle_to_mounts(plan,account='example',accelerator='NvidiaTeslaT4',
+        source_token='fixture-token-'+'x'*32,source_root=source,checkpoint_root=checkpoints,stage=stage)
+    assert result['manifest_sha256']==plan['manifest_sha256'] and result['lock_sha256']==plan['lock_sha256']
+    archive=source/(plan['run_id']+'-kaggle')/'dataset'/'source.zip'
+    with zipfile.ZipFile(archive) as bundle:
+        assert bundle.read('.gpu-control/experiment.json').decode()==manifest_json
+        assert bundle.read('.gpu-control/generated-requirements.lock').decode()==lock
+        assert bundle.read('train.py')==b'old'
+    assert git(repo,'status','--porcelain')=='' and not (repo/'.gpu-control').exists()
+    with pytest.raises(ValueError,match='invalid_kaggle_stage'):
+        stage_owner_kaggle_to_mounts({**plan,'run_id':'b'*32,'experiment_overlay':{**overlay,'lock_text':lock+'tampered'}},
+            account='example',accelerator='NvidiaTeslaT4',source_root=source,checkpoint_root=checkpoints,stage=stage)
+
+
 def test_failed_assembly_cleans_only_this_new_stage(tmp_path):
     plan, source, checkpoints, stage = fixture(tmp_path)
     (source / 'other-owner-data').mkdir()
@@ -210,6 +247,16 @@ def test_stage_sandbox_is_bounded_and_receives_no_provider_credentials(tmp_path)
         create=lambda *args, **kwargs:(args, kwargs))
     assert json.loads(selected_options['env']['GPU_CONTROL_KAGGLE_RUNTIME_SELECTION']) == {
         'names':['torch'],'packages':{'torch':'2.0.0'}}
+    manifest={'schema_version':1,'task':'train','entrypoint':'train.py','python_version':'3.11',
+        'dependencies_lock':'.gpu-control/generated-requirements.lock','gpu_profiles':['T4'],
+        'outputs':['metrics.json','checkpoints']}
+    overlay={'manifest_json':json.dumps(manifest,separators=(',',':')),'lock_text':'x==1.0 --hash=sha256:'+'a'*64+'\n'}
+    inline={**plan,'manifest':manifest,'dependencies_lock':manifest['dependencies_lock'],
+        'manifest_sha256':hashlib.sha256(overlay['manifest_json'].encode()).hexdigest(),
+        'lock_sha256':hashlib.sha256(overlay['lock_text'].encode()).hexdigest(),'experiment_overlay':overlay}
+    _, inline_options=create_owner_kaggle_stage_sandbox(inline,account='example',accelerator='NvidiaTeslaT4',
+        app=object(),image=object(),source_volume=object(),checkpoint_volume=object(),create=lambda *a,**k:(a,k))
+    assert json.loads(inline_options['env']['GPU_CONTROL_EXPERIMENT_OVERLAY'])==overlay
     with pytest.raises(ValueError):
         create_owner_kaggle_stage_sandbox({**selected,'kaggle_runtime_packages':{'other':'2.0.0'}},
             account='example',accelerator='NvidiaTeslaT4',app=None,image=None,source_volume=None,checkpoint_volume=None,

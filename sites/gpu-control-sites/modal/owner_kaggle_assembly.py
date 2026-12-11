@@ -16,7 +16,8 @@ def assemble_owner_kaggle_inputs(destination, *, objects, wheelhouse, plan, stag
                                  kaggle_owner, accelerator):
     if not CustomTrainingBackend._valid_stage_binding(stage_binding, plan, allow_empty=True):
         raise ValueError('training_source_binding_mismatch')
-    bundle = build_owner_source_bundle(objects, plan['commit'])
+    bundle = build_owner_source_bundle(objects, plan['commit'],
+        **({'overlay':plan['experiment_overlay']} if 'experiment_overlay' in plan else {}))
     if bundle['commit'] != plan['commit']:
         raise ValueError('training_source_binding_mismatch')
     target = Path(destination)

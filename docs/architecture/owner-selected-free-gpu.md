@@ -53,6 +53,17 @@ silently fall back to a paid provider. Persist the selected provider, source and
 bundle digests, provider version, budget, result and cleanup under the owner's
 run identity. An uncertain submit is reconciled, never repeated blindly.
 
+For a repository without this contract, preview/prepare also accepts an
+explicit `experiment_manifest` and `dependency_lock_text`. The manifest uses
+`.gpu-control/generated-requirements.lock` as its lock path. Both inputs are
+validated, hashed and included in the owner-bound plan. Trusted staging adds
+them only to the private run snapshot, refuses collisions with repository files,
+and does not modify or commit the source repository. The generated kernel
+verifies the same hashes before running. The agent must obtain a real entrypoint
+and exact dependency hashes; it must not invent them or treat this as proof that
+the repository implements the requested experiment. This is source-level
+candidate behavior, not proof of a deployed or live provider route.
+
 ## Provider boundaries
 
 * Kaggle: stage a bounded snapshot from the verified commit, without GitHub or

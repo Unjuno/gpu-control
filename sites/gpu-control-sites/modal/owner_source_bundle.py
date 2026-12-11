@@ -5,6 +5,7 @@ The caller is responsible for repository authorization and private transport.
 """
 import hashlib
 import io
+import os
 import re
 import shutil
 import stat
@@ -26,13 +27,40 @@ def _valid_bundle_path(name):
                                      all(ord(c) >= 32 for c in part) for part in name.split('/')))
 
 
-def build_owner_source_bundle(repository, commit, *, max_source_bytes=MAX_SOURCE_BYTES):
+def apply_owner_experiment_overlay(source, overlay):
+    """Add only plan-bound experiment data without replacing repository files."""
+    if not isinstance(overlay, dict) or set(overlay) != {'manifest_json', 'lock_text'}:
+        raise ValueError('invalid_experiment_overlay')
+    manifest, lock = overlay['manifest_json'], overlay['lock_text']
+    if (not isinstance(manifest, str) or not isinstance(lock, str) or
+            not 1 <= len(manifest.encode('utf-8')) <= 8192 or not 1 <= len(lock.encode('utf-8')) <= 32768):
+        raise ValueError('invalid_experiment_overlay')
+    root = Path(source)
+    target = root / '.gpu-control'
+    if target.is_symlink() or target.exists() and not target.is_dir():
+        raise ValueError('experiment_overlay_conflict')
+    target.mkdir(mode=0o700, exist_ok=True)
+    for name, value in (('experiment.json', manifest), ('generated-requirements.lock', lock)):
+        path = target / name
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        except FileExistsError:
+            raise ValueError('experiment_overlay_conflict') from None
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(value.encode('utf-8'))
+    return len(manifest.encode('utf-8')) + len(lock.encode('utf-8'))
+
+
+def build_owner_source_bundle(repository, commit, *, max_source_bytes=MAX_SOURCE_BYTES, overlay=None):
     if type(max_source_bytes) is not int or not 1 <= max_source_bytes <= MAX_SOURCE_BYTES:
         raise ValueError('invalid_source_limit')
     with tempfile.TemporaryDirectory(prefix='gpu-control-bundle-') as temp:
         source = Path(temp) / 'source'
         staged = stage_commit(repository, commit, source, max_bytes=max_source_bytes,
                               max_files=MAX_SOURCE_FILES)
+        extra = apply_owner_experiment_overlay(source, overlay) if overlay is not None else 0
+        if staged['bytes'] + extra > max_source_bytes or staged['files'] + (2 if overlay is not None else 0) > MAX_SOURCE_FILES:
+            raise ValueError('source_archive_limit_exceeded')
         output = io.BytesIO()
         # Stored entries avoid compression-ratio ambiguity and are reproducible
         # across hosts. Git archive staging rejects symlinks and special files.
@@ -48,7 +76,7 @@ def build_owner_source_bundle(repository, commit, *, max_source_bytes=MAX_SOURCE
         archive = output.getvalue()
         if len(archive) > MAX_ARCHIVE_BYTES:
             raise ValueError('source_archive_limit_exceeded')
-    return {'commit': staged['commit'], 'source_bytes': staged['bytes'],
+    return {'commit': staged['commit'], 'source_bytes': staged['bytes'] + extra,
             'archive_bytes': len(archive), 'sha256': hashlib.sha256(archive).hexdigest(),
             'archive': archive}
 
