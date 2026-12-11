@@ -4,7 +4,7 @@ import { trainingRuntimeProfileFingerprint } from "./training_contract.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { claimTrainingDispatch } from "./training_dispatch_claim.js";
 import { submitOwnerKaggleStage } from "./owner_kaggle_submit.js";
-import { reserveOwnerKaggleStatus } from "./owner_kaggle_receipt.js";
+import { observeOwnerHfQuota } from "./owner_hf_quota_observation.js";
 import { trainingPlanState } from "./training_plan_state.js";
 import { readModalGpuAccountEvidence } from "./modal_account_evidence.js";
 import { MAP_TRAINING_MAX_MONTHLY_MICROUSD, MAP_TRAINING_WORKSPACE_USAGE_LIMIT_USD,
@@ -40,21 +40,10 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
     // shares the bounded provider-call budget and never grants execution.
     let quotaState = 'unknown';
     const now = Math.floor(Date.now() / 1000);
-    if (env.OWNER_HF_QUOTA_PREFLIGHT_ENABLED === 'true' && isConfigured(env) &&
-        row.cancelled_at === null && Number.isSafeInteger(row.expires_at) && row.expires_at > now &&
+    if (row.cancelled_at === null && Number.isSafeInteger(row.expires_at) && row.expires_at > now &&
         plan.manifest?.task === 'evaluate' && plan.paid_fallback_allowed === false &&
-        plan.provider_max_cost_microusd === 0 && Number.isSafeInteger(plan.runtime_seconds) &&
-        plan.runtime_seconds >= 1 && plan.runtime_seconds <= 60) {
-      try {
-        await reserveOwnerKaggleStatus(env.DB, now);
-        const value = await delegate(env, owner, 'experiment_capabilities',
-          {owner_hf_readiness: {runtime_seconds: plan.runtime_seconds}});
-        const observed = value?.machine_state?.owner_hf_readiness;
-        if (observed?.quota_observation_only === true && observed?.execution_available === false &&
-            observed?.provider_cost_cap_verified === false && observed?.isolation_verified === false &&
-            ['sufficient', 'insufficient', 'unsafe', 'unknown'].includes(observed.quota_state))
-          quotaState = observed.quota_state;
-      } catch { /* A failed observation never enables execution or leaks provider errors. */ }
+        plan.provider_max_cost_microusd === 0) {
+      quotaState = (await observeOwnerHfQuota(env, owner, plan.runtime_seconds, delegate, isConfigured)).quota_state;
     }
     return { schema_version: 2, status: 'blocked',
       human_summary: 'ZeroGPUの所有者コード評価は、実行環境と秘密情報の隔離を確認できていないため開始していません。利用枠の照会は課金停止の保証ではありません。',
