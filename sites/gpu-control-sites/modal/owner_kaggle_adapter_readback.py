@@ -9,9 +9,11 @@ or infer cleanup.
 import re
 import os
 import sys
+import hashlib
 
 from custom_training_plan import validate_output_paths
 from owner_kaggle_chunk_readback import validate_chunk_binding
+from canonical_json import canonical_json_bytes
 
 
 def bounded_chunk_scratch(*, path='/dev/shm', mountinfo='/proc/self/mountinfo',
@@ -77,6 +79,39 @@ def validate_kaggle_chunk_request(owner, tool, args, *, account):
     return {'operation': 'page' if page else 'chunk', 'owner': account, 'run_id': args['run_id'], 'version': receipt['version'],
             'runner_sha256': receipt['runner_sha256'], 'accelerator': receipt['accelerator'],
             'artifact_paths': artifacts, 'descriptor': descriptor, 'offset': args['offset'], 'max_bytes': args['max_bytes']}
+
+
+def validate_kaggle_checkpoint_export_request(owner, args, *, account, artifact_repo):
+    """Bind a signed owned receipt to a server-selected private destination.
+
+    This validates identity only: caller must independently consume a one-shot
+    export grant, enforce compute costs and isolate credentials before sending.
+    It is not wired to an adapter endpoint.
+    """
+    fields={'run_id','plan_fingerprint','approved_plan','kaggle_receipt','export_binding','artifact_repo'}
+    if (not isinstance(args, dict) or set(args) != fields or not isinstance(artifact_repo,str) or
+            re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}',artifact_repo) is None or
+            args['artifact_repo'] != artifact_repo or not isinstance(args['kaggle_receipt'],dict) or
+            not isinstance(args['kaggle_receipt'].get('descriptor'),dict)):
+        raise ValueError('invalid_export_request')
+    descriptor=args['kaggle_receipt']['descriptor']
+    size=descriptor.get('size_bytes')
+    if type(size) is not int or size<1 or size>1024**3:
+        raise ValueError('invalid_export_request')
+    read_args={key:args[key] for key in ('run_id','plan_fingerprint','approved_plan','kaggle_receipt')}
+    read_args.update(offset=0,max_bytes=min(size,24576))
+    validated=validate_kaggle_chunk_request(owner,'training_checkpoint',read_args,account=account)
+    plan=args['approved_plan']
+    if (plan.get('paid_fallback_allowed') is not False or type(plan.get('provider_max_cost_microusd')) is not int or
+            plan['provider_max_cost_microusd'] != 0):
+        raise ValueError('invalid_export_request')
+    values=['kaggle-checkpoint-export-v1',owner,args['run_id'],args['plan_fingerprint'],plan['commit'],
+            artifact_repo,descriptor['sha256'],size]
+    expected=hashlib.sha256(canonical_json_bytes(values)).hexdigest()
+    if not isinstance(args['export_binding'],str) or args['export_binding'] != expected:
+        raise ValueError('invalid_export_request')
+    return {**validated,'operation':'checkpoint_export','source_sha':plan['commit'],
+            'artifact_repo':artifact_repo,'export_binding':expected}
 
 
 def validate_kaggle_status_request(owner, args, *, account):

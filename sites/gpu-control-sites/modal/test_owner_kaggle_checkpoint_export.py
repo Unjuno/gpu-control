@@ -136,3 +136,51 @@ def test_export_streams_checkpoint_larger_than_normal_readback_limit(tmp_path, m
         descriptor={'filename':'checkpoint.pt','size_bytes':size,'sha256':checksum},
         fetch=lambda *_args,**_kwargs:LargeResponse()))
     assert receipt['size_bytes']==65*1024*1024 and list(tmp_path.iterdir())==[]
+
+
+def test_validated_plan_verifies_exact_private_runner_before_export(tmp_path, monkeypatch):
+    from canonical_json import canonical_json_bytes
+    from owner_kaggle_kernel_stage import stage_owner_kernel
+    monkeypatch.setattr(export,'_list_allowed_urls',lambda *_args:{'checkpoint/checkpoint.pt':'trusted-internal-url'})
+    kernel=tmp_path/'kernel'; scratch=tmp_path/'scratch'; scratch.mkdir()
+    staged=stage_owner_kernel(kernel,owner='example',run_id=RUN,accelerator='NvidiaTeslaT4',
+        source_sha256='1'*64,manifest_sha256='2'*64,lock_sha256='3'*64,
+        wheelhouse_sha256='4'*64,entrypoint='train.py',runtime_seconds=60)
+    fingerprint='f'*64
+    plan={'run_id':RUN,'provider':'kaggle','execution_kind':'owner_selected_python',
+        'kaggle_owner':'example','accelerator':'NvidiaTeslaT4','commit':SOURCE,
+        'paid_fallback_allowed':False,'provider_max_cost_microusd':0,
+        'manifest':{'task':'train','outputs':['metrics.json','checkpoint/checkpoint.pt']}}
+    owned={'owner':'owner','run_id':RUN,'fingerprint':fingerprint,'commit':SOURCE,'account':'example',
+        'version':1,'accelerator':'NvidiaTeslaT4','runner_sha256':staged['runner_sha256'],
+        'artifact_paths':[],'descriptor':DESCRIPTOR}
+    binding=hashlib.sha256(canonical_json_bytes(['kaggle-checkpoint-export-v1','owner',RUN,
+        fingerprint,SOURCE,'example/private',SHA,len(DATA)])).hexdigest()
+    args={'run_id':RUN,'plan_fingerprint':fingerprint,'approved_plan':plan,'kaggle_receipt':owned,
+        'artifact_repo':'example/private','export_binding':binding}
+    calls=[]
+    def observe(ref):
+        calls.append(ref)
+        return {'kernel_id':f'example/gc-run-{RUN}','private':True,'versionNumber':1,'status':'complete'}
+    def pull(ref):
+        assert ref==f'example/gc-run-{RUN}/1'
+        return kernel
+    store=Store()
+    with pytest.raises(ValueError):
+        export.export_verified_owner_kaggle_checkpoint(None,sites_owner='other',signed_args=args,
+            account='example',artifact_repo='example/private',artifact_store=store,
+            scratch_root=scratch,observe_exact=observe,pull_exact=pull,deadline=time.monotonic()+60,
+            fetch=lambda *_args,**_kwargs:Response())
+    assert calls==[] and store.calls==0
+    result=export.export_verified_owner_kaggle_checkpoint(None,sites_owner='owner',signed_args=args,
+        account='example',artifact_repo='example/private',artifact_store=store,
+        scratch_root=scratch,observe_exact=observe,pull_exact=pull,deadline=time.monotonic()+60,
+        fetch=lambda *_args,**_kwargs:Response())
+    assert result['sha256']==SHA and store.calls==1 and len(calls)==4
+    (kernel/'runner.py').write_text('unexpected replacement')
+    with pytest.raises(ValueError,match='kernel_not_verified'):
+        export.export_verified_owner_kaggle_checkpoint(None,sites_owner='owner',signed_args=args,
+            account='example',artifact_repo='example/private',artifact_store=store,
+            scratch_root=scratch,observe_exact=observe,pull_exact=pull,deadline=time.monotonic()+60,
+            fetch=lambda *_args,**_kwargs:Response())
+    assert store.calls==1 and list(scratch.iterdir())==[]

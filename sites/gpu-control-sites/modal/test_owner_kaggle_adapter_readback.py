@@ -10,7 +10,8 @@ from starlette.requests import Request
 
 import provider_adapter as adapter
 from canonical_json import canonical_json_bytes
-from owner_kaggle_adapter_readback import bounded_chunk_scratch, validate_kaggle_chunk_request, validate_kaggle_status_request
+from owner_kaggle_adapter_readback import (bounded_chunk_scratch, validate_kaggle_chunk_request,
+    validate_kaggle_status_request, validate_kaggle_checkpoint_export_request)
 
 
 def request_args():
@@ -35,6 +36,30 @@ def test_signed_site_receipt_is_strictly_bound_to_plan_and_owner():
         validate_kaggle_chunk_request('other', 'training_checkpoint', args, account='UnjunoOrg')
     with pytest.raises(ValueError):
         validate_kaggle_chunk_request('owner', 'training_artifact', args, account='UnjunoOrg')
+
+
+def test_export_receipt_binds_server_repo_plan_and_javascript_digest():
+    args=request_args()
+    args['approved_plan'].update(paid_fallback_allowed=False,provider_max_cost_microusd=0)
+    del args['offset']; del args['max_bytes']
+    args.update(artifact_repo='example/private',
+                export_binding='de7b5ab9a4c4dc6142c4250302f036bdef95df563583659e2865f21ee55ade02')
+    result=validate_kaggle_checkpoint_export_request('owner',args,account='UnjunoOrg',artifact_repo='example/private')
+    assert result['operation']=='checkpoint_export' and result['descriptor']==args['kaggle_receipt']['descriptor']
+    assert result['source_sha']=='c'*40 and result['export_binding']==args['export_binding']
+    with pytest.raises(ValueError):
+        validate_kaggle_checkpoint_export_request('other',args,account='UnjunoOrg',artifact_repo='example/private')
+    with pytest.raises(ValueError):
+        validate_kaggle_checkpoint_export_request('owner',args,account='UnjunoOrg',artifact_repo='example/other')
+    for change in [
+        {'export_binding':'f'*64}, {'artifact_repo':'example/other'}, {'offset':0},
+        {'approved_plan':{**args['approved_plan'],'paid_fallback_allowed':True}},
+        {'approved_plan':{**args['approved_plan'],'provider_max_cost_microusd':1}},
+        {'kaggle_receipt':{**args['kaggle_receipt'],'runner_sha256':'invalid'}},
+        {'kaggle_receipt':{**args['kaggle_receipt'],'descriptor':{**args['kaggle_receipt']['descriptor'],'sha256':'f'*64}}},
+    ]:
+        with pytest.raises(ValueError):
+            validate_kaggle_checkpoint_export_request('owner',{**args,**change},account='UnjunoOrg',artifact_repo='example/private')
 
 
 def test_owner_page_request_is_bound_and_disabled_by_default(monkeypatch):

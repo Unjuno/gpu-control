@@ -57,6 +57,12 @@ persists a matching verified private Hub receipt. These primitives are not
 routed: an authenticated adapter must independently establish the sender ID
 and its stopped state. A missing or unknown sender stays uncertain. Stopping
 the export sender does not establish GPU usage or whole-run cleanup.
+An internal worker flow now validates the signed-request fields against the
+owner, fixed destination and exact plan, checks the private Kaggle kernel's
+runner and metadata, and only then streams the checkpoint to the private Hub
+store. A local fake-provider test exercises this chain and rejects a changed
+runner. HMAC authentication, a one-shot grant, enforceable runtime and scratch
+limits, and actual adapter/MCP routing remain required before any live use.
 
 An unrouted sender-inspection primitive defines a deterministic Sandbox name
 and binds tags to the owner digest, run, plan and export binding. A trusted

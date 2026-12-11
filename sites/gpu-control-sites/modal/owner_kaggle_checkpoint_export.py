@@ -13,6 +13,41 @@ from pathlib import Path
 
 from owner_kaggle_chunk_readback import PAGE_BYTES, validate_chunk_binding
 from owner_kaggle_output_readback import _list_allowed_urls, _terminal_status
+from owner_kaggle_kernel_verify import verify_private_kernel_contents
+from owner_kaggle_metadata import make_owner_dataset_metadata, make_owner_kaggle_metadata
+from owner_kaggle_adapter_readback import validate_kaggle_checkpoint_export_request
+
+
+def export_verified_owner_kaggle_checkpoint(api, *, sites_owner, signed_args, account, artifact_repo,
+                                             artifact_store, scratch_root, observe_exact, pull_exact,
+                                             deadline, fetch=None):
+    """Verify the exact private runner before copying a checkpoint.
+
+    The caller must authenticate the signed Sites request and enforce the
+    one-shot claim, budget, hard wall timeout, isolated credentials, and
+    bounded private scratch. Destination and account come from trusted config.
+    """
+    if (not callable(observe_exact) or not callable(pull_exact) or not isinstance(deadline,(int,float)) or
+            isinstance(deadline,bool) or not 0 < deadline-time.monotonic() <= 3600):
+        raise ValueError('invalid_export_binding')
+    options=validate_kaggle_checkpoint_export_request(sites_owner,signed_args,account=account,artifact_repo=artifact_repo)
+    owner,run,version=options['owner'],options['run_id'],options['version']
+    expected=make_owner_kaggle_metadata(owner,run,options['accelerator'])['id']
+    verified=verify_private_kernel_contents(owner=owner,run_id=run,version=version,
+        accelerator=options['accelerator'],runner_sha256=options['runner_sha256'],
+        observe_exact=observe_exact,pull_exact=pull_exact)
+    if (verified.get('state')!='submitted' or verified.get('binding_verified') is not True or
+            verified.get('private') is not True or verified.get('kernel_id')!=expected or
+            verified.get('version')!=version or verified.get('runner_sha256')!=options['runner_sha256'] or
+            verified.get('dataset_id')!=make_owner_dataset_metadata(owner,run)['id'] or deadline<=time.monotonic()):
+        raise ValueError('invalid_export_binding')
+    def observe(owner_arg,run_arg,version_arg):
+        if (owner_arg,run_arg,version_arg)!=(owner,run,version):
+            raise ValueError('invalid_export_binding')
+        return observe_exact(f'{expected}/{version}')
+    return export_owner_kaggle_checkpoint(api,owner=owner,run_id=run,version=version,
+        descriptor=options['descriptor'],source_sha=options['source_sha'],artifact_store=artifact_store,
+        repo_id=options['artifact_repo'],scratch_root=scratch_root,observe_exact=observe,deadline=deadline,fetch=fetch)
 
 
 def export_owner_kaggle_checkpoint(api, *, owner, run_id, version, descriptor,
