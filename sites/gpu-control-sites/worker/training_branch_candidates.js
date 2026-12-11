@@ -1,5 +1,5 @@
 import { readTrainingSourceContract } from './training_contract.js';
-import { parseTrainingSource } from './training_source.js';
+import { parseTrainingSource, validGithubBranch } from './training_source.js';
 import { readBoundedResponseBytes } from './http_response_body.js';
 
 // Read-only recovery hint. Branch names and manifests are repository data,
@@ -22,7 +22,7 @@ export async function findTrainingBranchCandidates(source, provider, token, fetc
     let incomplete=false;
     for (const branch of branches) {
       const name=branch?.name, sha=branch?.commit?.sha;
-      if (typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$/.test(name) ||
+      if (!validGithubBranch(name) || name.length > 128 ||
           typeof sha !== 'string' || !/^[a-f0-9]{40}$/.test(sha)) { incomplete=true; continue; }
       if (seen.has(sha)) continue;
       seen.add(sha); eligible.push({branch:name,commit:sha});
@@ -45,6 +45,6 @@ export async function findTrainingBranchCandidates(source, provider, token, fetc
         }
       }))).filter(Boolean);
     return {state:incomplete || eligible.length > 5 || response.headers.get('link')?.includes('rel="next"')
-      ? 'limited' : 'complete', candidates};
-  } catch { return {state:'unavailable',candidates:[]}; }
+      ? 'limited' : 'complete', candidates, available_branches:eligible.slice(0,5)};
+  } catch { return {state:'unavailable',candidates:[],available_branches:[]}; }
 }

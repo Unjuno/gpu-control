@@ -45,6 +45,8 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
     return { schema_version: 2, status: 'blocked',
       human_summary: branches?.candidates.length
         ? '指定commitに実験設定はありません。設定を持つ別ブランチ候補を確認しました。commitは変更しておらず、実験も開始していません。'
+        : branches?.available_branches.length
+        ? '指定commitに実験設定はありません。ほかのブランチは存在しますが、実験の準備ができているとは確認できていません。commitは変更しておらず、実験も開始していません。'
         : error?.message === 'TRAINING_EXPERIMENT_OVERLAY_CONFLICT'
         ? '指定commitに同名の設定ファイルがあるため、一時計画で上書きできません。既存設定を確認してください。実験は開始していません。'
         : error?.message === 'TRAINING_SOURCE_FILE_INVALID'
@@ -52,8 +54,9 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
         : '固定commitの実験manifestと依存lockを確認できません。実験は開始していません。',
       machine_state: { provider, repository: source.repository, commit: source.commit,
         paid_fallback_allowed: false, execution_available: false,
-        ...(branches ? {branch_search:branches.state,branch_candidates:branches.candidates} : {}) },
-      next_allowed_actions: branches?.candidates.length ? ['training_register'] : [],
+        ...(branches ? {branch_search:branches.state,branch_candidates:branches.candidates,
+          available_branches:branches.available_branches} : {}) },
+      next_allowed_actions: branches?.available_branches.length ? ['training_register'] : [],
       blocking_reason: PUBLIC_SOURCE_ERRORS.has(error?.message)
         ? error.message : 'TRAINING_GITHUB_LOOKUP_FAILED' };
   }

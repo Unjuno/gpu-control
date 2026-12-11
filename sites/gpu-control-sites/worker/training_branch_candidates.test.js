@@ -46,9 +46,9 @@ test('missing selected manifest yields verified branch candidates without changi
 test('ZeroGPU candidates exclude training-only branches and failures reveal no provider text', async () => {
   const f=fixture();
   const result=await findTrainingBranchCandidates(source,'huggingface_space',null,f.fetcher);
-  assert.deepEqual(result,{state:'limited',candidates:[]});
+  assert.deepEqual(result,{state:'limited',candidates:[],available_branches:[{branch:'feat/train',commit:selected}]});
   const failure=await findTrainingBranchCandidates(source,'kaggle','secret-token',async()=>{throw Error('secret-token');});
-  assert.deepEqual(failure,{state:'unavailable',candidates:[]});
+  assert.deepEqual(failure,{state:'unavailable',candidates:[],available_branches:[]});
 });
 
 test('lookup does not run for authentication failures', async () => {
@@ -57,6 +57,25 @@ test('lookup does not run for authentication failures', async () => {
   assert.equal(calls,0);
   assert.equal(result.blocking_reason,'TRAINING_GITHUB_LOOKUP_FAILED');
   assert.ok(!JSON.stringify(result).includes('secret'));
+});
+
+test('branches without a manifest are listed as unverified choices, never executable candidates', async () => {
+  const calls=[];
+  const fetcher=async (raw,options)=>{
+    const url=new URL(raw); calls.push(url);
+    if (url.pathname.endsWith('/branches')) return new Response(JSON.stringify([
+      {name:'main',commit:{sha:source.commit}}, {name:'feat/trainable',commit:{sha:selected}},
+    ]));
+    return new Response('',{status:404});
+  };
+  const result=await inspectOwnerFreePlan(source,{provider:'kaggle'},async()=>'scoped-token',fetcher);
+  assert.equal(result.blocking_reason,'TRAINING_EXPERIMENT_MANIFEST_NOT_FOUND');
+  assert.equal(result.machine_state.commit,source.commit);
+  assert.deepEqual(result.machine_state.branch_candidates,[]);
+  assert.deepEqual(result.machine_state.available_branches,[{branch:'feat/trainable',commit:selected}]);
+  assert.deepEqual(result.next_allowed_actions,['training_register']);
+  assert.match(result.human_summary,/確認できていません/);
+  assert.ok(!JSON.stringify(result).includes('scoped-token'));
 });
 
 test('partial branch lookup reports a limited search and never follows returned links', async () => {
