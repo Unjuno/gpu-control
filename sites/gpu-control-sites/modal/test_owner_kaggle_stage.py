@@ -183,3 +183,23 @@ def test_upload_sandbox_uses_fixed_budget_read_only_input_and_only_dedicated_sec
         create_owner_kaggle_upload_sandbox({**plan, 'dataset_upload_runtime_seconds': 61}, ticket,
             app='app', image='fixed-image', source_volume=Volume(), create=lambda *a, **kw: pytest.fail('must not create'),
             kaggle_secret='dedicated-secret')
+
+
+def test_kernel_sandbox_is_fixed_isolated_and_scoped_to_run():
+    from custom_training_sandbox import create_owner_kaggle_kernel_sandbox
+    run = 'a' * 32
+    plan = {'run_id':run, 'provider':'kaggle', 'execution_kind':'owner_selected_python',
+        'kernel_push_runtime_seconds':60, 'provider_max_cost_microusd':0, 'paid_fallback_allowed':False,
+        'kaggle_owner':'example', 'accelerator':'NvidiaTeslaT4', 'runtime_seconds':300}
+    ticket = {'run_id':run, 'runner_sha256':'b'*64, 'dataset_version':1}
+    class Volume:
+        def with_mount_options(self, **kwargs): return kwargs
+    calls=[]
+    create_owner_kaggle_kernel_sandbox(plan,ticket,app='app',image='fixed',source_volume=Volume(),
+        create=lambda *args,**kw: calls.append((args,kw)),kaggle_secret='dedicated')
+    args, opts=calls[0]
+    assert args == ('python','/root/site-modal/owner_kaggle_kernel_entrypoint.py')
+    assert opts['timeout']==60 and opts['cpu']==(1,1) and opts['memory']==(1024,1024)
+    assert opts['volumes']['/kernel']=={'sub_path':f'/{run}-kaggle/kernel','read_only':True}
+    assert opts['secrets']==['dedicated'] and opts['outbound_domain_allowlist']==['api.kaggle.com']
+    assert not any('TOKEN' in key for key in opts['env'])

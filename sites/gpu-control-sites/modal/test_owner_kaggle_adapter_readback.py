@@ -384,3 +384,32 @@ def test_ticket_launch_path_uses_only_dedicated_secret_and_exact_image(monkeypat
     assert seen[0] == ('gpu-control-kaggle-upload-only', {'required_keys': ['KAGGLE_API_TOKEN']})
     assert seen[1]['kaggle_secret'] == 'dedicated' and seen[1]['image'] == plan['image_digest']
     assert 'adapter_auth_secret' not in seen[1] and 'provider_secret' not in seen[1]
+
+
+def test_kernel_ticket_binding_is_single_use_and_cannot_launch_when_not_ready(monkeypatch):
+    args = request_args()
+    run, fp, plan = args['run_id'], args['plan_fingerprint'], args['approved_plan']
+    desc = {'resource': 'UnjunoOrg/gc-run-' + run, 'dataset_id': 'UnjunoOrg/gc-source-' + run,
+            'dataset_version': 1, 'runner_sha256': 'e' * 64}
+    digest = hashlib.sha256(canonical_json_bytes({'owner': 'owner', 'run_id': run, 'fingerprint': fp,
+        'operation': 'kaggle_kernel_push', 'dataset_version': 1, 'descriptor': desc})).hexdigest()
+    now = int(time.time())
+    ticket = {'owner': 'owner', 'run_id': run, 'fingerprint': fp, 'binding_sha256': digest,
+        'dataset_id': desc['dataset_id'], 'dataset_version': 1, 'kernel_id': desc['resource'],
+        'runner_sha256': desc['runner_sha256'], 'issued_at': now, 'expires_at': now + 30}
+    args = {'run_id': run, 'plan_fingerprint': fp, 'approved_plan': plan, 'kaggle_kernel_send_ticket': ticket}
+    items = {}
+    class Store:
+        def put(self, key, value, skip_if_exists):
+            if key in items: return False
+            items[key] = value; return True
+    monkeypatch.setattr(adapter, 'submission_store', Store())
+    with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_kernel_ticket('other', args)
+    with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_kernel_ticket('owner',
+        {**args, 'kaggle_kernel_send_ticket': {**ticket, 'runner_sha256': 'f' * 64}})
+    with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_kernel_ticket('owner',
+        {**args, 'kaggle_kernel_send_ticket': {**ticket, 'expires_at': now - 1}})
+    assert not items
+    assert adapter._dispatch_owner_kaggle_kernel_ticket('owner', args) == {
+        'state': 'blocked', 'reason': 'OWNER_KAGGLE_KERNEL_WORKER_NOT_DEPLOYED'}
+    with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_kernel_ticket('owner', args)

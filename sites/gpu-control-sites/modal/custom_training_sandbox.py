@@ -130,3 +130,29 @@ def create_owner_kaggle_upload_sandbox(plan, ticket, *, app, image, source_volum
             'GPU_CONTROL_KAGGLE_ACCOUNT': plan['kaggle_owner'],
             'GPU_CONTROL_SOURCE_SHA256': ticket['source_sha256'],
             'GPU_CONTROL_WHEELHOUSE_SHA256': ticket['wheelhouse_sha256']})
+
+
+def create_owner_kaggle_kernel_sandbox(plan, ticket, *, app, image, source_volume, create, kaggle_secret):
+    """Launch fixed kernel sender after its owner-bound one-shot grant is consumed."""
+    if (not isinstance(plan, dict) or not isinstance(ticket, dict) or
+            not isinstance(plan.get('run_id'), str) or re.fullmatch(r'[a-f0-9]{32}', plan['run_id']) is None or
+            ticket.get('run_id') != plan['run_id'] or plan.get('provider') != 'kaggle' or
+            plan.get('execution_kind') != 'owner_selected_python' or
+            type(plan.get('kernel_push_runtime_seconds')) is not int or plan['kernel_push_runtime_seconds'] != 60 or
+            plan.get('paid_fallback_allowed') is not False or type(plan.get('provider_max_cost_microusd')) is not int or
+            plan['provider_max_cost_microusd'] != 0 or type(ticket.get('dataset_version')) is not int or
+            ticket['dataset_version'] != 1 or not isinstance(ticket.get('runner_sha256'), str) or
+            re.fullmatch(r'[a-f0-9]{64}', ticket['runner_sha256']) is None or image is None or kaggle_secret is None):
+        raise ValueError('invalid_kaggle_kernel_sandbox')
+    run = plan['run_id']
+    return create('python', '/root/site-modal/owner_kaggle_kernel_entrypoint.py',
+        app=app, image=image, name=f'owner-kaggle-kernel-{run}', runtime='gvisor',
+        cpu=(1, 1), memory=(1024, 1024), timeout=60,
+        outbound_domain_allowlist=['api.kaggle.com'],
+        volumes={'/kernel': source_volume.with_mount_options(sub_path=f'/{run}-kaggle/kernel', read_only=True)},
+        secrets=[kaggle_secret], env={'GPU_CONTROL_RUN_ID': run,
+            'GPU_CONTROL_KAGGLE_ACCOUNT': plan['kaggle_owner'],
+            'GPU_CONTROL_ACCELERATOR': plan['accelerator'],
+            'GPU_CONTROL_RUNTIME_SECONDS': str(plan['runtime_seconds']),
+            'GPU_CONTROL_RUNNER_SHA256': ticket['runner_sha256'],
+            'GPU_CONTROL_DATASET_VERSION': str(ticket['dataset_version'])})

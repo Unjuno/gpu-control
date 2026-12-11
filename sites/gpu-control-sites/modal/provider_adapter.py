@@ -964,6 +964,56 @@ def _dispatch_owner_kaggle_dataset_ticket(owner, arguments):
     return {'state': 'uncertain'}
 
 
+def _dispatch_owner_kaggle_kernel_ticket(owner, arguments):
+    """Consume a signed Sites/D1 kernel claim; readiness stays disabled."""
+    if (not isinstance(arguments, dict) or set(arguments) !=
+            {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_kernel_send_ticket'}):
+        raise ValueError('invalid_kernel_send_ticket')
+    t, plan = arguments['kaggle_kernel_send_ticket'], arguments['approved_plan']
+    if (not isinstance(t, dict) or set(t) != {'owner', 'run_id', 'fingerprint', 'binding_sha256',
+            'dataset_id', 'dataset_version', 'kernel_id', 'runner_sha256', 'issued_at', 'expires_at'} or
+            not isinstance(plan, dict) or plan.get('run_id') != arguments['run_id'] or
+            plan.get('provider') != 'kaggle' or plan.get('execution_kind') != 'owner_selected_python' or
+            plan.get('kaggle_owner') != KAGGLE_ACCOUNT or t['owner'] != owner or
+            t['run_id'] != arguments['run_id'] or t['fingerprint'] != arguments['plan_fingerprint'] or
+            not isinstance(t['run_id'], str) or re.fullmatch(r'[a-f0-9]{32}', t['run_id']) is None or
+            not isinstance(t['fingerprint'], str) or re.fullmatch(r'[a-f0-9]{64}', t['fingerprint']) is None or
+            t['dataset_id'] != f"{KAGGLE_ACCOUNT}/gc-source-{t['run_id']}" or
+            t['kernel_id'] != f"{KAGGLE_ACCOUNT}/gc-run-{t['run_id']}" or
+            type(t['dataset_version']) is not int or t['dataset_version'] != 1 or
+            not isinstance(t['runner_sha256'], str) or re.fullmatch(r'[a-f0-9]{64}', t['runner_sha256']) is None):
+        raise ValueError('invalid_kernel_send_ticket')
+    now = int(time.time())
+    if (type(t['issued_at']) is not int or type(t['expires_at']) is not int or
+            t['issued_at'] > now + 5 or t['issued_at'] < now - 30 or
+            not now <= t['expires_at'] <= t['issued_at'] + 30 or t['expires_at'] <= t['issued_at']):
+        raise ValueError('invalid_kernel_send_ticket')
+    expected = {'owner': owner, 'run_id': t['run_id'], 'fingerprint': t['fingerprint'],
+        'operation': 'kaggle_kernel_push', 'dataset_version': t['dataset_version'],
+        'descriptor': {'resource': t['kernel_id'], 'dataset_id': t['dataset_id'],
+            'dataset_version': t['dataset_version'], 'runner_sha256': t['runner_sha256']}}
+    digest = hashlib.sha256(canonical_json_bytes(expected)).hexdigest()
+    if not isinstance(t['binding_sha256'], str) or not hmac.compare_digest(t['binding_sha256'], digest):
+        raise ValueError('invalid_kernel_send_ticket')
+    if submission_store.put('owner-kaggle-kernel-ticket:' + t['run_id'],
+        {'owner': owner, 'fingerprint': t['fingerprint'], 'binding_sha256': digest}, skip_if_exists=True) is not True:
+        raise ValueError('kernel_ticket_already_consumed')
+    if not _owner_kaggle_kernel_worker_ready():
+        return {'state': 'blocked', 'reason': 'OWNER_KAGGLE_KERNEL_WORKER_NOT_DEPLOYED'}
+    image_id = os.environ.get('MODAL_IMAGE_ID', '')
+    if not re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) or plan.get('image_digest') != image_id:
+        raise ValueError('kernel_image_mismatch')
+    from custom_training_sandbox import create_owner_kaggle_kernel_sandbox
+    secret = modal.Secret.from_name('gpu-control-kaggle-upload-only', required_keys=['KAGGLE_API_TOKEN'])
+    create_owner_kaggle_kernel_sandbox(plan, t, app=app, image=modal.Image.from_id(image_id),
+        source_volume=custom_source_volume, create=modal.Sandbox.create, kaggle_secret=secret)
+    return {'state': 'uncertain'}
+
+
+def _owner_kaggle_kernel_worker_ready():
+    return False
+
+
 def _owner_kaggle_upload_worker_ready():
     return False
 
@@ -1026,7 +1076,16 @@ async def invoke(tool: str, request: Request):
             if "/root/site-modal" not in sys.path:
                 sys.path.insert(0, "/root/site-modal")
             approved_plan = arguments.get('approved_plan')
-            if (verified_tool == 'training_submit' and 'kaggle_dataset_send_ticket' in arguments):
+            if (verified_tool == 'training_status' and 'kaggle_kernel_readiness' in arguments):
+                if (set(arguments) != {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_kernel_readiness'} or
+                        arguments['kaggle_kernel_readiness'] != {}):
+                    raise ValueError('invalid_kernel_readiness')
+                from owner_kaggle_stage_lifecycle import _validate_identity
+                _validate_identity(owner, arguments['run_id'], arguments['plan_fingerprint'], approved_plan, KAGGLE_ACCOUNT)
+                result = {'ready': _owner_kaggle_kernel_worker_ready()}
+            elif (verified_tool == 'training_submit' and 'kaggle_kernel_send_ticket' in arguments):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_kernel_ticket, owner, arguments)
+            elif (verified_tool == 'training_submit' and 'kaggle_dataset_send_ticket' in arguments):
                 result = await asyncio.to_thread(_dispatch_owner_kaggle_dataset_ticket, owner, arguments)
             elif (verified_tool == 'training_status' and isinstance(approved_plan, dict) and
                     approved_plan.get('provider') == 'kaggle' and 'kaggle_dataset_receipt' in arguments):

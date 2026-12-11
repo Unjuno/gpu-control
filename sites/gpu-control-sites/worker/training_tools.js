@@ -10,7 +10,7 @@ import { inspectTrainingSource } from "./training_inspection.js";
 import { recordCancelledStageAdmission } from "./cancelled_stage_proof.js";
 import { readOwnerKaggleChunk, readOwnerKaggleStatus, reserveOwnerKaggleStatus } from "./owner_kaggle_receipt.js";
 import { recordOwnerKaggleStageRejection } from "./owner_kaggle_rejection.js";
-import { restoreOwnerProviderOperation, reconcileOwnerProviderOperation, dispatchOwnerProviderOperation } from "./owner_provider_dispatch.js";
+import { restoreOwnerProviderOperation, reconcileOwnerProviderOperation, dispatchOwnerProviderOperation, ownerProviderBindingDigest } from "./owner_provider_dispatch.js";
 import { recordOwnerKaggleStageReceipt } from "./owner_kaggle_stage_receipt.js";
 
 const trainingTools = new Set([
@@ -125,6 +125,18 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           remote = await readOwnerKaggleStatus(env.DB, owner, args.run_id, now,
             (receipt) => delegate(env, owner, 'training_status', { run_id: args.run_id,
               plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan, kaggle_status_receipt: receipt }));
+          if (kernel.state === 'sending') {
+            const saved = await restoreOwnerProviderOperation(env.DB, owner, args.run_id,
+              local.machine_state.plan_fingerprint, 'kaggle_kernel_push', now);
+            if (!saved || saved.state !== 'sending') throw new Error('OWNER_PROVIDER_BINDING_INVALID');
+            // The status reader verified the exact private kernel and fixed
+            // runner hash. This establishes kernel identity, not the mounted
+            // Dataset version or GPU usage; those remain explicitly unverified.
+            const observed = await reconcileOwnerProviderOperation(env.DB, saved.identity, saved.descriptor, async () => ({
+              state: 'submitted', kernel_id: saved.descriptor.resource, dataset_id: saved.descriptor.dataset_id,
+              runner_sha256: saved.descriptor.runner_sha256, version: 1, private: true, binding_verified: true }));
+            if (observed.state !== 'completed') remote = { state: 'uncertain' };
+          }
         } else {
           // A dataset claim may outlive the CPU stage. Restore only its
           // immutable owner-bound identity; never re-upload on status.
@@ -153,6 +165,41 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             remote = (dataset.state === 'completed' && Number.isSafeInteger(dataset.provider_version) && dataset.provider_version > 0 || reconciled?.state === 'completed')
               ? { state: local.machine_state.state === 'uncertain' ? 'uncertain' : 'staging', phase: 'dataset_ready' }
               : { state: 'uncertain', phase: 'dataset_unconfirmed' };
+            // A verified dataset can advance only after an authenticated adapter
+            // advertises a reviewed sender. Current adapter always reports false.
+            if (dataset.state === 'completed' && dataset.provider_version === 1 &&
+                env.OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED === 'true') {
+              await reserveOwnerKaggleStatus(env.DB, now);
+              const readiness = await delegate(env, owner, 'training_status', { run_id: args.run_id,
+                plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
+                kaggle_kernel_readiness: {} });
+              if (readiness?.ready === true) {
+                const row = await env.DB.prepare(`SELECT binding_json,dataset_binding_sha256 FROM owner_kaggle_stage_receipts
+                  WHERE plan_id=? AND owner_id=? AND fingerprint=?`).bind(args.run_id, owner, local.machine_state.plan_fingerprint).first();
+                if (!row || typeof row.binding_json !== 'string' || row.binding_json.length > 8192 ||
+                    row.dataset_binding_sha256 !== dataset.identity.bindingSha256) throw new Error('OWNER_PROVIDER_BINDING_INVALID');
+                let binding; try { binding = JSON.parse(row.binding_json); } catch { throw new Error('OWNER_PROVIDER_BINDING_INVALID'); }
+                if (!binding || binding.dataset_id !== dataset.descriptor.resource ||
+                    binding.kernel_id !== `${approvedPlan.kaggle_owner}/gc-run-${args.run_id}` ||
+                    binding.commit !== approvedPlan.commit || !/^[a-f0-9]{64}$/.test(binding.runner_sha256 || ''))
+                  throw new Error('OWNER_PROVIDER_BINDING_INVALID');
+                const descriptor = { resource: binding.kernel_id, dataset_id: binding.dataset_id,
+                  dataset_version: dataset.provider_version, runner_sha256: binding.runner_sha256 };
+                const identity = { owner, runId: args.run_id, fingerprint: local.machine_state.plan_fingerprint,
+                  operation: 'kaggle_kernel_push', datasetId: binding.dataset_id, datasetVersion: dataset.provider_version, now };
+                identity.bindingSha256 = await ownerProviderBindingDigest(identity, descriptor);
+                const result = await dispatchOwnerProviderOperation(env.DB, identity, descriptor, async () => {
+                  const issuedAt = Math.floor(Date.now() / 1000);
+                  return delegate(env, owner, 'training_submit', { run_id: args.run_id, plan_fingerprint: identity.fingerprint,
+                    approved_plan: approvedPlan, kaggle_kernel_send_ticket: { owner, run_id: args.run_id,
+                      fingerprint: identity.fingerprint, binding_sha256: identity.bindingSha256,
+                      dataset_id: descriptor.dataset_id, dataset_version: descriptor.dataset_version,
+                      kernel_id: descriptor.resource, runner_sha256: descriptor.runner_sha256,
+                      issued_at: issuedAt, expires_at: issuedAt + 30 } });
+                });
+                remote = { state: 'uncertain', phase: result.state === 'completed' ? 'kernel_submitted' : 'kernel_unconfirmed' };
+              }
+            }
           } else {
             await reserveOwnerKaggleStatus(env.DB, now);
             stageObservation = true;

@@ -685,3 +685,47 @@ test('only a durable sending claim can produce the short-lived dataset grant', a
     assert.equal(grants,1);
   } finally {f.sqlite.close();}
 });
+
+test('ambiguous kernel push reconciles exact private runner without another submit', async () => {
+  const f=await setup();
+  try {
+    f.sqlite.prepare("UPDATE owner_provider_operation_claims SET state='sending',provider_version=NULL WHERE plan_id=? AND operation='kaggle_kernel_push'").run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    const calls=[];
+    const result=await handleTrainingTool('training_status',{run_id:f.runId},{env:{DB:f.db},owner:f.owner,isConfigured:()=>true,
+      delegate:async (_env,_owner,tool,args)=>{calls.push(tool);assert.ok(args.kaggle_status_receipt);
+        return {state:'running',provider_state:'running',kernel_id:`example/gc-run-${f.runId}`,version:1,
+          runner_sha256:'2'.repeat(64),private:true,binding_verified:true};}});
+    assert.deepEqual(calls,['training_status']);
+    assert.equal(result.machine_state.state,'running');
+    assert.equal(result.machine_state.provider_dataset_version,'unverified');
+    assert.equal(result.machine_state.cleanup_state,'unknown');
+    const claim=f.sqlite.prepare("SELECT state,provider_version FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").get(f.runId);
+    assert.equal(claim.state,'completed'); assert.equal(claim.provider_version,1);
+  } finally {f.sqlite.close();}
+});
+
+test('verified dataset alone can issue a single owner-bound kernel grant after readiness', async () => {
+  const f=await setup();
+  try {
+    f.sqlite.prepare("DELETE FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    const binding={commit:f.plan.commit,dataset_id:`example/gc-source-${f.runId}`,kernel_id:`example/gc-run-${f.runId}`,runner_sha256:'2'.repeat(64)};
+    f.sqlite.prepare('UPDATE owner_kaggle_stage_receipts SET binding_json=? WHERE plan_id=?').run(JSON.stringify(binding),f.runId);
+    const calls=[];
+    await handleTrainingTool('training_status',{run_id:f.runId},{env:{DB:f.db,OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED:'true'},owner:f.owner,isConfigured:()=>true,
+      delegate:async (_env,owner,tool,args)=>{
+        calls.push(tool); assert.equal(owner,f.owner);
+        if(tool==='training_status') {assert.deepEqual(args.kaggle_kernel_readiness,{});return {ready:true};}
+        assert.equal(tool,'training_submit');
+        const row=f.sqlite.prepare("SELECT state FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").get(f.runId);
+        assert.equal(row.state,'sending');
+        assert.equal(args.kaggle_kernel_send_ticket.dataset_version,1);
+        assert.equal(args.kaggle_kernel_send_ticket.runner_sha256,'2'.repeat(64));
+        assert.equal(args.kaggle_kernel_send_ticket.expires_at-args.kaggle_kernel_send_ticket.issued_at,30);
+        return {state:'blocked',reason:'OWNER_KAGGLE_KERNEL_WORKER_NOT_DEPLOYED'};
+      }});
+    assert.deepEqual(calls,['training_status','training_submit']);
+    assert.equal(f.sqlite.prepare("SELECT state FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").get(f.runId).state,'sending');
+  } finally {f.sqlite.close();}
+});

@@ -52,14 +52,15 @@ export async function loadOwnerKaggleStatusContext(db, owner, runId, now) {
     throw new Error('TRAINING_PLAN_INVALID');
   const dataset = await restoreOwnerProviderOperation(db, owner, runId, row.fingerprint, 'kaggle_dataset_create', now);
   const kernel = await restoreOwnerProviderOperation(db, owner, runId, row.fingerprint, 'kaggle_kernel_push', now);
-  if (!dataset || !kernel || dataset.state !== 'completed' || kernel.state !== 'completed' ||
-      !Number.isSafeInteger(dataset.provider_version) || dataset.provider_version < 1 || kernel.provider_version !== 1 ||
+  if (!dataset || !kernel || dataset.state !== 'completed' || !['sending', 'completed'].includes(kernel.state) ||
+      !Number.isSafeInteger(dataset.provider_version) || dataset.provider_version < 1 ||
+      (kernel.state === 'completed' ? kernel.provider_version !== 1 : kernel.provider_version !== null) ||
       kernel.descriptor.dataset_id !== dataset.descriptor.resource ||
       kernel.descriptor.dataset_version !== dataset.provider_version ||
       kernel.descriptor.resource !== `${plan.kaggle_owner}/gc-run-${runId}` ||
       dataset.descriptor.resource !== `${plan.kaggle_owner}/gc-source-${runId}`) throw new Error('PROVIDER_BINDING_UNAVAILABLE');
   return { owner, run_id: runId, fingerprint: row.fingerprint, commit: plan.commit,
-    account: plan.kaggle_owner, version: kernel.provider_version, accelerator: plan.accelerator,
+    account: plan.kaggle_owner, version: 1, accelerator: plan.accelerator,
     runner_sha256: kernel.descriptor.runner_sha256 };
 }
 
