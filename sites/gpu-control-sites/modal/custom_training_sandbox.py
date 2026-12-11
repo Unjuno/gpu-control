@@ -101,3 +101,32 @@ def create_owner_kaggle_stage_sandbox(plan, *, account, accelerator, app, image,
                   runtime='gvisor', cpu=(1, 1), memory=(1024, 1024), timeout=600,
                   outbound_domain_allowlist=['github.com', 'pypi.org', 'files.pythonhosted.org'],
                   volumes={'/source-store': source_volume, '/checkpoint-store': checkpoint_volume}, env=env)
+
+
+def create_owner_kaggle_upload_sandbox(plan, ticket, *, app, image, source_volume, create, kaggle_secret):
+    """Allocate the fixed upload worker only after the caller consumes a grant.
+
+    Caller must establish immutable image identity, D1 reservation/one-shot
+    claim and a credential dedicated to this worker. No user code is executed.
+    The worker entrypoint is not present yet: keep admission closed.
+    """
+    if (not isinstance(plan, dict) or not isinstance(ticket, dict) or
+            not isinstance(plan.get('run_id'), str) or re.fullmatch(r'[a-f0-9]{32}', plan['run_id']) is None or
+            ticket.get('run_id') != plan['run_id'] or plan.get('provider') != 'kaggle' or
+            plan.get('execution_kind') != 'owner_selected_python' or
+            type(plan.get('dataset_upload_runtime_seconds')) is not int or plan['dataset_upload_runtime_seconds'] != 60 or
+            plan.get('paid_fallback_allowed') is not False or type(plan.get('provider_max_cost_microusd')) is not int or
+            plan['provider_max_cost_microusd'] != 0 or
+            any(not isinstance(ticket.get(key), str) or re.fullmatch(r'[a-f0-9]{64}', ticket[key]) is None
+                for key in ('source_sha256', 'wheelhouse_sha256')) or kaggle_secret is None or image is None):
+        raise ValueError('invalid_kaggle_upload_sandbox')
+    run = plan['run_id']
+    return create('python', '/root/site-modal/owner_kaggle_upload_entrypoint.py',
+        app=app, image=image, name=f'owner-kaggle-upload-{run}', runtime='gvisor',
+        cpu=(1, 1), memory=(1024, 1024), timeout=60,
+        outbound_domain_allowlist=['www.kaggle.com', 'storage.googleapis.com'],
+        volumes={'/dataset': source_volume.with_mount_options(sub_path=f'/{run}-kaggle/dataset', read_only=True)},
+        secrets=[kaggle_secret], env={'GPU_CONTROL_RUN_ID': run,
+            'GPU_CONTROL_KAGGLE_ACCOUNT': plan['kaggle_owner'],
+            'GPU_CONTROL_SOURCE_SHA256': ticket['source_sha256'],
+            'GPU_CONTROL_WHEELHOUSE_SHA256': ticket['wheelhouse_sha256']})

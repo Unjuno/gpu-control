@@ -947,7 +947,25 @@ def _dispatch_owner_kaggle_dataset_ticket(owner, arguments):
                             {'owner': owner, 'fingerprint': ticket['fingerprint'], 'binding_sha256': digest},
                             skip_if_exists=True) is not True:
         raise ValueError('dataset_ticket_already_consumed')
-    return {'state': 'blocked', 'reason': 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'}
+    # Fail closed until the fixed entrypoint, its network transport, exact
+    # image contents and dedicated named Secret are reviewed and deployed.
+    if not _owner_kaggle_upload_worker_ready():
+        return {'state': 'blocked', 'reason': 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'}
+    image_id = os.environ.get('MODAL_IMAGE_ID', '')
+    if (not re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) or plan.get('image_digest') != image_id):
+        raise ValueError('dataset_upload_image_mismatch')
+    from custom_training_sandbox import create_owner_kaggle_upload_sandbox
+    # This Secret is a separate operator-provisioned credential; the multi-
+    # provider worker Secret and adapter authentication key never enter it.
+    secret = modal.Secret.from_name('gpu-control-kaggle-upload-only', required_keys=['KAGGLE_API_TOKEN'])
+    create_owner_kaggle_upload_sandbox(plan, ticket, app=app, image=modal.Image.from_id(image_id),
+        source_volume=custom_source_volume, create=modal.Sandbox.create, kaggle_secret=secret)
+    # Creating a sandbox is not evidence of upload or cleanup.
+    return {'state': 'uncertain'}
+
+
+def _owner_kaggle_upload_worker_ready():
+    return False
 
 
 def _dispatch_owner_kaggle_readiness(arguments):

@@ -356,3 +356,31 @@ def test_signed_dataset_ticket_route_blocks_nonce_and_new_nonce_replay(monkeypat
     assert invoke('3' * 32)['reason'] == 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'
     assert getattr(invoke('3' * 32), 'status_code', None) in (400, 403, 409)
     assert getattr(invoke('4' * 32), 'status_code', None) in (400, 403, 409)
+
+
+def test_ticket_launch_path_uses_only_dedicated_secret_and_exact_image(monkeypatch):
+    import custom_training_sandbox
+    args0 = request_args()
+    run, fp, plan = args0['run_id'], args0['plan_fingerprint'], args0['approved_plan']
+    plan.update(image_digest='im-12345678', dataset_upload_runtime_seconds=60,
+                paid_fallback_allowed=False, provider_max_cost_microusd=0)
+    desc = {'resource': 'UnjunoOrg/gc-source-' + run, 'source_sha256': 'd' * 64, 'wheelhouse_sha256': 'e' * 64}
+    digest = hashlib.sha256(canonical_json_bytes({'owner': 'owner', 'run_id': run, 'fingerprint': fp,
+        'operation': 'kaggle_dataset_create', 'dataset_version': None, 'descriptor': desc})).hexdigest()
+    now = int(time.time())
+    ticket = {'owner': 'owner', 'run_id': run, 'fingerprint': fp, 'binding_sha256': digest,
+        'dataset_id': desc['resource'], 'source_sha256': desc['source_sha256'],
+        'wheelhouse_sha256': desc['wheelhouse_sha256'], 'issued_at': now, 'expires_at': now + 30}
+    args = {'run_id': run, 'plan_fingerprint': fp, 'approved_plan': plan, 'kaggle_dataset_send_ticket': ticket}
+    seen = []
+    monkeypatch.setattr(adapter, 'submission_store', type('Store', (), {'put': lambda *a, **kw: True})())
+    monkeypatch.setattr(adapter, '_owner_kaggle_upload_worker_ready', lambda: True)
+    monkeypatch.setenv('MODAL_IMAGE_ID', 'im-12345678')
+    monkeypatch.setattr(adapter.modal.Secret, 'from_name', lambda name, **kw: seen.append((name, kw)) or 'dedicated')
+    monkeypatch.setattr(adapter.modal.Image, 'from_id', lambda image_id: image_id)
+    monkeypatch.setattr(custom_training_sandbox, 'create_owner_kaggle_upload_sandbox',
+        lambda *a, **kw: seen.append(kw))
+    assert adapter._dispatch_owner_kaggle_dataset_ticket('owner', args) == {'state': 'uncertain'}
+    assert seen[0] == ('gpu-control-kaggle-upload-only', {'required_keys': ['KAGGLE_API_TOKEN']})
+    assert seen[1]['kaggle_secret'] == 'dedicated' and seen[1]['image'] == plan['image_digest']
+    assert 'adapter_auth_secret' not in seen[1] and 'provider_secret' not in seen[1]
