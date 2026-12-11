@@ -858,7 +858,7 @@ def _dispatch_owner_kaggle_readiness(arguments):
             not 1 <= arguments['owner_kaggle_readiness']['runtime_seconds'] <= 3000):
         raise ValueError('invalid_kaggle_readiness')
     scratch = bounded_chunk_scratch()
-    remaining, personal_namespace_verified = None, False
+    remaining, personal_namespace_verified, personal_scopes_verified = None, False, False
     if os.environ.get('OWNER_KAGGLE_ADMISSION_ENABLED') == 'true' and _linux_readback_ready() and scratch:
         try:
             quota = readback_owner_kaggle(operation='quota', owner=KAGGLE_ACCOUNT, trusted_root=scratch, timeout_seconds=12)
@@ -866,15 +866,18 @@ def _dispatch_owner_kaggle_readiness(arguments):
                     0 <= quota['remaining_seconds'] <= 315360000):
                 remaining = quota['remaining_seconds']
                 personal_namespace_verified = quota.get('personal_namespace_verified') is True
+                personal_scopes_verified = personal_namespace_verified and quota.get('personal_scopes_verified') is True
         except Exception:
             pass
     return {'schema_version': 2, 'status': 'ok', 'human_summary': 'Kaggle GPU利用枠の確認結果です。' if remaining is not None else 'Kaggle GPU利用枠を確認できません。',
         'machine_state': {'owner_kaggle_stage': {
             'admission_enabled': os.environ.get('OWNER_KAGGLE_ADMISSION_ENABLED') == 'true',
             'account': KAGGLE_ACCOUNT,
-            # Introspection proves identity but not token write scopes or
-            # organization membership; neither may authorize a stage yet.
+            # Only explicit wildcard permissions and an exact personal
+            # username match are accepted; organizations remain unsupported.
             'personal_namespace_verified': personal_namespace_verified,
+            'personal_scopes_verified': personal_scopes_verified,
+            # Scopes do not prove resource IAM or every fine-grained permission.
             'account_authorized': False,
             'quota_scope': 'authenticated_user', 'quota_remaining_seconds': remaining,
             'quota_state': ('unknown' if remaining is None else 'sufficient'

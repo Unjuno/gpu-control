@@ -222,7 +222,7 @@ def test_signed_readiness_reads_user_quota_but_does_not_claim_org_or_image_verif
     monkeypatch.delenv('MODAL_IMAGE_ID', raising=False)
     calls = []
     monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **kw: calls.append(kw) or
-                        {'state': 'ok', 'remaining_seconds': 320, 'personal_namespace_verified': True})
+                        {'state': 'ok', 'remaining_seconds': 320, 'personal_namespace_verified': True, 'personal_scopes_verified': True})
     async def receive():
         return {'type': 'http.request', 'body': raw, 'more_body': False}
     request = Request({'type': 'http', 'method': 'POST', 'path': '/internal/sites/v1/tools/experiment_capabilities',
@@ -233,6 +233,7 @@ def test_signed_readiness_reads_user_quota_but_does_not_claim_org_or_image_verif
     assert readiness['free_quota_available'] is True and readiness['quota_scope'] == 'authenticated_user'
     assert readiness['quota_state'] == 'sufficient'
     assert readiness['personal_namespace_verified'] is True
+    assert readiness['personal_scopes_verified'] is True
     assert readiness['account_authorized'] is False and readiness['stage_image_digest'] is None
     assert 'token' not in json.dumps(result)
 

@@ -136,11 +136,41 @@ def test_quota_uses_authenticated_user_gpu_allowance_and_rounds_down(capsys):
     api = SimpleNamespace(quota_view=lambda: quota, _authenticated=True,
                           config_values={'auth_method': 'ACCESS_TOKEN', 'username': 'example'})
     assert main(['quota', '--owner', 'example'], api_factory=lambda: api, apply_limits=lambda: None) == 0
-    assert json.loads(capsys.readouterr().out) == {'state': 'ok', 'remaining_seconds': 3569, 'personal_namespace_verified': True}
+    assert json.loads(capsys.readouterr().out) == {'state': 'ok', 'remaining_seconds': 3569, 'personal_namespace_verified': True, 'personal_scopes_verified': False}
     for changes in ({'username': 'organization'}, {'auth_method': 'LEGACY_API_KEY'}, {'username': None}):
         api.config_values = {'auth_method': 'ACCESS_TOKEN', 'username': 'example', **changes}
         assert main(['quota', '--owner', 'example'], api_factory=lambda: api, apply_limits=lambda: None) == 0
         assert json.loads(capsys.readouterr().out)['personal_namespace_verified'] is False
+
+
+def test_quota_requires_active_unexpired_explicit_personal_scopes(capsys):
+    from datetime import timedelta
+    import time
+    from contextlib import nullcontext
+    required = ['dataset_versions.create:*', 'datasets.get:*', 'kernels.update:*', 'kernels.get:*', 'kernels.execute:*']
+    response = SimpleNamespace(active=True, username='example', exp=int(time.time()) + 600, scope=' '.join(required))
+    seen = []
+    client = SimpleNamespace(security=SimpleNamespace(oauth_client=SimpleNamespace(
+        introspect_token=lambda req: seen.append(req.token) or response)))
+    quota = SimpleNamespace(gpu_quota=SimpleNamespace(total_time_allowed=timedelta(seconds=600), time_used=timedelta()))
+    api = SimpleNamespace(quota_view=lambda: quota, _authenticated=True,
+        config_values={'auth_method': 'ACCESS_TOKEN', 'username': 'example', 'token': 'private-test-token'},
+        build_kaggle_client=lambda: nullcontext(client))
+    def call():
+        assert main(['quota', '--owner', 'example'], api_factory=lambda: api, apply_limits=lambda: None) == 0
+        output = capsys.readouterr().out
+        assert 'private-test-token' not in output
+        return json.loads(output)['personal_scopes_verified']
+    assert call() is True and seen == ['private-test-token']
+    for field, invalid in [('scope', ' '.join(required[:-1])), ('scope', ' '.join(required[:-1] + ['kernels.execute:123'])),
+                           ('scope', ' '.join(required) + ' malformed'), ('active', False),
+                           ('username', 'organization'), ('exp', 1)]:
+        old = getattr(response, field)
+        setattr(response, field, invalid)
+        assert call() is False
+        setattr(response, field, old)
+    client.security.oauth_client.introspect_token = lambda _: (_ for _ in ()).throw(RuntimeError('hidden provider error'))
+    assert call() is False
 
 
 def test_quota_missing_or_invalid_is_not_reported_available(capsys):

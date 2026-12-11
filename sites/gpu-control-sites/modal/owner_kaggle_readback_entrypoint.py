@@ -25,6 +25,35 @@ from owner_kaggle_output_readback import read_owner_kaggle_output_streamed
 from owner_kaggle_provider import verify_private_dataset
 
 
+def _authorized_personal_scopes(api, owner):
+    # New resources have no numeric ID yet. Require explicit wildcard
+    # permissions; do not infer permissions from roles or partial scopes.
+    required = {'dataset_versions.create:*', 'datasets.get:*', 'kernels.update:*',
+                'kernels.get:*', 'kernels.execute:*'}
+    try:
+        from kagglesdk.security.types.oauth_service import IntrospectTokenRequest
+        config = api.config_values
+        if (api._authenticated is not True or config.get('auth_method') != 'ACCESS_TOKEN' or
+                config.get('username') != owner or not isinstance(config.get('token'), str)):
+            return False
+        request = IntrospectTokenRequest()
+        request.token = config['token']
+        with api.build_kaggle_client() as client:
+            response = client.security.oauth_client.introspect_token(request)
+        scope = response.scope
+        if (response.active is not True or response.username != owner or
+                type(response.exp) is not int or response.exp <= int(time.time()) or
+                not isinstance(scope, str) or not 1 <= len(scope) <= 8192):
+            return False
+        scopes = scope.split()
+        if not scopes or any(re.fullmatch(r'[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?:(?:\*|[0-9]+)', item) is None
+                             for item in scopes):
+            return False
+        return required.issubset(scopes)
+    except Exception:
+        return False
+
+
 def validate_readback_args(args):
     if args.operation == 'quota':
         if (not isinstance(args.owner, str) or re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,49}', args.owner) is None or
@@ -74,7 +103,8 @@ def run_readback(api, args):
             config.get('auth_method') == 'ACCESS_TOKEN' and
             isinstance(config.get('username'), str) and config['username'] == args.owner)
         return {'state': 'ok', 'remaining_seconds': max(0, int(total_seconds - used_seconds)),
-                'personal_namespace_verified': personal_match}
+                'personal_namespace_verified': personal_match,
+                'personal_scopes_verified': bool(personal_match and _authorized_personal_scopes(api, args.owner))}
     with tempfile.TemporaryDirectory(prefix='gpu-control-kaggle-readback-') as directory:
         if args.operation == 'dataset':
             def identity(owner, run_id):

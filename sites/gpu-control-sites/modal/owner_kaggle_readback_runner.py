@@ -237,9 +237,11 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                 except (ValueError, UnicodeDecodeError):
                     return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
                 if operation == 'quota':
-                    if (not isinstance(value, dict) or set(value) != {'state', 'remaining_seconds', 'personal_namespace_verified'} or
+                    if (not isinstance(value, dict) or set(value) != {'state', 'remaining_seconds', 'personal_namespace_verified', 'personal_scopes_verified'} or
                             value['state'] != 'ok' or type(value['remaining_seconds']) is not int or
                             type(value['personal_namespace_verified']) is not bool or
+                            type(value['personal_scopes_verified']) is not bool or
+                            (value['personal_scopes_verified'] and not value['personal_namespace_verified']) or
                             not 0 <= value['remaining_seconds'] <= 315360000):
                         return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
                     return value
