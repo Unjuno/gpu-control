@@ -7,6 +7,7 @@ import { prepareTrainingPlan } from './training_prepare.js';
 import { trainingPlanState } from './training_plan_state.js';
 import { handleTrainingTool } from './training_tools.js';
 import { sha256Hex } from './sha256.js';
+import { validTrainingToolArguments } from './training_input_contract.js';
 
 async function fixture({ task = 'train' } = {}) {
   const sql = new DatabaseSync(':memory:');
@@ -111,6 +112,42 @@ test('owner ZeroGPU evaluation plan is saved and cannot trigger another provider
       {env:f.env,owner:f.owner,delegate:async()=>assert.fail('draft cancellation must stay local'),isConfigured:()=>true});
     assert.equal(cancelled.machine_state.state,'cancelled');
     assert.equal(cancelled.machine_state.cleanup_state,'not_required');
+  } finally {f.close();}
+});
+
+test('ZeroGPU plan pins an owned cleanup-confirmed checkpoint without starting evaluation', async()=>{
+  const f=await fixture({task:'evaluate'});
+  try {
+    const checkpoint={filename:'checkpoint.pt',size_bytes:1234,sha256:'f'.repeat(64)};
+    f.sql.prepare('UPDATE training_plans SET dispatch_claimed_at=1,cleanup_confirmed_at=10,provider_result_json=? WHERE id=?')
+      .run(JSON.stringify({state:'completed_gpu_unverified',gpu_used:null,exit_code:0,checkpoint}),f.runId);
+    const input={provider:'huggingface_space',registration_id:f.plan.registration_id,source_run_id:f.runId,idempotency_key:'hf-checkpoint'};
+    assert.equal(validTrainingToolArguments('training_preview',(({idempotency_key,...x})=>x)(input),f.env),true);
+    assert.equal(validTrainingToolArguments('training_preview',{provider:'kaggle',registration_id:f.plan.registration_id,source_run_id:f.runId},f.env),false);
+    const first=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.deepEqual(first.approved_plan.checkpoint_source,{run_id:f.runId,provider:'kaggle',plan_fingerprint:f.fingerprint,
+      source_commit:f.plan.commit,size_bytes:1234,sha256:'f'.repeat(64)});
+    assert.equal(first.machine_state.executable,false);
+    assert.equal((await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true)).machine_state.run_id,first.machine_state.run_id);
+    const modalPlan={...f.plan,provider:'modal'}, modalJson=JSON.stringify(modalPlan);
+    const modalFingerprint=await sha256Hex(JSON.stringify([f.owner,modalJson]));
+    f.sql.prepare('UPDATE training_plans SET fingerprint=?,plan_json=?,provider_result_json=? WHERE id=?')
+      .run(modalFingerprint,modalJson,JSON.stringify({state:'succeeded',checkpoint}),f.runId);
+    const modal=await prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'hf-modal-source'},async()=>null,()=>true);
+    assert.equal(modal.approved_plan.checkpoint_source.provider,'modal');
+    assert.equal(modal.approved_plan.checkpoint_source.plan_fingerprint,modalFingerprint);
+    f.sql.prepare('UPDATE training_plans SET provider_result_json=? WHERE id=?')
+      .run(JSON.stringify({state:'succeeded',checkpoint:{...checkpoint,sha256:'invalid'}}),f.runId);
+    await assert.rejects(prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'bad-checkpoint'},async()=>null,()=>true),/CHECKPOINT_SOURCE_NOT_READY/);
+    f.sql.prepare('UPDATE training_plans SET provider_result_json=?,fingerprint=? WHERE id=?')
+      .run(JSON.stringify({state:'succeeded',checkpoint}),'0'.repeat(64),f.runId);
+    await assert.rejects(prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'bad-fingerprint'},async()=>null,()=>true),/CHECKPOINT_SOURCE_NOT_READY/);
+    f.sql.prepare('UPDATE training_plans SET fingerprint=? WHERE id=?').run(modalFingerprint,f.runId);
+    f.sql.prepare('UPDATE training_plans SET cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    await assert.rejects(prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'no-cleanup'},async()=>null,()=>true),/CHECKPOINT_SOURCE_NOT_READY/);
+    f.sql.prepare('UPDATE training_plans SET cleanup_confirmed_at=10,owner_id=? WHERE id=?').run('other',f.runId);
+    await assert.rejects(prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'wrong-owner'},async()=>null,()=>true),/CHECKPOINT_SOURCE_NOT_FOUND/);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM training_plans WHERE idempotency_key IN (?,?)').get('no-cleanup','wrong-owner').n,0);
   } finally {f.close();}
 });
 

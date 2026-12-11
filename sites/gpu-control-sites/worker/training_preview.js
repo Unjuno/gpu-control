@@ -8,6 +8,7 @@ import { MAP_TRAINING_MAX_COST_MICROUSD, MAP_TRAINING_MAX_RUNTIME_SECONDS,
 import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { inspectOwnerFreePlan } from "./free_owner_training_plan.js";
+import { resolveOwnerEvaluationCheckpoint } from "./owner_evaluation_checkpoint.js";
 
 /** Resolve an owner source and build the currently supported exact plan. */
 export async function previewTrainingPlan(env, owner, args, getSourceToken = async () => null) {
@@ -16,7 +17,12 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
       const source = args.registration_id
         ? await getOwnedTrainingSource(env.DB, owner, args.registration_id)
         : await findOwnedTrainingSource(env.DB, owner, args);
-      return inspectOwnerFreePlan(source, args, getSourceToken);
+      const preview = await inspectOwnerFreePlan(source, args, getSourceToken);
+      if (args.provider === 'huggingface_space' && args.source_run_id !== undefined && preview.machine_state?.candidate_plan) {
+        const checkpoint = await resolveOwnerEvaluationCheckpoint(env.DB, owner, args.source_run_id);
+        preview.machine_state.candidate_plan.checkpoint_source = checkpoint;
+      }
+      return preview;
     }
     return { schema_version: 2, status: "blocked", blocking_reason: "OWNER_SELECTED_PROVIDER_NOT_READY",
       human_summary: "指定された無料プロバイダーでは、所有者の任意リポジトリ実行はまだ利用できません。有料プロバイダーには切り替えていません。",

@@ -51,6 +51,12 @@ export function validTrainingToolArguments(name, args, env) {
   if (name === "training_preview") {
     const provider = args.provider;
     if (provider !== undefined && !["modal", "kaggle", "huggingface_space"].includes(provider)) return false;
+    if (args.source_run_id !== undefined) {
+      if (provider !== 'huggingface_space' || typeof args.source_run_id !== 'string' ||
+          !/^[a-f0-9]{32}$/.test(args.source_run_id)) return false;
+      const { source_run_id: _sourceRunId, ...remaining } = args;
+      args = remaining;
+    }
     if (provider !== undefined) {
       const { provider: _provider, ...remaining } = args;
       args = remaining;

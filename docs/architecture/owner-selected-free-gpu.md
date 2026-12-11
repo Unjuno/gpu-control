@@ -104,6 +104,12 @@ provide quota-limited private scratch and a hard deadline, and establish the
 workload isolation described above. A digest match does not prove that a model
 file is safe to deserialize. This helper is not connected to a Space, a live
 provider call, or MCP, and does not establish current quota or costs.
+The non-executable Hugging Face preview/prepare candidate can also bind an
+optional checkpoint from an owner's saved Modal or Kaggle run. The source plan
+fingerprint, fixed commit, size and digest are persisted in the evaluation plan;
+only successful, cleanup-confirmed runs are accepted. A Kaggle result whose GPU
+use is unverified keeps that distinction. This is plan binding only: the
+checkpoint transfer and actual ZeroGPU execution remain unconnected.
 
 The branch includes local-only source bundle, safe extraction, run-scoped
 Kaggle metadata, mounted input digest verification and a source runner. They
