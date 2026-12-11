@@ -24,7 +24,69 @@ from custom_training_plan import validate_custom_command, validate_output_paths
 from owner_kaggle_metadata import make_owner_dataset_metadata
 
 
-def collect_owner_outputs(result, output_dir, artifact_paths, *, require_checkpoint=True):
+def _normalize_declared_checkpoint(output_dir, outputs):
+    """Expose one declared checkpoint under the existing readback filename.
+
+    A manifest path checkpoint/name is relative to the provider's checkpoint
+    directory. Never follow symlinks or guess between multiple saved files.
+    The caller owns the output directory and must have stopped the workload.
+    """
+    if outputs is None:
+        return
+    validate_output_paths(outputs, require_checkpoint=False)
+    root_fd = os.open(output_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            os.stat('checkpoint.pt', dir_fd=root_fd, follow_symlinks=False)
+            return  # Preserve the established checkpoint.pt contract.
+        except FileNotFoundError:
+            pass
+        matches = []
+        for declared in outputs:
+            parts = declared.split('/')
+            if len(parts) < 2 or parts[0].lower() not in {'checkpoint', 'checkpoints'}:
+                continue
+            parent = os.dup(root_fd)
+            try:
+                for part in parts[1:-1]:
+                    next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+                    os.close(parent)
+                    parent = next_fd
+                fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+                try:
+                    info = os.fstat(fd)
+                    if not stat.S_ISREG(info.st_mode) or not 1 <= info.st_size <= 1024**3:
+                        raise ValueError('invalid_checkpoint')
+                    matches.append((parts[1:], info.st_dev, info.st_ino))
+                finally:
+                    os.close(fd)
+            except FileNotFoundError:
+                continue
+            finally:
+                os.close(parent)
+        if len(matches) > 1:
+            raise ValueError('ambiguous_checkpoint')
+        if not matches:
+            return
+        parts, device, inode = matches[0]
+        parent = os.dup(root_fd)
+        try:
+            for part in parts[:-1]:
+                next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+                os.close(parent)
+                parent = next_fd
+            os.link(parts[-1], 'checkpoint.pt', src_dir_fd=parent, dst_dir_fd=root_fd, follow_symlinks=False)
+            linked = os.stat('checkpoint.pt', dir_fd=root_fd, follow_symlinks=False)
+            if not stat.S_ISREG(linked.st_mode) or (linked.st_dev, linked.st_ino) != (device, inode):
+                os.unlink('checkpoint.pt', dir_fd=root_fd)
+                raise ValueError('checkpoint_changed')
+        finally:
+            os.close(parent)
+    finally:
+        os.close(root_fd)
+
+
+def collect_owner_outputs(result, output_dir, artifact_paths, *, require_checkpoint=True, declared_outputs=None):
     """Collect bounded output evidence without interpreting workload files as code."""
     if type(require_checkpoint) is not bool:
         raise ValueError('invalid_evaluation_mode')
@@ -32,6 +94,7 @@ def collect_owner_outputs(result, output_dir, artifact_paths, *, require_checkpo
     artifacts = []
     invalid = False
     try:
+        _normalize_declared_checkpoint(output_dir, declared_outputs)
         checkpoint = checkpoint_manifest(output_dir)
     except (ValueError, OSError):
         invalid = True
@@ -239,4 +302,4 @@ def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manif
                                   **({'pythonpath':manifest['pythonpath']} if 'pythonpath' in manifest else {}),
                                   **({'input_checkpoint':input_checkpoint} if input_checkpoint is not None else {}))
         return collect_owner_outputs(result, checkpoint_dir, artifact_paths,
-            require_checkpoint=not allow_evaluation_without_checkpoint)
+            require_checkpoint=not allow_evaluation_without_checkpoint, declared_outputs=manifest['outputs'])

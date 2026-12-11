@@ -182,6 +182,12 @@ The local evaluation worker composes this verified input with the existing
 locked-dependency runner. When a checkpoint is present, the evaluation
 process receives its verified private path as `GPU_CONTROL_INPUT_CHECKPOINT`;
 `GPU_CONTROL_CHECKPOINT_DIR` remains the separate writable output directory.
+For this Kaggle/HF candidate, a declared `checkpoint/<relative-file>` or
+`checkpoints/<relative-file>` maps to that file inside the output directory.
+When the usual `checkpoint.pt` is absent, exactly one present declared file
+is linked to `checkpoint.pt` for the existing readback contract. Multiple
+present candidates fail instead of being guessed; symlinked paths are refused.
+The established `checkpoint.pt` name takes precedence when already present.
 Input verification, offline installation and execution share the plan's
 runtime deadline. Cooperative checks cannot interrupt a blocked system call,
 so the isolated caller must still enforce an independent hard deadline.

@@ -72,6 +72,33 @@ def test_missing_checkpoint_cannot_be_recorded_as_success(tmp_path):
     assert result['state'] == 'failed' and result['failure_code'] == 'TRAINING_CHECKPOINT_MISSING'
 
 
+def test_declared_checkpoint_name_is_recovered_without_changing_result_contract(tmp_path):
+    (tmp_path / 'metrics.json').write_text('{"loss": 0.5}')
+    (tmp_path / 'saved').mkdir()
+    (tmp_path / 'saved' / 'model.bin').write_bytes(b'model weights')
+    result = collect_owner_outputs({'state': 'succeeded', 'exit_code': 0}, tmp_path, [],
+        declared_outputs=['metrics.json', 'checkpoint/saved/model.bin'])
+    assert result['state'] == 'succeeded'
+    assert result['checkpoint']['filename'] == 'checkpoint.pt'
+    assert result['checkpoint']['sha256'] == hashlib.sha256(b'model weights').hexdigest()
+    assert (tmp_path / 'checkpoint.pt').read_bytes() == b'model weights'
+
+
+def test_declared_checkpoints_do_not_follow_links_or_guess_between_files(tmp_path):
+    (tmp_path / 'metrics.json').write_text('{"loss": 0.5}')
+    (tmp_path / 'first.bin').write_bytes(b'first')
+    (tmp_path / 'second.bin').write_bytes(b'second')
+    result = collect_owner_outputs({'state': 'succeeded', 'exit_code': 0}, tmp_path, [],
+        declared_outputs=['metrics.json', 'checkpoint/first.bin', 'checkpoint/second.bin'])
+    assert result['failure_code'] == 'TRAINING_OUTPUT_INVALID'
+    assert not (tmp_path / 'checkpoint.pt').exists()
+    (tmp_path / 'link.bin').symlink_to(tmp_path / 'first.bin')
+    result = collect_owner_outputs({'state': 'succeeded', 'exit_code': 0}, tmp_path, [],
+        declared_outputs=['metrics.json', 'checkpoint/link.bin'])
+    assert result['failure_code'] == 'TRAINING_OUTPUT_INVALID'
+    assert not (tmp_path / 'checkpoint.pt').exists()
+
+
 def test_signaled_process_has_bounded_failure_code(tmp_path):
     result = collect_owner_outputs({'state': 'failed', 'exit_code': -9}, tmp_path, [])
     assert result['exit_code'] is None and result['failure_code'] == 'TRAINING_PROCESS_SIGNALED'
@@ -96,7 +123,8 @@ def test_refuses_symlink_and_nonregular_input(tmp_path):
         read_mounted_source_bundle(tmp_path, hashlib.sha256(b'private').hexdigest())
 
 
-def test_mounted_source_runs_bound_code_and_keeps_output(tmp_path):
+@pytest.mark.parametrize('checkpoint_name', ['checkpoint.pt', 'model.bin'])
+def test_mounted_source_runs_bound_code_and_keeps_output(tmp_path, checkpoint_name):
     repo, _, git = repository_with_commit(tmp_path)
     dataset = tmp_path / 'dataset'
     dataset.mkdir()
@@ -113,12 +141,12 @@ def test_mounted_source_runs_bound_code_and_keeps_output(tmp_path):
     manifest = {'schema_version': 1, 'task': 'train', 'entrypoint': 'train.py',
                 'python_version': f'{sys.version_info.major}.{sys.version_info.minor}',
                 'dependencies_lock': 'requirements.lock', 'gpu_profiles': ['T4'],
-                'outputs': ['metrics.json', 'checkpoint/checkpoint.pt', 'artifacts/summary.txt']}
+                'outputs': ['metrics.json', f'checkpoint/{checkpoint_name}', 'artifacts/summary.txt']}
     manifest_bytes = json.dumps(manifest).encode()
     (repo / '.gpu-control' / 'experiment.json').write_bytes(manifest_bytes)
     (repo / 'train.py').write_text('import os, pathlib, fixture; '
         'p=pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"]); '
-        '(p / "checkpoint.pt").write_text(str(fixture.VALUE)); '
+        f'(p / {checkpoint_name!r}).write_text(str(fixture.VALUE)); '
         '(p / "metrics.json").write_text("{\\"loss\\": 0.5}"); '
         '(p / "artifacts").mkdir(); (p / "artifacts/summary.txt").write_text("complete")\n')
     git('add', 'train.py', 'requirements.lock', '.gpu-control')
