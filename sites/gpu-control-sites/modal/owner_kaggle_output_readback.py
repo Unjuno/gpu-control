@@ -5,15 +5,117 @@ plan-derived artifact paths, and identity observer. Run in a disposable worker
 with a total disk quota, hard wall deadline, and no concurrent untrusted writer.
 This code does not submit work or prove owner authorization or cleanup.
 """
+import hashlib
 import os
+import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from custom_training_plan import validate_output_paths
 from owner_kaggle_metadata import make_owner_kaggle_metadata
-from owner_kaggle_output_verify import verify_owner_kaggle_output
+from owner_kaggle_output_verify import verify_owner_kaggle_output, parse_owner_kaggle_report, verify_owner_kaggle_report
+from custom_training_job import metrics_manifest
 
 _MAX_TOTAL = 1024**3 + 512 * 1024**2 + 65536 + 8192
+
+
+def read_owner_kaggle_output_streamed(api, *, owner, run_id, version, artifact_paths, destination,
+                                      observe_exact, fetch=None):
+    """Verify output hashes in one pass while keeping only small JSON on disk.
+
+    Caller still enforces a hard wall deadline and resource isolation. Output
+    hashes verify bytes read here; they do not establish GPU usage or cleanup.
+    """
+    ref = make_owner_kaggle_metadata(owner, run_id, 'NvidiaTeslaT4')['id']
+    if type(version) is not int or version != 1 or not isinstance(artifact_paths, list):
+        raise ValueError('invalid_output_binding')
+    validate_output_paths(['metrics.json', 'checkpoint/checkpoint.pt', *artifact_paths])
+    root = Path(destination)
+    if root.is_symlink() or not root.is_dir() or any(root.iterdir()):
+        raise ValueError('invalid_output_directory')
+    allowed = {'gpu-control-result.json': 65536, 'checkpoint/checkpoint.pt': 1024**3,
+               'checkpoint/metrics.json': 8192}
+    allowed.update({'checkpoint/' + path: 256 * 1024**2 for path in artifact_paths})
+    observed_status = _terminal_status(observe_exact, owner, run_id, version, ref)
+    entries = _list_allowed_urls(api, ref, version, allowed)
+    if 'gpu-control-result.json' not in entries:
+        raise ValueError('output_result_missing')
+    session = None
+    if fetch is None:
+        import requests
+        session = requests.Session()
+        session.trust_env = False
+        fetch = session.get
+    total = 0
+
+    def consume(name, *, retain=False):
+        nonlocal total
+        if name not in entries:
+            raise ValueError('output_result_missing')
+        try:
+            response = fetch(entries[name], stream=True, timeout=(5, 30), allow_redirects=False)
+        except Exception:
+            raise ValueError('output_download_failed') from None
+        try:
+            if response.status_code != 200:
+                raise ValueError('output_download_failed')
+            declared = response.headers.get('Content-Length')
+            if declared is not None and (not declared.isascii() or not declared.isdecimal() or
+                    int(declared) > allowed[name]):
+                raise ValueError('output_size_invalid')
+            digest, size, data = hashlib.sha256(), 0, bytearray()
+            for chunk in response.iter_content(chunk_size=1024 * 1024):
+                if not isinstance(chunk, bytes):
+                    raise ValueError('output_download_failed')
+                size += len(chunk)
+                total += len(chunk)
+                if size > allowed[name] or total > _MAX_TOTAL:
+                    raise ValueError('output_size_invalid')
+                digest.update(chunk)
+                if retain:
+                    data.extend(chunk)
+            if size < 1 or declared is not None and size != int(declared):
+                raise ValueError('output_size_invalid')
+            return size, digest.hexdigest(), bytes(data) if retain else None
+        except Exception:
+            raise ValueError('output_download_failed') from None
+        finally:
+            try:
+                response.close()
+            except Exception:
+                pass
+
+    try:
+        _, _, raw = consume('gpu-control-result.json', retain=True)
+        value = parse_owner_kaggle_report(raw)
+        checkpoint = metrics = None
+        artifacts = []
+        if value['checkpoint'] is not None:
+            size, digest, _ = consume('checkpoint/checkpoint.pt')
+            checkpoint = {'filename': 'checkpoint.pt', 'size_bytes': size, 'sha256': digest}
+        if value['metrics'] is not None:
+            _, _, raw_metrics = consume('checkpoint/metrics.json', retain=True)
+            with tempfile.TemporaryDirectory(dir=root, prefix='metrics-') as temp:
+                (Path(temp) / 'metrics.json').write_bytes(raw_metrics)
+                metrics = metrics_manifest(temp)
+        artifact_total = 0
+        if value['artifacts']:
+            for path in artifact_paths:
+                size, digest, _ = consume('checkpoint/' + path)
+                artifact_total += size
+                if artifact_total > 512 * 1024**2:
+                    raise ValueError('artifact_limit_exceeded')
+                artifacts.append({'artifact_id': hashlib.sha256(path.encode('utf-8')).hexdigest(),
+                                  'path': path, 'size_bytes': size, 'sha256': digest})
+        verified = verify_owner_kaggle_report(value, artifact_paths=artifact_paths,
+            checkpoint=checkpoint, metrics=metrics, artifacts=artifacts)
+        if (_terminal_status(observe_exact, owner, run_id, version, ref) != observed_status or
+                verified['state'] == 'completed_gpu_unverified' and observed_status != 'complete'):
+            raise ValueError('output_identity_unverified')
+        return verified
+    finally:
+        if session is not None:
+            session.close()
 
 
 def _safe_download_url(url):

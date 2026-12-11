@@ -20,7 +20,7 @@ from owner_kaggle_chunk_readback import read_owner_kaggle_chunk, validate_chunk_
 from owner_kaggle_kernel_verify import verify_private_kernel_contents
 from owner_kaggle_live_readback import _DiscardOutput, download_exact_dataset, observe_private_kernel, pull_exact_kernel
 from owner_kaggle_metadata import make_owner_dataset_metadata, make_owner_kaggle_metadata
-from owner_kaggle_output_readback import read_owner_kaggle_output
+from owner_kaggle_output_readback import read_owner_kaggle_output_streamed
 from owner_kaggle_provider import verify_private_dataset
 
 
@@ -117,7 +117,7 @@ def run_readback(api, args):
             return {'state': 'succeeded', 'chunk': chunk, 'kernel_id': expected_kernel,
                     'version': args.version, 'runner_sha256': args.runner_sha256,
                     'binding_verified': True, 'private': True}
-        result = read_owner_kaggle_output(api, owner=args.owner, run_id=args.run_id, version=args.version,
+        result = read_owner_kaggle_output_streamed(api, owner=args.owner, run_id=args.run_id, version=args.version,
             artifact_paths=args.artifact_paths, destination=output_dir, observe_exact=observe_identity)
         return {**result, 'kernel_id': expected_kernel, 'version': args.version,
                 'runner_sha256': args.runner_sha256, 'binding_verified': True, 'private': True}

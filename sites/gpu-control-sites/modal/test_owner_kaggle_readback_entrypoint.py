@@ -63,7 +63,7 @@ def test_output_readback_checks_bound_kernel_before_fetching_results(monkeypatch
         calls.append(('output', kwargs['artifact_paths']))
         return {'state': 'completed_gpu_unverified', 'gpu_used': None}
     monkeypatch.setattr('owner_kaggle_readback_entrypoint.verify_private_kernel_contents', verify_kernel)
-    monkeypatch.setattr('owner_kaggle_readback_entrypoint.read_owner_kaggle_output', read_output)
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.read_owner_kaggle_output_streamed', read_output)
     result = run_readback(object(), args)
     assert result['state'] == 'completed_gpu_unverified'
     assert result['kernel_id'] == 'example/gc-run-' + 'a' * 32
@@ -76,7 +76,7 @@ def test_output_readback_does_not_fetch_after_kernel_mismatch(monkeypatch):
         runner_sha256='b' * 64, accelerator='NvidiaTeslaT4', artifact_paths=[])
     monkeypatch.setattr('owner_kaggle_readback_entrypoint.verify_private_kernel_contents',
                         lambda **_: (_ for _ in ()).throw(ValueError('mismatch')))
-    monkeypatch.setattr('owner_kaggle_readback_entrypoint.read_owner_kaggle_output',
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.read_owner_kaggle_output_streamed',
                         lambda *a, **kw: pytest.fail('output must not be fetched'))
     with pytest.raises(ValueError):
         run_readback(object(), args)

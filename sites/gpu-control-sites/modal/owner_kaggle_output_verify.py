@@ -24,18 +24,11 @@ def _unique_object(pairs):
     return result
 
 
-def verify_owner_kaggle_output(root, *, artifact_paths):
-    root = Path(root)
+def parse_owner_kaggle_report(raw):
     try:
-        if not stat.S_ISDIR(root.lstat().st_mode):
-            raise ValueError('invalid_output_snapshot')
-        output = root / 'checkpoint'
-        if not stat.S_ISDIR(output.lstat().st_mode):
-            raise ValueError('invalid_output_snapshot')
-        raw = _read_regular(root / 'gpu-control-result.json', 65536)
         value = json.loads(raw, object_pairs_hook=_unique_object,
                            parse_constant=lambda _: (_ for _ in ()).throw(ValueError('invalid_result_number')))
-    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError) as exc:
+    except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
         raise ValueError('invalid_output_snapshot') from exc
     required = {'state', 'exit_code', 'output', 'output_truncated', 'gpu_activity_seen',
                 'checkpoint', 'metrics', 'artifacts', 'gpu_usage_evidence'}
@@ -53,12 +46,13 @@ def verify_owner_kaggle_output(root, *, artifact_paths):
             ('failure_code' in value and (not isinstance(value['failure_code'], str) or
              re.fullmatch(r'[A-Z][A-Z0-9_]{0,127}', value['failure_code']) is None))):
         raise ValueError('invalid_output_snapshot')
+    return value
+
+
+def verify_owner_kaggle_report(value, *, artifact_paths, checkpoint, metrics, artifacts):
     if not isinstance(artifact_paths, list) or any(not isinstance(path, str) for path in artifact_paths):
         raise ValueError('invalid_output_snapshot')
     validate_output_paths(['metrics.json', 'checkpoint/checkpoint.pt', *artifact_paths])
-    checkpoint = checkpoint_manifest(output) if value['checkpoint'] is not None else None
-    metrics = metrics_manifest(output) if value['metrics'] is not None else None
-    artifacts = artifacts_manifest(output, artifact_paths) if value['artifacts'] else []
     if (checkpoint != value['checkpoint'] or metrics != value['metrics'] or artifacts != value['artifacts']):
         raise ValueError('output_digest_mismatch')
     if value['state'] == 'succeeded':
@@ -74,3 +68,22 @@ def verify_owner_kaggle_output(root, *, artifact_paths):
             'checkpoint': checkpoint, 'metrics': metrics, 'artifacts': artifacts,
             'output': value['output'], 'output_truncated': value['output_truncated'],
             **({'failure_code': value['failure_code']} if 'failure_code' in value else {})}
+
+
+def verify_owner_kaggle_output(root, *, artifact_paths):
+    root = Path(root)
+    try:
+        if not stat.S_ISDIR(root.lstat().st_mode):
+            raise ValueError('invalid_output_snapshot')
+        output = root / 'checkpoint'
+        if not stat.S_ISDIR(output.lstat().st_mode):
+            raise ValueError('invalid_output_snapshot')
+        raw = _read_regular(root / 'gpu-control-result.json', 65536)
+        value = parse_owner_kaggle_report(raw)
+    except OSError as exc:
+        raise ValueError('invalid_output_snapshot') from exc
+    checkpoint = checkpoint_manifest(output) if value['checkpoint'] is not None else None
+    metrics = metrics_manifest(output) if value['metrics'] is not None else None
+    artifacts = artifacts_manifest(output, artifact_paths) if value['artifacts'] else []
+    return verify_owner_kaggle_report(value, artifact_paths=artifact_paths,
+                                      checkpoint=checkpoint, metrics=metrics, artifacts=artifacts)

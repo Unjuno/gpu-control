@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from owner_kaggle_input import collect_owner_outputs
-from owner_kaggle_output_readback import read_owner_kaggle_output
+from owner_kaggle_output_readback import read_owner_kaggle_output, read_owner_kaggle_output_streamed
 
 
 RUN = 'a' * 32
@@ -23,7 +23,8 @@ class Response:
         pass
 
 
-def test_exact_private_run_is_downloaded_and_independently_verified(tmp_path):
+@pytest.mark.parametrize('reader', [read_owner_kaggle_output, read_owner_kaggle_output_streamed])
+def test_exact_private_run_is_downloaded_and_independently_verified(tmp_path, reader):
     import json
     source = tmp_path / 'source'
     source.mkdir()
@@ -52,11 +53,73 @@ def test_exact_private_run_is_downloaded_and_independently_verified(tmp_path):
                 'versionNumber': version, 'status': 'complete'}
     dest = tmp_path / 'download'
     dest.mkdir()
-    output = read_owner_kaggle_output(api, owner='example', run_id=RUN, version=1,
+    output = reader(api, owner='example', run_id=RUN, version=1,
         artifact_paths=[], destination=dest, observe_exact=observe, fetch=fetch)
     assert output['state'] == 'completed_gpu_unverified' and output['gpu_used'] is None
     assert calls == [('example', 'gc-run-' + RUN, 'v1')]
     assert observations == [('example', RUN, 1), ('example', RUN, 1)]
+    if reader is read_owner_kaggle_output_streamed:
+        assert list(dest.iterdir()) == [], 'checkpoint bytes must not be stored on scratch disk'
+
+
+def test_streamed_output_rejects_changed_checkpoint_bytes(tmp_path):
+    import json
+    source = tmp_path / 'source'
+    source.mkdir()
+    (source / 'checkpoint.pt').write_bytes(b'checkpoint')
+    (source / 'metrics.json').write_text('{"loss":0.5}')
+    result = collect_owner_outputs({'state': 'succeeded', 'exit_code': 0, 'output': '',
+        'output_truncated': False, 'gpu_activity_seen': False}, source, [])
+    result['gpu_usage_evidence'] = 'unverified'
+    bodies = {'gpu-control-result.json': json.dumps(result).encode(),
+              'checkpoint/checkpoint.pt': b'corrupted!', 'checkpoint/metrics.json': b'{"loss":0.5}'}
+    client = SimpleNamespace(kernels=SimpleNamespace(kernels_api_client=SimpleNamespace(
+        list_kernel_session_output=lambda _: SimpleNamespace(next_page_token='', files=[
+            SimpleNamespace(file_name=name, url='https://storage.googleapis.com/example/' + name) for name in bodies]))))
+    api = SimpleNamespace(build_kaggle_client=lambda: nullcontext(client))
+    observe = lambda owner, run_id, version: {'kernel_id': f'{owner}/gc-run-{run_id}',
+        'private': True, 'versionNumber': version, 'status': 'complete'}
+    dest = tmp_path / 'out'
+    dest.mkdir()
+    with pytest.raises(ValueError, match='output_digest_mismatch'):
+        read_owner_kaggle_output_streamed(api, owner='example', run_id=RUN, version=1,
+            artifact_paths=[], destination=dest, observe_exact=observe,
+            fetch=lambda url, **_: Response(bodies[url.split('/example/', 1)[1]]))
+    assert list(dest.iterdir()) == []
+
+
+def test_streamed_output_hashes_checkpoint_and_artifact_without_disk_copies(tmp_path):
+    import json
+    source = tmp_path / 'source'
+    (source / 'artifacts').mkdir(parents=True)
+    checkpoint = b'x' * (2 * 1024 * 1024 + 3)
+    artifact = b'y' * (1024 * 1024 + 11)
+    (source / 'checkpoint.pt').write_bytes(checkpoint)
+    (source / 'metrics.json').write_text('{"loss":0.5}')
+    (source / 'artifacts' / 'report.bin').write_bytes(artifact)
+    result = collect_owner_outputs({'state': 'succeeded', 'exit_code': 0, 'output': '',
+        'output_truncated': False, 'gpu_activity_seen': False}, source, ['artifacts/report.bin'])
+    result['gpu_usage_evidence'] = 'unverified'
+    bodies = {'gpu-control-result.json': json.dumps(result).encode(), 'checkpoint/checkpoint.pt': checkpoint,
+              'checkpoint/metrics.json': b'{"loss":0.5}', 'checkpoint/artifacts/report.bin': artifact}
+    client = SimpleNamespace(kernels=SimpleNamespace(kernels_api_client=SimpleNamespace(
+        list_kernel_session_output=lambda _: SimpleNamespace(next_page_token='', files=[
+            SimpleNamespace(file_name=name, url='https://storage.googleapis.com/example/' + name) for name in bodies]))))
+    class StreamResponse(Response):
+        def iter_content(self, chunk_size):
+            assert chunk_size == 1024 * 1024
+            for start in range(0, len(self.body), chunk_size):
+                yield self.body[start:start + chunk_size]
+    observe = lambda owner, run_id, version: {'kernel_id': f'{owner}/gc-run-{run_id}',
+        'private': True, 'versionNumber': version, 'status': 'complete'}
+    dest = tmp_path / 'out'
+    dest.mkdir()
+    output = read_owner_kaggle_output_streamed(SimpleNamespace(build_kaggle_client=lambda: nullcontext(client)),
+        owner='example', run_id=RUN, version=1, artifact_paths=['artifacts/report.bin'], destination=dest,
+        observe_exact=observe, fetch=lambda url, **_: StreamResponse(bodies[url.split('/example/', 1)[1]]))
+    assert output['checkpoint'] == result['checkpoint']
+    assert output['artifacts'] == result['artifacts']
+    assert output['gpu_used'] is None and list(dest.iterdir()) == []
 
 
 @pytest.mark.parametrize('url', ['http://storage.googleapis.com/a', 'https://127.0.0.1/a',
@@ -74,8 +137,9 @@ def test_rejects_nonapproved_download_destinations(tmp_path, url):
             fetch=lambda *a, **k: pytest.fail('unapproved destination was contacted'))
 
 
+@pytest.mark.parametrize('reader', [read_owner_kaggle_output, read_owner_kaggle_output_streamed])
 @pytest.mark.parametrize('problem', ['duplicate', 'pagination_loop', 'oversized', 'redirect', 'public', 'running'])
-def test_refuses_ambiguous_or_unsafe_provider_results(tmp_path, problem):
+def test_refuses_ambiguous_or_unsafe_provider_results(tmp_path, problem, reader):
     item = SimpleNamespace(file_name='gpu-control-result.json', url='https://storage.googleapis.com/example/result')
     def listing(_):
         return SimpleNamespace(next_page_token='same' if problem == 'pagination_loop' else '',
@@ -89,7 +153,7 @@ def test_refuses_ambiguous_or_unsafe_provider_results(tmp_path, problem):
     def fetch(*_, **__):
         return Response(b'x' * (65537 if problem == 'oversized' else 1), status=302 if problem == 'redirect' else 200)
     with pytest.raises(ValueError):
-        read_owner_kaggle_output(api, owner='example', run_id=RUN, version=1,
+        reader(api, owner='example', run_id=RUN, version=1,
             artifact_paths=[], destination=tmp_path, observe_exact=observe, fetch=fetch)
 
 
@@ -109,7 +173,8 @@ def test_failed_run_without_files_is_reported(tmp_path):
     assert result['state'] == 'failed' and result['checkpoint'] is None
 
 
-def test_signed_url_is_not_in_download_error(tmp_path):
+@pytest.mark.parametrize('reader', [read_owner_kaggle_output, read_owner_kaggle_output_streamed])
+def test_signed_url_is_not_in_download_error(tmp_path, reader):
     client = SimpleNamespace(kernels=SimpleNamespace(kernels_api_client=SimpleNamespace(
         list_kernel_session_output=lambda _: SimpleNamespace(next_page_token='', files=[
             SimpleNamespace(file_name='gpu-control-result.json',
@@ -119,7 +184,7 @@ def test_signed_url_is_not_in_download_error(tmp_path):
     def fetch(url, **_):
         raise RuntimeError(url)
     with pytest.raises(ValueError) as exc:
-        read_owner_kaggle_output(SimpleNamespace(build_kaggle_client=lambda: nullcontext(client)),
+        reader(SimpleNamespace(build_kaggle_client=lambda: nullcontext(client)),
             owner='example', run_id=RUN, version=1, artifact_paths=[], destination=tmp_path,
             observe_exact=observe, fetch=fetch)
     assert str(exc.value) == 'output_download_failed'
