@@ -3,6 +3,29 @@
 Status: design in progress; neither provider accepts owner-selected source yet.
 The existing Modal owner-training route and fixed Orbitune routes remain unchanged.
 
+## Candidate Kaggle runtime packages
+
+Some Kaggle images already include large libraries such as PyTorch. An
+owner-selected Kaggle manifest may opt in to checking exact versions of those
+provider-managed packages instead of bundling their wheels:
+
+```json
+"kaggle_runtime_packages": { "torch": "2.11.0+cu130" }
+```
+
+This is an example version, not a promise about the current Kaggle image. The
+runner checks the requested versions in the interpreter that will run the
+workload and stops before executing owner code if any version is unavailable or
+different. The GPU runtime is provider-managed and unpinned: the version check
+does not verify the package binary, its transitive dependencies, or the runtime
+image hash. Other packages already installed in that image are also visible to
+the workload. These facts are returned in the candidate plan and run status.
+Downloaded packages still require an exact version and wheel SHA-256 in the
+lock, and must not duplicate a declared runtime package. If no extra wheels are
+needed, the required lock file can contain only a comment. This option is not
+accepted for Modal or Hugging Face execution. Kaggle admission remains closed
+until the complete route and actual provider runtime are independently tested.
+
 ## Objective and contract
 
 An authenticated owner selects an installed GitHub repository and immutable
@@ -51,9 +74,10 @@ Provider authentication is confined to trusted staging/control components;
 workloads receive neither installation tokens nor reusable provider secrets.
 The source snapshot must be commit-bound, size-bounded, contain no links or
 special files, and be materialized without executing repository instructions.
-Do not write plaintext source into public metadata or logs. Dependency packages
-must be hash-verified and compatible with the provider runtime; no networked
-workload installation or arbitrary shell interface is implied.
+Do not write plaintext source into public metadata or logs. Downloaded wheels
+must be hash-verified and compatible with the provider runtime. The explicit
+Kaggle runtime-package option above is version-checked but not hash-pinned. No
+networked workload installation or arbitrary shell interface is implied.
 
 ## Delivery order
 

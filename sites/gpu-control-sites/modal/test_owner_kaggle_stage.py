@@ -12,13 +12,16 @@ from owner_kaggle_stage import stage_owner_kaggle_to_mounts
 from test_custom_training_source import git, make_repo
 
 
-def fixture(tmp_path, python_version='3.11'):
+def fixture(tmp_path, python_version='3.11', runtime_packages=None):
     repo, _ = make_repo(tmp_path)
     (repo / '.gpu-control').mkdir()
     manifest = {'schema_version': 1, 'task': 'train', 'entrypoint': 'train.py', 'python_version': python_version,
                 'dependencies_lock': 'requirements.lock', 'gpu_profiles': ['T4'], 'outputs': ['metrics.json', 'checkpoints']}
+    if runtime_packages:
+        manifest['kaggle_runtime_packages'] = runtime_packages
     raw = json.dumps(manifest).encode()
-    lock = ('example==1.0 --hash=sha256:' + 'c' * 64 + '\n').encode()
+    lock = (b'# provider packages only\n' if runtime_packages else
+            ('example==1.0 --hash=sha256:' + 'c' * 64 + '\n').encode())
     (repo / '.gpu-control/experiment.json').write_bytes(raw)
     (repo / 'requirements.lock').write_bytes(lock)
     git(repo, 'add', '.')
@@ -33,10 +36,12 @@ def fixture(tmp_path, python_version='3.11'):
     def fetch(_repo, requested, target, *, source_token):
         assert requested == commit and source_token == 'fixture-token-' + 'x' * 32
         subprocess.run(['git', 'clone', '--bare', str(repo), str(target)], check=True, capture_output=True)
-    def download(_lock, destination, *, python_version, max_total_bytes=None):
+    def download(_lock, destination, *, python_version, max_total_bytes=None, allow_empty=False):
         assert python_version in {'3.11', '3.13'}
         assert max_total_bytes == 64 * 1024 * 1024
         destination.mkdir()
+        if allow_empty:
+            return {'packages': 0, 'bytes': 0, 'sha256': hashlib.sha256(b'').hexdigest()}
         wheel = b'locked wheel fixture'
         (destination / 'example-1.0-py3-none-any.whl').write_bytes(wheel)
         wheel_hash = hashlib.sha256(wheel).hexdigest()
@@ -69,6 +74,16 @@ def test_source_stage_accepts_python_313_manifest(tmp_path):
     result = stage_owner_kaggle_to_mounts(plan, account='example', accelerator='NvidiaTeslaT4',
         source_token='fixture-token-' + 'x' * 32, source_root=source, checkpoint_root=checkpoints, stage=stage)
     assert result['commit'] == plan['commit']
+
+
+def test_source_stage_accepts_provider_runtime_without_downloaded_wheels(tmp_path):
+    plan, source, checkpoints, stage = fixture(tmp_path, python_version='3.13',
+                                               runtime_packages={'torch': '2.11.0+cu130'})
+    result = stage_owner_kaggle_to_mounts(plan, account='example', accelerator='NvidiaTeslaT4',
+        source_token='fixture-token-' + 'x' * 32, source_root=source, checkpoint_root=checkpoints, stage=stage)
+    assert result['wheelhouse_sha256'] == hashlib.sha256(b'').hexdigest()
+    dataset = source / (plan['run_id'] + '-kaggle') / 'dataset'
+    assert sorted(p.name for p in dataset.iterdir()) == ['dataset-metadata.json', 'source.zip']
 
 
 def test_failed_assembly_cleans_only_this_new_stage(tmp_path):

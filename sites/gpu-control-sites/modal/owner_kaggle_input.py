@@ -16,7 +16,8 @@ from pathlib import Path
 
 from owner_source_bundle import MAX_ARCHIVE_BYTES, extract_owner_source_bundle, check_deadline
 from owner_source_runner import run_owner_source
-from custom_training_dependencies import MAX_PACKAGES, MAX_WHEELHOUSE_BYTES, validate_hashed_lock
+from custom_training_dependencies import (MAX_PACKAGES, MAX_WHEELHOUSE_BYTES, validate_hashed_lock,
+                                          validate_kaggle_runtime_packages)
 from custom_training_job import (artifacts_manifest, checkpoint_manifest,
                                  install_locked_dependencies, metrics_manifest)
 from custom_training_plan import validate_custom_command, validate_output_paths
@@ -128,7 +129,7 @@ def copy_mounted_wheelhouse(dataset_root, expected_sha256, destination, *, deadl
     try:
         names = sorted(os.listdir(root_fd))
         wheels = [name for name in names if name not in {'source.zip', 'dataset-metadata.json'}]
-        if not 1 <= len(wheels) <= MAX_PACKAGES:
+        if not 0 <= len(wheels) <= MAX_PACKAGES:
             raise ValueError('invalid_wheelhouse')
         target.mkdir(mode=0o700, parents=False, exist_ok=False)
         created = True
@@ -211,14 +212,20 @@ def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manif
         if (not lock.is_file() or lock.stat().st_size > 65536 or
                 hashlib.sha256(lock.read_bytes()).hexdigest() != lock_sha256):
             raise ValueError('lock_digest_mismatch')
-        validate_hashed_lock(lock)
+        runtime_packages = manifest.get('kaggle_runtime_packages')
+        if runtime_packages is not None:
+            runtime_packages = validate_kaggle_runtime_packages(runtime_packages)
+        locked = validate_hashed_lock(lock, allow_empty=runtime_packages is not None)
+        if runtime_packages and set(locked) & set(runtime_packages):
+            raise ValueError('training_duplicate_runtime_package')
         wheels = root / 'wheels'
         copy_mounted_wheelhouse(dataset_root, wheelhouse_sha256, wheels, deadline=deadline)
         remaining = int(deadline - time.monotonic())
         if remaining < 1:
             raise TimeoutError('owner_kaggle_runtime_expired')
         python = install_locked_dependencies(source, lock_path, wheels, root / 'runtime',
-                                             drop_privileges=False, timeout_seconds=min(remaining, 300))
+                                             drop_privileges=False, timeout_seconds=min(remaining, 300),
+                                             **({'kaggle_runtime_packages': runtime_packages} if runtime_packages is not None else {}))
         remaining = int(deadline - time.monotonic())
         if remaining < 1:
             raise TimeoutError('owner_kaggle_runtime_expired')

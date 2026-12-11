@@ -61,6 +61,22 @@ test('credential or provider errors are not copied into the response', async () 
   assert.equal(JSON.stringify(result).includes('secret-marker'), false);
 });
 
+test('Kaggle can declare exact provider-managed packages without downloading a wheel', async () => {
+  const runtimeManifest = { ...manifest, python_version: '3.13', kaggle_runtime_packages: { torch: '2.11.0+cu130' } };
+  const fetcher = async (url) => new URL(url).pathname.endsWith('requirements.lock')
+    ? file('requirements.lock', Buffer.from('# no additional wheels\n'))
+    : file('.gpu-control/experiment.json', Buffer.from(JSON.stringify(runtimeManifest)));
+  const result = await inspectOwnerKagglePlan(source, { provider: 'kaggle' }, async () => null, fetcher);
+  assert.equal(result.blocking_reason, 'OWNER_SELECTED_PROVIDER_NOT_READY');
+  assert.equal(result.machine_state.source_readiness.ready, true);
+  assert.equal(result.machine_state.candidate_plan.runtime_package_provenance, 'provider_managed_version_check_required_not_hash_pinned');
+  assert.equal(result.machine_state.candidate_plan.ambient_runtime_packages_visible, true);
+  assert.equal(result.machine_state.candidate_plan.runtime_packages.torch, '2.11.0+cu130');
+  const hf = await inspectOwnerKagglePlan(source, { provider: 'huggingface_space' }, async () => null, fetcher);
+  assert.equal(hf.blocking_reason, 'PROVIDER_RUNTIME_PACKAGES_UNSUPPORTED');
+  assert.equal(hf.machine_state.execution_available, false);
+});
+
 test('ZeroGPU candidate permits evaluation without a checkpoint output and rejects training', async () => {
   const fetchFor = (task) => async (url) => new URL(url).pathname.endsWith('requirements.lock')
     ? file('requirements.lock', Buffer.from(`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`))

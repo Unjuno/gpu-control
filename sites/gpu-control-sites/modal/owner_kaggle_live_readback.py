@@ -182,11 +182,11 @@ def verify_dataset_streamed(api, *, owner, run_id, version, source_sha256, wheel
                 raise ValueError('invalid_dataset_listing')
     except Exception:
         raise ValueError('dataset_listing_failed') from None
-    if 'source.zip' not in entries or not 2 <= len(entries) <= MAX_PACKAGES + 1:
+    if 'source.zip' not in entries or not 1 <= len(entries) <= MAX_PACKAGES + 1:
         raise ValueError('invalid_dataset_listing')
     wheel_bytes = sum(size for name, (_, size) in entries.items() if name != 'source.zip')
     # Bound control-plane transfer independently of the training wheel limit.
-    if (not 1 <= wheel_bytes <= MAX_WHEELHOUSE_BYTES or
+    if (not 0 <= wheel_bytes <= MAX_WHEELHOUSE_BYTES or
             wheel_bytes + entries['source.zip'][1] > OWNER_KAGGLE_RECOVERY_MAX_BYTES):
         raise ValueError('invalid_dataset_listing')
     session = None

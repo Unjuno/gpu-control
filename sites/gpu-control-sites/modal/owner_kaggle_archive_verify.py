@@ -36,7 +36,7 @@ def verify_dataset_archive(path, *, source_sha256, wheelhouse_sha256, deadline):
         with zipfile.ZipFile(stream) as archive:
             entries = archive.infolist()
             names = [entry.filename for entry in entries]
-            if (not 2 <= len(entries) <= MAX_PACKAGES + 1 or len(names) != len(set(names)) or
+            if (not 1 <= len(entries) <= MAX_PACKAGES + 1 or len(names) != len(set(names)) or
                     names.count('source.zip') != 1):
                 raise ValueError('invalid_dataset_archive')
             total_wheels, wheel_hashes, source_hash = 0, [], None

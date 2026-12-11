@@ -26,7 +26,7 @@ def stage_owner_dataset(destination, owner, run_id, archive, source_sha256, whee
     wheel_dir = os.open(wheelhouse, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         wheels = sorted(os.listdir(wheel_dir))
-        if not 1 <= len(wheels) <= MAX_PACKAGES:
+        if not 0 <= len(wheels) <= MAX_PACKAGES:
             raise ValueError('invalid_wheelhouse')
         target.mkdir(mode=0o700, parents=False, exist_ok=False)
         created = True

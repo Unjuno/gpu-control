@@ -76,6 +76,19 @@ def test_one_shot_private_upload_never_forwards_token_to_blob(tmp_path):
         assert call[3]['allow_redirects'] is False and call[3]['proxies'] == {} and 'timeout' in call[3]
 
 
+def test_uploads_source_only_for_provider_runtime_packages(tmp_path):
+    root = tmp_path / 'stage'; root.mkdir()
+    (root / 'source.zip').write_bytes(b'source')
+    calls = []
+    result = submit_once(owner='owner', run_id='a' * 32,
+        source_sha256=hashlib.sha256(b'source').hexdigest(), wheelhouse_sha256=hashlib.sha256(b'').hexdigest(),
+        dataset_root=root, token='test-private-token',
+        client_factory=lambda _: FakeClient(calls, 'https://storage.googleapis.com/bucket/object?sig=fixture'),
+        session_factory=lambda: FakeUploadSession(calls, 200))
+    assert result == {'state': 'uncertain'}
+    assert [x for x in calls if x[0] == 'create'] == [('create', 'owner', 'gc-source-' + 'a' * 32, True, 1)]
+
+
 @pytest.mark.parametrize('url,status', [('https://other.example/upload', 200), ('https://storage.googleapis.com/b/o', 503)])
 def test_bad_target_or_ambiguous_put_never_retries_or_creates(tmp_path, url, status):
     root, source, wheel = setup_stage(tmp_path)

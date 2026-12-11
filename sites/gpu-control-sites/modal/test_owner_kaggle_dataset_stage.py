@@ -24,6 +24,15 @@ def test_stages_bound_private_input_files_without_credentials(tmp_path):
     assert metadata['licenses'] == [{'name': 'unknown'}]
 
 
+def test_stages_empty_wheelhouse_with_exact_empty_digest(tmp_path):
+    wheels = tmp_path / 'wheels'; wheels.mkdir()
+    source = b'source snapshot'
+    result = stage_owner_dataset(tmp_path / 'stage', 'owner', 'a' * 32,
+        source, hashlib.sha256(source).hexdigest(), wheels, hashlib.sha256(b'').hexdigest())
+    assert result['wheelhouse_bytes'] == 0 and result['wheelhouse_packages'] == 0
+    assert (tmp_path / 'stage' / 'source.zip').read_bytes() == source
+
+
 def test_rejects_wrong_wheelhouse_digest_and_removes_stage(tmp_path):
     wheels = tmp_path / 'wheels'
     wheels.mkdir()

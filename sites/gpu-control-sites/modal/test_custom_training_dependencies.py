@@ -63,6 +63,18 @@ def test_caller_limit_rejects_large_wheel_before_fetching_its_bytes(tmp_path):
     assert not destination.exists()
 
 
+def test_empty_wheel_lock_requires_explicit_provider_runtime_mode(tmp_path):
+    lock = tmp_path / 'requirements.lock'
+    lock.write_text('# provider packages only\n')
+    with pytest.raises(ValueError, match='training_lock_empty'):
+        deps.validate_hashed_lock(lock)
+    assert deps.validate_hashed_lock(lock, allow_empty=True) == {}
+    assert deps.validate_kaggle_runtime_packages({'torch': '2.11.0+cu130'}) == {'torch': '2.11.0+cu130'}
+    for invalid in ({}, {'Torch': '2'}, {'torch': '>=2'}, {'torch': '2;marker'}):
+        with pytest.raises(ValueError, match='invalid_kaggle_runtime_packages'):
+            deps.validate_kaggle_runtime_packages(invalid)
+
+
 def test_chooses_matching_python_abi(tmp_path):
     data = b"same locked content"
     lock = tmp_path / "requirements.lock"

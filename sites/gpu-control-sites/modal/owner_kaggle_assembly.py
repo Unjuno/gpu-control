@@ -14,7 +14,7 @@ from owner_source_bundle import build_owner_source_bundle
 
 def assemble_owner_kaggle_inputs(destination, *, objects, wheelhouse, plan, stage_binding,
                                  kaggle_owner, accelerator):
-    if not CustomTrainingBackend._valid_stage_binding(stage_binding, plan):
+    if not CustomTrainingBackend._valid_stage_binding(stage_binding, plan, allow_empty=True):
         raise ValueError('training_source_binding_mismatch')
     bundle = build_owner_source_bundle(objects, plan['commit'])
     if bundle['commit'] != plan['commit']:

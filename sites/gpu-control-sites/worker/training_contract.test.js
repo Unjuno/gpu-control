@@ -99,6 +99,32 @@ test("Python 3.13 source can be inspected without enabling an older Modal image"
   assert.ok(modal.readiness.missing.includes('runtime_python_version_mismatch'));
 });
 
+test('provider-managed packages cannot silently enter the Modal runtime', async () => {
+  const m = { ...manifest, kaggle_runtime_packages: { torch: '2.11.0+cu130' } };
+  const fetcher = async (url) => new URL(url).pathname.endsWith('requirements.lock')
+    ? fileResponse('requirements.lock', Buffer.from('# no extra wheels\n')) : responseFor(m);
+  const config = { image_id: 'im-Abcdefgh1234', python_version: '3.12', hourly_microusd: 400000,
+    staging_hourly_microusd: 200000, quote_expires_at: Math.floor(Date.now() / 1000) + 600,
+    max_runtime_seconds: 600, max_cost_microusd: 250000, monthly_microusd: 30000000 };
+  const modal = await readPublicTrainingContract(repository, commit, fetcher, null, config);
+  assert.equal(modal.execution_available, false);
+  assert.ok(modal.readiness.missing.includes('provider_runtime_packages_unsupported'));
+});
+
+test('provider-managed package declarations are bounded and cannot overlap the wheel lock', async () => {
+  for (const packages of [{}, { Torch: '2.0' }, { torch: '>=2.0' }, { torch: '2.0;marker' }]) {
+    const invalid = { ...manifest, kaggle_runtime_packages: packages };
+    await assert.rejects(readTrainingSourceContract(repository, commit,
+      async () => responseFor(invalid)), { message: 'TRAINING_EXPERIMENT_MANIFEST_INVALID' });
+  }
+  const overlap = { ...manifest, kaggle_runtime_packages: { torch: '2.0.0' } };
+  const result = await readTrainingSourceContract(repository, commit, async (url) =>
+    new URL(url).pathname.endsWith('requirements.lock')
+      ? fileResponse('requirements.lock', lockBytes) : responseFor(overlap));
+  assert.equal(result.source_readiness.ready, false);
+  assert.ok(result.source_readiness.missing.includes('dependency_lock_has_exact_versions_and_hashes'));
+});
+
 test("uses a short-lived GitHub installation token only for the selected repository reads", async () => {
   const token = "installation-token-must-not-leak";
   const requests = [];

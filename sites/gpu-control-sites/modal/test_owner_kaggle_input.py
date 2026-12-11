@@ -246,3 +246,43 @@ def test_explicit_evaluation_can_run_without_checkpoint_but_train_cannot(tmp_pat
     assert result['metrics']['values']=={'score':42}
     manifest['task']='train'
     with pytest.raises(ValueError,match='invalid_evaluation_mode'): run()
+
+
+@pytest.mark.parametrize('package', ['pip', 'wheel'])
+def test_provider_runtime_package_is_version_checked_before_owner_code(tmp_path, package):
+    from importlib.metadata import version
+    import subprocess
+    if package == 'wheel':
+        try:
+            provider_version = subprocess.check_output([sys._base_executable, '-I', '-c',
+                'import importlib.metadata as m; print(m.version("wheel"))'], stderr=subprocess.DEVNULL, text=True).strip()
+        except subprocess.CalledProcessError:
+            pytest.skip('base interpreter has no provider wheel package')
+    else:
+        provider_version = version('pip')
+    repo, _, git = repository_with_commit(tmp_path)
+    dataset = tmp_path / 'dataset'; dataset.mkdir()
+    lock = b'# only the provider runtime package is used\n'
+    manifest = {'schema_version': 1, 'task': 'train', 'entrypoint': 'train.py',
+        'python_version': f'{sys.version_info.major}.{sys.version_info.minor}',
+        'dependencies_lock': 'requirements.lock', 'gpu_profiles': ['T4'],
+        'outputs': ['metrics.json', 'checkpoints'], 'kaggle_runtime_packages': {package: provider_version}}
+    (repo / '.gpu-control').mkdir(); (repo / 'requirements.lock').write_bytes(lock)
+    (repo / 'train.py').write_text(f'import os,pathlib,{package}; p=pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"]); '
+        '(p / "metrics.json").write_text(\'{"score":42}\'); (p / "checkpoint.pt").write_bytes(b"ok")\n')
+    def run():
+        raw = json.dumps(manifest).encode(); (repo / '.gpu-control/experiment.json').write_bytes(raw)
+        git('add', 'train.py', 'requirements.lock', '.gpu-control'); git('commit', '-qm', manifest['kaggle_runtime_packages'][package])
+        bundle = build_owner_source_bundle(repo, git('rev-parse', 'HEAD'))
+        (dataset / 'source.zip').write_bytes(bundle['archive'])
+        output = tmp_path / ('output-' + str(len(list(tmp_path.glob('output-*'))))); output.mkdir()
+        return run_mounted_owner_source(dataset, bundle['sha256'], 'train.py',
+            manifest_sha256=hashlib.sha256(raw).hexdigest(), lock_sha256=hashlib.sha256(lock).hexdigest(),
+            wheelhouse_sha256=hashlib.sha256(b'').hexdigest(), work_root=tmp_path,
+            checkpoint_dir=output, runtime_seconds=60)
+    result = run()
+    assert result['state'] == 'succeeded' and result['metrics']['values'] == {'score': 42}
+    manifest['kaggle_runtime_packages'][package] = '0.0.0'
+    with pytest.raises(ValueError, match='kaggle_runtime_package_version_mismatch'):
+        run()
+    assert not list((tmp_path / 'output-1').iterdir())

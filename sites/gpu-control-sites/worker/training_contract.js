@@ -24,8 +24,15 @@ function validOutputPath(value) {
 
 function validManifest(value) {
   const keys = ["dependencies_lock", "entrypoint", "gpu_profiles", "outputs", "python_version", "schema_version", "task"];
+  const hasKagglePackages = value && Object.hasOwn(value, 'kaggle_runtime_packages');
+  const packages = hasKagglePackages ? value.kaggle_runtime_packages : null;
   if (!value || typeof value !== "object" || Array.isArray(value) ||
-      Object.keys(value).sort().join(",") !== keys.join(",") || value.schema_version !== 1 ||
+      Object.keys(value).sort().join(",") !== [...keys, ...(hasKagglePackages ? ['kaggle_runtime_packages'] : [])].sort().join(',') ||
+      (hasKagglePackages && (!packages || typeof packages !== 'object' || Array.isArray(packages) ||
+        Object.keys(packages).length < 1 || Object.keys(packages).length > 16 ||
+        Object.entries(packages).some(([name, version]) => !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) ||
+          name.length > 128 || typeof version !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9.!+_-]{0,127}$/.test(version)))) ||
+      value.schema_version !== 1 ||
       !["train", "evaluate"].includes(value.task) ||
       !validRelativePythonPath(value.entrypoint) ||
       !["3.11", "3.12", "3.13"].includes(value.python_version) ||
@@ -44,7 +51,7 @@ function validManifest(value) {
   return true;
 }
 
-function validateDependencyLock(bytes) {
+function validateDependencyLock(bytes, runtimePackages = null) {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 || bytes.byteLength > 64 * 1024) return false;
   let text;
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
@@ -57,11 +64,11 @@ function validateDependencyLock(bytes) {
     const match = /^([A-Za-z0-9][A-Za-z0-9_.-]{0,127})==([A-Za-z0-9][A-Za-z0-9.!+_-]{0,127})$/.exec(requirement || "");
     if (!match || hashes.length < 1 || hashes.some((value) => !/^--hash=sha256:[0-9a-f]{64}$/.test(value))) return false;
     const normalized = match[1].replace(/[-_.]+/g, "-").toLowerCase();
-    if (packages.has(normalized)) return false;
+    if (packages.has(normalized) || Object.hasOwn(runtimePackages ?? {}, normalized)) return false;
     packages.add(normalized);
     if (packages.size > 128) return false;
   }
-  return packages.size > 0;
+  return packages.size > 0 || Boolean(runtimePackages);
 }
 
 
@@ -85,7 +92,7 @@ function sourceManifestReadiness(manifest, lockfile) {
     supported_python: ["3.11", "3.12", "3.13"].includes(manifest.python_version),
     dependency_lock_path: typeof manifest.dependencies_lock === "string" && manifest.dependencies_lock.endsWith(".lock"),
     dependency_lock_present_at_commit: Boolean(lockfile),
-    dependency_lock_has_exact_versions_and_hashes: validateDependencyLock(lockfile),
+    dependency_lock_has_exact_versions_and_hashes: validateDependencyLock(lockfile, manifest.kaggle_runtime_packages),
     supported_gpu_profile: manifest.gpu_profiles.some((profile) => ["T4", "L4"].includes(profile)),
     checkpoint_output: manifest.outputs.some((output) => /(^|\/)(checkpoint|checkpoints)(\/|$)/i.test(output)),
     metrics_output: manifest.outputs.includes("metrics.json"),
@@ -98,6 +105,7 @@ function manifestReadiness(manifest, lockfile, executionConfig) {
   const source = sourceManifestReadiness(manifest, lockfile);
   const checks = source.checks;
   const missing = [...source.missing];
+  if (manifest.kaggle_runtime_packages) missing.push('provider_runtime_packages_unsupported');
   const runtimeConfigured = trainingRuntimeProfileConfigured(executionConfig);
   if (!runtimeConfigured) missing.push("reviewed_runtime_image_and_provider_quote");
   else if (manifest.python_version !== executionConfig.python_version) missing.push("runtime_python_version_mismatch");

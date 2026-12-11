@@ -24,7 +24,21 @@ PACKAGE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]{0,127})==([A-Za-z0-9][A-Za-z0
 HASH = re.compile(r"^--hash=sha256:([0-9a-f]{64})$")
 
 
-def validate_hashed_lock(path):
+def validate_kaggle_runtime_packages(value):
+    """Exact provider-package versions, not hashes or a pinned runtime image."""
+    if (not isinstance(value, dict) or not 1 <= len(value) <= 16 or any(
+            not isinstance(name, str) or len(name) > 128 or
+            re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', name) is None or
+            not isinstance(version, str) or
+            re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.!+_-]{0,127}', version) is None
+            for name, version in value.items())):
+        raise ValueError('invalid_kaggle_runtime_packages')
+    return dict(value)
+
+
+def validate_hashed_lock(path, *, allow_empty=False):
+    if type(allow_empty) is not bool:
+        raise ValueError('training_lock_invalid')
     path = Path(path)
     if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_LOCK_BYTES:
         raise ValueError("training_lock_invalid")
@@ -49,7 +63,7 @@ def validate_hashed_lock(path):
         packages[name] = {"version": match.group(2), "hashes": {value.group(1) for value in hashes}}
         if len(packages) > MAX_PACKAGES:
             raise ValueError("training_lock_package_limit")
-    if not packages:
+    if not packages and not allow_empty:
         raise ValueError("training_lock_empty")
     return packages
 
@@ -88,7 +102,7 @@ def _supports_entire_python_minor(requirement, python_version):
 
 
 def download_locked_wheels(lock_path, destination, *, python_version, timeout=220, open_url=None,
-                           max_total_bytes=None):
+                           max_total_bytes=None, allow_empty=False):
     """Stream locked PyPI wheels under a process-wide hard deadline.
 
     The dedicated trusted staging process is single-threaded and owns SIGALRM.
@@ -108,17 +122,18 @@ def download_locked_wheels(lock_path, destination, *, python_version, timeout=22
     try:
         signal.setitimer(signal.ITIMER_REAL, timeout)
         return _download_locked_wheels(lock_path, destination, python_version=python_version,
-                                       timeout=timeout, open_url=open_url, max_total_bytes=max_total_bytes)
+                                       timeout=timeout, open_url=open_url, max_total_bytes=max_total_bytes,
+                                       allow_empty=allow_empty)
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous)
 
 
-def _download_locked_wheels(lock_path, destination, *, python_version, timeout, open_url, max_total_bytes):
+def _download_locked_wheels(lock_path, destination, *, python_version, timeout, open_url, max_total_bytes, allow_empty):
     if python_version not in {"3.11", "3.12", "3.13"}:
         raise ValueError("training_python_version_invalid")
     lock_path = Path(lock_path)
-    expected = validate_hashed_lock(lock_path)
+    expected = validate_hashed_lock(lock_path, allow_empty=allow_empty)
     destination = Path(destination)
     destination.mkdir(mode=0o700, parents=False, exist_ok=False)
     opener = open_url or build_opener(_NoRedirect()).open

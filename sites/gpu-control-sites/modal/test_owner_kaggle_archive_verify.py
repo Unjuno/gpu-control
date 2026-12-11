@@ -32,6 +32,15 @@ def test_hashes_downloaded_source_and_wheels(tmp_path):
         verify_dataset_archive(path, **{**digests(), 'source_sha256': '0' * 64})
 
 
+def test_hashes_source_only_dataset_with_empty_wheelhouse(tmp_path):
+    path = tmp_path / 'dataset.zip'
+    with zipfile.ZipFile(path, 'w') as archive:
+        archive.writestr('source.zip', b'source')
+    args = {**digests(), 'wheelhouse_sha256': hashlib.sha256(b'').hexdigest()}
+    result = verify_dataset_archive(path, **args)
+    assert result['wheelhouse_packages'] == 0 and result['wheelhouse_bytes'] == 0
+
+
 @pytest.mark.parametrize('extra', [('../secret', b'data'), ('nested/extra.whl', b'data'), ('extra.txt', b'data')])
 def test_rejects_unexpected_files_and_paths(tmp_path, extra):
     path = tmp_path / 'dataset.zip'

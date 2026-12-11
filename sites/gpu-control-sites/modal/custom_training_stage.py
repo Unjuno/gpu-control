@@ -11,7 +11,7 @@ from pathlib import Path
 
 from custom_training_fetch import fetch_public_commit
 from custom_training_source import stage_commit
-from custom_training_dependencies import download_locked_wheels
+from custom_training_dependencies import download_locked_wheels, validate_hashed_lock, validate_kaggle_runtime_packages
 
 
 def remove_created_stage_tree(path, identity):
@@ -99,7 +99,7 @@ def stage_to_volumes(repository, commit, run_id, *, source_volume, checkpoint_vo
 def stage_to_mounts(repository, commit, run_id, *, source_root="/source-store",
                     checkpoint_root="/checkpoint-store", source_token=None,
                     fetch=fetch_public_commit, download=download_locked_wheels,
-                    materialize=stage_commit, max_dataset_bytes=None):
+                    materialize=stage_commit, max_dataset_bytes=None, allow_kaggle_runtime_packages=False):
     """Stage only through this fixed trusted CPU entrypoint inside a bounded Sandbox."""
     if not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None:
         raise ValueError("invalid_run_id")
@@ -145,6 +145,13 @@ def stage_to_mounts(repository, commit, run_id, *, source_root="/source-store",
                 raise ValueError("training_source_file_missing")
             if python_version not in {"3.11", "3.12", "3.13"}:
                 raise ValueError("training_manifest_invalid")
+            runtime_packages = manifest.get('kaggle_runtime_packages')
+            if runtime_packages is not None:
+                if allow_kaggle_runtime_packages is not True:
+                    raise ValueError('training_manifest_invalid')
+                runtime_packages = validate_kaggle_runtime_packages(runtime_packages)
+                if set(validate_hashed_lock(lock_file, allow_empty=True)) & set(runtime_packages):
+                    raise ValueError('training_duplicate_runtime_package')
             wheel_limit = None
             if max_dataset_bytes is not None:
                 if type(max_dataset_bytes) is not int or max_dataset_bytes < 2:
@@ -164,7 +171,8 @@ def stage_to_mounts(repository, commit, run_id, *, source_root="/source-store",
             shutil.copytree(objects, source_target, dirs_exist_ok=True)
             wheelhouse = source_target / "wheelhouse"
             wheels = download(lock_file, wheelhouse, python_version=python_version,
-                **({'max_total_bytes': wheel_limit} if wheel_limit is not None else {}))
+                **({'max_total_bytes': wheel_limit} if wheel_limit is not None else {}),
+                **({'allow_empty': True} if runtime_packages is not None else {}))
             _make_wheelhouse_readable(wheelhouse)
             binding = {"commit": staged["commit"],
                        "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),

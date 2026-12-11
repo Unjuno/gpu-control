@@ -284,8 +284,10 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                     if (value.get('state') != 'verified' or value.get('status') != 'ready' or
                             value.get('dataset_id') != make_owner_dataset_metadata(owner, run_id)['id'] or
                             value.get('source_sha256') != source_sha256 or value.get('wheelhouse_sha256') != wheelhouse_sha256 or
-                            type(value.get('wheelhouse_bytes')) is not int or not 1 <= value['wheelhouse_bytes'] <= 4 * 1024**3 or
-                            type(value.get('wheelhouse_packages')) is not int or not 1 <= value['wheelhouse_packages'] <= 128):
+                            type(value.get('wheelhouse_bytes')) is not int or not 0 <= value['wheelhouse_bytes'] <= 4 * 1024**3 or
+                            type(value.get('wheelhouse_packages')) is not int or not 0 <= value['wheelhouse_packages'] <= 128 or
+                            ((value['wheelhouse_packages'] == 0) != (value['wheelhouse_bytes'] == 0)) or
+                            (value['wheelhouse_packages'] == 0 and wheelhouse_sha256 != hashlib.sha256(b'').hexdigest())):
                         return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
                 elif (value.get('state') != 'submitted' or
                       value.get('kernel_id') != make_owner_kaggle_metadata(owner, run_id, accelerator)['id'] or

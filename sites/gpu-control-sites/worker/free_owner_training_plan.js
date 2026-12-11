@@ -36,6 +36,9 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
   if (!sourceReadiness.ready) return { schema_version: 2, status: 'blocked',
     human_summary: '固定commitは確認しましたが、実験manifestまたは依存lockに不足があります。',
     machine_state: common, next_allowed_actions: [], blocking_reason: 'TRAINING_MANIFEST_OR_LOCK_INVALID' };
+  if (provider !== 'kaggle' && contract.manifest.kaggle_runtime_packages) return {
+    schema_version: 2, status: 'blocked', human_summary: 'Kaggle組み込み依存は他のプロバイダーでは使用できません。',
+    machine_state: common, next_allowed_actions: [], blocking_reason: 'PROVIDER_RUNTIME_PACKAGES_UNSUPPORTED' };
   if (provider === 'huggingface_space' && contract.manifest.task !== 'evaluate') return {
     schema_version: 2, status: 'blocked', human_summary: 'ZeroGPU候補は短時間の評価用です。学習へ切り替えていません。',
     machine_state: common, next_allowed_actions: [], blocking_reason: 'ZERO_GPU_EVALUATION_ONLY' };
@@ -54,7 +57,9 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
   }
   return { schema_version: 2, status: 'blocked',
     human_summary: provider === 'kaggle'
-      ? 'Kaggleのsourceと依存wheelは合計64 MiBまでです。実サイズはCPU準備時に確定し、超過時は投入前に停止します。CPU準備には費用が生じ得ます。quotaと投入経路が未確認のため実行できません。'
+      ? 'Kaggleのsourceと依存wheelは合計64 MiBまでです。実サイズはCPU準備時に確定し、超過時は投入前に停止します。CPU準備には費用が生じ得ます。' +
+        (contract.manifest.kaggle_runtime_packages ? '指定された組み込みパッケージはバージョンを確認しますが、バイナリはハッシュ固定されず、他の組み込みパッケージも参照できます。' : '') +
+        'quotaと投入経路が未確認のため実行できません。'
       : '固定commitからmanifestと依存lockを読みました。実行ファイルの存在、GPU互換性、quota、投入経路は未確認のため実行できません。準備・制御処理には別料金が生じ得ます。',
     machine_state: { ...common, candidate_plan: { execution_kind: 'owner_selected_python',
       execution_spec_id: executionSpecId, repository: source.repository, commit: source.commit,
@@ -65,6 +70,11 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
       accelerator: provider === 'kaggle' ? (profile === 'T4' ? 'NvidiaTeslaT4' : 'NvidiaL4') : 'ZeroGPU', runtime_seconds: runtime,
       requested_gpu_cost_ceiling_microusd: 0, quota_state: 'unverified', paid_fallback_allowed: false,
       gpu_compatibility: 'unverified', runtime_eligibility: 'unverified',
+      ...(provider === 'kaggle' && contract.manifest.kaggle_runtime_packages ? {
+        runtime_packages: contract.manifest.kaggle_runtime_packages,
+        runtime_package_provenance: 'provider_managed_version_check_required_not_hash_pinned',
+        ambient_runtime_packages_visible: true,
+      } : {}),
       staging_and_control_cost: 'not_quoted', provider_runtime_image: 'provider_managed_unpinned' } },
     next_allowed_actions: [], blocking_reason: 'OWNER_SELECTED_PROVIDER_NOT_READY' };
 }
