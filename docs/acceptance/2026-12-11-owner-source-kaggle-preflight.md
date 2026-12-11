@@ -33,3 +33,12 @@ remains disabled until its lifecycle and cost controls are enforced. Research
 training may also need an explicitly supplied dataset; the current candidate
 only attaches the per-run source Dataset and does not make a separate corpus
 available automatically.
+
+The candidate now contains an internal checkpoint export primitive that reads
+the exact private Kaggle output into bounded temporary storage, checks its full
+size and SHA-256, and invokes the existing private Hub store, which verifies an
+immutable revision by downloading it again. This primitive is not wired into
+MCP, has not been exercised against a live provider, and is not a release of the
+large-checkpoint path. The caller still needs owner/plan-bound authorization,
+durable one-shot and ambiguous-upload recovery, enforced scratch/deadline and
+cost limits, credentials isolated from user code, and cleanup evidence.
