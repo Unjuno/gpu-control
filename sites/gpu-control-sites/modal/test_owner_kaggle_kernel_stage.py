@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from owner_kaggle_kernel_stage import MODULES, stage_owner_kernel
+from owner_kaggle_output_verify import verify_owner_kaggle_output
 from owner_source_bundle import build_owner_source_bundle
 from test_owner_source_bundle import repository_with_commit
 
@@ -96,6 +97,9 @@ def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path
     assert result['metrics']['values'] == {'loss': 0.5}
     assert result['gpu_usage_evidence'] == 'unverified'
     assert (output / 'checkpoint' / 'checkpoint.pt').read_bytes() == b'42'
+    verified = verify_owner_kaggle_output(output, artifact_paths=[])
+    assert verified['state'] == 'completed_gpu_unverified'
+    assert verified['checkpoint']['sha256'] == hashlib.sha256(b'42').hexdigest()
     # A mutable dataset reference must never permit changed source to run.
     (dataset / 'source.zip').write_bytes(b'changed')
     second_output = tmp_path / 'second-output'

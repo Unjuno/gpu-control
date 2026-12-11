@@ -193,3 +193,13 @@ returned 401 and 404 respectively. This does not establish authorization for
 every API, queue, websocket or replay path. Standard Spaces permit outbound
 HTTP/HTTPS, so a filtered child environment alone must not be treated as
 isolation for private source, credentials or other users' experiments.
+
+An owner-Kaggle output verifier recomputes the hashes of downloaded
+checkpoints, metrics and declared artifacts rather than accepting the
+workload's manifest as proof. Local tests exercise both the generated CPU
+fixture and modified or malformed output. A completed result with no independent
+GPU evidence remains `completed_gpu_unverified`, not a GPU success. This
+verifier is not yet connected to provider download or the central ledger;
+its caller must authenticate and bind the exact provider version, confirm
+terminal state, isolate the download, exclude concurrent writers and confirm
+cleanup. It does not establish those properties on its own.
