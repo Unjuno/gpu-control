@@ -150,6 +150,35 @@ def test_streamed_output_returns_verified_metrics_without_downloading_large_chec
             fetch=lambda url,**_:Response(bodies[url.split('/example/',1)[1]]))
 
 
+def test_checkpoint_that_fits_only_without_metrics_returns_partial_result(tmp_path):
+    import json
+    source = tmp_path / 'source'; source.mkdir()
+    (source / 'checkpoint.pt').write_bytes(b'x' * 256)
+    (source / 'metrics.json').write_text('{"loss":0.5}')
+    report = collect_owner_outputs({'state':'succeeded','exit_code':0,'output':'',
+        'output_truncated':False,'gpu_activity_seen':False}, source, [])
+    report['gpu_usage_evidence'] = 'unverified'
+    bodies = {'gpu-control-result.json':json.dumps(report).encode(),
+        'checkpoint/checkpoint.pt':b'x' * 256,'checkpoint/metrics.json':b'{"loss":0.5}'}
+    client = SimpleNamespace(kernels=SimpleNamespace(kernels_api_client=SimpleNamespace(
+        list_kernel_session_output=lambda _:SimpleNamespace(next_page_token='',files=[
+            SimpleNamespace(file_name=name,url='https://storage.googleapis.com/example/'+name) for name in bodies]))))
+    calls = []
+    def fetch(url, **_):
+        name = url.split('/example/',1)[1]; calls.append(name)
+        return Response(bodies[name])
+    dest = tmp_path / 'out'; dest.mkdir()
+    result = read_owner_kaggle_output_streamed(SimpleNamespace(build_kaggle_client=lambda:nullcontext(client)),
+        owner='example',run_id=RUN,version=1,artifact_paths=[],destination=dest,
+        max_total_bytes=len(bodies['gpu-control-result.json']) + 256,
+        observe_exact=lambda owner,run_id,version:{'kernel_id':f'{owner}/gc-run-{run_id}',
+            'private':True,'versionNumber':version,'status':'complete'},fetch=fetch)
+    assert calls == ['gpu-control-result.json','checkpoint/metrics.json']
+    assert result['state'] == 'cleanup_pending' and result['checkpoint_state'] == 'unverified'
+    assert result['metrics']['values']['loss'] == 0.5
+    assert result['checkpoint_reported_sha256'] == report['checkpoint']['sha256']
+
+
 def test_streamed_output_hashes_checkpoint_and_artifact_without_disk_copies(tmp_path):
     import json
     source = tmp_path / 'source'

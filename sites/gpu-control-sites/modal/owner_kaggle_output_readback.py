@@ -94,6 +94,14 @@ def read_owner_kaggle_output_streamed(api, *, owner, run_id, version, artifact_p
         checkpoint = metrics = None
         artifacts = []
         reported_checkpoint = value['checkpoint']
+        # Reserve the actual metrics bytes before deciding whether the bounded
+        # read can include the checkpoint. Otherwise a checkpoint that barely
+        # fits can consume the entire budget and make metrics recovery fail.
+        if value['metrics'] is not None:
+            _, _, raw_metrics = consume('checkpoint/metrics.json', retain=True)
+            with tempfile.TemporaryDirectory(dir=root, prefix='metrics-') as temp:
+                (Path(temp) / 'metrics.json').write_bytes(raw_metrics)
+                metrics = metrics_manifest(temp)
         if (isinstance(reported_checkpoint, dict) and
                 set(reported_checkpoint) == {'filename', 'size_bytes', 'sha256'} and
                 reported_checkpoint['filename'] == 'checkpoint.pt' and
@@ -108,10 +116,6 @@ def read_owner_kaggle_output_streamed(api, *, owner, run_id, version, artifact_p
                     'failure_code' in value or value['metrics'] is None or
                     'checkpoint/checkpoint.pt' not in entries):
                 raise ValueError('invalid_output_snapshot')
-            _, _, raw_metrics = consume('checkpoint/metrics.json', retain=True)
-            with tempfile.TemporaryDirectory(dir=root, prefix='metrics-') as temp:
-                (Path(temp) / 'metrics.json').write_bytes(raw_metrics)
-                metrics = metrics_manifest(temp)
             if (metrics != value['metrics'] or
                     _terminal_status(observe_exact, owner, run_id, version, ref) != 'complete' or
                     observed_status != 'complete'):
@@ -123,11 +127,6 @@ def read_owner_kaggle_output_streamed(api, *, owner, run_id, version, artifact_p
         if value['checkpoint'] is not None:
             size, digest, _ = consume('checkpoint/checkpoint.pt')
             checkpoint = {'filename': 'checkpoint.pt', 'size_bytes': size, 'sha256': digest}
-        if value['metrics'] is not None:
-            _, _, raw_metrics = consume('checkpoint/metrics.json', retain=True)
-            with tempfile.TemporaryDirectory(dir=root, prefix='metrics-') as temp:
-                (Path(temp) / 'metrics.json').write_bytes(raw_metrics)
-                metrics = metrics_manifest(temp)
         artifact_total = 0
         if value['artifacts']:
             for path in artifact_paths:
