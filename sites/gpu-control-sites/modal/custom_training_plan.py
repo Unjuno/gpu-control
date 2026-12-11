@@ -99,8 +99,8 @@ def validate_custom_command(command):
     return entrypoint
 
 
-def validate_output_paths(outputs):
-    if (not isinstance(outputs, list) or len(outputs) > 16 or
+def validate_output_paths(outputs, *, require_checkpoint=True):
+    if (type(require_checkpoint) is not bool or not isinstance(outputs, list) or len(outputs) > 16 or
             any(not isinstance(value, str) for value in outputs) or len(set(outputs)) != len(outputs)):
         raise ValueError("training_manifest_mismatch")
     for value in outputs:
@@ -111,7 +111,7 @@ def validate_output_paths(outputs):
                      value.startswith("artifacts/") and len(value.split("/")) >= 2)):
             raise ValueError("training_manifest_mismatch")
     if ("metrics.json" not in outputs or
-            not any(re.search(r"(^|/)(checkpoint|checkpoints)(/|$)", output, re.IGNORECASE)
+            require_checkpoint and not any(re.search(r"(^|/)(checkpoint|checkpoints)(/|$)", output, re.IGNORECASE)
                     for output in outputs)):
         raise ValueError("training_manifest_mismatch")
     return [output for output in outputs if output.startswith("artifacts/")]

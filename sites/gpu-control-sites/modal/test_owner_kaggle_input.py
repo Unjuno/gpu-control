@@ -202,3 +202,47 @@ def test_wrong_mounted_wheel_never_installs_or_executes_user_code(tmp_path, monk
         run_mounted_owner_source(dataset, hashlib.sha256(b'source').hexdigest(), 'train.py',
             manifest_sha256=hashlib.sha256(manifest_bytes).hexdigest(), lock_sha256=hashlib.sha256(lock).hexdigest(),
             wheelhouse_sha256='0' * 64, work_root=tmp_path, checkpoint_dir=tmp_path, runtime_seconds=60)
+
+
+def test_only_explicit_evaluation_mode_allows_missing_checkpoint(tmp_path):
+    from owner_kaggle_input import collect_owner_outputs
+    (tmp_path / 'metrics.json').write_text('{"loss":0.25}')
+    result = {'state':'succeeded', 'exit_code':0}
+    assert collect_owner_outputs(result, tmp_path, [], require_checkpoint=True)['failure_code'] == 'TRAINING_CHECKPOINT_MISSING'
+    evaluation = collect_owner_outputs(result, tmp_path, [], require_checkpoint=False)
+    assert evaluation['state'] == 'succeeded' and evaluation['checkpoint'] is None
+    assert evaluation['metrics']['values'] == {'loss':0.25}
+
+
+def test_explicit_evaluation_can_run_without_checkpoint_but_train_cannot(tmp_path):
+    repo, _, git = repository_with_commit(tmp_path)
+    dataset = tmp_path / 'dataset'; dataset.mkdir()
+    wheel = dataset / 'fixture-1.0-py3-none-any.whl'
+    with zipfile.ZipFile(wheel, 'w') as z:
+        z.writestr('fixture/__init__.py', 'VALUE = 42\n')
+        z.writestr('fixture-1.0.dist-info/METADATA', 'Metadata-Version: 2.1\nName: fixture\nVersion: 1.0\n')
+        z.writestr('fixture-1.0.dist-info/WHEEL', 'Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n')
+        z.writestr('fixture-1.0.dist-info/RECORD', '')
+    wheel_sha = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    lock = f'fixture==1.0 --hash=sha256:{wheel_sha}\n'.encode()
+    manifest = {'schema_version':1, 'task':'evaluate', 'entrypoint':'train.py',
+        'python_version':f'{sys.version_info.major}.{sys.version_info.minor}',
+        'dependencies_lock':'requirements.lock', 'gpu_profiles':['T4'], 'outputs':['metrics.json']}
+    (repo/'.gpu-control').mkdir(); (repo/'requirements.lock').write_bytes(lock)
+    (repo/'train.py').write_text('import os,pathlib,fixture; '
+        'p=pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"]); (p / "metrics.json").write_text(\'{"score":42}\')\n')
+    def run():
+        raw=json.dumps(manifest).encode(); (repo/'.gpu-control/experiment.json').write_bytes(raw)
+        git('add','train.py','requirements.lock','.gpu-control'); git('commit','-qm',manifest['task'])
+        bundle=build_owner_source_bundle(repo,git('rev-parse','HEAD'))
+        (dataset/'source.zip').write_bytes(bundle['archive'])
+        out=tmp_path/('output-'+manifest['task']); out.mkdir()
+        return run_mounted_owner_source(dataset,bundle['sha256'],'train.py',
+            manifest_sha256=hashlib.sha256(raw).hexdigest(),lock_sha256=hashlib.sha256(lock).hexdigest(),
+            wheelhouse_sha256=hashlib.sha256(wheel_sha.encode()).hexdigest(),work_root=tmp_path,
+            checkpoint_dir=out,runtime_seconds=60,allow_evaluation_without_checkpoint=True)
+    result=run()
+    assert result['state']=='succeeded' and result['checkpoint'] is None
+    assert result['metrics']['values']=={'score':42}
+    manifest['task']='train'
+    with pytest.raises(ValueError,match='invalid_evaluation_mode'): run()
