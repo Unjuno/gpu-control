@@ -32,6 +32,44 @@ def test_read_only_token_rejects_write_scope_and_wrong_identity():
     assert _read_only_personal_scopes(api, 'example') is False
 
 
+def test_active_scoped_personal_token_without_expiration_is_accepted():
+    import time
+    from contextlib import nullcontext
+    from kagglesdk.security.types.oauth_service import IntrospectTokenResponse
+    from owner_kaggle_readback_entrypoint import _read_only_personal_scopes, _authorized_personal_scopes
+    from owner_kaggle_token_guard import DATASET_WRITE_SCOPES, active_personal_token, require_owner_kaggle_write_token
+
+    response = IntrospectTokenResponse()
+    response.active, response.username = True, 'unjunoorg'
+    response.scope = 'datasets.get:* kernels.get:*'
+    # SDK 2.2.5 represents an absent exp as _exp=None and publicly reports 0.
+    assert response._exp is None and response.exp == 0
+    assert active_personal_token(SimpleNamespace(active=True, exp=None)) is False
+    assert active_personal_token(response, now=-1) is False
+    client = SimpleNamespace(security=SimpleNamespace(oauth_client=SimpleNamespace(introspect_token=lambda _: response)))
+    api = SimpleNamespace(_authenticated=True,
+        config_values={'auth_method':'ACCESS_TOKEN', 'username':'unjunoorg', 'token':'test-only'},
+        build_kaggle_client=lambda: nullcontext(client))
+    assert _read_only_personal_scopes(api, 'unjunoorg') is True
+    assert _read_only_personal_scopes(api, 'other') is False
+    response.scope = 'datasets.get:* kernels.get:* kernels.execute:*'
+    assert _read_only_personal_scopes(api, 'unjunoorg') is False
+    response.scope = 'dataset_versions.create:*'
+    assert _authorized_personal_scopes(api, 'unjunoorg') is True
+    assert require_owner_kaggle_write_token(client, 'unjunoorg', 'test-only',
+                                            required_scopes=DATASET_WRITE_SCOPES) is None
+    # An explicit zero or past expiry remains rejected despite active=true.
+    for expired in (0, int(time.time()) - 1):
+        response.exp = expired
+        assert _authorized_personal_scopes(api, 'unjunoorg') is False
+        with pytest.raises(ValueError, match='kaggle_write_identity_unverified'):
+            require_owner_kaggle_write_token(client, 'unjunoorg', 'test-only', required_scopes=DATASET_WRITE_SCOPES)
+    response.exp = int(time.time()) + 600
+    assert _authorized_personal_scopes(api, 'unjunoorg') is True
+    response.active = False
+    assert _authorized_personal_scopes(api, 'unjunoorg') is False
+
+
 def test_outputs_only_bounded_verified_json(monkeypatch, capsys):
     def fake_readback(_api, _args):
         print('untrusted provider output')

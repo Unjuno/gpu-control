@@ -9,7 +9,10 @@ export async function buildOwnerKagglePlan(env, preview, now) {
   const manifest = preview?.machine_state?.manifest;
   const config = ownerTrainingExecutionConfig(env);
   const image = env.OWNER_KAGGLE_STAGE_IMAGE_ID;
-  const account = env.OWNER_KAGGLE_ACCOUNT;
+  // Kaggle returns the authenticated personal slug in lowercase. The fixed
+  // legacy workload keeps its historical display spelling independently.
+  const account = typeof env.OWNER_KAGGLE_ACCOUNT === 'string'
+    ? env.OWNER_KAGGLE_ACCOUNT.toLowerCase() : env.OWNER_KAGGLE_ACCOUNT;
   const cost = config.max_cost_microusd;
   // Opt-in draft only: submission remains closed until storage and full
   // provider readiness are enforceable. Never derive these bounds from MCP.

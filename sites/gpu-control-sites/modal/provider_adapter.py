@@ -39,7 +39,11 @@ TOOLS = re.compile(r"^(?:experiment_(?:capabilities|prepare|submit|status|result
 OWNER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$")
 NONCE = re.compile(r"^[0-9a-f]{32}$")
 RUNPOD_ENDPOINT_ID = "wwlos460xbfw5q"
-KAGGLE_ACCOUNT = "UnjunoOrg"
+# Kaggle introspection reports the personal username as a lowercase slug.
+# Keep the historical spelling for the fixed registered workload's manifests;
+# new owner-selected resources and credentials use the canonical slug.
+KAGGLE_ACCOUNT = "unjunoorg"
+LEGACY_KAGGLE_ACCOUNT = "UnjunoOrg"
 
 MODAL_ROOT = provider_source_root(__file__)
 
@@ -158,7 +162,7 @@ def _service():
     hf_artifact_read = os.environ.get("HF_ARTIFACT_READ_TOKEN", "")
     settings = ProviderSettings(
         enable_kaggle=bool(kaggle_token), kaggle_api_token=kaggle_token,
-        kaggle_username=KAGGLE_ACCOUNT, kaggle_staging_root="/data/kaggle-stage",
+        kaggle_username=LEGACY_KAGGLE_ACCOUNT, kaggle_staging_root="/data/kaggle-stage",
         kaggle_source_cache_root="/opt/orbitune-cache",
         enable_huggingface_space=bool(hf_read), hf_space_read_token=hf_read,
         hf_artifact_write_token=hf_write,

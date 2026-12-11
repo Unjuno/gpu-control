@@ -109,6 +109,18 @@ test('preview distinguishes preparing an exact candidate from provider execution
   } finally {f.close();}
 });
 
+test('owner Kaggle plans use the provider canonical lowercase account', async()=>{
+  const f=await fixture();
+  try {
+    f.env.OWNER_KAGGLE_ACCOUNT='Example';
+    const result=await prepareTrainingPlan(f.env,f.owner,{provider:'kaggle',
+      registration_id:f.plan.registration_id,idempotency_key:'canonical-account-01'},async()=>null,()=>true);
+    assert.equal(result.machine_state.state,'prepared');
+    assert.equal(result.approved_plan.kaggle_owner,'example');
+    assert.equal(result.approved_plan.paid_fallback_allowed,false);
+  } finally {f.close();}
+});
+
 test('explicit free provider can prepare an owned legacy registration only after source access is checked', async()=>{
   const f=await fixture({task:'evaluate'});
   try {

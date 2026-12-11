@@ -17,11 +17,11 @@ from owner_kaggle_adapter_readback import (bounded_chunk_scratch, validate_kaggl
 def request_args():
     run, fingerprint = 'a' * 32, 'b' * 64
     plan = {'run_id': run, 'provider': 'kaggle', 'execution_kind': 'owner_selected_python',
-        'kaggle_owner': 'UnjunoOrg', 'accelerator': 'NvidiaTeslaT4', 'commit': 'c' * 40,
+        'kaggle_owner': 'unjunoorg', 'accelerator': 'NvidiaTeslaT4', 'commit': 'c' * 40,
         'manifest': {'task': 'train', 'outputs': ['metrics.json', 'checkpoint/checkpoint.pt', 'artifacts/report.txt']}}
     descriptor = {'filename': 'checkpoint.pt', 'size_bytes': 3, 'sha256': 'd' * 64}
     receipt = {'owner': 'owner', 'run_id': run, 'fingerprint': fingerprint, 'commit': plan['commit'],
-        'account': 'UnjunoOrg', 'version': 1, 'accelerator': plan['accelerator'],
+        'account': 'unjunoorg', 'version': 1, 'accelerator': plan['accelerator'],
         'runner_sha256': 'e' * 64, 'artifact_paths': ['artifacts/report.txt'], 'descriptor': descriptor}
     return {'run_id': run, 'plan_fingerprint': fingerprint, 'approved_plan': plan,
             'kaggle_receipt': receipt, 'offset': 0, 'max_bytes': 3}
@@ -29,13 +29,13 @@ def request_args():
 
 def test_signed_site_receipt_is_strictly_bound_to_plan_and_owner():
     args = request_args()
-    result = validate_kaggle_chunk_request('owner', 'training_checkpoint', args, account='UnjunoOrg')
+    result = validate_kaggle_chunk_request('owner', 'training_checkpoint', args, account='unjunoorg')
     assert result['operation'] == 'chunk' and result['run_id'] == args['run_id']
     assert result['descriptor'] == args['kaggle_receipt']['descriptor']
     with pytest.raises(ValueError):
-        validate_kaggle_chunk_request('other', 'training_checkpoint', args, account='UnjunoOrg')
+        validate_kaggle_chunk_request('other', 'training_checkpoint', args, account='unjunoorg')
     with pytest.raises(ValueError):
-        validate_kaggle_chunk_request('owner', 'training_artifact', args, account='UnjunoOrg')
+        validate_kaggle_chunk_request('owner', 'training_artifact', args, account='unjunoorg')
 
 
 def test_export_receipt_binds_server_repo_plan_and_javascript_digest():
@@ -44,13 +44,13 @@ def test_export_receipt_binds_server_repo_plan_and_javascript_digest():
     del args['offset']; del args['max_bytes']
     args.update(artifact_repo='example/private',
                 export_binding='de7b5ab9a4c4dc6142c4250302f036bdef95df563583659e2865f21ee55ade02')
-    result=validate_kaggle_checkpoint_export_request('owner',args,account='UnjunoOrg',artifact_repo='example/private')
+    result=validate_kaggle_checkpoint_export_request('owner',args,account='unjunoorg',artifact_repo='example/private')
     assert result['operation']=='checkpoint_export' and result['descriptor']==args['kaggle_receipt']['descriptor']
     assert result['source_sha']=='c'*40 and result['export_binding']==args['export_binding']
     with pytest.raises(ValueError):
-        validate_kaggle_checkpoint_export_request('other',args,account='UnjunoOrg',artifact_repo='example/private')
+        validate_kaggle_checkpoint_export_request('other',args,account='unjunoorg',artifact_repo='example/private')
     with pytest.raises(ValueError):
-        validate_kaggle_checkpoint_export_request('owner',args,account='UnjunoOrg',artifact_repo='example/other')
+        validate_kaggle_checkpoint_export_request('owner',args,account='unjunoorg',artifact_repo='example/other')
     for change in [
         {'export_binding':'f'*64}, {'artifact_repo':'example/other'}, {'offset':0},
         {'approved_plan':{**args['approved_plan'],'paid_fallback_allowed':True}},
@@ -59,7 +59,7 @@ def test_export_receipt_binds_server_repo_plan_and_javascript_digest():
         {'kaggle_receipt':{**args['kaggle_receipt'],'descriptor':{**args['kaggle_receipt']['descriptor'],'sha256':'f'*64}}},
     ]:
         with pytest.raises(ValueError):
-            validate_kaggle_checkpoint_export_request('owner',{**args,**change},account='UnjunoOrg',artifact_repo='example/private')
+            validate_kaggle_checkpoint_export_request('owner',{**args,**change},account='unjunoorg',artifact_repo='example/private')
 
 
 def test_owner_page_request_is_bound_and_disabled_by_default(monkeypatch):
@@ -67,9 +67,9 @@ def test_owner_page_request_is_bound_and_disabled_by_default(monkeypatch):
     args['kaggle_receipt']['descriptor']['size_bytes'] = 960 * 1024
     args['max_bytes'] = 960 * 1024
     args['kaggle_page'] = True
-    assert validate_kaggle_chunk_request('owner', 'training_checkpoint', args, account='UnjunoOrg')['operation'] == 'page'
+    assert validate_kaggle_chunk_request('owner', 'training_checkpoint', args, account='unjunoorg')['operation'] == 'page'
     with pytest.raises(ValueError):
-        validate_kaggle_chunk_request('other', 'training_checkpoint', args, account='UnjunoOrg')
+        validate_kaggle_chunk_request('other', 'training_checkpoint', args, account='unjunoorg')
     monkeypatch.delenv('OWNER_KAGGLE_PAGE_READ_ENABLED', raising=False)
     monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', lambda **_: pytest.fail('page reads disabled'))
     with pytest.raises(RuntimeError, match='page_read_disabled'):
@@ -102,13 +102,13 @@ def test_status_receipt_is_bound_to_owner_plan_account_and_version():
     receipt = {key: value for key, value in args['kaggle_receipt'].items() if key not in ('artifact_paths', 'descriptor')}
     args = {key: value for key, value in args.items() if key not in ('kaggle_receipt', 'offset', 'max_bytes')}
     args['kaggle_status_receipt'] = receipt
-    result = validate_kaggle_status_request('owner', args, account='UnjunoOrg')
+    result = validate_kaggle_status_request('owner', args, account='unjunoorg')
     assert result['operation'] == 'status' and result['runner_sha256'] == receipt['runner_sha256']
     with pytest.raises(ValueError):
-        validate_kaggle_status_request('other', args, account='UnjunoOrg')
+        validate_kaggle_status_request('other', args, account='unjunoorg')
     receipt['version'] = 2
     with pytest.raises(ValueError):
-        validate_kaggle_status_request('owner', args, account='UnjunoOrg')
+        validate_kaggle_status_request('owner', args, account='unjunoorg')
 
 
 def test_output_receipt_is_bound_and_disabled_by_default(monkeypatch):
@@ -117,12 +117,12 @@ def test_output_receipt_is_bound_and_disabled_by_default(monkeypatch):
     receipt = {key:value for key,value in args['kaggle_receipt'].items() if key != 'descriptor'}
     args = {key:value for key,value in args.items() if key not in ('kaggle_receipt','offset','max_bytes')}
     args['kaggle_output_receipt'] = receipt
-    assert validate_kaggle_output_request('owner', args, account='UnjunoOrg')['operation'] == 'output'
+    assert validate_kaggle_output_request('owner', args, account='unjunoorg')['operation'] == 'output'
     with pytest.raises(ValueError):
-        validate_kaggle_output_request('other', args, account='UnjunoOrg')
+        validate_kaggle_output_request('other', args, account='unjunoorg')
     receipt['artifact_paths'] = ['artifacts/other.txt']
     with pytest.raises(ValueError):
-        validate_kaggle_output_request('owner', args, account='UnjunoOrg')
+        validate_kaggle_output_request('owner', args, account='unjunoorg')
     receipt['artifact_paths'] = ['artifacts/report.txt']
     monkeypatch.delenv('OWNER_KAGGLE_OUTPUT_READ_ENABLED', raising=False)
     monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', lambda **_: pytest.fail('must not read'))
@@ -137,10 +137,10 @@ def test_output_checkpoint_requirement_is_derived_from_bound_manifest():
     args = {key:value for key,value in args.items() if key not in ('kaggle_receipt','offset','max_bytes')}
     args['kaggle_output_receipt'] = receipt
     args['approved_plan']['manifest'] = {'task':'evaluate','outputs':['metrics.json','artifacts/report.txt']}
-    assert validate_kaggle_output_request('owner', args, account='UnjunoOrg')['require_checkpoint'] is False
+    assert validate_kaggle_output_request('owner', args, account='unjunoorg')['require_checkpoint'] is False
     args['approved_plan']['manifest']['task'] = 'train'
     with pytest.raises(ValueError):
-        validate_kaggle_output_request('owner', args, account='UnjunoOrg')
+        validate_kaggle_output_request('owner', args, account='unjunoorg')
 
 
 def test_signed_output_request_reaches_only_bound_read_only_worker(monkeypatch):
@@ -175,7 +175,7 @@ def test_forged_receipt_or_plan_never_reaches_worker(part, field, value):
     args = request_args()
     args['kaggle_receipt' if part == 'receipt' else 'approved_plan'][field] = value
     with pytest.raises(ValueError):
-        validate_kaggle_chunk_request('owner', 'training_checkpoint', args, account='UnjunoOrg')
+        validate_kaggle_chunk_request('owner', 'training_checkpoint', args, account='unjunoorg')
 
 
 def test_http_delegation_routes_signed_kaggle_receipt_without_modal_fallback(monkeypatch):
@@ -260,7 +260,7 @@ def test_signed_request_reaches_bound_fixed_readback_worker(monkeypatch, tmp_pat
     seen = []
     def readback(**values):
         seen.append(values)
-        return {'state': 'succeeded', 'kernel_id': 'UnjunoOrg/gc-run-' + args['run_id'], 'version': 1,
+        return {'state': 'succeeded', 'kernel_id': 'unjunoorg/gc-run-' + args['run_id'], 'version': 1,
             'runner_sha256': 'e' * 64, 'binding_verified': True, 'private': True,
             'chunk': {'offset': 0, 'next_offset': 3, 'eof': True, 'data': 'YWJj', 'size_bytes': 3,
                       'sha256': 'd' * 64, 'integrity': 'unverified_until_full_file_sha256_matches'}}
@@ -273,7 +273,7 @@ def test_signed_request_reaches_bound_fixed_readback_worker(monkeypatch, tmp_pat
         'headers': [(b'x-gpu-control-sites-signature', signature.encode())]}, receive)
     result = asyncio.run(adapter.invoke('training_checkpoint', request))
     assert result['chunk']['data'] == 'YWJj'
-    assert seen[0]['owner'] == 'UnjunoOrg' and seen[0]['run_id'] == args['run_id']
+    assert seen[0]['owner'] == 'unjunoorg' and seen[0]['run_id'] == args['run_id']
     assert seen[0]['runner_sha256'] == 'e' * 64
 
 
@@ -303,15 +303,15 @@ def test_adapter_delegates_readback_to_isolated_modal_function(monkeypatch):
             return {'state': 'running'}
     monkeypatch.setattr(adapter, 'owner_kaggle_readback_worker', IsolatedWorker(), raising=False)
     monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **kwargs: pytest.fail('adapter must not run provider readback locally'))
-    result = adapter._isolated_owner_kaggle_readback(operation='status', owner='UnjunoOrg', run_id='a' * 32)
+    result = adapter._isolated_owner_kaggle_readback(operation='status', owner='unjunoorg', run_id='a' * 32)
     assert result == {'state': 'running'}
-    assert calls == [{'operation': 'status', 'owner': 'UnjunoOrg', 'run_id': 'a' * 32}]
+    assert calls == [{'operation': 'status', 'owner': 'unjunoorg', 'run_id': 'a' * 32}]
 
 
 def test_readback_fails_closed_when_isolated_worker_not_configured(monkeypatch):
     monkeypatch.setattr(adapter, 'owner_kaggle_readback_worker', None)
     with pytest.raises(RuntimeError, match='isolated_readback_unavailable'):
-        adapter._isolated_owner_kaggle_readback(operation='quota', owner='UnjunoOrg')
+        adapter._isolated_owner_kaggle_readback(operation='quota', owner='unjunoorg')
 
 
 def test_quota_and_artifact_read_use_separate_workers(monkeypatch):
@@ -359,11 +359,11 @@ def test_dispatch_and_isolated_worker_enforce_scratch_and_deadline(monkeypatch, 
     monkeypatch.setattr(adapter, '_linux_readback_ready', lambda: True)
     monkeypatch.setattr(adapter, 'bounded_chunk_scratch', lambda: str(tmp_path))
     monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **kw: kw)
-    local = adapter._run_owner_kaggle_readback_worker(operation='quota', owner='UnjunoOrg')
+    local = adapter._run_owner_kaggle_readback_worker(operation='quota', owner='unjunoorg')
     assert local['trusted_root'] == str(tmp_path) and local['timeout_seconds'] == 12
     monkeypatch.setattr(adapter, 'bounded_chunk_scratch', lambda: None)
     with pytest.raises(RuntimeError, match='scratch_unavailable'):
-        adapter._run_owner_kaggle_readback_worker(operation='quota', owner='UnjunoOrg')
+        adapter._run_owner_kaggle_readback_worker(operation='quota', owner='unjunoorg')
 
 
 def test_signed_readiness_reads_user_quota_but_does_not_claim_org_or_image_verified(monkeypatch, tmp_path):
@@ -394,6 +394,7 @@ def test_signed_readiness_reads_user_quota_but_does_not_claim_org_or_image_verif
         'headers': [(b'x-gpu-control-sites-signature', signature.encode())]}, receive)
     result = asyncio.run(adapter.invoke('experiment_capabilities', request))
     readiness = result['machine_state']['owner_kaggle_stage']
+    assert readiness['account'] == 'unjunoorg'
     assert sorted(calls, key=lambda item:item['operation']) == [
         {'operation': 'kernel_token', 'owner': adapter.KAGGLE_ACCOUNT},
         {'operation': 'quota', 'owner': adapter.KAGGLE_ACCOUNT}]
@@ -519,23 +520,23 @@ def test_dataset_recovery_receipt_requires_owner_plan_and_exact_dataset():
     from owner_kaggle_adapter_readback import validate_kaggle_dataset_recovery_request
     args = request_args()
     receipt = {'owner': 'owner', 'run_id': args['run_id'], 'fingerprint': args['plan_fingerprint'],
-        'commit': args['approved_plan']['commit'], 'account': 'UnjunoOrg',
-        'dataset_id': 'UnjunoOrg/gc-source-' + args['run_id'],
+        'commit': args['approved_plan']['commit'], 'account': 'unjunoorg',
+        'dataset_id': 'unjunoorg/gc-source-' + args['run_id'],
         'source_sha256': 'd' * 64, 'wheelhouse_sha256': 'e' * 64}
     args = {key: value for key, value in args.items() if key in ('run_id', 'plan_fingerprint', 'approved_plan')}
     args['kaggle_dataset_receipt'] = receipt
-    assert validate_kaggle_dataset_recovery_request('owner', args, account='UnjunoOrg')['operation'] == 'dataset_discover'
+    assert validate_kaggle_dataset_recovery_request('owner', args, account='unjunoorg')['operation'] == 'dataset_discover'
     with pytest.raises(ValueError):
-        validate_kaggle_dataset_recovery_request('other', args, account='UnjunoOrg')
-    receipt['dataset_id'] = 'UnjunoOrg/other'
+        validate_kaggle_dataset_recovery_request('other', args, account='unjunoorg')
+    receipt['dataset_id'] = 'unjunoorg/other'
     with pytest.raises(ValueError):
-        validate_kaggle_dataset_recovery_request('owner', args, account='UnjunoOrg')
+        validate_kaggle_dataset_recovery_request('owner', args, account='unjunoorg')
 
 
 def test_dataset_send_ticket_is_owner_bound_short_lived_and_single_use(monkeypatch):
     args = request_args()
     run, fingerprint, plan = args['run_id'], args['plan_fingerprint'], args['approved_plan']
-    descriptor = {'resource': 'UnjunoOrg/gc-source-' + run, 'source_sha256': 'd' * 64, 'wheelhouse_sha256': 'e' * 64}
+    descriptor = {'resource': 'unjunoorg/gc-source-' + run, 'source_sha256': 'd' * 64, 'wheelhouse_sha256': 'e' * 64}
     digest = hashlib.sha256(canonical_json_bytes({'owner': 'owner', 'run_id': run, 'fingerprint': fingerprint,
         'operation': 'kaggle_dataset_create', 'dataset_version': None, 'descriptor': descriptor})).hexdigest()
     now = int(time.time())
@@ -567,7 +568,7 @@ def test_dataset_send_ticket_is_owner_bound_short_lived_and_single_use(monkeypat
 def test_signed_dataset_ticket_route_blocks_nonce_and_new_nonce_replay(monkeypatch):
     args0 = request_args()
     run, fp, plan = args0['run_id'], args0['plan_fingerprint'], args0['approved_plan']
-    desc = {'resource': 'UnjunoOrg/gc-source-' + run, 'source_sha256': 'd' * 64, 'wheelhouse_sha256': 'e' * 64}
+    desc = {'resource': 'unjunoorg/gc-source-' + run, 'source_sha256': 'd' * 64, 'wheelhouse_sha256': 'e' * 64}
     digest = hashlib.sha256(canonical_json_bytes({'owner': 'owner', 'run_id': run, 'fingerprint': fp,
         'operation': 'kaggle_dataset_create', 'dataset_version': None, 'descriptor': desc})).hexdigest()
     now, key = int(time.time()), b'x' * 32
@@ -638,7 +639,7 @@ def test_ticket_launch_path_uses_only_dedicated_secret_and_exact_image(monkeypat
     run, fp, plan = args0['run_id'], args0['plan_fingerprint'], args0['approved_plan']
     plan.update(image_digest='im-12345678', dataset_upload_runtime_seconds=60,
                 paid_fallback_allowed=False, provider_max_cost_microusd=0)
-    desc = {'resource': 'UnjunoOrg/gc-source-' + run, 'source_sha256': 'd' * 64, 'wheelhouse_sha256': 'e' * 64}
+    desc = {'resource': 'unjunoorg/gc-source-' + run, 'source_sha256': 'd' * 64, 'wheelhouse_sha256': 'e' * 64}
     digest = hashlib.sha256(canonical_json_bytes({'owner': 'owner', 'run_id': run, 'fingerprint': fp,
         'operation': 'kaggle_dataset_create', 'dataset_version': None, 'descriptor': desc})).hexdigest()
     now = int(time.time())
@@ -669,7 +670,7 @@ def test_verify_ticket_is_owner_bound_one_shot_and_uses_read_only_secret(monkeyp
         dataset_upload_runtime_seconds=60,kernel_push_runtime_seconds=60,staging_hourly_microusd=100,
         estimated_total_sandbox_cost_microusd=32,max_cost_microusd=100,staging_max_cost_microusd=100,
         paid_fallback_allowed=False,provider_max_cost_microusd=0)
-    desc={'resource':'UnjunoOrg/gc-source-'+run,'source_sha256':'d'*64,'wheelhouse_sha256':'e'*64}
+    desc={'resource':'unjunoorg/gc-source-'+run,'source_sha256':'d'*64,'wheelhouse_sha256':'e'*64}
     digest=hashlib.sha256(canonical_json_bytes({'owner':'owner','run_id':run,'fingerprint':fp,
         'operation':'kaggle_dataset_create','dataset_version':None,'descriptor':desc})).hexdigest()
     now=int(time.time())
@@ -750,7 +751,7 @@ def test_training_environment_passes_explicit_sender_flags_without_credentials(m
 def test_kernel_ticket_binding_is_single_use_and_cannot_launch_when_not_ready(monkeypatch):
     args = request_args()
     run, fp, plan = args['run_id'], args['plan_fingerprint'], args['approved_plan']
-    desc = {'resource': 'UnjunoOrg/gc-run-' + run, 'dataset_id': 'UnjunoOrg/gc-source-' + run,
+    desc = {'resource': 'unjunoorg/gc-run-' + run, 'dataset_id': 'unjunoorg/gc-source-' + run,
             'dataset_version': 1, 'runner_sha256': 'e' * 64}
     digest = hashlib.sha256(canonical_json_bytes({'owner': 'owner', 'run_id': run, 'fingerprint': fp,
         'operation': 'kaggle_kernel_push', 'dataset_version': 1, 'descriptor': desc})).hexdigest()
@@ -801,7 +802,7 @@ def test_precreate_tombstone_fences_a_competing_sender(monkeypatch):
 def test_sender_precreate_prerequisite_failure_records_tombstone(monkeypatch, failure):
     args0=request_args();run,fp,plan=args0['run_id'],args0['plan_fingerprint'],args0['approved_plan']
     plan.update(image_digest='im-12345678')
-    desc={'resource':'UnjunoOrg/gc-source-'+run,'source_sha256':'d'*64,'wheelhouse_sha256':'e'*64}
+    desc={'resource':'unjunoorg/gc-source-'+run,'source_sha256':'d'*64,'wheelhouse_sha256':'e'*64}
     digest=hashlib.sha256(canonical_json_bytes({'owner':'owner','run_id':run,'fingerprint':fp,
         'operation':'kaggle_dataset_create','dataset_version':None,'descriptor':desc})).hexdigest()
     now=int(time.time());ticket={'owner':'owner','run_id':run,'fingerprint':fp,'binding_sha256':digest,
@@ -836,7 +837,7 @@ def test_control_sandbox_lookup_checks_bound_tags_and_never_treats_missing_as_st
         manifest_sha256='f'*64, lock_sha256='e'*64, dependencies_lock='requirements.lock', command=['python','train.py'])
     receipt={'owner':'owner','run_id':run,'fingerprint':fp,'operation':'kaggle_dataset_create','binding_sha256':'d'*64}
     args={'run_id':run,'plan_fingerprint':fp,'approved_plan':plan,'kaggle_sandbox_receipt':receipt}
-    monkeypatch.setattr(adapter,'KAGGLE_ACCOUNT','UnjunoOrg')
+    monkeypatch.setattr(adapter,'KAGGLE_ACCOUNT','unjunoorg')
     monkeypatch.setattr(adapter,'submission_store',SimpleNamespace(get=lambda _key:None))
     class Sandbox:
         object_id='sb-Abcdefgh1234'

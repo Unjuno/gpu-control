@@ -24,7 +24,7 @@ from owner_kaggle_live_readback import _DiscardOutput, download_exact_dataset, o
 from owner_kaggle_metadata import make_owner_dataset_metadata, make_owner_kaggle_metadata
 from owner_kaggle_output_readback import read_owner_kaggle_output_streamed
 from owner_kaggle_provider import verify_private_dataset
-from owner_kaggle_token_guard import DATASET_WRITE_SCOPES, KERNEL_WRITE_SCOPES
+from owner_kaggle_token_guard import DATASET_WRITE_SCOPES, KERNEL_WRITE_SCOPES, active_personal_token
 
 
 def _authorized_personal_scopes(api, owner, required=DATASET_WRITE_SCOPES):
@@ -41,8 +41,7 @@ def _authorized_personal_scopes(api, owner, required=DATASET_WRITE_SCOPES):
         with api.build_kaggle_client() as client:
             response = client.security.oauth_client.introspect_token(request)
         scope = response.scope
-        if (response.active is not True or response.username != owner or
-                type(response.exp) is not int or response.exp <= int(time.time()) or
+        if (not active_personal_token(response) or response.username != owner or
                 not isinstance(scope, str) or not 1 <= len(scope) <= 8192):
             return False
         scopes = scope.split()
@@ -66,8 +65,7 @@ def _read_only_personal_scopes(api, owner):
         request.token = config['token']
         with api.build_kaggle_client() as client:
             response = client.security.oauth_client.introspect_token(request)
-        if (response.active is not True or response.username != owner or
-                type(response.exp) is not int or response.exp <= int(time.time()) or
+        if (not active_personal_token(response) or response.username != owner or
                 not isinstance(response.scope, str) or len(response.scope) > 1024):
             return False
         scopes = response.scope.split()
