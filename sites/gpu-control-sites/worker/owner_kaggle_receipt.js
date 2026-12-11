@@ -64,6 +64,28 @@ export async function loadOwnerKaggleStatusContext(db, owner, runId, now) {
     runner_sha256: kernel.descriptor.runner_sha256 };
 }
 
+/** Resolve an unverified descriptor for future bounded full-file verification.
+ * This does not authorize an artifact read or establish checkpoint integrity. */
+export async function loadOwnerKagglePartialCheckpointContext(db, owner, runId, now) {
+  const context = await loadOwnerKaggleStatusContext(db, owner, runId, now);
+  const row = await db.prepare(`SELECT provider_observation_json, provider_result_json FROM training_plans
+    WHERE owner_id=? AND id=? AND fingerprint=?`).bind(owner, runId, context.fingerprint).first();
+  let observation;
+  try {
+    if (!row || row.provider_result_json != null || typeof row.provider_observation_json !== 'string' ||
+        row.provider_observation_json.length > 32768) throw new Error();
+    observation = JSON.parse(row.provider_observation_json);
+  } catch { throw new Error('RESULT_NOT_READY'); }
+  if (observation?.state !== 'cleanup_pending' || observation.checkpoint_state !== 'unverified' ||
+      observation.partial_result_reason !== 'CHECKPOINT_EXCEEDS_READ_LIMIT' ||
+      !Number.isSafeInteger(observation.checkpoint_reported_size_bytes) ||
+      observation.checkpoint_reported_size_bytes < 1 || observation.checkpoint_reported_size_bytes > 1024 ** 3 ||
+      typeof observation.checkpoint_reported_sha256 !== 'string' || !HEX64.test(observation.checkpoint_reported_sha256))
+    throw new Error('RESULT_NOT_READY');
+  return { ...context, descriptor: { filename: 'checkpoint.pt', size_bytes: observation.checkpoint_reported_size_bytes,
+    sha256: observation.checkpoint_reported_sha256 }, integrity: 'unverified_provider_report' };
+}
+
 export async function reserveOwnerKaggleStatus(db, now) {
   if (!Number.isSafeInteger(now) || now < 0) throw new Error('INVALID_ARGUMENTS');
   let reserved;
@@ -124,13 +146,14 @@ export async function readOwnerKaggleOutput(db, owner, runId, now, delegate) {
   try { value = await delegate({ ...context, artifact_paths: paths }); }
   catch { throw new Error('PROVIDER_READBACK_UNAVAILABLE'); }
   if (value?.state === 'cleanup_pending') {
-    const expected = ['state','provider_state','metrics','checkpoint_state','checkpoint_reported_size_bytes',
+    const expected = ['state','provider_state','metrics','checkpoint_state','checkpoint_reported_size_bytes','checkpoint_reported_sha256',
       'partial_result_reason','gpu_used','kernel_id','version','runner_sha256','binding_verified','private'];
     const metric = value.metrics;
     if (Object.keys(value).length !== expected.length || expected.some((key) => !Object.hasOwn(value,key)) ||
         value.provider_state !== 'complete' || value.checkpoint_state !== 'unverified' ||
         value.partial_result_reason !== 'CHECKPOINT_EXCEEDS_READ_LIMIT' || value.gpu_used !== null ||
         !Number.isSafeInteger(value.checkpoint_reported_size_bytes) || value.checkpoint_reported_size_bytes < 1 ||
+        typeof value.checkpoint_reported_sha256 !== 'string' || !HEX64.test(value.checkpoint_reported_sha256) ||
         value.checkpoint_reported_size_bytes > 1024 ** 3 || value.kernel_id !== `${context.account}/gc-run-${runId}` ||
         value.version !== 1 || value.runner_sha256 !== context.runner_sha256 || value.private !== true || value.binding_verified !== true ||
         !metric || typeof metric !== 'object' || Array.isArray(metric) ||
@@ -145,6 +168,7 @@ export async function readOwnerKaggleOutput(db, owner, runId, now, delegate) {
       throw new Error('PROVIDER_RESULT_INVALID');
     return {state:'cleanup_pending', provider_state:'complete', metrics:metric, checkpoint_state:'unverified',
       checkpoint_reported_size_bytes:value.checkpoint_reported_size_bytes,
+      checkpoint_reported_sha256:value.checkpoint_reported_sha256,
       partial_result_reason:'CHECKPOINT_EXCEEDS_READ_LIMIT', gpu_used:null, cleanup:'unknown'};
   }
   const keys = ['state','gpu_used','exit_code','checkpoint','metrics','artifacts','output','output_truncated',

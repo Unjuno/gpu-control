@@ -148,14 +148,15 @@ def test_checkpoint_free_output_requires_explicit_evaluation_binding():
 def test_partial_output_never_promotes_gpu_or_checkpoint_evidence():
     from owner_kaggle_readback_runner import _valid_partial_output_result
     value={'state':'cleanup_pending','provider_state':'complete','checkpoint_state':'unverified',
-      'checkpoint_reported_size_bytes':100_000_000,'partial_result_reason':'CHECKPOINT_EXCEEDS_READ_LIMIT',
+      'checkpoint_reported_size_bytes':100_000_000,'checkpoint_reported_sha256':'b'*64,'partial_result_reason':'CHECKPOINT_EXCEEDS_READ_LIMIT',
       'metrics':{'filename':'metrics.json','size_bytes':3,'sha256':SHA,'values':{'loss':0.5}},
       'gpu_used':None,'kernel_id':'example/gc-run-'+RUN,'version':1,'runner_sha256':SHA,
       'binding_verified':True,'private':True}
     common=dict(owner='example',run_id=RUN,version=1,runner_sha256=SHA)
     assert _valid_partial_output_result(value,**common) is True
     for change in ({'gpu_used':True},{'checkpoint_state':'verified'},{'provider_state':'running'},
-                   {'private':False},{'checkpoint_reported_size_bytes':True},{'checkpoint':{'sha256':SHA}}):
+                   {'private':False},{'checkpoint_reported_size_bytes':True},
+                   {'checkpoint_reported_sha256':'not-a-sha256'},{'checkpoint':{'sha256':SHA}}):
         assert _valid_partial_output_result({**value,**change},**common) is False
 
 

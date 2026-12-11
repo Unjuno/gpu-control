@@ -114,12 +114,15 @@ def _valid_output_result(value, *, owner, run_id, version, runner_sha256, artifa
 
 def _valid_partial_output_result(value, *, owner, run_id, version, runner_sha256):
     required = {'state','provider_state','metrics','checkpoint_state','checkpoint_reported_size_bytes',
+                'checkpoint_reported_sha256',
                 'partial_result_reason','gpu_used','kernel_id','version','runner_sha256','binding_verified','private'}
     if (not isinstance(value, dict) or set(value) != required or value['state'] != 'cleanup_pending' or
             value['provider_state'] != 'complete' or value['checkpoint_state'] != 'unverified' or
             value['partial_result_reason'] != 'CHECKPOINT_EXCEEDS_READ_LIMIT' or value['gpu_used'] is not None or
             type(value['checkpoint_reported_size_bytes']) is not int or
             not 1 <= value['checkpoint_reported_size_bytes'] <= 1024**3 or
+            not isinstance(value['checkpoint_reported_sha256'], str) or
+            re.fullmatch(r'[a-f0-9]{64}', value['checkpoint_reported_sha256']) is None or
             value['kernel_id'] != f'{owner}/gc-run-{run_id}' or type(value['version']) is not int or
             value['version'] != version or value['runner_sha256'] != runner_sha256 or
             value['binding_verified'] is not True or value['private'] is not True):

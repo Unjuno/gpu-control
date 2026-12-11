@@ -195,7 +195,8 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         kagglePhaseDetermined = true;
         if (kernel) {
           if (kernel.state === 'completed' && local.machine_state.state === 'cleanup_pending' &&
-              local.machine_state.partial_result_reason !== 'CHECKPOINT_EXCEEDS_READ_LIMIT' &&
+              !(local.machine_state.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT' &&
+                /^[a-f0-9]{64}$/.test(local.machine_state.checkpoint_reported_sha256 || '')) &&
               env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true') {
             kaggleOutputAttempted = true;
             remote = await readOwnerKaggleOutput(env.DB, owner, args.run_id, now,
@@ -395,14 +396,16 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     // the previous cleanup_pending observation until that result is saved;
     // otherwise a failed result write can strand the run in a terminal state.
     const cachedPartial = approvedPlan.provider === 'kaggle' && state === 'cleanup_pending' &&
-      remote?.provider_state === 'complete' && local.machine_state.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT';
+      remote?.provider_state === 'complete' && local.machine_state.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT' &&
+      /^[a-f0-9]{64}$/.test(local.machine_state.checkpoint_reported_sha256 || '');
     const partialKaggleOutput = state === 'cleanup_pending' &&
       (kaggleOutputAttempted && remote?.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT' || cachedPartial);
     const partial = cachedPartial ? local.machine_state : remote;
     if ((!kaggleOutputAttempted || partialKaggleOutput) && !await persistTrainingProviderObservation(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint, { state, observed_at: observedAt, ...(partialKaggleOutput ? {
         partial_result_reason:partial.partial_result_reason, checkpoint_state:partial.checkpoint_state,
-        checkpoint_reported_size_bytes:partial.checkpoint_reported_size_bytes, metrics:partial.metrics } : {}) },
+        checkpoint_reported_size_bytes:partial.checkpoint_reported_size_bytes,
+        checkpoint_reported_sha256:partial.checkpoint_reported_sha256, metrics:partial.metrics } : {}) },
       { requireNoKaggleKernelClaim: stageObservation, requireNoKaggleKernelOnly: datasetObservation,
         allowReplacePartial: local.machine_state.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT' })) {
       if (stageObservation || datasetObservation) {

@@ -140,6 +140,7 @@ def test_streamed_output_returns_verified_metrics_without_downloading_large_chec
     assert result['state'] == 'cleanup_pending' and result['checkpoint_state'] == 'unverified'
     assert result['metrics']['values']['loss'] == 0.5 and result['gpu_used'] is None
     assert result['checkpoint_reported_size_bytes'] == 2048 and 'checkpoint' not in result
+    assert result['checkpoint_reported_sha256'] == report['checkpoint']['sha256']
     bodies['checkpoint/metrics.json'] = b'{"loss":0.9}'
     with pytest.raises(ValueError, match='output_identity_unverified'):
         read_owner_kaggle_output_streamed(SimpleNamespace(build_kaggle_client=lambda:nullcontext(client)),

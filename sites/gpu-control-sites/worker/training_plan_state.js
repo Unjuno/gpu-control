@@ -135,13 +135,15 @@ export async function persistTrainingProviderObservation(db, owner, runId, finge
   const partial = observation.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT';
   if (partial && (observation.state !== 'cleanup_pending' || observation.checkpoint_state !== 'unverified' ||
       !Number.isSafeInteger(observation.checkpoint_reported_size_bytes) || observation.checkpoint_reported_size_bytes < 1 ||
+      typeof observation.checkpoint_reported_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(observation.checkpoint_reported_sha256) ||
       observation.checkpoint_reported_size_bytes > 1024 ** 3 || !validMetrics(observation.metrics) ||
       Object.entries(observation.metrics.values).some(([key,item]) => !/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(key) ||
         !(typeof item === 'boolean' || typeof item === 'number' && Number.isFinite(item) ||
           typeof item === 'string' && new TextEncoder().encode(item).length <= 256)))) return false;
   const json = JSON.stringify({ state: observation.state, observed_at: observation.observed_at,
     ...(partial ? { partial_result_reason:observation.partial_result_reason, checkpoint_state:'unverified',
-      checkpoint_reported_size_bytes:observation.checkpoint_reported_size_bytes, metrics:observation.metrics,
+      checkpoint_reported_size_bytes:observation.checkpoint_reported_size_bytes,
+      checkpoint_reported_sha256:observation.checkpoint_reported_sha256, metrics:observation.metrics,
       gpu_used:null, gpu_usage_evidence:'unverified' } : {}) });
   if (new TextEncoder().encode(json).length > 32768) return false;
   const saved = await db.prepare(`UPDATE training_plans SET provider_observation_json=?
