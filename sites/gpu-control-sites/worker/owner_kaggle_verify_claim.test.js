@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { claimKaggleDatasetVerification } from './owner_kaggle_verify_claim.js';
+
+function fixture() {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(`CREATE TABLE training_plans (id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,plan_json TEXT,
+    dispatch_claimed_at INTEGER,dispatch_rejection TEXT,cancelled_at INTEGER,cancel_requested_at INTEGER,
+    provider_result_json TEXT,cleanup_confirmed_at INTEGER);
+    CREATE TABLE owner_provider_operation_claims(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,
+      binding_sha256 TEXT,dataset_id TEXT,state TEXT,provider_version INTEGER);
+    CREATE TABLE owner_kaggle_sandboxes(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,
+      binding_sha256 TEXT,sandbox_id TEXT,stopped_at INTEGER,not_created_at INTEGER);
+    CREATE TABLE modal_compute_budget_reservations(run_id TEXT,source TEXT,plan_fingerprint TEXT,period_key TEXT,reserved_microusd INTEGER);
+    CREATE TABLE owner_kaggle_stage_receipts(plan_id TEXT,owner_id TEXT,fingerprint TEXT,dataset_binding_sha256 TEXT,binding_json TEXT);
+    CREATE TABLE provider_free_policies(provider TEXT,max_cost_microusd INTEGER,paid_fallback_allowed INTEGER);
+    INSERT INTO provider_free_policies VALUES ('kaggle',0,0);`);
+  sqlite.exec(readFileSync(new URL('../drizzle/0062_kaggle_dataset_verification.sql', import.meta.url),'utf8'));
+  const identity = { owner:'owner', runId:'a'.repeat(32), fingerprint:'b'.repeat(64),
+    bindingSha256:'c'.repeat(64), datasetId:`example/gc-source-${'a'.repeat(32)}`, now:100 };
+  const plan = { provider:'kaggle', execution_kind:'owner_selected_python', kaggle_owner:'example',
+    paid_fallback_allowed:false, provider_max_cost_microusd:0, staging_runtime_seconds:600,
+    dataset_upload_runtime_seconds:60, kernel_push_runtime_seconds:60, dataset_verification_runtime_seconds:300,
+    staging_hourly_microusd:100, estimated_total_sandbox_cost_microusd:32, max_cost_microusd:100,
+    staging_max_cost_microusd:100 };
+  const {owner,runId,fingerprint,bindingSha256,datasetId} = identity;
+  sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,1,NULL,NULL,NULL,NULL,NULL)').run(runId,owner,fingerprint,JSON.stringify(plan));
+  sqlite.prepare("INSERT INTO owner_provider_operation_claims VALUES(?,?,?,'kaggle_dataset_create',?,?,'sending',NULL)")
+    .run(runId,owner,fingerprint,bindingSha256,datasetId);
+  sqlite.prepare("INSERT INTO owner_kaggle_sandboxes VALUES(?,?,?,'kaggle_dataset_create',?,'sb-12345678',99,NULL)")
+    .run(runId,owner,fingerprint,bindingSha256);
+  sqlite.prepare("INSERT INTO modal_compute_budget_reservations VALUES(?,'owner_selected_training',?,'1970-01',100)").run(runId,fingerprint);
+  sqlite.prepare('INSERT INTO owner_kaggle_stage_receipts VALUES(?,?,?,?,?)')
+    .run(runId,owner,fingerprint,bindingSha256,JSON.stringify({dataset_id:datasetId}));
+  const db = { prepare(sql) { return { bind(...args) { return { async first() {
+    return sqlite.prepare(sql).get(...args) || null;
+  } }; } }; } };
+  return { sqlite, db, identity, plan };
+}
+
+test('one owner-bound verification claim survives a retry without another claim', async () => {
+  const f=fixture();
+  try {
+    assert.deepEqual(await claimKaggleDatasetVerification(f.db,f.identity),{created:true,state:'claimed'});
+    assert.deepEqual(await claimKaggleDatasetVerification(f.db,f.identity),{created:false,state:'claimed'});
+    assert.equal(await claimKaggleDatasetVerification(f.db,{...f.identity,owner:'other'}),null);
+    assert.equal(f.sqlite.prepare('SELECT count(*) n FROM owner_kaggle_dataset_verifications').get().n,1);
+  } finally { f.sqlite.close(); }
+});
+
+test('verification needs a stopped exact sender, free policy and budget including verification', async () => {
+  for (const mutation of [
+    'UPDATE owner_kaggle_sandboxes SET stopped_at=NULL',
+    "UPDATE owner_kaggle_sandboxes SET binding_sha256='" + 'd'.repeat(64) + "'",
+    'DELETE FROM modal_compute_budget_reservations',
+    "UPDATE modal_compute_budget_reservations SET period_key='1969-12'",
+    'DELETE FROM owner_kaggle_stage_receipts',
+    'UPDATE provider_free_policies SET paid_fallback_allowed=1',
+    'UPDATE training_plans SET cancel_requested_at=99',
+    "UPDATE training_plans SET plan_json=json_remove(plan_json,'$.dataset_verification_runtime_seconds')",
+    "UPDATE training_plans SET plan_json=json_set(plan_json,'$.estimated_total_sandbox_cost_microusd',23)",
+    "UPDATE training_plans SET plan_json=json_set(plan_json,'$.staging_max_cost_microusd',99)",
+  ]) {
+    const f=fixture();
+    try {
+      f.sqlite.exec(mutation);
+      assert.equal(await claimKaggleDatasetVerification(f.db,f.identity),null,mutation);
+      assert.equal(f.sqlite.prepare('SELECT count(*) n FROM owner_kaggle_dataset_verifications').get().n,0);
+    } finally { f.sqlite.close(); }
+  }
+});
