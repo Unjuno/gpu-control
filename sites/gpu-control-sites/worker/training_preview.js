@@ -7,10 +7,17 @@ import { MAP_TRAINING_MAX_COST_MICROUSD, MAP_TRAINING_MAX_RUNTIME_SECONDS,
   MAP_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
 import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
+import { inspectOwnerFreePlan } from "./free_owner_training_plan.js";
 
 /** Resolve an owner source and build the currently supported exact plan. */
 export async function previewTrainingPlan(env, owner, args, getSourceToken = async () => null) {
   if (args.provider === "kaggle" || args.provider === "huggingface_space") {
+    if (env.DB && typeof env.DB.prepare === "function") {
+      const source = args.registration_id
+        ? await getOwnedTrainingSource(env.DB, owner, args.registration_id)
+        : await findOwnedTrainingSource(env.DB, owner, args);
+      return inspectOwnerFreePlan(source, args, getSourceToken);
+    }
     return { schema_version: 2, status: "blocked", blocking_reason: "OWNER_SELECTED_PROVIDER_NOT_READY",
       human_summary: "指定された無料プロバイダーでは、所有者の任意リポジトリ実行はまだ利用できません。有料プロバイダーには切り替えていません。",
       machine_state: { provider: args.provider, paid_fallback_allowed: false }, next_allowed_actions: [] };

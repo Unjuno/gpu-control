@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { inspectOwnerFreePlan as inspectOwnerKagglePlan } from './free_owner_training_plan.js';
+
+const source = { registration_id: 'a'.repeat(32), repository: 'owner/project', commit: 'b'.repeat(40) };
+const manifest = { schema_version: 1, task: 'train', entrypoint: 'src/train.py', python_version: '3.12',
+  dependencies_lock: 'requirements.lock', gpu_profiles: ['T4', 'L4'], outputs: ['checkpoints', 'metrics.json'] };
+
+function file(path, bytes) {
+  return new Response(JSON.stringify({ type: 'file', path, size: bytes.length,
+    encoding: 'base64', content: bytes.toString('base64') }));
+}
+
+test('Kaggle candidate binds an owner source and says quota and staging price are unverified', async () => {
+  const requests = [];
+  const fetcher = async (url, options) => {
+    requests.push({ url: new URL(url), options });
+    return requests.length === 1 ? file('.gpu-control/experiment.json', Buffer.from(JSON.stringify(manifest)))
+      : file('requirements.lock', Buffer.from(`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`));
+  };
+  const result = await inspectOwnerKagglePlan(source, { runtime_seconds: 60, max_cost_microusd: 0 },
+    async () => 'private-source-token', fetcher);
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.blocking_reason, 'OWNER_SELECTED_PROVIDER_NOT_READY');
+  assert.equal(result.machine_state.execution_available, false);
+  const plan = result.machine_state.candidate_plan;
+  assert.equal(plan.commit, source.commit);
+  assert.equal(plan.repository, source.repository);
+  assert.equal(plan.runtime_seconds, 60);
+  assert.equal(plan.accelerator, 'NvidiaTeslaT4');
+  assert.equal(plan.quota_state, 'unverified');
+  assert.equal(plan.staging_and_control_cost, 'not_quoted');
+  assert.equal(plan.provider_runtime_image, 'provider_managed_unpinned');
+  assert.equal(plan.paid_fallback_allowed, false);
+  assert.ok(requests.every(({ url }) => url.searchParams.get('ref') === source.commit));
+  assert.ok(requests.every(({ options }) => options.headers.authorization === 'Bearer private-source-token'));
+  assert.equal(JSON.stringify(result).includes('private-source-token'), false);
+  assert.equal(result.next_allowed_actions.includes('training_submit'), false);
+});
+
+test('candidate rejects missing source lock and nonzero GPU cost', async () => {
+  const failLock = async (url) => new URL(url).pathname.endsWith('requirements.lock')
+    ? new Response('', { status: 404 }) : file('.gpu-control/experiment.json', Buffer.from(JSON.stringify(manifest)));
+  const missing = await inspectOwnerKagglePlan(source, {}, async () => null, failLock);
+  assert.equal(missing.blocking_reason, 'TRAINING_MANIFEST_OR_LOCK_INVALID');
+  assert.equal(missing.machine_state.source_readiness.ready, false);
+  assert.equal('candidate_plan' in missing.machine_state, false);
+  const valid = async (url) => new URL(url).pathname.endsWith('requirements.lock')
+    ? file('requirements.lock', Buffer.from(`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`))
+    : file('.gpu-control/experiment.json', Buffer.from(JSON.stringify(manifest)));
+  assert.equal((await inspectOwnerKagglePlan(source, { max_cost_microusd: 1 }, async () => null, valid))
+    .blocking_reason, 'FREE_PROVIDER_PLAN_INVALID');
+});
+
+test('credential or provider errors are not copied into the response', async () => {
+  const result = await inspectOwnerKagglePlan(source, {}, async () => { throw new Error('secret-marker'); });
+  assert.equal(result.blocking_reason, 'TRAINING_GITHUB_LOOKUP_FAILED');
+  assert.equal(JSON.stringify(result).includes('secret-marker'), false);
+});
+
+test('ZeroGPU candidate permits evaluation without a checkpoint output and rejects training', async () => {
+  const fetchFor = (task) => async (url) => new URL(url).pathname.endsWith('requirements.lock')
+    ? file('requirements.lock', Buffer.from(`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`))
+    : file('.gpu-control/experiment.json', Buffer.from(JSON.stringify({ ...manifest, task, outputs: ['metrics.json'] })));
+  const result = await inspectOwnerKagglePlan(source, { provider: 'huggingface_space' }, async () => null, fetchFor('evaluate'));
+  assert.equal(result.blocking_reason, 'OWNER_SELECTED_PROVIDER_NOT_READY');
+  assert.equal(result.machine_state.source_readiness.ready, true);
+  assert.equal(result.machine_state.candidate_plan.task, 'evaluate');
+  assert.equal(result.machine_state.candidate_plan.accelerator, 'ZeroGPU');
+  assert.equal(result.machine_state.candidate_plan.gpu, 'provider_dynamic');
+  assert.equal(result.machine_state.candidate_plan.quota_state, 'unverified');
+  assert.equal(result.machine_state.paid_fallback_allowed, false);
+  const trainingManifest = async (url) => new URL(url).pathname.endsWith('requirements.lock')
+    ? file('requirements.lock', Buffer.from(`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`))
+    : file('.gpu-control/experiment.json', Buffer.from(JSON.stringify(manifest)));
+  assert.equal((await inspectOwnerKagglePlan(source, { provider: 'huggingface_space' }, async () => null, trainingManifest))
+    .blocking_reason, 'ZERO_GPU_EVALUATION_ONLY');
+});

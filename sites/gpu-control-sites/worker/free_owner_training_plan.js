@@ -1,0 +1,67 @@
+import { readTrainingSourceContract } from './training_contract.js';
+import { sha256Hex } from './sha256.js';
+
+const PUBLIC_SOURCE_ERRORS = new Set(['TRAINING_SOURCE_INVALID', 'TRAINING_GITHUB_RATE_LIMITED',
+  'TRAINING_EXPERIMENT_MANIFEST_NOT_FOUND', 'TRAINING_EXPERIMENT_MANIFEST_TOO_LARGE',
+  'TRAINING_EXPERIMENT_MANIFEST_INVALID', 'TRAINING_GITHUB_RESPONSE_INVALID', 'TRAINING_SOURCE_FILE_INVALID']);
+
+/** Inspect immutable owner-selected inputs for the forthcoming free-provider lanes.
+ * This builds a candidate only; it does not authorize, quote or start a job. */
+export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchImpl = fetch) {
+  const provider = args.provider ?? 'kaggle';
+  if (!['kaggle', 'huggingface_space'].includes(provider)) throw new Error('INVALID_ARGUMENTS');
+  let contract;
+  try {
+    const token = await getSourceToken(source.repository);
+    contract = await readTrainingSourceContract(source.repository, source.commit, fetchImpl, token);
+  } catch (error) {
+    return { schema_version: 2, status: 'blocked',
+      human_summary: '固定commitの実験manifestと依存lockを確認できません。実験は開始していません。',
+      machine_state: { provider, repository: source.repository, commit: source.commit,
+        paid_fallback_allowed: false, execution_available: false }, next_allowed_actions: [],
+      blocking_reason: PUBLIC_SOURCE_ERRORS.has(error?.message)
+        ? error.message : 'TRAINING_GITHUB_LOOKUP_FAILED' };
+  }
+  const { bytes: _lockBytes, ...dependencyLock } = contract.dependency_lock;
+  const missing = contract.source_readiness.missing.filter((key) =>
+    !(provider === 'huggingface_space' && contract.manifest.task === 'evaluate' && key === 'checkpoint_output'));
+  const sourceReadiness = { ...contract.source_readiness, missing, ready: missing.length === 0,
+    checkpoint_output_required: !(provider === 'huggingface_space' && contract.manifest.task === 'evaluate') };
+  const common = { provider, repository: source.repository, commit: source.commit,
+    registration_id: source.registration_id, manifest: contract.manifest,
+    manifest_sha256: contract.manifest_sha256, dependency_lock: dependencyLock,
+    source_readiness: sourceReadiness, paid_fallback_allowed: false, execution_available: false };
+  if (!sourceReadiness.ready) return { schema_version: 2, status: 'blocked',
+    human_summary: '固定commitは確認しましたが、実験manifestまたは依存lockに不足があります。',
+    machine_state: common, next_allowed_actions: [], blocking_reason: 'TRAINING_MANIFEST_OR_LOCK_INVALID' };
+  if (provider === 'huggingface_space' && contract.manifest.task !== 'evaluate') return {
+    schema_version: 2, status: 'blocked', human_summary: 'ZeroGPU候補は短時間の評価用です。学習へ切り替えていません。',
+    machine_state: common, next_allowed_actions: [], blocking_reason: 'ZERO_GPU_EVALUATION_ONLY' };
+  const runtime = args.runtime_seconds ?? (provider === 'kaggle' ? 300 : 60);
+  if (!Number.isSafeInteger(runtime) || runtime < 1 || runtime > 3000 ||
+      args.max_cost_microusd !== undefined && args.max_cost_microusd !== 0) {
+    return { schema_version: 2, status: 'blocked',
+      human_summary: '無料GPU候補は無料枠のみで、指定した時間またはGPU費用条件を受け付けられません。',
+      machine_state: common, next_allowed_actions: [], blocking_reason: 'FREE_PROVIDER_PLAN_INVALID' };
+  }
+  const profile = contract.manifest.gpu_profiles.includes('T4') ? 'T4' : 'L4';
+  const executionSpecId = (await sha256Hex(`${source.registration_id}:${contract.manifest_sha256}:${dependencyLock.sha256}`)).slice(0, 32);
+  if (args.execution_spec_id !== undefined && args.execution_spec_id !== executionSpecId) {
+    return { schema_version: 2, status: 'blocked', human_summary: '固定commitの実験設定が指定と一致しません。',
+      machine_state: common, next_allowed_actions: [], blocking_reason: 'TRAINING_CONFIGURATION_NOT_FOUND' };
+  }
+  return { schema_version: 2, status: 'blocked',
+    human_summary: '固定commitからmanifestと依存lockを読みました。実行ファイルの存在、GPU互換性、quota、投入経路は未確認のため実行できません。準備・制御処理には別料金が生じ得ます。',
+    machine_state: { ...common, candidate_plan: { execution_kind: 'owner_selected_python',
+      execution_spec_id: executionSpecId, repository: source.repository, commit: source.commit,
+      manifest_sha256: contract.manifest_sha256, dependencies_lock: contract.manifest.dependencies_lock,
+      lock_sha256: dependencyLock.sha256, entrypoint: contract.manifest.entrypoint, entrypoint_presence: 'unverified',
+      task: contract.manifest.task, python_version: contract.manifest.python_version,
+      gpu: provider === 'kaggle' ? profile : 'provider_dynamic',
+      accelerator: provider === 'kaggle' ? (profile === 'T4' ? 'NvidiaTeslaT4' : 'NvidiaL4') : 'ZeroGPU', runtime_seconds: runtime,
+      requested_gpu_cost_ceiling_microusd: 0, quota_state: 'unverified', paid_fallback_allowed: false,
+      gpu_compatibility: 'unverified', runtime_eligibility: 'unverified',
+      staging_and_control_cost: 'not_quoted', provider_runtime_image: 'provider_managed_unpinned' } },
+    next_allowed_actions: [], blocking_reason: 'OWNER_SELECTED_PROVIDER_NOT_READY' };
+}
+

@@ -144,7 +144,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       });
       assert.equal(freeRequest.status, "blocked");
       assert.equal(freeRequest.machine_state.provider, provider);
-      assert.equal(freeRequest.blocking_reason, "OWNER_SELECTED_PROVIDER_NOT_READY");
+      assert.equal(freeRequest.blocking_reason, "TRAINING_GITHUB_LOOKUP_FAILED");
     }
     assert.equal(db.prepare("SELECT count(*) AS count FROM training_plans").get().count, plansBeforeFreeRequest);
     const configured = { ...args, dataset: "papers", run_name: "map44m-first", steps: 100 };
@@ -264,6 +264,22 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
         entry.options.headers.authorization === "Bearer single-repo-token"));
       assert.ok(requests.some((entry) => entry.url.pathname === "/installation/repositories" &&
         entry.options.headers.authorization === "Bearer listing-token"));
+      const kaggleCandidate = await call("selected-owner", "training_prepare", {
+        registration_id: selectedRepo.machine_state.registration_id, provider: "kaggle", runtime_seconds: 60, max_cost_microusd: 0 });
+      assert.equal(kaggleCandidate.blocking_reason, "OWNER_SELECTED_PROVIDER_NOT_READY");
+      assert.equal(kaggleCandidate.machine_state.candidate_plan.commit, "d".repeat(40));
+      assert.equal(kaggleCandidate.machine_state.candidate_plan.entrypoint, "src/train.py");
+      assert.equal(kaggleCandidate.machine_state.candidate_plan.staging_and_control_cost, "not_quoted");
+      assert.equal(JSON.stringify(kaggleCandidate).includes("single-repo-token"), false);
+      assert.equal(kaggleCandidate.next_allowed_actions.includes("training_submit"), false);
+      const zeroGpuCandidate = await call("selected-owner", "training_prepare", {
+        registration_id: selectedRepo.machine_state.registration_id, provider: "huggingface_space" });
+      assert.equal(zeroGpuCandidate.blocking_reason, "ZERO_GPU_EVALUATION_ONLY");
+      assert.equal(zeroGpuCandidate.machine_state.paid_fallback_allowed, false);
+      assert.equal(JSON.stringify(zeroGpuCandidate).includes("single-repo-token"), false);
+      assert.equal((await call("other-owner", "training_preview", {
+        registration_id: selectedRepo.machine_state.registration_id, provider: "kaggle" })).error,
+        "SITE_USER_NOT_AUTHORIZED");
       const inspection = await call("selected-owner", "training_inspect",
         { registration_id: selectedRepo.machine_state.registration_id });
       assert.equal(inspection.blocking_reason, "CUSTOM_TRAINING_RUNTIME_NOT_CONNECTED");
