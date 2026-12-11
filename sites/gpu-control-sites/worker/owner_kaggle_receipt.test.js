@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { sha256Hex } from './sha256.js';
+import { dispatchOwnerProviderOperation, ownerProviderBindingDigest } from './owner_provider_dispatch.js';
+import { loadOwnerKaggleChunkContext, readOwnerKaggleChunk } from './owner_kaggle_receipt.js';
+import { handleTrainingTool } from './training_tools.js';
+
+async function setup(checkpointPath = 'checkpoint/checkpoint.pt') {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(`CREATE TABLE training_plans (id TEXT PRIMARY KEY, owner_id TEXT, fingerprint TEXT,
+    plan_json TEXT, dispatch_claimed_at INTEGER, dispatch_rejection TEXT, cancelled_at INTEGER,
+    cancel_requested_at INTEGER, cleanup_confirmed_at INTEGER, provider_result_json TEXT,
+    expires_at INTEGER, provider_observation_json TEXT);
+    CREATE TABLE training_authorizations (plan_id TEXT, owner_id TEXT, fingerprint TEXT,
+      authorization_id TEXT, authorization_source TEXT, authorization_reference TEXT, decision_record_id TEXT,
+      authorized_by TEXT, control_plane_sha TEXT, target_repository TEXT, target_sha TEXT, image_digest TEXT,
+      provider TEXT, provider_resource_id TEXT, gpu_count INTEGER, runtime_seconds INTEGER, max_cost_microusd INTEGER,
+      authorized_at INTEGER, expires_at INTEGER, consumed_at INTEGER);`);
+  for (const file of ['0053_owner_provider_operation_claims.sql', '0054_owner_provider_descriptors.sql'])
+    sqlite.exec(readFileSync(new URL(`../drizzle/${file}`, import.meta.url), 'utf8'));
+  const runId = 'a'.repeat(32), owner = 'owner';
+  const plan = { provider: 'kaggle', execution_kind: 'owner_selected_python', kaggle_owner: 'example',
+    accelerator: 'NvidiaTeslaT4', commit: 'c'.repeat(40),
+    manifest: { outputs: ['metrics.json', checkpointPath, 'artifacts/report.txt'] } };
+  const planJson = JSON.stringify(plan), fingerprint = await sha256Hex(JSON.stringify([owner, planJson]));
+  const checkpoint = { filename: 'checkpoint.pt', size_bytes: 3, sha256: 'd'.repeat(64) };
+  const artifact = { path: 'artifacts/report.txt', artifact_id: await sha256Hex('artifacts/report.txt'),
+    size_bytes: 4, sha256: 'e'.repeat(64) };
+  const result = { state: 'succeeded', gpu_used: true, checkpoint, artifacts: [artifact] };
+  sqlite.prepare(`INSERT INTO training_plans (id,owner_id,fingerprint,plan_json,dispatch_claimed_at,
+    cleanup_confirmed_at,provider_result_json,expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(runId, owner, fingerprint, planJson, 1, 10, JSON.stringify(result), 2000000000);
+  const db = { prepare(sql) { return { bind(...args) { return { async first() {
+    return sqlite.prepare(sql).get(...args) || null;
+  } }; } }; } };
+  const dataset = { owner, runId, fingerprint, operation: 'kaggle_dataset_create', datasetVersion: null,
+    datasetId: `example/gc-source-${runId}`, now: 100 };
+  const source = { resource: dataset.datasetId, source_sha256: 'f'.repeat(64), wheelhouse_sha256: '1'.repeat(64) };
+  dataset.bindingSha256 = await ownerProviderBindingDigest(dataset, source);
+  await dispatchOwnerProviderOperation(db, dataset, source, async () => ({ state: 'verified',
+    dataset_id: source.resource, private: true, status: 'ready', version: 1, binding_verified: true,
+    source_sha256: source.source_sha256, wheelhouse_sha256: source.wheelhouse_sha256 }));
+  const kernel = { ...dataset, operation: 'kaggle_kernel_push', datasetVersion: 1 };
+  const descriptor = { resource: `example/gc-run-${runId}`, dataset_id: dataset.datasetId,
+    dataset_version: 1, runner_sha256: '2'.repeat(64) };
+  kernel.bindingSha256 = await ownerProviderBindingDigest(kernel, descriptor);
+  await dispatchOwnerProviderOperation(db, kernel, descriptor, async () => ({ state: 'submitted',
+    kernel_id: descriptor.resource, dataset_id: descriptor.dataset_id, runner_sha256: descriptor.runner_sha256,
+    version: 1, private: true, binding_verified: true }));
+  return { sqlite, db, owner, runId, fingerprint, checkpoint, artifact, plan, result };
+}
+
+test('resolves only recorded owner checkpoint and declared artifact against exact kernel', async () => {
+  const f = await setup();
+  try {
+    const checkpoint = await loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, 'checkpoint', 200);
+    assert.deepEqual(checkpoint.descriptor, f.checkpoint);
+    assert.equal(checkpoint.runner_sha256, '2'.repeat(64));
+    assert.equal(checkpoint.account, 'example');
+    const artifact = await loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, f.artifact.artifact_id, 200);
+    assert.deepEqual(artifact.descriptor, f.artifact);
+    await assert.rejects(loadOwnerKaggleChunkContext(f.db, 'other', f.runId, 'checkpoint', 200), /RUN_NOT_FOUND/);
+    await assert.rejects(loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, '0'.repeat(64), 200), /ARTIFACT_NOT_AVAILABLE/);
+  } finally { f.sqlite.close(); }
+});
+
+test('accepts other safe manifest checkpoint paths under the existing contract', async () => {
+  const f = await setup('outputs/checkpoints/latest.pt');
+  try {
+    const context = await loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, 'checkpoint', 200);
+    assert.deepEqual(context.descriptor, f.checkpoint);
+  } finally { f.sqlite.close(); }
+});
+
+test('refuses unconfirmed cleanup, missing GPU evidence and modified plan', async () => {
+  const f = await setup();
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET cleanup_confirmed_at=NULL').run();
+    await assert.rejects(loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, 'checkpoint', 200), /RESULT_NOT_READY/);
+    f.sqlite.prepare('UPDATE training_plans SET cleanup_confirmed_at=10, provider_result_json=?')
+      .run(JSON.stringify({ ...f.result, gpu_used: false }));
+    await assert.rejects(loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, 'checkpoint', 200), /RESULT_NOT_READY/);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=?, plan_json=?')
+      .run(JSON.stringify(f.result), JSON.stringify({ ...f.plan, commit: '0'.repeat(40) }));
+    await assert.rejects(loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, 'checkpoint', 200), /TRAINING_PLAN_INVALID/);
+  } finally { f.sqlite.close(); }
+});
+
+test('delegates only the owner-bound saved receipt and validates the returned range', async () => {
+  const f = await setup();
+  try {
+    let called = 0;
+    const delegate = async (context, range) => {
+      called++;
+      assert.deepEqual(context.descriptor, f.checkpoint);
+      assert.equal(context.fingerprint, f.fingerprint);
+      assert.deepEqual(range, { offset: 0, max_bytes: 3 });
+      return { state: 'succeeded', kernel_id: `example/gc-run-${f.runId}`, version: 1,
+        runner_sha256: '2'.repeat(64), private: true, binding_verified: true,
+        chunk: { offset: 0, next_offset: 3, eof: true, data: 'YWJj', size_bytes: 3,
+          sha256: f.checkpoint.sha256, integrity: 'unverified_until_full_file_sha256_matches' } };
+    };
+    const chunk = await readOwnerKaggleChunk(f.db, f.owner, f.runId, 'checkpoint', 0, 3, 200, delegate);
+    assert.equal(chunk.data, 'YWJj');
+    await assert.rejects(readOwnerKaggleChunk(f.db, 'other', f.runId, 'checkpoint', 0, 3, 200, delegate), /RUN_NOT_FOUND/);
+    assert.equal(called, 1);
+    await assert.rejects(readOwnerKaggleChunk(f.db, f.owner, f.runId, 'checkpoint', 0, 3, 200,
+      async (...args) => ({ ...await delegate(...args), runner_sha256: '0'.repeat(64) })), /PROVIDER_RESULT_INVALID/);
+  } finally { f.sqlite.close(); }
+});
+
+test('permits a bound partial checkpoint after cleanup, but no failed-run artifact', async () => {
+  const f = await setup();
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=?')
+      .run(JSON.stringify({ ...f.result, state: 'failed', gpu_used: false, failure_code: 'TRAINING_RUNTIME_LIMIT' }));
+    assert.deepEqual((await loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, 'checkpoint', 200)).descriptor, f.checkpoint);
+    await assert.rejects(loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, f.artifact.artifact_id, 200),
+      /ARTIFACT_NOT_AVAILABLE/);
+  } finally { f.sqlite.close(); }
+});
+
+test('rejects provider data that does not match the saved chunk receipt', async () => {
+  const f = await setup();
+  try {
+    const base = { state: 'succeeded', kernel_id: `example/gc-run-${f.runId}`, version: 1,
+      runner_sha256: '2'.repeat(64), private: true, binding_verified: true,
+      chunk: { offset: 0, next_offset: 3, eof: true, data: 'YWJj', size_bytes: 3,
+        sha256: f.checkpoint.sha256, integrity: 'unverified_until_full_file_sha256_matches' } };
+    for (const change of [{ data: 'YWJjAA==' }, { data: 'YWJj=' }, { offset: 1 },
+      { sha256: '0'.repeat(64) }, { integrity: 'verified' }, { eof: false }]) {
+      await assert.rejects(readOwnerKaggleChunk(f.db, f.owner, f.runId, 'checkpoint', 0, 3, 200,
+        async () => ({ ...base, chunk: { ...base.chunk, ...change } })), /PROVIDER_RESULT_INVALID/);
+    }
+  } finally { f.sqlite.close(); }
+});
+
+test('existing training checkpoint tool delegates only its saved Kaggle receipt', async () => {
+  const f = await setup();
+  try {
+    let calls = 0;
+    const services = { env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
+      delegate: async (_env, owner, name, args) => {
+        calls++;
+        assert.equal(owner, f.owner);
+        assert.equal(name, 'training_checkpoint');
+        assert.equal(args.run_id, f.runId);
+        assert.deepEqual(args.kaggle_receipt.descriptor, f.checkpoint);
+        assert.equal(args.kaggle_receipt.fingerprint, f.fingerprint);
+        return { state: 'succeeded', kernel_id: `example/gc-run-${f.runId}`, version: 1,
+          runner_sha256: '2'.repeat(64), private: true, binding_verified: true,
+          chunk: { offset: 0, next_offset: 3, eof: true, data: 'YWJj', size_bytes: 3,
+            sha256: f.checkpoint.sha256, integrity: 'unverified_until_full_file_sha256_matches' } };
+      } };
+    const result = await handleTrainingTool('training_checkpoint',
+      { run_id: f.runId, offset: 0, max_bytes: 3, kaggle_receipt: { owner: 'attacker' } }, services);
+    assert.equal(result.machine_state.data, 'YWJj');
+    assert.equal(result.machine_state.integrity, 'unverified_until_full_file_sha256_matches');
+    assert.equal(calls, 1);
+    await assert.rejects(handleTrainingTool('training_checkpoint', { run_id: f.runId, offset: 0, max_bytes: 3 },
+      { ...services, owner: 'other' }), /RUN_NOT_FOUND/);
+    assert.equal(calls, 1);
+  } finally { f.sqlite.close(); }
+});
+
+test('existing training artifact tool uses the saved declared artifact, never caller metadata', async () => {
+  const f = await setup();
+  try {
+    const services = { env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
+      delegate: async (_env, _owner, name, args) => {
+        assert.equal(name, 'training_artifact');
+        assert.deepEqual(args.kaggle_receipt.descriptor, f.artifact);
+        return { state: 'succeeded', kernel_id: `example/gc-run-${f.runId}`, version: 1,
+          runner_sha256: '2'.repeat(64), private: true, binding_verified: true,
+          chunk: { offset: 0, next_offset: 4, eof: true, data: 'dGVzdA==', size_bytes: 4,
+            sha256: f.artifact.sha256, artifact_id: f.artifact.artifact_id, path: f.artifact.path,
+            integrity: 'unverified_until_full_file_sha256_matches' } };
+      } };
+    const response = await handleTrainingTool('training_artifact', { run_id: f.runId,
+      artifact_id: f.artifact.artifact_id, offset: 0, max_bytes: 4,
+      kaggle_receipt: { descriptor: { path: 'artifacts/forged.txt' } } }, services);
+    assert.equal(response.machine_state.data, 'dGVzdA==');
+    assert.equal(response.machine_state.path, f.artifact.path);
+  } finally { f.sqlite.close(); }
+});

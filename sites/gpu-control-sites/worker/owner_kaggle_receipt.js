@@ -1,0 +1,133 @@
+// Read-only context assembly. This is not an MCP route or provider transport.
+// The caller must authenticate owner and sign its delegation to a trusted,
+// disposable readback worker. Never accept a descriptor or provider URL from
+// the MCP caller; the selected descriptor comes only from the saved run.
+import { sha256Hex } from './sha256.js';
+import { RECOVERABLE_CHECKPOINT_FAILURES } from './training_plan_state.js';
+import { restoreOwnerProviderOperation } from './owner_provider_dispatch.js';
+import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from './artifact_transfer_policy.js';
+
+const HEX32 = /^[a-f0-9]{32}$/;
+const HEX40 = /^[a-f0-9]{40}$/;
+const HEX64 = /^[a-f0-9]{64}$/;
+const ACCOUNT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$/;
+const ACCELERATORS = new Set(['NvidiaTeslaT4', 'NvidiaL4', 'NvidiaL4X1']);
+
+function validPath(value) {
+  return typeof value === 'string' && value.length <= 240 && value.startsWith('artifacts/') &&
+    value.split('/').every((part) => part && part !== '.' && part !== '..' && /^[A-Za-z0-9_.-]+$/.test(part));
+}
+
+function validCheckpointPath(value) {
+  return typeof value === 'string' && value.length <= 240 &&
+    /(^|\/)(checkpoint|checkpoints)(\/|$)/i.test(value) &&
+    value.split('/').every((part) => part && part !== '.' && part !== '..' && /^[A-Za-z0-9_.-]+$/.test(part));
+}
+
+function checkpointDescriptor(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || value.filename !== 'checkpoint.pt' ||
+      !Number.isSafeInteger(value.size_bytes) || value.size_bytes < 1 || value.size_bytes > 1024 ** 3 ||
+      typeof value.sha256 !== 'string' || !HEX64.test(value.sha256)) return null;
+  return { filename: 'checkpoint.pt', size_bytes: value.size_bytes, sha256: value.sha256 };
+}
+
+export async function loadOwnerKaggleChunkContext(db, owner, runId, selection, now) {
+  if (typeof owner !== 'string' || owner.length < 1 || owner.length > 256 ||
+      typeof runId !== 'string' || !HEX32.test(runId) ||
+      typeof selection !== 'string' || selection !== 'checkpoint' && !HEX64.test(selection) ||
+      !Number.isSafeInteger(now) || now < 0) throw new Error('INVALID_ARGUMENTS');
+  const row = await db.prepare(`SELECT fingerprint, plan_json, provider_result_json, dispatch_claimed_at,
+      dispatch_rejection, cleanup_confirmed_at FROM training_plans WHERE owner_id=? AND id=?`)
+    .bind(owner, runId).first();
+  if (!row) throw new Error('RUN_NOT_FOUND');
+  if (row.dispatch_claimed_at == null || row.dispatch_rejection != null ||
+      !Number.isSafeInteger(row.cleanup_confirmed_at) || row.cleanup_confirmed_at < 1 ||
+      typeof row.provider_result_json !== 'string' || row.provider_result_json.length > 65536) {
+    throw new Error('RESULT_NOT_READY');
+  }
+  let plan, result;
+  try {
+    if (typeof row.plan_json !== 'string' || row.plan_json.length > 65536 ||
+        !HEX64.test(row.fingerprint) || await sha256Hex(JSON.stringify([owner, row.plan_json])) !== row.fingerprint)
+      throw new Error();
+    plan = JSON.parse(row.plan_json);
+  } catch { throw new Error('TRAINING_PLAN_INVALID'); }
+  try { result = JSON.parse(row.provider_result_json); } catch { throw new Error('RESULT_NOT_READY'); }
+  if (!plan || plan.provider !== 'kaggle' || plan.execution_kind !== 'owner_selected_python' ||
+      typeof plan.commit !== 'string' || !HEX40.test(plan.commit) ||
+      typeof plan.kaggle_owner !== 'string' || !ACCOUNT.test(plan.kaggle_owner) ||
+      !ACCELERATORS.has(plan.accelerator) || !Array.isArray(plan.manifest?.outputs)) {
+    throw new Error('TRAINING_PLAN_INVALID');
+  }
+  const outputs = plan.manifest.outputs;
+  if (outputs.length > 16 || outputs.some((path) => typeof path !== 'string') ||
+      new Set(outputs).size !== outputs.length || !outputs.includes('metrics.json') ||
+      !outputs.some(validCheckpointPath) ||
+      outputs.some((path) => path !== 'metrics.json' && !validCheckpointPath(path) && !validPath(path))) {
+    throw new Error('TRAINING_PLAN_INVALID');
+  }
+  const artifactPaths = outputs.filter((path) => path.startsWith('artifacts/'));
+  const savedCheckpoint = checkpointDescriptor(result?.checkpoint);
+  const successful = result?.state === 'succeeded' && result.gpu_used === true;
+  const recoverable = result?.state === 'failed' && RECOVERABLE_CHECKPOINT_FAILURES.has(result.failure_code);
+  if ((!successful && !recoverable) || !savedCheckpoint) throw new Error('RESULT_NOT_READY');
+  let selected = savedCheckpoint;
+  if (selection !== 'checkpoint') {
+    if (!successful || !Array.isArray(result.artifacts) || result.artifacts.length > 14)
+      throw new Error('ARTIFACT_NOT_AVAILABLE');
+    const candidates = result.artifacts.filter((item) => item?.artifact_id === selection);
+    if (candidates.length !== 1) throw new Error('ARTIFACT_NOT_AVAILABLE');
+    const item = candidates[0];
+    if (!validPath(item.path) || !artifactPaths.includes(item.path) || await sha256Hex(item.path) !== selection ||
+        !Number.isSafeInteger(item.size_bytes) || item.size_bytes < 1 || item.size_bytes > 256 * 1024 ** 2 ||
+        typeof item.sha256 !== 'string' || !HEX64.test(item.sha256)) throw new Error('ARTIFACT_NOT_AVAILABLE');
+    selected = { artifact_id: selection, path: item.path, size_bytes: item.size_bytes, sha256: item.sha256 };
+  }
+  const dataset = await restoreOwnerProviderOperation(db, owner, runId, row.fingerprint, 'kaggle_dataset_create', now);
+  const kernel = await restoreOwnerProviderOperation(db, owner, runId, row.fingerprint, 'kaggle_kernel_push', now);
+  if (!dataset || !kernel || dataset.state !== 'completed' || kernel.state !== 'completed' ||
+      !Number.isSafeInteger(dataset.provider_version) || dataset.provider_version < 1 || kernel.provider_version !== 1 ||
+      kernel.descriptor.dataset_id !== dataset.descriptor.resource ||
+      kernel.descriptor.dataset_version !== dataset.provider_version ||
+      kernel.descriptor.resource !== `${plan.kaggle_owner}/gc-run-${runId}` ||
+      dataset.descriptor.resource !== `${plan.kaggle_owner}/gc-source-${runId}`) {
+    throw new Error('PROVIDER_BINDING_UNAVAILABLE');
+  }
+  return { owner, run_id: runId, fingerprint: row.fingerprint, commit: plan.commit,
+    account: plan.kaggle_owner, version: kernel.provider_version, accelerator: plan.accelerator,
+    runner_sha256: kernel.descriptor.runner_sha256, artifact_paths: artifactPaths, descriptor: selected };
+}
+
+/** Read one range using only the saved owner-bound receipt and a trusted delegate. */
+export async function readOwnerKaggleChunk(db, owner, runId, selection, offset, maxBytes, now, delegate) {
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(maxBytes) ||
+      maxBytes < 1 || maxBytes > MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES || typeof delegate !== 'function')
+    throw new Error('INVALID_ARGUMENTS');
+  const context = await loadOwnerKaggleChunkContext(db, owner, runId, selection, now);
+  const descriptor = context.descriptor;
+  if (offset >= descriptor.size_bytes) throw new Error('INVALID_ARGUMENTS');
+  const end = Math.min(offset + maxBytes, descriptor.size_bytes);
+  let response;
+  try { response = await delegate(context, { offset, max_bytes: maxBytes }); }
+  catch { throw new Error('PROVIDER_READBACK_UNAVAILABLE'); }
+  const chunk = response?.chunk;
+  const artifact = Object.hasOwn(descriptor, 'artifact_id');
+  const required = ['data', 'eof', 'integrity', 'next_offset', 'offset', 'sha256', 'size_bytes',
+    ...(artifact ? ['artifact_id', 'path'] : [])].sort().join(',');
+  if (!response || response.state !== 'succeeded' || response.kernel_id !== `${context.account}/gc-run-${runId}` ||
+      response.version !== context.version || response.runner_sha256 !== context.runner_sha256 ||
+      response.private !== true || response.binding_verified !== true || !chunk || typeof chunk !== 'object' ||
+      Array.isArray(chunk) || Object.keys(chunk).sort().join(',') !== required ||
+      chunk.offset !== offset || chunk.next_offset !== end || chunk.eof !== (end === descriptor.size_bytes) ||
+      chunk.size_bytes !== descriptor.size_bytes || chunk.sha256 !== descriptor.sha256 ||
+      chunk.integrity !== 'unverified_until_full_file_sha256_matches' ||
+      (artifact && (chunk.artifact_id !== descriptor.artifact_id || chunk.path !== descriptor.path)) ||
+      typeof chunk.data !== 'string' || chunk.data.length > 32768 || !/^[A-Za-z0-9+/]*={0,2}$/.test(chunk.data)) {
+    throw new Error('PROVIDER_RESULT_INVALID');
+  }
+  try {
+    const decoded = atob(chunk.data);
+    if (decoded.length !== end - offset || btoa(decoded) !== chunk.data) throw new Error();
+  } catch { throw new Error('PROVIDER_RESULT_INVALID'); }
+  return { ...chunk };
+}

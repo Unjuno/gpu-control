@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { advanceOwnerProviderOperation, claimOwnerProviderOperation } from '../experimental/owner_provider_claims.js';
+import { advanceOwnerProviderOperation, claimOwnerProviderOperation } from './owner_provider_claims.js';
 
 function setup() {
   const sqlite = new DatabaseSync(':memory:');

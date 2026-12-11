@@ -121,7 +121,7 @@ verified immutable version. Mounted content hashes prevent execution of
 different bytes, but they do not prove that no GPU was allocated or that the
 dataset stayed private. These gaps must be resolved or explicitly enforced by
 the deployment boundary before a live route is enabled.
-An append-only D1 migration and experimental claim functions now model one-time
+An append-only D1 migration and draft claim functions now model one-time
 dataset and kernel operations with owner/plan binding, cancellation checks,
 and a dataset-version dependency. A draft dispatcher compares verified input
 and runner hashes against its bound resource descriptor; archive and kernel
@@ -225,5 +225,8 @@ user can retrieve their contents. A draft range reader and isolated subprocess
 now implement bounded re-download against a previously verified descriptor;
 the caller must obtain that descriptor from the owner's immutable, cleanup-
 confirmed run record. The full assembled file must match the stored SHA-256.
-The range reader is not connected to the live receipt or MCP tools, and actual
-provider support for the required range response remains untested.
+The draft Sites implementation now resolves its descriptor from D1 and routes
+the existing checkpoint and artifact tools through a bound delegate. This has
+only been tested with a fake delegate: the current provider adapter still routes
+these calls to Modal training and does not yet dispatch them to the Kaggle
+reader. Actual provider support for the required range response remains untested.

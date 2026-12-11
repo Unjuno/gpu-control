@@ -8,6 +8,7 @@ import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, 
   resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";
 import { inspectTrainingSource } from "./training_inspection.js";
 import { recordCancelledStageAdmission } from "./cancelled_stage_proof.js";
+import { readOwnerKaggleChunk } from "./owner_kaggle_receipt.js";
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -17,6 +18,19 @@ const trainingTools = new Set([
 
 export function isTrainingTool(name) {
   return trainingTools.has(name);
+}
+
+async function readKaggleTrainingChunk(name, args, local, approvedPlan, { env, owner, delegate }) {
+  const selection = name === 'training_checkpoint' ? 'checkpoint' : args.artifact_id;
+  const chunk = await readOwnerKaggleChunk(env.DB, owner, args.run_id, selection,
+    args.offset, args.max_bytes, Math.floor(Date.now() / 1000), async (receipt, range) =>
+      delegate(env, owner, name, { run_id: args.run_id, plan_fingerprint: local.machine_state.plan_fingerprint,
+        approved_plan: approvedPlan, kaggle_receipt: receipt, ...range }));
+  return { schema_version: 2, status: 'ok',
+    human_summary: '成果物の一部です。全chunkを結合し、サイズとSHA-256を照合してください。',
+    machine_state: { run_id: args.run_id, ...chunk,
+      ...(name === 'training_checkpoint' ? { checkpoint_completeness: 'unknown' } : {}) },
+    next_allowed_actions: chunk.eof ? [] : [name], blocking_reason: null };
 }
 
 /** Route the owner training lifecycle behind one domain boundary. */
@@ -32,6 +46,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     }
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint);
+    if (approvedPlan.provider === 'kaggle' && approvedPlan.execution_kind === 'owner_selected_python') {
+      return readKaggleTrainingChunk(name, args, local, approvedPlan, { env, owner, delegate });
+    }
     const approvedResult = await loadApprovedTrainingResult(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint, approvedPlan);
     const remote = await delegate(env, owner, name, {
@@ -52,6 +69,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     }
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint);
+    if (approvedPlan.provider === 'kaggle' && approvedPlan.execution_kind === 'owner_selected_python') {
+      return readKaggleTrainingChunk(name, args, local, approvedPlan, { env, owner, delegate });
+    }
     const approvedResult = await loadApprovedTrainingResult(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint, approvedPlan);
     const remote = await delegate(env, owner, name, {
