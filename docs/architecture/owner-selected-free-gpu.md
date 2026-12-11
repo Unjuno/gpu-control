@@ -148,6 +148,10 @@ process receives its verified private path as `GPU_CONTROL_INPUT_CHECKPOINT`;
 Input verification, offline installation and execution share the plan's
 runtime deadline. Cooperative checks cannot interrupt a blocked system call,
 so the isolated caller must still enforce an independent hard deadline.
+An offline result verifier also parses a bounded evaluation report, rehashes
+the declared metrics, checkpoint and artifacts, and leaves GPU usage and
+cleanup unverified. The authenticated owner/run binding and private result
+transport remain the caller's responsibility; this verifier is not deployed.
 The caller must provide an isolated worker and private bounded storage. This
 source-level composition does not isolate a Space process, establish GPU use,
 enforce quota, or make the Hugging Face route executable.

@@ -1,5 +1,6 @@
 import hashlib
 import io
+import json
 import sys
 import zipfile
 
@@ -8,6 +9,7 @@ import pytest
 import owner_hf_evaluation as evaluation
 from owner_hf_source import assemble_owner_hf_inputs
 from owner_source_runner import run_owner_source
+from owner_hf_output_verify import encode_owner_hf_report, verify_owner_hf_output
 from test_owner_hf_source import fixture
 
 
@@ -200,5 +202,17 @@ def test_full_local_evaluation_installs_locked_wheel_and_reads_checkpoint(tmp_pa
         assert result['state']=='succeeded'
         assert result['metrics']['values']=={'score':42}
         assert result['checkpoint'] is None
+        report=encode_owner_hf_report(result)
+        verified=verify_owner_hf_output(output,report,plan=plan)
+        assert verified['state']=='completed_gpu_unverified'
+        assert verified['gpu_used'] is None and verified['cleanup']=='unknown'
+        assert verified['metrics']['values']=={'score':42}
+        with pytest.raises(ValueError,match='invalid_hf_output'):
+            verify_owner_hf_output(output,report,plan={**plan,'paid_fallback_allowed':True})
+        with pytest.raises(ValueError,match='invalid_output_snapshot'):
+            verify_owner_hf_output(output,json.dumps({**result,'gpu_usage_evidence':'verified'}).encode(),plan=plan)
+        (output / 'metrics.json').write_text('{"score":43}')
+        with pytest.raises(ValueError,match='output_digest_mismatch'):
+            verify_owner_hf_output(output,report,plan=plan)
     finally:
         stream.close()
