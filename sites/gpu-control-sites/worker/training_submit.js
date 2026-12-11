@@ -3,6 +3,7 @@ import { authorizeTrainingMcpSubmit, getTrainingAuthorization, supportsMcpTraini
 import { trainingRuntimeProfileFingerprint } from "./training_contract.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { claimTrainingDispatch } from "./training_dispatch_claim.js";
+import { submitOwnerKaggleStage } from "./owner_kaggle_submit.js";
 import { trainingPlanState } from "./training_plan_state.js";
 import { readModalGpuAccountEvidence } from "./modal_account_evidence.js";
 import { MAP_TRAINING_MAX_MONTHLY_MICROUSD, MAP_TRAINING_WORKSPACE_USAGE_LIMIT_USD,
@@ -33,6 +34,8 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
       blocking_reason: "TRAINING_AUTHORIZATION_NOT_CONFIGURED" };
   }
   const ownerSelected = plan.execution_kind === "owner_selected_python";
+  if (ownerSelected && plan.provider === "kaggle") return submitOwnerKaggleStage(env, owner, runId,
+    fingerprint, plan, controlPlaneSha, delegate, isConfigured, getSourceToken);
   const ownerConfig = ownerTrainingExecutionConfig(env);
   const mapConfig = mapTrainingConfiguration(env);
   {
