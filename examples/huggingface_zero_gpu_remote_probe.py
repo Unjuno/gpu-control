@@ -11,6 +11,29 @@ import sys
 SPACE = 'Unjuno/gpu-control-owner-eval'
 
 
+def _failure_category(error):
+    """Classify known SDK errors without exposing their untrusted messages."""
+    status = getattr(getattr(error, 'response', None), 'status_code', None)
+    if type(status) is int and status in {401, 403, 404, 429}:
+        return f'http_{status}'
+    if isinstance(error, TypeError):
+        return 'client_argument'
+    if isinstance(error, ValueError):
+        message = str(error)
+        if message.startswith('Could not fetch config for '):
+            return 'space_config'
+        if message.startswith('Could not fetch api info for '):
+            return 'space_api_info'
+        if message.startswith('The current space is in the invalid state: '):
+            return 'space_runtime'
+        return 'invalid_value'
+    name = type(error).__name__
+    if name in {'AuthenticationError', 'RepositoryNotFoundError', 'EntryNotFoundError',
+                'ConnectError', 'ConnectTimeout', 'ReadTimeout', 'HTTPStatusError'}:
+        return name
+    return 'other'
+
+
 def observe_filesystem_probe(get_token, client_factory):
     """Return only the fixed diagnostic fields; never return the credential."""
     stage = 'credential'
@@ -30,8 +53,9 @@ def observe_filesystem_probe(get_token, client_factory):
                 value.get('isolation_verified') is not False):
             return {'state': 'unavailable', 'isolation_verified': False, 'stage': stage}
         return {'state': value['state'], 'isolation_verified': False}
-    except BaseException:
-        return {'state': 'unavailable', 'isolation_verified': False, 'stage': stage}
+    except Exception as error:
+        return {'state': 'unavailable', 'isolation_verified': False, 'stage': stage,
+                'failure': _failure_category(error)}
 
 
 def main():

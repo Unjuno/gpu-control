@@ -38,7 +38,8 @@ def test_probe_never_copies_provider_output_or_credentials_to_results():
             raise ValueError('secret-token')
 
     result = probe.observe_filesystem_probe(lambda: 'secret-token', BadClient)
-    assert result == {'state': 'unavailable', 'isolation_verified': False, 'stage': 'request'}
+    assert result == {'state': 'unavailable', 'isolation_verified': False, 'stage': 'request',
+                      'failure': 'invalid_value'}
     assert 'secret-token' not in str(result)
 
 
@@ -49,9 +50,11 @@ def test_probe_reports_fixed_failure_stage_without_provider_error():
         raise ValueError('secret-token')
 
     assert probe.observe_filesystem_probe(fail_with_secret, object) == {
-        'state': 'unavailable', 'isolation_verified': False, 'stage': 'credential'}
+        'state': 'unavailable', 'isolation_verified': False, 'stage': 'credential',
+        'failure': 'invalid_value'}
     assert probe.observe_filesystem_probe(lambda: 'secret-token', fail_with_secret) == {
-        'state': 'unavailable', 'isolation_verified': False, 'stage': 'space_client'}
+        'state': 'unavailable', 'isolation_verified': False, 'stage': 'space_client',
+        'failure': 'invalid_value'}
 
     class InvalidResponse:
         def __init__(self, *_args, **_kwargs):
@@ -62,3 +65,13 @@ def test_probe_reports_fixed_failure_stage_without_provider_error():
 
     assert probe.observe_filesystem_probe(lambda: 'secret-token', InvalidResponse) == {
         'state': 'unavailable', 'isolation_verified': False, 'stage': 'response'}
+
+
+def test_probe_failure_categories_never_copy_private_details():
+    probe = _module()
+    assert probe._failure_category(ValueError('Could not fetch config for secret-token')) == 'space_config'
+    assert probe._failure_category(TypeError('secret-token')) == 'client_argument'
+    class HttpError(Exception):
+        response = type('Response', (), {'status_code': 403})()
+    assert probe._failure_category(HttpError('secret-token')) == 'http_403'
+    assert probe._failure_category(RuntimeError('secret-token')) == 'other'
