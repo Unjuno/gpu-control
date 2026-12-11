@@ -175,6 +175,10 @@ def stage_to_mounts(repository, commit, run_id, *, source_root="/source-store",
             wheelhouse = source_target / "wheelhouse"
             wheels = download(lock_file, wheelhouse, python_version=python_version,
                 **({'max_total_bytes': wheel_limit} if wheel_limit is not None else {}),
+                # A large Kaggle bundle may contain several GiB of pinned
+                # wheels. Give it the existing downloader's bounded maximum;
+                # the enclosing Sandbox still enforces the 600-second limit.
+                **({'timeout': 300} if wheel_limit is not None and wheel_limit > 64 * 1024**2 else {}),
                 **({'allow_empty': True, 'kaggle_runtime_packages': runtime_packages} if runtime_packages is not None else {}))
             _make_wheelhouse_readable(wheelhouse)
             binding = {"commit": staged["commit"],

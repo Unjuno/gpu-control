@@ -211,6 +211,23 @@ def test_stage_entrypoint_reconstructs_exact_argument_vector(tmp_path,monkeypatc
     assert json.loads(capsys.readouterr().out)=={'state':'fixture'}
 
 
+def test_large_kaggle_bundle_uses_bounded_longer_wheel_download(tmp_path):
+    plan,source,checkpoints,_=fixture(tmp_path)
+    def fetch(_repo, requested, target, *, source_token):
+        assert requested==plan['commit']
+        subprocess.run(['git','clone','--bare',str(tmp_path/'repo'),str(target)],check=True,capture_output=True)
+    def download(_lock,destination,*,python_version,max_total_bytes,timeout):
+        assert max_total_bytes==4*1024**3 and timeout==300
+        destination.mkdir()
+        wheel=b'locked wheel fixture'; (destination/'example-1.0-py3-none-any.whl').write_bytes(wheel)
+        return {'packages':1,'bytes':len(wheel),
+            'sha256':hashlib.sha256(hashlib.sha256(wheel).hexdigest().encode()).hexdigest()}
+    binding=stage_to_mounts(plan['repository'],plan['commit'],plan['run_id'],source_root=source,
+        checkpoint_root=checkpoints,source_token='fixture-token-'+'x'*32,fetch=fetch,download=download,
+        max_dataset_bytes=4*1024**3)
+    assert binding['commit']==plan['commit']
+
+
 def test_failed_assembly_cleans_only_this_new_stage(tmp_path):
     plan, source, checkpoints, stage = fixture(tmp_path)
     (source / 'other-owner-data').mkdir()
