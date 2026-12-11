@@ -19,7 +19,7 @@ from custom_training_plan import validate_output_paths
 from owner_kaggle_archive_verify import MAX_DATASET_ZIP_BYTES, verify_private_dataset_contents
 from owner_kaggle_chunk_readback import read_owner_kaggle_chunk, validate_chunk_binding
 from owner_kaggle_kernel_verify import verify_private_kernel_contents
-from owner_kaggle_live_readback import _DiscardOutput, download_exact_dataset, observe_private_kernel, pull_exact_kernel
+from owner_kaggle_live_readback import _DiscardOutput, download_exact_dataset, observe_private_kernel, pull_exact_kernel, verify_dataset_streamed
 from owner_kaggle_metadata import make_owner_dataset_metadata, make_owner_kaggle_metadata
 from owner_kaggle_output_readback import read_owner_kaggle_output_streamed
 from owner_kaggle_provider import verify_private_dataset
@@ -60,10 +60,11 @@ def validate_readback_args(args):
                 args.run_id is not None or args.version is not None):
             raise ValueError('invalid_readback')
         values = ()
-    elif args.operation == 'dataset':
+    elif args.operation in {'dataset', 'dataset_discover'}:
         make_owner_dataset_metadata(args.owner, args.run_id)
         values = (args.source_sha256, args.wheelhouse_sha256)
-        if type(args.version) is not int or args.version < 1:
+        if ((args.operation == 'dataset' and (type(args.version) is not int or args.version < 1)) or
+                (args.operation == 'dataset_discover' and args.version is not None)):
             raise ValueError('invalid_readback')
     elif args.operation in {'kernel', 'status', 'output', 'chunk'}:
         make_owner_kaggle_metadata(args.owner, args.run_id, args.accelerator)
@@ -106,7 +107,15 @@ def run_readback(api, args):
                 'personal_namespace_verified': personal_match,
                 'personal_scopes_verified': bool(personal_match and _authorized_personal_scopes(api, args.owner))}
     with tempfile.TemporaryDirectory(prefix='gpu-control-kaggle-readback-') as directory:
-        if args.operation == 'dataset':
+        if args.operation in {'dataset', 'dataset_discover'}:
+            if args.operation == 'dataset_discover':
+                discovered = verify_private_dataset(api, args.owner, args.run_id)
+                if discovered.get('version') != 1:
+                    raise ValueError('dataset_identity_unverified')
+                args.version = 1
+                return verify_dataset_streamed(api, owner=args.owner, run_id=args.run_id, version=1,
+                    source_sha256=args.source_sha256, wheelhouse_sha256=args.wheelhouse_sha256,
+                    deadline=time.monotonic() + 10, verify_private=lambda owner, run_id: verify_private_dataset(api, owner, run_id))
             def identity(owner, run_id):
                 return verify_private_dataset(api, owner, run_id)
             def download(ref):
@@ -181,7 +190,7 @@ def run_readback(api, args):
 def _apply_limits(operation):
     # A parent watchdog is still required: cooperative deadlines and signal
     # handling cannot guarantee interruption of every native I/O operation.
-    small = operation in {'chunk', 'status', 'quota'}
+    small = operation in {'chunk', 'status', 'quota', 'dataset_discover'}
     timeout = 15 if small else 180
     file_limit = 3 * 1024**2 if small else MAX_DATASET_ZIP_BYTES
     memory_limit = 512 * 1024**2 if small else 2 * 1024**3
@@ -193,7 +202,7 @@ def _apply_limits(operation):
 
 def main(argv=None, *, api_factory=None, apply_limits=None):
     parser = argparse.ArgumentParser(allow_abbrev=False)
-    parser.add_argument('operation', choices=('dataset', 'kernel', 'status', 'output', 'chunk', 'quota'))
+    parser.add_argument('operation', choices=('dataset', 'dataset_discover', 'kernel', 'status', 'output', 'chunk', 'quota'))
     parser.add_argument('--owner')
     parser.add_argument('--run-id')
     parser.add_argument('--version', type=int)

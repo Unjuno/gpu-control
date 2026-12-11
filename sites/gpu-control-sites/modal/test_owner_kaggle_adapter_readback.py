@@ -275,3 +275,20 @@ def test_readiness_reports_only_valid_modal_runtime_image_id(monkeypatch):
     monkeypatch.setenv('MODAL_IMAGE_ID', 'malformed')
     result = adapter._dispatch_owner_kaggle_readiness({'owner_kaggle_readiness': {'runtime_seconds': 300}})
     assert result['machine_state']['owner_kaggle_stage']['stage_image_digest'] is None
+
+
+def test_dataset_recovery_receipt_requires_owner_plan_and_exact_dataset():
+    from owner_kaggle_adapter_readback import validate_kaggle_dataset_recovery_request
+    args = request_args()
+    receipt = {'owner': 'owner', 'run_id': args['run_id'], 'fingerprint': args['plan_fingerprint'],
+        'commit': args['approved_plan']['commit'], 'account': 'UnjunoOrg',
+        'dataset_id': 'UnjunoOrg/gc-source-' + args['run_id'],
+        'source_sha256': 'd' * 64, 'wheelhouse_sha256': 'e' * 64}
+    args = {key: value for key, value in args.items() if key in ('run_id', 'plan_fingerprint', 'approved_plan')}
+    args['kaggle_dataset_receipt'] = receipt
+    assert validate_kaggle_dataset_recovery_request('owner', args, account='UnjunoOrg')['operation'] == 'dataset_discover'
+    with pytest.raises(ValueError):
+        validate_kaggle_dataset_recovery_request('other', args, account='UnjunoOrg')
+    receipt['dataset_id'] = 'UnjunoOrg/other'
+    with pytest.raises(ValueError):
+        validate_kaggle_dataset_recovery_request('owner', args, account='UnjunoOrg')

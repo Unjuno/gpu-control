@@ -187,3 +187,19 @@ def test_quota_rejects_missing_account_or_run_arguments(capsys):
     assert main(['quota', '--owner', 'example', '--run-id', 'a' * 32], api_factory=lambda: calls.append(True), apply_limits=lambda: None) == 1
     assert calls == []
     assert json.loads(capsys.readouterr().out)['reason'] == 'PROVIDER_READBACK_FAILED'
+
+
+def test_dataset_discovery_requires_first_private_version_and_verifies_content(monkeypatch):
+    args = SimpleNamespace(operation='dataset_discover', owner='example', run_id='a' * 32, version=None,
+        source_sha256='b' * 64, wheelhouse_sha256='c' * 64)
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.verify_private_dataset',
+        lambda *_: {'version': 1, 'private': True, 'status': 'ready'})
+    seen = []
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.verify_dataset_streamed',
+        lambda _api, **kw: seen.append(kw) or {'state': 'verified'})
+    assert run_readback(object(), args) == {'state': 'verified'}
+    assert seen[0]['version'] == 1 and seen[0]['source_sha256'] == 'b' * 64
+    args.version = None
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.verify_private_dataset', lambda *_: {'version': 2})
+    with pytest.raises(ValueError):
+        run_readback(object(), args)

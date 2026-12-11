@@ -144,3 +144,46 @@ def test_pinned_sdk_sends_exact_kernel_version_to_provider(monkeypatch, tmp_path
                         ('pull', 'example', 'gc-run-' + RUN, 'v1'),
                         ('status', 'example', 'gc-run-' + RUN, 'v1'),
                         ('dataset', 'example', 'gc-source-' + RUN, 2)]
+
+
+def test_streamed_dataset_verifies_large_file_without_disk_and_rejects_changed_or_external_url():
+    import hashlib
+    import time
+    from contextlib import nullcontext
+    from owner_kaggle_live_readback import verify_dataset_streamed
+    source = b'source-content'
+    wheel = b'w' * (4 * 1024 * 1024)
+    source_hash = hashlib.sha256(source).hexdigest()
+    wheel_hash = hashlib.sha256(hashlib.sha256(wheel).hexdigest().encode('ascii')).hexdigest()
+    files = [SimpleNamespace(name='source.zip', url='https://storage.googleapis.com/example/source', total_bytes=len(source)),
+             SimpleNamespace(name='example-1-py3-none-any.whl', url='https://storage.googleapis.com/example/wheel', total_bytes=len(wheel))]
+    result = SimpleNamespace(dataset_files=files, next_page_token='', error_message='')
+    api = SimpleNamespace(build_kaggle_client=lambda: nullcontext(SimpleNamespace(datasets=SimpleNamespace(
+        dataset_api_client=SimpleNamespace(list_dataset_files=lambda req: result)))))
+    calls = []
+    class Response:
+        status_code = 200
+        def __init__(self, data): self.data, self.headers = data, {'Content-Length': str(len(data))}
+        def iter_content(self, chunk_size):
+            for index in range(0, len(self.data), chunk_size): yield self.data[index:index + chunk_size]
+        def close(self): pass
+    def fetch(url, **kwargs):
+        calls.append(kwargs)
+        return Response(source if url.endswith('/source') else wheel)
+    run_id = 'a' * 32
+    identity = lambda *_: {'dataset_id': 'example/gc-source-' + run_id, 'private': True, 'status': 'ready', 'version': 1}
+    def call():
+        return verify_dataset_streamed(api, owner='example', run_id=run_id, version=1,
+            source_sha256=source_hash, wheelhouse_sha256=wheel_hash, deadline=time.monotonic() + 10,
+            verify_private=identity, fetch=fetch)
+    assert call()['wheelhouse_bytes'] == len(wheel)
+    assert all(c['allow_redirects'] is False and c['stream'] is True for c in calls)
+    files[1].url = 'https://example.com/unsafe'
+    with pytest.raises(ValueError): call()
+    files[1].url = 'https://storage.googleapis.com/example/wheel'
+    files[1].total_bytes += 1
+    with pytest.raises(ValueError): call()
+    files[1].total_bytes = 64 * 1024 * 1024
+    calls.clear()
+    with pytest.raises(ValueError): call()
+    assert calls == []  # Combined transfer cap rejects before download.

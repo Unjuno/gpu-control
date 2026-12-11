@@ -129,7 +129,7 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                           source_sha256=None, wheelhouse_sha256=None,
                           runner_sha256=None, accelerator=None, artifact_paths=None,
                           descriptor=None, offset=None, max_bytes=None, timeout_seconds=None):
-    if timeout_seconds is not None and (operation not in ('chunk', 'status', 'quota') or type(timeout_seconds) is not int or
+    if timeout_seconds is not None and (operation not in ('chunk', 'status', 'quota', 'dataset_discover') or type(timeout_seconds) is not int or
                                         not 1 <= timeout_seconds <= 15):
         raise ValueError('invalid_readback')
     timeout = _TIMEOUT if timeout_seconds is None else timeout_seconds
@@ -138,10 +138,11 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                 run_id is not None or version is not None):
             raise ValueError('invalid_readback')
         hashes = ()
-    elif operation == 'dataset':
+    elif operation in ('dataset', 'dataset_discover'):
         make_owner_dataset_metadata(owner, run_id)
         hashes = (source_sha256, wheelhouse_sha256)
-        if type(version) is not int or version < 1:
+        if ((operation == 'dataset' and (type(version) is not int or version < 1)) or
+                (operation == 'dataset_discover' and version is not None)):
             raise ValueError('invalid_readback')
     elif operation in ('kernel', 'status', 'output', 'chunk'):
         make_owner_kaggle_metadata(owner, run_id, accelerator)
@@ -166,10 +167,12 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
     if operation == 'quota':
         args += ['--owner', owner]
     else:
-        args += ['--owner', owner, '--run-id', run_id, '--version', str(version)]
+        args += ['--owner', owner, '--run-id', run_id]
+        if version is not None:
+            args += ['--version', str(version)]
     if operation == 'quota':
         pass
-    elif operation == 'dataset':
+    elif operation in ('dataset', 'dataset_discover'):
         args += ['--source-sha256', source_sha256, '--wheelhouse-sha256', wheelhouse_sha256]
     else:
         args += ['--runner-sha256', runner_sha256, '--accelerator', accelerator]
@@ -271,13 +274,13 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                     return value if valid else {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
                 expected = ({'state', 'dataset_id', 'private', 'status', 'version', 'binding_verified',
                              'source_sha256', 'wheelhouse_sha256', 'wheelhouse_bytes', 'wheelhouse_packages'}
-                            if operation == 'dataset' else
+                            if operation in ('dataset', 'dataset_discover') else
                             {'state', 'kernel_id', 'version', 'dataset_id', 'runner_sha256', 'private', 'binding_verified'})
                 if (not isinstance(value, dict) or set(value) != expected or
                         value.get('private') is not True or value.get('binding_verified') is not True or
-                        type(value.get('version')) is not int or value['version'] != version):
+                        type(value.get('version')) is not int or value['version'] != (1 if operation == 'dataset_discover' else version)):
                     return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
-                if operation == 'dataset':
+                if operation in ('dataset', 'dataset_discover'):
                     if (value.get('state') != 'verified' or value.get('status') != 'ready' or
                             value.get('dataset_id') != make_owner_dataset_metadata(owner, run_id)['id'] or
                             value.get('source_sha256') != source_sha256 or value.get('wheelhouse_sha256') != wheelhouse_sha256 or

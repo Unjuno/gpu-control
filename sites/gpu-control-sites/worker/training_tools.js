@@ -10,7 +10,7 @@ import { inspectTrainingSource } from "./training_inspection.js";
 import { recordCancelledStageAdmission } from "./cancelled_stage_proof.js";
 import { readOwnerKaggleChunk, readOwnerKaggleStatus, reserveOwnerKaggleStatus } from "./owner_kaggle_receipt.js";
 import { recordOwnerKaggleStageRejection } from "./owner_kaggle_rejection.js";
-import { restoreOwnerProviderOperation } from "./owner_provider_dispatch.js";
+import { restoreOwnerProviderOperation, reconcileOwnerProviderOperation } from "./owner_provider_dispatch.js";
 import { recordOwnerKaggleStageReceipt } from "./owner_kaggle_stage_receipt.js";
 
 const trainingTools = new Set([
@@ -138,7 +138,19 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             if (!dataset) throw new Error('OWNER_PROVIDER_BINDING_INVALID');
             if (dataset.descriptor.resource !== `${approvedPlan.kaggle_owner}/gc-source-${args.run_id}`)
               throw new Error('OWNER_PROVIDER_BINDING_INVALID');
-            remote = dataset.state === 'completed' && Number.isSafeInteger(dataset.provider_version) && dataset.provider_version > 0
+            let reconciled = null;
+            if (dataset.state === 'sending') {
+              await reserveOwnerKaggleStatus(env.DB, now);
+              const receipt = { owner, run_id: args.run_id, fingerprint: local.machine_state.plan_fingerprint,
+                commit: approvedPlan.commit, account: approvedPlan.kaggle_owner,
+                dataset_id: dataset.descriptor.resource, source_sha256: dataset.descriptor.source_sha256,
+                wheelhouse_sha256: dataset.descriptor.wheelhouse_sha256 };
+              reconciled = await reconcileOwnerProviderOperation(env.DB, dataset.identity, dataset.descriptor,
+                () => delegate(env, owner, 'training_status', { run_id: args.run_id,
+                  plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
+                  kaggle_dataset_receipt: receipt }));
+            }
+            remote = (dataset.state === 'completed' && Number.isSafeInteger(dataset.provider_version) && dataset.provider_version > 0 || reconciled?.state === 'completed')
               ? { state: local.machine_state.state === 'uncertain' ? 'uncertain' : 'staging', phase: 'dataset_ready' }
               : { state: 'uncertain', phase: 'dataset_unconfirmed' };
           } else {

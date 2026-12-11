@@ -97,3 +97,26 @@ def validate_kaggle_status_request(owner, args, *, account):
         raise ValueError('invalid_kaggle_receipt')
     return {'operation': 'status', 'owner': account, 'run_id': args['run_id'], 'version': 1,
             'runner_sha256': receipt['runner_sha256'], 'accelerator': receipt['accelerator']}
+
+
+def validate_kaggle_dataset_recovery_request(owner, args, *, account):
+    if not isinstance(args, dict) or set(args) != {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_dataset_receipt'}:
+        raise ValueError('invalid_kaggle_receipt')
+    plan, receipt = args['approved_plan'], args['kaggle_dataset_receipt']
+    run_id, fingerprint = args['run_id'], args['plan_fingerprint']
+    if (not isinstance(plan, dict) or not isinstance(receipt, dict) or
+            set(receipt) != {'owner', 'run_id', 'fingerprint', 'commit', 'account', 'dataset_id', 'source_sha256', 'wheelhouse_sha256'} or
+            not isinstance(owner, str) or re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}', owner) is None or
+            not isinstance(run_id, str) or re.fullmatch(r'[a-f0-9]{32}', run_id) is None or
+            not isinstance(fingerprint, str) or re.fullmatch(r'[a-f0-9]{64}', fingerprint) is None or
+            plan.get('run_id') != run_id or plan.get('provider') != 'kaggle' or
+            plan.get('execution_kind') != 'owner_selected_python' or plan.get('kaggle_owner') != account or
+            not isinstance(plan.get('commit'), str) or re.fullmatch(r'[a-f0-9]{40}', plan['commit']) is None or
+            receipt.get('owner') != owner or receipt.get('run_id') != run_id or
+            receipt.get('fingerprint') != fingerprint or receipt.get('commit') != plan['commit'] or
+            receipt.get('account') != account or receipt.get('dataset_id') != f'{account}/gc-source-{run_id}' or
+            any(not isinstance(receipt.get(key), str) or re.fullmatch(r'[a-f0-9]{64}', receipt[key]) is None
+                for key in ('source_sha256', 'wheelhouse_sha256'))):
+        raise ValueError('invalid_kaggle_receipt')
+    return {'operation': 'dataset_discover', 'owner': account, 'run_id': run_id,
+            'source_sha256': receipt['source_sha256'], 'wheelhouse_sha256': receipt['wheelhouse_sha256']}

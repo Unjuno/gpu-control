@@ -476,11 +476,19 @@ test('verified stage binds a one-shot dataset claim and status recovers a lost r
     assert.deepEqual(await dispatchOwnerProviderOperation(f.db,identity,descriptor,send),{state:'uncertain'});
     assert.deepEqual(await dispatchOwnerProviderOperation(f.db,identity,descriptor,send),{state:'uncertain'});
     assert.equal(sends,1);
+    let reads=0;
     const status=await handleTrainingTool('training_status',{run_id:f.runId}, {env:{DB:f.db},owner:f.owner,
-      isConfigured:()=>true,delegate:async()=>assert.fail('no second provider send')});
-    assert.equal(status.machine_state.state,'uncertain');
-    assert.equal(status.machine_state.phase,'dataset_unconfirmed');
+      isConfigured:()=>true,delegate:async (_env, owner, tool, args)=>{
+        reads++; assert.equal(tool,'training_status'); assert.equal(owner,f.owner);
+        assert.equal(args.kaggle_dataset_receipt.dataset_id,binding.dataset_id);
+        assert.equal(args.kaggle_dataset_receipt.source_sha256,binding.source_sha256);
+        return {state:'verified',dataset_id:binding.dataset_id,private:true,status:'ready',version:1,
+          binding_verified:true,source_sha256:binding.source_sha256,wheelhouse_sha256:binding.wheelhouse_sha256};
+      }});
+    assert.equal(reads,1); assert.equal(sends,1);
+    assert.equal(status.machine_state.phase,'dataset_ready');
     assert.equal(status.machine_state.cleanup_state,'unknown');
+    assert.equal(f.sqlite.prepare("SELECT state FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_dataset_create'").get(f.runId).state,'completed');
   } finally {f.sqlite.close();}
 });
 
