@@ -113,9 +113,13 @@ checkpoint transfer and actual ZeroGPU execution remain unconnected.
 An offline adapter helper can now read a Modal checkpoint from the fixed
 run-owned Volume path using a signed-channel caller's saved terminal receipt,
 then stream it into the evaluation input while checking the entire digest.
-It neither authenticates that caller by itself nor dispatches a Space. Kaggle
-checkpoint transfer and a provider-enforced ZeroGPU isolation boundary remain
-unimplemented.
+It neither authenticates that caller by itself nor dispatches a Space. A
+separate offline helper can also reassemble a Kaggle checkpoint from bound
+private pages, reserve a call budget before each page, and compare its full
+digest before packaging. Its caller must provide the authenticated read-only
+worker, durable budget, private scratch quota and a hard deadline. Neither
+transfer is wired to a live Space; a provider-enforced ZeroGPU isolation
+boundary remains unimplemented.
 
 The branch includes local-only source bundle, safe extraction, run-scoped
 Kaggle metadata, mounted input digest verification and a source runner. They

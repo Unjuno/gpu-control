@@ -17,7 +17,7 @@ from custom_training_backend import CustomTrainingBackend
 from custom_training_dependencies import MAX_PACKAGES, MAX_WHEELHOUSE_BYTES
 from custom_training_plan import validate_custom_command, validate_output_paths
 from owner_source_bundle import build_owner_source_bundle
-from owner_hf_checkpoint import owned_modal_checkpoint
+from owner_hf_checkpoint import owned_kaggle_checkpoint, owned_modal_checkpoint
 
 
 def assemble_owner_hf_inputs_from_modal(*, owner, objects, wheelhouse, plan, stage_binding,
@@ -26,6 +26,18 @@ def assemble_owner_hf_inputs_from_modal(*, owner, objects, wheelhouse, plan, sta
     with owned_modal_checkpoint(owner=owner, evaluation_plan=plan, source_plan=source_plan,
                                 source_receipt=source_receipt, checkpoint_root=checkpoint_root,
                                 reload_output=reload_output) as (checkpoint, descriptor):
+        return assemble_owner_hf_inputs(objects=objects, wheelhouse=wheelhouse, plan=plan,
+            stage_binding=stage_binding, checkpoint_stream=checkpoint, checkpoint_descriptor=descriptor)
+
+
+def assemble_owner_hf_inputs_from_kaggle(*, owner, objects, wheelhouse, plan, stage_binding,
+                                         source_plan, source_receipt, account, read_page,
+                                         consume_page_budget, temporary_parent, deadline):
+    """Package a bound Kaggle checkpoint after a full independent hash check."""
+    with owned_kaggle_checkpoint(owner=owner, evaluation_plan=plan, source_plan=source_plan,
+            source_receipt=source_receipt, account=account, read_page=read_page,
+            consume_page_budget=consume_page_budget, temporary_parent=temporary_parent,
+            deadline=deadline) as (checkpoint, descriptor):
         return assemble_owner_hf_inputs(objects=objects, wheelhouse=wheelhouse, plan=plan,
             stage_binding=stage_binding, checkpoint_stream=checkpoint, checkpoint_descriptor=descriptor)
 
