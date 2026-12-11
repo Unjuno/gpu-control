@@ -1519,6 +1519,36 @@ test("prepared delegated plans answer lifecycle reads locally without contacting
   }
 });
 
+test('saved ZeroGPU result is owner-bound and readable without provider connectivity', async () => {
+  const runId='a'.repeat(32), fingerprint='b'.repeat(64), source='c'.repeat(40), image=`sha256:${'d'.repeat(64)}`;
+  const approved={provider:'huggingface_space', source_sha:source, image_digest:image};
+  const result={run_id:runId, plan_fingerprint:fingerprint, source_sha:source, image_digest:image,
+    provider:'huggingface_space', simulation:false, gpu_used:true, exit_code:0,
+    checksum:'e'.repeat(64), device:'GPU', metrics:{score:0.5}, known_cost_usd:'0', cleanup_state:'confirmed'};
+  const plan={id:runId,workload:'orbitune-zero-gpu-eval-v1',fingerprint,state:'submitted',provider_state:'succeeded',
+    approved_plan_json:JSON.stringify(approved),provider_response_json:JSON.stringify({status:'ok',
+      machine_state:{run_id:runId,state:'succeeded',cleanup_state:'confirmed',result,provider_handle:{secret:'not public'}}})};
+  const env=environment();
+  env.DB.prepare=(sql)=>({bind(...values){return {async first(){
+    if (sql.includes('FROM gateway_delegated_plans')) return values[0]==='test-owner' && values[1]===runId ? plan : null;
+    return null;
+  }};}});
+  const originalFetch=globalThis.fetch;
+  globalThis.fetch=async()=>{throw new Error('provider should not be called');};
+  try {
+    const value=await maybeDelegateRunTool(env,'test-owner','experiment_result',{run_id:runId});
+    assert.equal(value.machine_state.result_source,'saved_provider_response');
+    assert.equal(value.machine_state.provider_connection_state,'not_checked');
+    assert.equal(value.machine_state.result.metrics.score,0.5);
+    assert.equal(value.machine_state.cleanup_state,'confirmed');
+    assert.equal(JSON.stringify(value).includes('not public'),false);
+    assert.equal(await maybeDelegateRunTool(env,'another-owner','experiment_result',{run_id:runId}),null);
+    plan.provider_response_json=JSON.stringify({status:'ok',machine_state:{run_id:runId,state:'succeeded',
+      result:{...result,source_sha:'f'.repeat(40)}}});
+    await assert.rejects(maybeDelegateRunTool(env,'test-owner','experiment_result',{run_id:runId}));
+  } finally {globalThis.fetch=originalFetch;}
+});
+
 test("prepared delegated cancellation uses a durable marker compatible with the deployed state constraint", async () => {
   const runId = "6".repeat(32);
   const now = Math.floor(Date.now() / 1000);
