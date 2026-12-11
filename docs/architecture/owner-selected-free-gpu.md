@@ -135,6 +135,12 @@ version number; this guards against the earlier SDK bug in
 [Kaggle issue 1200](https://github.com/Kaggle/kaggle-cli/issues/1200). It does
 not verify real provider behavior or account access. These pieces
 are not wired to live provider calls or deployed.
+The additional forward migration stores canonical, digest-bound descriptors so
+the owner/run binding can be restored after a worker restart. Existing claims
+without a descriptor remain fenced and cannot be upgraded into a new send;
+they require separate read-only reconciliation. Deployment must avoid mixing
+old and new writers and must verify any unresolved claims before enabling this
+route. Neither experimental migration has been applied to production.
 An experimental fixed readback subprocess strips unrelated credentials and
 uses process and file limits plus a parent watchdog. A per-run disposable
 filesystem with a total quota is still required, including if its parent is

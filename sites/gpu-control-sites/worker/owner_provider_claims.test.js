@@ -10,6 +10,7 @@ function setup() {
     plan_json TEXT, dispatch_claimed_at INTEGER, dispatch_rejection TEXT, cancelled_at INTEGER,
     cancel_requested_at INTEGER)`);
   sqlite.exec(readFileSync(new URL('../drizzle/0053_owner_provider_operation_claims.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../drizzle/0054_owner_provider_descriptors.sql', import.meta.url), 'utf8'));
   const identity = { owner: 'owner', runId: 'a'.repeat(32), fingerprint: 'b'.repeat(64),
     bindingSha256: 'c'.repeat(64), operation: 'kaggle_dataset_create', datasetVersion: null,
     datasetId: `example/gc-source-${'a'.repeat(32)}`, now: 100 };

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { dispatchOwnerProviderOperation, reconcileOwnerProviderOperation, ownerProviderBindingDigest } from '../experimental/owner_provider_dispatch.js';
+import { dispatchOwnerProviderOperation, reconcileOwnerProviderOperation, ownerProviderBindingDigest, restoreOwnerProviderOperation } from '../experimental/owner_provider_dispatch.js';
 import { advanceOwnerProviderOperation, claimOwnerProviderOperation } from '../experimental/owner_provider_claims.js';
 
 function setup() {
@@ -11,6 +11,7 @@ function setup() {
     plan_json TEXT, dispatch_claimed_at INTEGER, dispatch_rejection TEXT, cancelled_at INTEGER,
     cancel_requested_at INTEGER)`);
   sqlite.exec(readFileSync(new URL('../drizzle/0053_owner_provider_operation_claims.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../drizzle/0054_owner_provider_descriptors.sql', import.meta.url), 'utf8'));
   const identity = { owner: 'owner', runId: 'a'.repeat(32), fingerprint: 'b'.repeat(64),
     bindingSha256: 'c'.repeat(64), operation: 'kaggle_dataset_create', datasetVersion: null,
     datasetId: `example/gc-source-${'a'.repeat(32)}`, now: 100 };
@@ -24,6 +25,39 @@ function setup() {
     source_sha256: 'd'.repeat(64), wheelhouse_sha256: 'e'.repeat(64) };
   return { sqlite, db, identity, descriptor };
 }
+
+test('restart restores the exact owner-bound descriptor and rejects tampering', async () => {
+  const { sqlite, db, identity, descriptor } = setup();
+  try {
+    identity.bindingSha256 = await ownerProviderBindingDigest(identity, descriptor);
+    await dispatchOwnerProviderOperation(db, identity, descriptor, async () => { throw new Error('lost'); });
+    const restored = await restoreOwnerProviderOperation(db, identity.owner, identity.runId,
+      identity.fingerprint, identity.operation, 200);
+    assert.equal(restored.state, 'sending');
+    assert.deepEqual(restored.descriptor, descriptor);
+    assert.equal(restored.identity.bindingSha256, identity.bindingSha256);
+    assert.equal(await restoreOwnerProviderOperation(db, 'other', identity.runId,
+      identity.fingerprint, identity.operation, 200), null);
+    sqlite.prepare('UPDATE owner_provider_operation_claims SET descriptor_json=?').run(
+      JSON.stringify({ ...descriptor, source_sha256: '0'.repeat(64) }));
+    await assert.rejects(restoreOwnerProviderOperation(db, identity.owner, identity.runId,
+      identity.fingerprint, identity.operation, 200), /OWNER_PROVIDER_BINDING_INVALID/);
+  } finally { sqlite.close(); }
+});
+
+test('legacy claim without a descriptor cannot be upgraded into another send', async () => {
+  const { sqlite, db, identity, descriptor } = setup();
+  try {
+    identity.bindingSha256 = await ownerProviderBindingDigest(identity, descriptor);
+    await claimOwnerProviderOperation(db, identity);
+    assert.equal(await restoreOwnerProviderOperation(db, identity.owner, identity.runId,
+      identity.fingerprint, identity.operation, 200), null);
+    let sends = 0;
+    await assert.rejects(dispatchOwnerProviderOperation(db, identity, descriptor, async () => { sends++; }),
+      /OWNER_PROVIDER_BINDING_INVALID/);
+    assert.equal(sends, 0);
+  } finally { sqlite.close(); }
+});
 
 test('lost response is observed and reconciled without a second send', async () => {
   const { sqlite, db, identity, descriptor } = setup();

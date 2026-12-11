@@ -63,7 +63,7 @@ function visibleState(state) {
 /** Reserve a send exactly once. An unknown outcome never triggers another send. */
 export async function dispatchOwnerProviderOperation(db, identity, descriptor, delegate) {
   await boundResource(identity, descriptor);
-  const claim = await claimOwnerProviderOperation(db, identity);
+  const claim = await claimOwnerProviderOperation(db, identity, canonicalJson(descriptor));
   if (!claim) return { state: 'blocked' };
   if (!claim.created) return { state: visibleState(claim.state),
     ...(claim.provider_version !== null ? { version: claim.provider_version } : {}) };
@@ -74,6 +74,34 @@ export async function dispatchOwnerProviderOperation(db, identity, descriptor, d
   if (!validObservation(identity, descriptor, response)) return { state: 'uncertain' };
   const saved = await advanceOwnerProviderOperation(db, identity, 'completed', response.version);
   return saved ? { state: 'completed', version: response.version } : { state: 'uncertain' };
+}
+
+/** Recover only the immutable, owner-scoped descriptor; this never sends. */
+export async function restoreOwnerProviderOperation(db, owner, runId, fingerprint, operation, now) {
+  if (typeof owner !== 'string' || owner.length < 1 || owner.length > 256 ||
+      typeof runId !== 'string' || !/^[a-f0-9]{32}$/.test(runId) || !isHash(fingerprint) ||
+      !['kaggle_dataset_create', 'kaggle_kernel_push'].includes(operation) ||
+      !Number.isSafeInteger(now) || now < 0) throw new Error('OWNER_PROVIDER_BINDING_INVALID');
+  const row = await db.prepare(`SELECT c.binding_sha256, c.dataset_id, c.dataset_version,
+      c.descriptor_json, c.state, c.provider_version FROM owner_provider_operation_claims c
+    JOIN training_plans p ON p.id=c.plan_id AND p.owner_id=c.owner_id AND p.fingerprint=c.fingerprint
+    WHERE c.owner_id=? AND c.plan_id=? AND c.fingerprint=? AND c.operation=?
+      AND p.dispatch_claimed_at IS NOT NULL AND json_extract(p.plan_json, '$.provider')='kaggle'
+      AND json_extract(p.plan_json, '$.execution_kind')='owner_selected_python'`)
+    .bind(owner, runId, fingerprint, operation).first();
+  if (!row || row.descriptor_json === null) return null;
+  let descriptor;
+  try {
+    if (typeof row.descriptor_json !== 'string' || row.descriptor_json.length > 2048) throw new Error();
+    descriptor = JSON.parse(row.descriptor_json);
+    if (canonicalJson(descriptor) !== row.descriptor_json) throw new Error();
+  } catch { throw new Error('OWNER_PROVIDER_BINDING_INVALID'); }
+  const identity = { owner, runId, fingerprint, operation, now, bindingSha256: row.binding_sha256,
+    datasetId: row.dataset_id, datasetVersion: row.dataset_version };
+  // Validate both the claim identity and its canonical descriptor digest.
+  if (!await getOwnerProviderOperation(db, identity)) throw new Error('OWNER_PROVIDER_BINDING_INVALID');
+  await boundResource(identity, descriptor);
+  return { identity, descriptor, state: row.state, provider_version: row.provider_version };
 }
 
 /** Recover a sending claim using read-only provider evidence, never another push. */
