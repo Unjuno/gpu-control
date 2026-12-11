@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { submitTrainingPlan } from './training_submit.js';
 import { prepareTrainingPlan } from './training_prepare.js';
-import { trainingPlanState } from './training_plan_state.js';
+import { trainingPlanState, persistTrainingTerminalResult } from './training_plan_state.js';
 import { handleTrainingTool } from './training_tools.js';
 import { sha256Hex } from './sha256.js';
 import { validTrainingToolArguments } from './training_input_contract.js';
@@ -126,6 +126,88 @@ test('a dispatched HF draft without a bound authorization cannot reach the Modal
     assert.equal(result.blocking_reason,'HF_EXECUTION_BINDING_INVALID');
     assert.equal(result.machine_state.cleanup_state,'unknown');
     assert.deepEqual(calls,[]);
+  } finally {f.close();}
+});
+
+test('a bound HF result is saved once without inventing GPU use or cleanup', async()=>{
+  const f=await fixture({task:'evaluate'}),calls=[];
+  try {
+    const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'huggingface_space',registration_id:f.plan.registration_id,
+      idempotency_key:'hf-result-binding'},async()=>null,()=>true);
+    const run=prepared.machine_state.run_id,now=Math.floor(Date.now()/1000),claimed=now-1;
+    const plan={...prepared.approved_plan,control_plane_sha:f.env.MAP_TRAINING_CONTROL_PLANE_SHA,
+      image_digest:'reviewed-image',provider_resource_id:'private-space',max_cost_microusd:100000};
+    const json=JSON.stringify(plan),fp=await sha256Hex(JSON.stringify([f.owner,json]));
+    f.sql.prepare('UPDATE training_plans SET fingerprint=?,plan_json=?,dispatch_claimed_at=? WHERE id=?').run(fp,json,claimed,run);
+    f.sql.prepare(`INSERT INTO training_authorizations(plan_id,owner_id,fingerprint,control_plane_sha,expires_at,authorized_at,
+      authorization_id,authorization_source,authorization_reference,decision_record_id,authorized_by,target_repository,target_sha,
+      image_digest,provider,provider_resource_id,gpu_count,runtime_seconds,max_cost_microusd,consumed_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(run,f.owner,fp,plan.control_plane_sha,now+300,now-2,
+        'd'.repeat(32),'chatgpt_mcp_write_confirmation','e'.repeat(64),`training-plan:${run}:${fp}`,f.owner,
+        plan.repository,plan.commit,plan.image_digest,plan.provider,plan.provider_resource_id,plan.gpu_count,plan.runtime_seconds,
+        plan.max_cost_microusd,claimed);
+    f.env.OWNER_HF_RESULT_READ_ENABLED='true';
+    const receipt={owner:f.owner,run_id:run,plan_fingerprint:fp,source_commit:plan.commit,report_sha256:'f'.repeat(64),
+      result:{state:'completed_gpu_unverified',gpu_used:null,exit_code:0,checkpoint:null,
+        metrics:{filename:'metrics.json',size_bytes:12,sha256:'a'.repeat(64),values:{score:0.5}},artifacts:[],
+        output:'',output_truncated:false,cleanup:'unknown'}};
+    const forged={...receipt.result,state:'failed',exit_code:1,execution_kind:'owner_selected_python',
+      report_sha256:receipt.report_sha256,metrics:{...receipt.result.metrics,values:{score:Infinity}}};
+    assert.equal(await persistTrainingTerminalResult(f.db,f.owner,run,fp,forged,now,
+      {allowHfEvaluation:true,expectedPlanJson:json}),false);
+    assert.equal(f.sql.prepare('SELECT provider_result_json FROM training_plans WHERE id=?').get(run).provider_result_json,null);
+    const delegate=async (_env,owner,tool,args)=>{calls.push(tool);assert.equal(owner,f.owner);
+      assert.equal(args.run_id,run);assert.equal(args.saved_plan_json,json);assert.deepEqual(args.approved_plan,{...plan,run_id:run});
+      return receipt;};
+    const race=await handleTrainingTool('training_status',{run_id:run},
+      {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (...args)=>{
+        const value=await delegate(...args);
+        f.sql.prepare('UPDATE training_plans SET plan_json=? WHERE id=?').run(JSON.stringify({...plan,commit:'9'.repeat(40)}),run);
+        return value;
+      }});
+    assert.equal(race.blocking_reason,'HF_RESULT_READBACK_UNAVAILABLE');
+    assert.equal(f.sql.prepare('SELECT provider_result_json FROM training_plans WHERE id=?').get(run).provider_result_json,null);
+    f.sql.prepare('UPDATE training_plans SET plan_json=? WHERE id=?').run(json,run);
+    const authRace=await handleTrainingTool('training_status',{run_id:run},
+      {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (...args)=>{
+        const value=await delegate(...args);
+        f.sql.prepare('UPDATE training_authorizations SET consumed_at=NULL WHERE plan_id=?').run(run);
+        return value;
+      }});
+    assert.equal(authRace.blocking_reason,'HF_RESULT_READBACK_UNAVAILABLE');
+    assert.equal(f.sql.prepare('SELECT provider_result_json FROM training_plans WHERE id=?').get(run).provider_result_json,null);
+    f.sql.prepare('UPDATE training_authorizations SET consumed_at=? WHERE plan_id=?').run(claimed,run);
+    for (const [column,value] of [['cleanup_confirmed_at',now],['dispatch_rejection','blocked']]) {
+      const raced=await handleTrainingTool('training_status',{run_id:run},
+        {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (...args)=>{
+          const result=await delegate(...args);
+          f.sql.prepare(`UPDATE training_plans SET ${column}=? WHERE id=?`).run(value,run);
+          return result;
+        }});
+      assert.equal(raced.blocking_reason,'HF_RESULT_READBACK_UNAVAILABLE');
+      assert.equal(f.sql.prepare('SELECT provider_result_json FROM training_plans WHERE id=?').get(run).provider_result_json,null);
+      f.sql.prepare(`UPDATE training_plans SET ${column}=NULL WHERE id=?`).run(run);
+    }
+    calls.length=0;
+    const response=await handleTrainingTool('training_status',{run_id:run},
+      {env:f.env,owner:f.owner,isConfigured:()=>true,delegate});
+    assert.equal(response.machine_state.state,'completed_gpu_unverified');
+    assert.equal(response.machine_state.gpu_used,null);
+    assert.equal(response.machine_state.cleanup_state,'unknown');
+    assert.deepEqual(response.next_allowed_actions,[]);
+    assert.deepEqual(calls,['training_status']);
+    const stored=f.sql.prepare('SELECT provider_result_json,cleanup_confirmed_at FROM training_plans WHERE id=?').get(run);
+    assert.equal(JSON.parse(stored.provider_result_json).report_sha256,receipt.report_sha256);
+    assert.equal(stored.cleanup_confirmed_at,null);
+    const replay=await handleTrainingTool('training_status',{run_id:run},
+      {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async()=>assert.fail('saved result must not incur another adapter read')});
+    assert.equal(replay.machine_state.state,'completed_gpu_unverified');
+    assert.equal(replay.machine_state.cleanup_state,'unknown');
+    assert.equal(f.sql.prepare('SELECT provider_result_json FROM training_plans WHERE id=?').get(run).provider_result_json,
+      stored.provider_result_json);
+    const cancelled=await handleTrainingTool('training_cancel',{run_id:run},
+      {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async()=>assert.fail('must not invoke provider')});
+    assert.equal(cancelled.blocking_reason,'PROVIDER_CANCEL_UNSUPPORTED');
   } finally {f.close();}
 });
 

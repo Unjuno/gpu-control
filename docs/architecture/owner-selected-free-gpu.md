@@ -162,6 +162,12 @@ An internal Sites context loader binds an existing dispatched run to its exact
 owner, persisted plan fingerprint and consumed matching authorization. It is
 read-only and cannot dispatch. Current non-executable HF drafts lack required
 runtime and authorization fields, so this loader does not enable them.
+The candidate Sites status handler can validate an authenticated adapter's
+bound evaluation receipt and persist the result with GPU use and cleanup
+unknown. `OWNER_HF_RESULT_READ_ENABLED` defaults off and must remain off until
+the isolated provider transport, exact-run reconciliation, cost controls and
+release gates are implemented and verified. No HF dispatch is added by this
+read path; it must never be used as proof of provider cleanup.
 The caller must provide an isolated worker and private bounded storage. This
 source-level composition does not isolate a Space process, establish GPU use,
 enforce quota, or make the Hugging Face route executable.

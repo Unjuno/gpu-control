@@ -16,6 +16,7 @@ import { recordOwnerKagglePrecreateBlock, recordOwnerKaggleSandboxIntent, record
 import { recordOwnerKaggleStageReceipt, recordOwnerKaggleStageStop } from "./owner_kaggle_stage_receipt.js";
 import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
 import { loadOwnerHfExecutionContext } from "./owner_hf_execution_context.js";
+import { validateOwnerHfResult } from "./owner_hf_result.js";
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -104,6 +105,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         if (plan.provider === 'kaggle' && plan.execution_kind === 'owner_selected_python') return {
           ...existing, status: 'blocked', human_summary: '投入済みKaggle実験の中止はこの経路ではサポートされていません。状態を確認します。',
           next_allowed_actions: ['training_status'], blocking_reason: 'PROVIDER_CANCEL_UNSUPPORTED' };
+        if (plan.provider === 'huggingface_space' && plan.execution_kind === 'owner_selected_python') return {
+          ...existing, status:'blocked', human_summary:'投入済みZeroGPU評価の中止はこの経路では未対応です。状態を確認します。',
+          next_allowed_actions:['training_status'],blocking_reason:'PROVIDER_CANCEL_UNSUPPORTED' };
       }
     }
     const local = await trainingPlanState(env, owner, args.run_id, name === "training_cancel", isConfigured);
@@ -116,13 +120,32 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     if (approvedPlan.provider === 'huggingface_space' && approvedPlan.execution_kind === 'owner_selected_python') {
       // No owner-HF provider transport is connected yet. Never send an HF
       // request to the generic Modal route or infer cleanup from its response.
-      let bound = false;
-      try { await loadOwnerHfExecutionContext(env.DB,owner,args.run_id,local.machine_state.plan_fingerprint); bound = true; }
+      let context = null;
+      try { context = await loadOwnerHfExecutionContext(env.DB,owner,args.run_id,local.machine_state.plan_fingerprint); }
       catch { /* Missing or invalid authorization remains unavailable. */ }
+      if (context && ['completed_gpu_unverified','failed'].includes(local.machine_state.state) &&
+          /^[a-f0-9]{64}$/.test(local.machine_state.report_sha256 || '')) {
+        return {...local,status:'ok',machine_state:{...local.machine_state,cleanup_state:'unknown'},
+          next_allowed_actions:[],human_summary:'保存済みの評価結果です。GPU使用とcleanupは未確認で、cleanup確認はこの経路では未対応です。'};
+      }
+      if (context && env.OWNER_HF_RESULT_READ_ENABLED === 'true') {
+        try {
+          const receipt=await delegate(env,owner,'training_status',{run_id:args.run_id,
+            plan_fingerprint:context.plan_fingerprint,approved_plan:context.approved_plan,
+            saved_plan_json:context.saved_plan_json,owner_hf_result_request:{}});
+          const result=await validateOwnerHfResult(context,receipt);
+          if (!await persistTrainingTerminalResult(env.DB,owner,args.run_id,context.plan_fingerprint,result,
+              Math.floor(Date.now()/1000),{allowHfEvaluation:true,expectedPlanJson:context.saved_plan_json}))
+            throw new Error('HF_RESULT_PERSIST_FAILED');
+          const saved=await trainingPlanState(env,owner,args.run_id,false,isConfigured);
+          return {...saved, next_allowed_actions:[],
+            human_summary:'評価結果を保存しました。GPU使用とcleanupは未確認で、cleanup確認はこの経路では未対応です。'};
+        } catch { /* Preserve the existing result and do not retry a submission. */ }
+      }
       return { ...local, status:'blocked',
-        human_summary:bound ? 'この評価のZeroGPU実行経路はまだ接続されていません。' : 'この評価の実行許可と保存済み計画の一致を確認できません。',
+        human_summary:context ? 'この評価のZeroGPU結果を確認できません。' : 'この評価の実行許可と保存済み計画の一致を確認できません。',
         machine_state:{...local.machine_state,cleanup_state:'unknown'},next_allowed_actions:['training_status'],
-        blocking_reason:bound ? 'OWNER_HF_EXECUTION_NOT_CONNECTED' : 'HF_EXECUTION_BINDING_INVALID' };
+        blocking_reason:context ? (env.OWNER_HF_RESULT_READ_ENABLED === 'true' ? 'HF_RESULT_READBACK_UNAVAILABLE' : 'OWNER_HF_EXECUTION_NOT_CONNECTED') : 'HF_EXECUTION_BINDING_INVALID' };
     }
     // A control Sandbox intent is persisted before each create call. Reconcile
     // it by deterministic name before reporting or releasing any cleanup.

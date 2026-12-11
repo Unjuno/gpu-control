@@ -4,6 +4,7 @@ import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
 import { sha256Hex } from "./sha256.js";
+import { validateOwnerHfResult } from "./owner_hf_result.js";
 
 export const RECOVERABLE_CHECKPOINT_FAILURES = new Set([
   "TRAINING_RUNTIME_LIMIT", "TRAINING_OUTPUT_INVALID", "TRAINING_METRICS_MISSING", "TRAINING_PROCESS_SIGNALED",
@@ -206,7 +207,7 @@ export async function loadApprovedTrainingResult(db, owner, runId, fingerprint, 
 const TERMINAL_TRAINING_STATES = new Set(["succeeded", "completed_gpu_unverified", "failed", "cancelled"]);
 const PERSISTED_PROVIDER_RESULT_FIELDS = ["state", "execution_kind", "exit_code", "gpu_used", "gpu", "checkpoint", "metrics",
   "artifacts", "failure_code", "output", "output_truncated", "steps", "dataset", "run_name",
-  "source_sha", "image_digest"];
+  "source_sha", "image_digest", "report_sha256"];
 
 function validDigest(value) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -250,11 +251,26 @@ async function validArtifacts(value) {
   return true;
 }
 
-export async function persistTrainingTerminalResult(db, owner, runId, fingerprint, result, now) {
+export async function persistTrainingTerminalResult(db, owner, runId, fingerprint, result, now,
+    {allowHfEvaluation=false,expectedPlanJson=null} = {}) {
   if (!result || !TERMINAL_TRAINING_STATES.has(result.state) ||
       !["confirmed", "unknown"].includes(result.cleanup)) return false;
   const mapTraining = result.execution_kind === "map_training";
   const gpuUnverified = result.state === "completed_gpu_unverified";
+  if (allowHfEvaluation === true && (!validDigest(result.report_sha256) || typeof expectedPlanJson !== 'string' ||
+      new TextEncoder().encode(expectedPlanJson).length > 65536 ||
+      await sha256Hex(JSON.stringify([owner,expectedPlanJson])) !== fingerprint)) return false;
+  if (allowHfEvaluation === true) {
+    try {
+      const plan=JSON.parse(expectedPlanJson);
+      const { execution_kind:kind,report_sha256:reportHash,...wireResult }=result;
+      if (kind !== 'owner_selected_python') return false;
+      if (wireResult.state === 'failed' && wireResult.gpu_used === undefined) wireResult.gpu_used=null;
+      await validateOwnerHfResult({owner,run_id:runId,plan_fingerprint:fingerprint,approved_plan:plan},
+        {owner,run_id:runId,plan_fingerprint:fingerprint,source_commit:plan.commit,report_sha256:reportHash,result:wireResult});
+    } catch { return false; }
+  }
+  if (result.report_sha256 !== undefined && (allowHfEvaluation !== true || !validDigest(result.report_sha256))) return false;
   if (gpuUnverified && (result.execution_kind !== "owner_selected_python" || result.gpu_used !== null ||
       result.gpu != null || result.failure_code != null)) return false;
   if (!mapTraining && result.checkpoint != null && !validCheckpoint(result.checkpoint)) return false;
@@ -296,9 +312,27 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
       cleanup_confirmed_at=COALESCE(cleanup_confirmed_at, ?)
     WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
       AND (provider_result_json IS NULL OR provider_result_json=?)
-      ${gpuUnverified ? "AND json_valid(plan_json) AND json_extract(plan_json, '$.provider')='kaggle' AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'" : ""}
+      ${gpuUnverified ? `AND json_valid(plan_json) AND json_extract(plan_json, '$.provider')='${allowHfEvaluation === true ? "huggingface_space" : "kaggle"}' AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'` : ""}
+      ${allowHfEvaluation === true ? `AND plan_json=? AND json_valid(plan_json)
+        AND dispatch_rejection IS NULL AND cleanup_confirmed_at IS NULL
+        AND json_extract(plan_json, '$.provider')='huggingface_space'
+        AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'
+        AND json_extract(plan_json, '$.manifest.task')='evaluate'
+        AND EXISTS (SELECT 1 FROM training_authorizations a WHERE a.plan_id=training_plans.id
+          AND a.owner_id=training_plans.owner_id AND a.fingerprint=training_plans.fingerprint
+          AND a.authorized_by=training_plans.owner_id
+          AND a.authorization_source IN ('site_owner_plan_confirmation','chatgpt_mcp_write_confirmation')
+          AND a.decision_record_id='training-plan:' || training_plans.id || ':' || training_plans.fingerprint
+          AND a.consumed_at=training_plans.dispatch_claimed_at AND a.authorized_at<=a.consumed_at
+          AND a.consumed_at<a.expires_at AND a.target_repository=json_extract(plan_json,'$.repository')
+          AND a.target_sha=json_extract(plan_json,'$.commit') AND a.control_plane_sha=json_extract(plan_json,'$.control_plane_sha')
+          AND a.provider=json_extract(plan_json,'$.provider') AND a.image_digest=json_extract(plan_json,'$.image_digest')
+          AND a.provider_resource_id=json_extract(plan_json,'$.provider_resource_id')
+          AND a.gpu_count=json_extract(plan_json,'$.gpu_count') AND a.runtime_seconds=json_extract(plan_json,'$.runtime_seconds')
+          AND a.max_cost_microusd=json_extract(plan_json,'$.max_cost_microusd'))` : ""}
       ${gpuUnverified && result.checkpoint == null ? "AND json_extract(plan_json, '$.manifest.task')='evaluate'" : ""}`)
-    .bind(json, result.cleanup === "confirmed" ? now : null, owner, runId, fingerprint, json).run();
+    .bind(json, result.cleanup === "confirmed" ? now : null, owner, runId, fingerprint, json,
+      ...(allowHfEvaluation === true ? [expectedPlanJson] : [])).run();
   return (saved?.meta?.changes ?? saved?.changes ?? 0) > 0;
 }
 
