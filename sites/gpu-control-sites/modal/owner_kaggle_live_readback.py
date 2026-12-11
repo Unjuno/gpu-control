@@ -9,7 +9,7 @@ import contextlib
 import os
 from pathlib import Path
 
-from owner_kaggle_metadata import make_owner_dataset_metadata, make_owner_kaggle_metadata
+from owner_kaggle_metadata import OWNER_KAGGLE_RECOVERY_MAX_BYTES, make_owner_dataset_metadata, make_owner_kaggle_metadata
 from provider_runtime.kaggle_bridge import _status_payload
 
 
@@ -144,7 +144,7 @@ def verify_dataset_streamed(api, *, owner, run_id, version, source_sha256, wheel
     wheel_bytes = sum(size for name, (_, size) in entries.items() if name != 'source.zip')
     # Bound control-plane transfer independently of the training wheel limit.
     if (not 1 <= wheel_bytes <= MAX_WHEELHOUSE_BYTES or
-            wheel_bytes + entries['source.zip'][1] > 64 * 1024 * 1024):
+            wheel_bytes + entries['source.zip'][1] > OWNER_KAGGLE_RECOVERY_MAX_BYTES):
         raise ValueError('invalid_dataset_listing')
     session = None
     if fetch is None:

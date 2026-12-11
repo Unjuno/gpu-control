@@ -1,3 +1,4 @@
+import { ownerKaggleDatasetLimit } from "./training_policy.js";
 import { readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { runpodConfigured } from "./runpod_provider.js";
 import { RUNPOD_WORKLOAD } from "./runpod_plan.js";
@@ -138,6 +139,10 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
   for (const routeId of [PROVIDER_ROUTES.kaggle.id, PROVIDER_ROUTES.huggingface_space.id]) {
     Object.assign(providerByRoute.get(routeId), { blocker: "PROVIDER_ADAPTER_NOT_CONFIGURED" });
   }
+  providerByRoute.get(PROVIDER_ROUTES.kaggle.id).owner_selected_repository = {
+    execution_available: false, dataset_limit: ownerKaggleDatasetLimit(),
+    staging_may_incur_charges: true,
+  };
   const enabledByWorkloadId = new Map([
     [WORKLOAD, available],
     [RUNPOD_WORKLOAD, runpodEnabled],

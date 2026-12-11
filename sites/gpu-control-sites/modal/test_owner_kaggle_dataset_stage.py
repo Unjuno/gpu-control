@@ -63,3 +63,15 @@ def test_pins_wheel_directory_if_path_is_replaced(tmp_path, monkeypatch):
     stage_owner_dataset(tmp_path / 'stage', 'owner', 'a' * 32, b'x', hashlib.sha256(b'x').hexdigest(),
                         wheels, digest)
     assert (tmp_path / 'stage' / name).read_bytes() == b'original'
+
+
+def test_recovery_transfer_limit_blocks_before_stage_is_saved(tmp_path, monkeypatch):
+    monkeypatch.setattr('owner_kaggle_dataset_stage.OWNER_KAGGLE_RECOVERY_MAX_BYTES', 5)
+    wheels = tmp_path / 'wheels'
+    wheels.mkdir()
+    (wheels / 'example-1-py3-none-any.whl').write_bytes(b'wheel')
+    digest = hashlib.sha256(hashlib.sha256(b'wheel').hexdigest().encode()).hexdigest()
+    stage = tmp_path / 'stage'
+    with pytest.raises(ValueError, match='wheelhouse_too_large'):
+        stage_owner_dataset(stage, 'owner', 'a' * 32, b'x', hashlib.sha256(b'x').hexdigest(), wheels, digest)
+    assert not stage.exists()

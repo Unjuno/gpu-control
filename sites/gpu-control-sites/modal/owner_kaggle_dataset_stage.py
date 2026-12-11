@@ -8,7 +8,7 @@ import stat
 from pathlib import Path
 
 from custom_training_dependencies import MAX_PACKAGES, MAX_WHEELHOUSE_BYTES
-from owner_kaggle_metadata import make_owner_dataset_metadata
+from owner_kaggle_metadata import OWNER_KAGGLE_RECOVERY_MAX_BYTES, make_owner_dataset_metadata
 from owner_source_bundle import MAX_ARCHIVE_BYTES
 
 
@@ -46,7 +46,7 @@ def stage_owner_dataset(destination, owner, run_id, archive, source_sha256, whee
                     while chunk := src.read(1024 * 1024):
                         size += len(chunk)
                         total += len(chunk)
-                        if total > MAX_WHEELHOUSE_BYTES or size > info.st_size:
+                        if total > MAX_WHEELHOUSE_BYTES or total + len(archive) > OWNER_KAGGLE_RECOVERY_MAX_BYTES or size > info.st_size:
                             raise ValueError('wheelhouse_too_large')
                         digest.update(chunk)
                         out.write(chunk)

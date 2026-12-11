@@ -1,6 +1,6 @@
 import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizationUrl } from "./training_authorization.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
-import { MAP_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
+import { MAP_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD, ownerKaggleDatasetLimit } from "./training_policy.js";
 import { ownerTrainingAdmissionEnabled, ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { previewTrainingPlan } from "./training_preview.js";
@@ -90,7 +90,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
     human_summary: hfDraft
       ? "ZeroGPU評価計画を保存しました。無料quota、秘密情報の隔離、成果物とcleanupの経路は未確認のため送信できません。準備・制御処理の費用も未確認です。"
       : kaggleDraft
-      ? "Kaggle計画を保存しました。GPU quota、アカウント権限と実行経路の確認が必要なため、まだ送信できません。準備処理には別料金が生じ得ます。"
+      ? "Kaggle計画を保存しました。sourceと依存wheelは合計64 MiBまでです。実サイズはCPU準備時に確定し、超過時は投入前に停止します。準備には費用が生じ得ます。quota・権限・実行経路が未確認のため、まだ送信できません。"
       : !admission
       ? "学習計画は保存しましたが、現在この条件の実行受付は停止中です。"
       : !gpuBudgetReady
@@ -102,7 +102,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       : mcpSubmitAuthorization
       ? "学習計画を保存しました。このMCPクライアントから送信するときに、固定commit・GPU・予算上限を1回だけ確認します。"
       : "学習計画を保存しました。送信前にauthorization_urlを開き、このplanの有料実行を確認してください。Modalへのログインは不要です。",
-    machine_state: { ...plan, executable: executableNow, run_id: existing.id,
+    machine_state: { ...plan, ...(kaggleDraft ? { dataset_limit: ownerKaggleDatasetLimit() } : {}), executable: executableNow, run_id: existing.id,
       plan_fingerprint: fingerprint, idempotency_key: key, expires_at: existing.expires_at, state,
       authorization_state: !admission || !gpuBudgetReady ? "unavailable" : authorized ? "authorized" : "required",
       ...(admission && gpuBudgetReady && providerConfigured && !authorized && state === "prepared" && !mcpSubmitAuthorization

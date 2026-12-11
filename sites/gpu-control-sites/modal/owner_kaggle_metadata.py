@@ -5,6 +5,9 @@ dataset ownership, visibility and the expected content digest at execution.
 """
 import re
 
+# Shared upload eligibility and read-only recovery transfer ceiling.
+OWNER_KAGGLE_RECOVERY_MAX_BYTES = 64 * 1024 * 1024
+
 
 def _validate_identity(owner, run_id):
     if (not isinstance(owner, str) or

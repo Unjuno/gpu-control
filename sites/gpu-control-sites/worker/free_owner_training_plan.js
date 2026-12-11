@@ -1,4 +1,5 @@
 import { readTrainingSourceContract } from './training_contract.js';
+import { ownerKaggleDatasetLimit } from './training_policy.js';
 import { sha256Hex } from './sha256.js';
 
 const PUBLIC_SOURCE_ERRORS = new Set(['TRAINING_SOURCE_INVALID', 'TRAINING_GITHUB_RATE_LIMITED',
@@ -30,7 +31,8 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
   const common = { provider, repository: source.repository, commit: source.commit,
     registration_id: source.registration_id, manifest: contract.manifest,
     manifest_sha256: contract.manifest_sha256, dependency_lock: dependencyLock,
-    source_readiness: sourceReadiness, paid_fallback_allowed: false, execution_available: false };
+    source_readiness: sourceReadiness, paid_fallback_allowed: false, execution_available: false,
+    ...(provider === 'kaggle' ? { dataset_limit: ownerKaggleDatasetLimit() } : {}) };
   if (!sourceReadiness.ready) return { schema_version: 2, status: 'blocked',
     human_summary: '固定commitは確認しましたが、実験manifestまたは依存lockに不足があります。',
     machine_state: common, next_allowed_actions: [], blocking_reason: 'TRAINING_MANIFEST_OR_LOCK_INVALID' };
@@ -51,7 +53,9 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
       machine_state: common, next_allowed_actions: [], blocking_reason: 'TRAINING_CONFIGURATION_NOT_FOUND' };
   }
   return { schema_version: 2, status: 'blocked',
-    human_summary: '固定commitからmanifestと依存lockを読みました。実行ファイルの存在、GPU互換性、quota、投入経路は未確認のため実行できません。準備・制御処理には別料金が生じ得ます。',
+    human_summary: provider === 'kaggle'
+      ? 'Kaggleのsourceと依存wheelは合計64 MiBまでです。実サイズはCPU準備時に確定し、超過時は投入前に停止します。CPU準備には費用が生じ得ます。quotaと投入経路が未確認のため実行できません。'
+      : '固定commitからmanifestと依存lockを読みました。実行ファイルの存在、GPU互換性、quota、投入経路は未確認のため実行できません。準備・制御処理には別料金が生じ得ます。',
     machine_state: { ...common, candidate_plan: { execution_kind: 'owner_selected_python',
       execution_spec_id: executionSpecId, repository: source.repository, commit: source.commit,
       manifest_sha256: contract.manifest_sha256, dependencies_lock: contract.manifest.dependencies_lock,

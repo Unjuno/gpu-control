@@ -133,6 +133,9 @@ test('Kaggle prepare saves an owner-bound fixed plan without enabling execution'
     const result=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
     assert.equal(result.machine_state.state,'prepared');
     assert.equal(result.machine_state.executable,false);
+    assert.equal(result.machine_state.dataset_limit.max_source_and_wheel_bytes,64*1024*1024);
+    assert.equal(result.machine_state.dataset_limit.actual_size,'unknown_until_cpu_staging');
+    assert.match(result.human_summary,/64 MiB/);
     assert.ok(!result.next_allowed_actions.includes('training_submit'));
     assert.equal(result.approved_plan.commit,f.plan.commit);
     assert.equal(result.approved_plan.provider_max_cost_microusd,0);

@@ -23,6 +23,9 @@ test('Kaggle candidate binds an owner source and says quota and staging price ar
   assert.equal(result.status, 'blocked');
   assert.equal(result.blocking_reason, 'OWNER_SELECTED_PROVIDER_NOT_READY');
   assert.equal(result.machine_state.execution_available, false);
+  assert.equal(result.machine_state.dataset_limit.max_source_and_wheel_bytes, 64 * 1024 * 1024);
+  assert.equal(result.machine_state.dataset_limit.actual_size, 'unknown_until_cpu_staging');
+  assert.match(result.human_summary, /64 MiB/);
   const plan = result.machine_state.candidate_plan;
   assert.equal(plan.commit, source.commit);
   assert.equal(plan.repository, source.repository);

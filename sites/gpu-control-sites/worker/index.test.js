@@ -401,6 +401,9 @@ test("capabilities exposes all provider routes and enables only configured route
     assert.equal(result.providers[1].configured, true);
     assert.equal(result.providers[1].enabled, false);
     assert.equal(result.providers[1].blocker, "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED");
+    assert.equal(result.providers[3].owner_selected_repository.execution_available, false);
+    assert.equal(result.providers[3].owner_selected_repository.dataset_limit.max_source_and_wheel_bytes, 64 * 1024 * 1024);
+    assert.equal(result.providers[3].owner_selected_repository.staging_may_incur_charges, true);
     assert.equal(result.providers[3].enabled, true);
     assert.equal(result.providers[3].blocker, null);
     assert.equal(result.providers[4].enabled, false);

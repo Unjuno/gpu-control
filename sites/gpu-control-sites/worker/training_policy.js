@@ -11,3 +11,11 @@ export const DEFAULT_MAP_EXECUTION = Object.freeze({
   run_name: "map44m",
   steps: 100000,
 });
+
+// Applies to owner-selected Kaggle dataset staging and uncertain-upload readback.
+export const OWNER_KAGGLE_DATASET_MAX_BYTES = 64 * 1024 * 1024;
+export function ownerKaggleDatasetLimit() {
+  return { max_source_and_wheel_bytes: OWNER_KAGGLE_DATASET_MAX_BYTES,
+    actual_size: 'unknown_until_cpu_staging', over_limit: 'blocked_before_dataset_upload',
+    readback_timeout_seconds: 10, readback_completion_guaranteed: false };
+}

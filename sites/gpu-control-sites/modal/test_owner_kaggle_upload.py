@@ -110,3 +110,12 @@ def test_ambiguous_upload_can_recover_without_worker_or_stage(tmp_path):
     inputs['runner'] = None
     assert upload_owner_dataset(**inputs)['state'] == 'uncertain'
     assert len(calls) == 1
+
+
+def test_legacy_stage_over_recovery_limit_is_blocked_before_send(tmp_path, monkeypatch):
+    monkeypatch.setattr('owner_kaggle_upload.OWNER_KAGGLE_RECOVERY_MAX_BYTES', 10)
+    calls = []
+    inputs = args(tmp_path, lambda argv: calls.append(argv), lambda *_: None)
+    assert upload_owner_dataset(**inputs)['state'] == 'blocked'
+    assert upload_owner_dataset(**inputs)['state'] == 'blocked'
+    assert not calls
