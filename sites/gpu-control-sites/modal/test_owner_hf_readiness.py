@@ -9,12 +9,18 @@ import provider_adapter as adapter
 from canonical_json import canonical_json_bytes
 
 
+def backend(quota_callback, name="Unjuno"):
+    api = SimpleNamespace(whoami=lambda **_: {"type": "user", "name": name})
+    return SimpleNamespace(api=api, settings=SimpleNamespace(hf_space_read_token="private-token"),
+                           quota_snapshot=quota_callback)
+
+
 def test_readiness_defaults_off_and_never_claims_execution(monkeypatch):
     monkeypatch.delenv('OWNER_HF_QUOTA_READ_ENABLED', raising=False)
     monkeypatch.setattr(adapter, '_service', lambda: pytest.fail('must not read quota'))
     state = adapter._dispatch_owner_hf_readiness({'owner_hf_readiness': {'runtime_seconds': 30}})['machine_state']['owner_hf_readiness']
     assert state == {'quota_state': 'unknown', 'quota_observation_only': True, 'provider_cost_cap_verified': False,
-                     'isolation_verified': False, 'execution_available': False}
+                     'configured_account_match': False, 'isolation_verified': False, 'execution_available': False}
 
 
 @pytest.mark.parametrize(('remaining','used','expected'), [
@@ -23,19 +29,31 @@ def test_readiness_defaults_off_and_never_claims_execution(monkeypatch):
 ])
 def test_readiness_validates_provider_snapshot(monkeypatch, remaining, used, expected):
     monkeypatch.setenv('OWNER_HF_QUOTA_READ_ENABLED', 'true')
+    monkeypatch.setenv('OWNER_HF_EXPECTED_ACCOUNT', 'Unjuno')
     quota = SimpleNamespace(remaining=remaining, overquota_used=used)
-    monkeypatch.setattr(adapter, '_service', lambda: SimpleNamespace(huggingface=SimpleNamespace(quota_snapshot=lambda: quota)))
+    monkeypatch.setattr(adapter, '_service', lambda: SimpleNamespace(huggingface=backend(lambda: quota)))
     state = adapter._dispatch_owner_hf_readiness({'owner_hf_readiness': {'runtime_seconds': 30}})['machine_state']['owner_hf_readiness']
     assert state['quota_state'] == expected
     assert state['execution_available'] is False
     assert state['provider_cost_cap_verified'] is False
 
 
+def test_mismatched_account_never_reads_quota(monkeypatch):
+    monkeypatch.setenv('OWNER_HF_QUOTA_READ_ENABLED', 'true')
+    monkeypatch.setenv('OWNER_HF_EXPECTED_ACCOUNT', 'Unjuno')
+    wrong = backend(lambda: pytest.fail('wrong account must not be queried'), name='unjunoa')
+    monkeypatch.setattr(adapter, '_service', lambda: SimpleNamespace(huggingface=wrong))
+    state = adapter._dispatch_owner_hf_readiness({'owner_hf_readiness': {'runtime_seconds': 30}})['machine_state']['owner_hf_readiness']
+    assert state['quota_state'] == 'unknown'
+    assert state['configured_account_match'] is False
+
+
 def test_readiness_does_not_expose_errors(monkeypatch):
     monkeypatch.setenv('OWNER_HF_QUOTA_READ_ENABLED', 'true')
+    monkeypatch.setenv('OWNER_HF_EXPECTED_ACCOUNT', 'Unjuno')
     def failed():
         raise RuntimeError('secret-value-must-not-escape')
-    monkeypatch.setattr(adapter, '_service', lambda: SimpleNamespace(huggingface=SimpleNamespace(quota_snapshot=failed)))
+    monkeypatch.setattr(adapter, '_service', lambda: SimpleNamespace(huggingface=backend(failed)))
     result = adapter._dispatch_owner_hf_readiness({'owner_hf_readiness': {'runtime_seconds': 30}})
     assert result['machine_state']['owner_hf_readiness']['quota_state'] == 'unknown'
     assert 'secret-value-must-not-escape' not in repr(result)
@@ -70,8 +88,9 @@ def test_signed_readiness_routes_without_creating_a_job(monkeypatch):
     monkeypatch.setattr(adapter, 'nonce_store', type('Store', (), {'put': lambda *a, **kw: True})())
     monkeypatch.setattr(adapter, 'data_volume', type('Volume', (), {'commit': lambda *_: None})())
     monkeypatch.setenv('OWNER_HF_QUOTA_READ_ENABLED', 'true')
+    monkeypatch.setenv('OWNER_HF_EXPECTED_ACCOUNT', 'Unjuno')
     quota = SimpleNamespace(remaining=60, overquota_used=0)
-    monkeypatch.setattr(adapter, '_service', lambda: SimpleNamespace(huggingface=SimpleNamespace(quota_snapshot=lambda: quota)))
+    monkeypatch.setattr(adapter, '_service', lambda: SimpleNamespace(huggingface=backend(lambda: quota)))
     async def receive():
         return {'type': 'http.request', 'body': raw, 'more_body': False}
     request = Request({'type': 'http', 'method': 'POST', 'path': '/internal/sites/v1/tools/experiment_capabilities',

@@ -1402,11 +1402,16 @@ def _dispatch_owner_hf_readiness(arguments):
             type(arguments['owner_hf_readiness']['runtime_seconds']) is not int or
             not 1 <= arguments['owner_hf_readiness']['runtime_seconds'] <= 60):
         raise ValueError('invalid_hf_readiness')
-    state = 'unknown'
-    if os.environ.get('OWNER_HF_QUOTA_READ_ENABLED') == 'true':
+    state, account_match = 'unknown', False
+    expected = os.environ.get('OWNER_HF_EXPECTED_ACCOUNT', '')
+    if (os.environ.get('OWNER_HF_QUOTA_READ_ENABLED') == 'true' and
+            re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}', expected)):
         try:
             backend = _service().huggingface
-            quota = backend.quota_snapshot() if backend is not None else None
+            identity = backend.api.whoami(token=backend.settings.hf_space_read_token) if backend is not None else None
+            account_match = (isinstance(identity, dict) and identity.get('type') == 'user' and
+                isinstance(identity.get('name'), str) and identity['name'].lower() == expected.lower())
+            quota = backend.quota_snapshot() if account_match else None
             remaining = getattr(quota, 'remaining', None)
             used = getattr(quota, 'overquota_used', None)
             if (isinstance(remaining, (int, float)) and not isinstance(remaining, bool) and
@@ -1420,6 +1425,7 @@ def _dispatch_owner_hf_readiness(arguments):
     return {'schema_version': 2, 'status': 'ok', 'human_summary': 'ZeroGPU利用枠の読み取り結果です。',
         'machine_state': {'owner_hf_readiness': {'quota_state': state,
             'quota_observation_only': True, 'provider_cost_cap_verified': False,
+            'configured_account_match': account_match,
             'isolation_verified': False, 'execution_available': False}},
         'next_allowed_actions': [], 'blocking_reason': None}
 

@@ -182,7 +182,7 @@ test('optional ZeroGPU quota preflight is bounded and never enables dispatch', a
     const input={run_id:prepared.machine_state.run_id,plan_fingerprint:prepared.machine_state.plan_fingerprint,approved_plan:prepared.approved_plan};
     const delegate=async (_env,owner,tool,args)=>{ calls.push({owner,tool,args}); return {machine_state:{owner_hf_readiness:{
       quota_state:'sufficient',quota_observation_only:true,execution_available:false,
-      provider_cost_cap_verified:false,isolation_verified:false}}}; };
+      provider_cost_cap_verified:false,configured_account_match:true,isolation_verified:false}}}; };
     const result=await submitTrainingPlan(f.env,f.owner,input,delegate,()=>true);
     assert.equal(result.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
     assert.equal(result.machine_state.quota_state,'sufficient');
@@ -192,6 +192,22 @@ test('optional ZeroGPU quota preflight is bounded and never enables dispatch', a
     assert.equal(retry.machine_state.quota_state,'unknown');
     assert.equal(calls.length,1); // shared cooldown fences repeated billable calls
     assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+  } finally {f.close();}
+});
+
+test('HF quota observation rejects another or unverified account', async()=>{
+  const f=await fixture({task:'evaluate'});
+  try {
+    const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'huggingface_space',registration_id:f.plan.registration_id,
+      idempotency_key:'hf-quota-mismatch'},async()=>null,()=>true);
+    f.env.OWNER_HF_QUOTA_PREFLIGHT_ENABLED='true';
+    const delegate=async ()=>({machine_state:{owner_hf_readiness:{quota_state:'sufficient',
+      quota_observation_only:true,execution_available:false,provider_cost_cap_verified:false,
+      configured_account_match:false,isolation_verified:false}}});
+    const result=await submitTrainingPlan(f.env,f.owner,{run_id:prepared.machine_state.run_id,
+      plan_fingerprint:prepared.machine_state.plan_fingerprint,approved_plan:prepared.approved_plan},delegate,()=>true);
+    assert.equal(result.machine_state.quota_state,'unknown');
+    assert.equal(result.machine_state.execution_available,false);
   } finally {f.close();}
 });
 

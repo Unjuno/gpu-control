@@ -176,7 +176,10 @@ An owner-bound exact-plan submit can optionally query the adapter's signed,
 read-only quota observation when both Sites `OWNER_HF_QUOTA_PREFLIGHT_ENABLED`
 and adapter `OWNER_HF_QUOTA_READ_ENABLED` are explicitly enabled. Both default
 off. The read shares the existing provider-call cooldown; adapter control
-function charges can still apply. The result is only a point-in-time observation,
+function charges can still apply. The adapter also requires a configured
+`OWNER_HF_EXPECTED_ACCOUNT` and checks the read token identity against it before
+reading quota. This configuration match is not proof of linkage to the Sites
+owner. The result is only a point-in-time observation,
 not a provider cost cap, execution authorization, isolation proof, or guarantee
 against concurrent usage. A prepared HF draft still does not advertise submit,
 and no HF execution is enabled by these flags. A matching authenticated token

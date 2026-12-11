@@ -136,7 +136,7 @@ test("explicit HF quota check is owner-scoped and default-off", async () => {
   assert.equal(response.status,200);
   const result=JSON.parse((await response.json()).result.content[0].text);
   assert.deepEqual(result.machine_state.owner_hf_quota, {quota_state:'unknown',quota_observation_only:true,
-    provider_cost_cap_verified:false,account_identity_verified:false,isolation_verified:false,execution_available:false});
+    provider_cost_cap_verified:false,account_identity_verified:false,configured_account_match:false,isolation_verified:false,execution_available:false});
   const denied=await toolCall(env, 'other-owner', 'experiment_capabilities', {check_hf_quota:true});
   assert.equal(denied.status,403);
   const invalid=await toolCall(env, 'test-owner', 'experiment_capabilities', {check_hf_quota:'true'});
