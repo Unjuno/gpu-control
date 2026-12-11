@@ -144,3 +144,28 @@ def test_checkpoint_reconciliation_is_read_only_and_binds_full_immutable_file(tm
     store.api.repo_info=lambda **kwargs:SimpleNamespace(private=True,sha=('e'*40 if kwargs.get('revision') else revision))
     with pytest.raises(RuntimeError,match='revision is not exact and private'):
         store.reconcile_checkpoint(**args)
+
+
+def test_artifact_publication_does_not_overwrite_a_concurrent_commit(tmp_path: Path) -> None:
+    checkpoint=tmp_path/'checkpoint.pt'; checkpoint.write_bytes(b'checkpoint')
+    original='a'*40; concurrent='b'*40; run='c'*32
+    class Api:
+        head=original
+        def repo_info(self, **_kwargs):
+            return SimpleNamespace(private=True,sha=self.head)
+        def file_exists(self, **kwargs):
+            assert kwargs['revision']==original
+            # Another writer creates the same path after the snapshot.
+            self.head=concurrent
+            return False
+        def upload_file(self, **kwargs):
+            assert kwargs['parent_commit']==original
+            if kwargs['parent_commit'] != self.head:
+                raise RuntimeError('concurrent commit')
+            pytest.fail('must not overwrite the concurrent artifact')
+    store=HuggingFaceArtifactStore(ProviderSettings(hf_artifact_write_token='test-only',
+        hf_artifact_repositories=('Unjuno/private-artifacts',)),api=Api(),
+        downloader=lambda **_kwargs:pytest.fail('no upload should be verified'),max_bytes=1024)
+    with pytest.raises(RuntimeError,match='concurrent commit'):
+        store.publish(checkpoint,repo_id='Unjuno/private-artifacts',
+            path_in_repo=f'runs/{run}/checkpoint.pt',run_id=run,source_sha='d'*40)

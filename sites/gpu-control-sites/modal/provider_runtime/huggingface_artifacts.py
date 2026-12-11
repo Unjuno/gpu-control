@@ -107,17 +107,19 @@ class HuggingFaceArtifactStore:
         )
         if getattr(info, "private", None) is not True:
             raise ValueError("Hugging Face artifact repository must be private")
+        base_revision = getattr(info, "sha", None)
+        if not isinstance(base_revision, str) or _SHA40_RE.fullmatch(base_revision) is None:
+            raise RuntimeError("Hugging Face repository did not return an immutable revision")
         checksum = _sha256(local_path)
         exists = self.api.file_exists(
             repo_id=repo_id, filename=remote_path, repo_type="model",
+            revision=base_revision,
             token=self.settings.hf_artifact_write_token,
         )
         if type(exists) is not bool:
             raise RuntimeError("Hugging Face file existence result is invalid")
         if exists:
-            revision = getattr(info, "sha", None)
-            if not isinstance(revision, str) or _SHA40_RE.fullmatch(revision) is None:
-                raise RuntimeError("Hugging Face repository did not return an immutable revision")
+            revision = base_revision
             existing = Path(self.downloader(
                 repo_id=repo_id, filename=remote_path, repo_type="model",
                 revision=revision, token=self.settings.hf_artifact_write_token,
@@ -132,6 +134,9 @@ class HuggingFaceArtifactStore:
                 repo_type="model",
                 token=self.settings.hf_artifact_write_token,
                 commit_message=f"gpu-control artifact {run_id}",
+                # Reject a concurrent branch update rather than overwrite a
+                # path created after the exact-revision existence check.
+                parent_commit=base_revision,
             )
             revision = getattr(commit, "oid", None)
         if not isinstance(revision, str) or _SHA40_RE.fullmatch(revision) is None:
