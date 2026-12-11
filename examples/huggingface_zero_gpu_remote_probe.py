@@ -21,7 +21,7 @@ def observe_filesystem_probe(get_token, client_factory):
             if not isinstance(token, str) or not token or len(token) > 8192:
                 return {'state': 'unavailable', 'isolation_verified': False, 'stage': stage}
             stage = 'space_client'
-            client = client_factory(SPACE, hf_token=token, verbose=False)
+            client = client_factory(SPACE, token=token, verbose=False)
             stage = 'request'
             value = client.predict(api_name='/probe_landlock_filesystem')
         stage = 'response'

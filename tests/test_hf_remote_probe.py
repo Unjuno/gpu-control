@@ -15,8 +15,8 @@ def test_probe_uses_only_the_fixed_space_and_returns_only_expected_fields():
     calls = []
 
     class Client:
-        def __init__(self, space, **kwargs):
-            calls.append((space, kwargs['hf_token'], kwargs['verbose']))
+        def __init__(self, space, *, token, verbose):
+            calls.append((space, token, verbose))
 
         def predict(self, *, api_name):
             calls.append(api_name)
