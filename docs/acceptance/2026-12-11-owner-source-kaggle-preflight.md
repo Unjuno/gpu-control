@@ -57,3 +57,11 @@ persists a matching verified private Hub receipt. These primitives are not
 routed: an authenticated adapter must independently establish the sender ID
 and its stopped state. A missing or unknown sender stays uncertain. Stopping
 the export sender does not establish GPU usage or whole-run cleanup.
+
+An unrouted sender-inspection primitive defines a deterministic Sandbox name
+and binds tags to the owner digest, run, plan and export binding. A trusted
+deployment must use the same name and tags at creation and look up the exact
+app/environment with terminated Sandboxes included. A missing name, changed
+tags, ID mismatch or provider error remains uncertain. The installed Modal
+1.6.4 SDK exposes the required `from_name(..., include_terminated=True)` and
+`poll()` methods, but this has not been verified against a live Sandbox.
