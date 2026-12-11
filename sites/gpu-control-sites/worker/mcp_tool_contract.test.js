@@ -123,6 +123,8 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
   assert.match(trainingSubmit.description, /For MAP-44M and owner-selected GitHub sources/);
   assert.match(byName.training_prepare.description, /submission_preflight_available=true/);
   assert.match(byName.training_prepare.description, /dataset_limit\.max_source_and_wheel_bytes/);
+  assert.match(byName.training_prepare.description, /up to 4 GiB/);
+  assert.match(byName.training_prepare.description, /use the exact value returned for the plan/);
   assert.match(byName.training_prepare.description, /only when the separate large-input route is configured/);
   assert.match(byName.training_prepare.description, /This is not evidence of provider readiness or execution/);
   assert.match(byName.training_prepare.description, /If the action is absent or a blocker is present, do not submit/);

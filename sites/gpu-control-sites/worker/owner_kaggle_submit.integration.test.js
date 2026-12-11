@@ -863,7 +863,7 @@ test('large-input draft binds capacity and all Sandbox time without advertising 
       async()=>assert.fail('draft cannot contact provider'),()=>true,async()=>assert.fail('draft cannot read a token'));
     assert.equal(submitted.blocking_reason,'OWNER_KAGGLE_VERIFIER_NOT_READY');
     assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
-    assert.match(prepared.human_summary,/1 GiB/);
+    assert.match(prepared.human_summary,/4 GiB/);
     assert.match(prepared.human_summary,/大きなcheckpointは回収できない/);
     assert.match(prepared.human_summary,/保存等の料金は別/);
     f.env.OWNER_TRAINING_MAX_COST_MICROUSD='100000';

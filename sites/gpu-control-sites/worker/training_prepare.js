@@ -103,7 +103,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
     human_summary: hfDraft
       ? "ZeroGPU評価計画を保存しました。無料quota、秘密情報の隔離、成果物とcleanupの経路は未確認のため送信できません。一部の契約では無料quota超過後にプリペイド残高を消費し得ます。$0の計画値はプロバイダー側の課金停止を証明しません。準備・制御処理の費用も未確認です。"
       : kaggleDraft
-      ? `Kaggle計画を保存しました。sourceと依存wheelは合計${largeKaggleDraft ? '1 GiB' : '64 MiB'}までです。GPUセッションの時間上限には、結果の保存に最大60秒を確保します。準備と実験に使える時間はそれより短くなります。CPU準備は最大600秒、Dataset送信は最大${plan.dataset_upload_runtime_seconds}秒、kernel投入は最大60秒${largeKaggleDraft ? '、Dataset照合は最大300秒' : ''}として同じ予算枠で見積もります。通常の結果取得は合計64 MiB・12秒以内で、大きなcheckpointは回収できない場合があります。制御関数・通信・保存等の料金は別です。` +
+      ? `Kaggle計画を保存しました。sourceと依存wheelは合計${largeKaggleDraft ? `${plan.dataset_source_wheel_bytes_limit / (1024 ** 3)} GiB` : '64 MiB'}までです。GPUセッションの時間上限には、結果の保存に最大60秒を確保します。準備と実験に使える時間はそれより短くなります。CPU準備は最大600秒、Dataset送信は最大${plan.dataset_upload_runtime_seconds}秒、kernel投入は最大60秒${largeKaggleDraft ? '、Dataset照合は最大300秒' : ''}として同じ予算枠で見積もります。通常の結果取得は合計64 MiB・12秒以内で、大きなcheckpointは回収できない場合があります。制御関数・通信・保存等の料金は別です。` +
         (plan.experiment_overlay ? "実験設定と依存lockはこの計画に保存し、リポジトリは変更しません。" : "") +
         (plan.manifest?.kaggle_runtime_packages || plan.kaggle_runtime_packages ? "指定された組み込みパッケージはバージョン確認のみでハッシュ固定されず、他の組み込みパッケージも参照できます。" : "") +
         (executableNow ? "送信時にquota・権限・実行経路を再確認します。" : "quota・権限・実行経路が未確認のため、まだ送信できません。")
