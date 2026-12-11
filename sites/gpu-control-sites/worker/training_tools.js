@@ -15,6 +15,7 @@ import { restoreOwnerProviderOperation, reconcileOwnerProviderOperation, dispatc
 import { recordOwnerKagglePrecreateBlock, recordOwnerKaggleSandboxIntent, recordOwnerKaggleSandboxObservation } from "./owner_provider_claims.js";
 import { recordOwnerKaggleStageReceipt, recordOwnerKaggleStageStop } from "./owner_kaggle_stage_receipt.js";
 import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
+import { progressKaggleDatasetVerification } from "./owner_kaggle_verify_dispatch.js";
 import { loadOwnerHfExecutionContext } from "./owner_hf_execution_context.js";
 import { validateOwnerHfResult } from "./owner_hf_result.js";
 
@@ -298,14 +299,25 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             let reconciled = null;
             if (dataset.state === 'sending') {
               await reserveOwnerKaggleStatus(env.DB, now);
-              const receipt = { owner, run_id: args.run_id, fingerprint: local.machine_state.plan_fingerprint,
+              if (Number.isSafeInteger(approvedPlan.dataset_verification_runtime_seconds)) {
+                if (name === 'training_status' && local.machine_state.cancel_requested_at === null &&
+                    env.OWNER_KAGGLE_VERIFY_SENDER_ENABLED === 'true' && ownerKaggleAdmissionConfigured(env)) {
+                  reconciled = await progressKaggleDatasetVerification(env.DB,dataset.identity,dataset.descriptor,
+                    (ticket) => delegate(env,owner,'training_submit',{run_id:args.run_id,
+                      plan_fingerprint:local.machine_state.plan_fingerprint,approved_plan:approvedPlan,kaggle_verify_ticket:ticket}),
+                    (receipt) => delegate(env,owner,'training_status',{run_id:args.run_id,
+                      plan_fingerprint:local.machine_state.plan_fingerprint,approved_plan:approvedPlan,kaggle_verify_receipt:receipt}));
+                }
+              } else {
+                const receipt = { owner, run_id: args.run_id, fingerprint: local.machine_state.plan_fingerprint,
                 commit: approvedPlan.commit, account: approvedPlan.kaggle_owner,
                 dataset_id: dataset.descriptor.resource, source_sha256: dataset.descriptor.source_sha256,
                 wheelhouse_sha256: dataset.descriptor.wheelhouse_sha256 };
-              reconciled = await reconcileOwnerProviderOperation(env.DB, dataset.identity, dataset.descriptor,
+                reconciled = await reconcileOwnerProviderOperation(env.DB, dataset.identity, dataset.descriptor,
                 () => delegate(env, owner, 'training_status', { run_id: args.run_id,
                   plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
                   kaggle_dataset_receipt: receipt }));
+              }
             }
             remote = (dataset.state === 'completed' && Number.isSafeInteger(dataset.provider_version) && dataset.provider_version > 0 || reconciled?.state === 'completed')
               ? { state: local.machine_state.state === 'uncertain' ? 'uncertain' : 'staging', phase: 'dataset_ready' }

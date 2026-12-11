@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { beginKaggleDatasetVerification, claimKaggleDatasetVerification, recordKaggleVerificationObservation } from './owner_kaggle_verify_claim.js';
+import { progressKaggleDatasetVerification } from './owner_kaggle_verify_dispatch.js';
+import { ownerProviderBindingDigest } from './owner_provider_dispatch.js';
 
 function fixture() {
   const sqlite = new DatabaseSync(':memory:');
@@ -10,7 +12,7 @@ function fixture() {
     dispatch_claimed_at INTEGER,dispatch_rejection TEXT,cancelled_at INTEGER,cancel_requested_at INTEGER,
     provider_result_json TEXT,cleanup_confirmed_at INTEGER);
     CREATE TABLE owner_provider_operation_claims(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,
-      binding_sha256 TEXT,dataset_id TEXT,state TEXT,provider_version INTEGER);
+      binding_sha256 TEXT,dataset_id TEXT,state TEXT,provider_version INTEGER,dataset_version INTEGER,updated_at INTEGER,descriptor_json TEXT);
     CREATE TABLE owner_kaggle_sandboxes(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,
       binding_sha256 TEXT,sandbox_id TEXT,stopped_at INTEGER,not_created_at INTEGER);
     CREATE TABLE modal_compute_budget_reservations(run_id TEXT,source TEXT,plan_fingerprint TEXT,period_key TEXT,reserved_microusd INTEGER);
@@ -28,7 +30,7 @@ function fixture() {
     staging_max_cost_microusd:100 };
   const {owner,runId,fingerprint,bindingSha256,datasetId} = identity;
   sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,1,NULL,NULL,NULL,NULL,NULL)').run(runId,owner,fingerprint,JSON.stringify(plan));
-  sqlite.prepare("INSERT INTO owner_provider_operation_claims VALUES(?,?,?,'kaggle_dataset_create',?,?,'sending',NULL)")
+  sqlite.prepare("INSERT INTO owner_provider_operation_claims VALUES(?,?,?,'kaggle_dataset_create',?,?,'sending',NULL,NULL,100,NULL)")
     .run(runId,owner,fingerprint,bindingSha256,datasetId);
   sqlite.prepare("INSERT INTO owner_kaggle_sandboxes VALUES(?,?,?,'kaggle_dataset_create',?,'sb-12345678',99,NULL)")
     .run(runId,owner,fingerprint,bindingSha256);
@@ -48,6 +50,30 @@ test('one owner-bound verification claim survives a retry without another claim'
     assert.deepEqual(await claimKaggleDatasetVerification(f.db,f.identity),{created:false,state:'claimed'});
     assert.equal(await claimKaggleDatasetVerification(f.db,{...f.identity,owner:'other'}),null);
     assert.equal(f.sqlite.prepare('SELECT count(*) n FROM owner_kaggle_dataset_verifications').get().n,1);
+  } finally { f.sqlite.close(); }
+});
+
+test('lost verifier create response is inspected, not resent, and exact evidence advances the same dataset', async () => {
+  const f=fixture();
+  try {
+    const identity={...f.identity,operation:'kaggle_dataset_create',datasetVersion:null};
+    const descriptor={resource:identity.datasetId,source_sha256:'d'.repeat(64),wheelhouse_sha256:'e'.repeat(64)};
+    identity.bindingSha256=await ownerProviderBindingDigest(identity,descriptor);
+    for (const table of ['owner_provider_operation_claims','owner_kaggle_sandboxes'])
+      f.sqlite.prepare(`UPDATE ${table} SET binding_sha256=?`).run(identity.bindingSha256);
+    f.sqlite.prepare('UPDATE owner_kaggle_stage_receipts SET dataset_binding_sha256=?').run(identity.bindingSha256);
+    let sends=0, inspections=0;
+    const send=async () => { sends++; throw new Error('lost response'); };
+    const inspect=async receipt => { inspections++; return {state:'verified',sandbox_state:'stopped',
+      sandbox_id:'sb-12345678',cleanup:'unknown',dataset_id:receipt.dataset_id,dataset_version:1,
+      binding_sha256:receipt.binding_sha256,source_sha256:receipt.source_sha256,wheelhouse_sha256:receipt.wheelhouse_sha256}; };
+    assert.equal((await progressKaggleDatasetVerification(f.db,identity,descriptor,send,inspect)).state,'uncertain');
+    assert.equal((await progressKaggleDatasetVerification(f.db,identity,descriptor,send,inspect)).state,'completed');
+    assert.equal(sends,1); assert.equal(inspections,1);
+    assert.equal(f.sqlite.prepare('SELECT provider_version FROM owner_provider_operation_claims').get().provider_version,1);
+    assert.equal(f.sqlite.prepare('SELECT cleanup_confirmed_at FROM training_plans').get().cleanup_confirmed_at,null);
+    assert.equal((await progressKaggleDatasetVerification(f.db,identity,descriptor,send,inspect)).state,'uncertain');
+    assert.equal(sends,1);
   } finally { f.sqlite.close(); }
 });
 
