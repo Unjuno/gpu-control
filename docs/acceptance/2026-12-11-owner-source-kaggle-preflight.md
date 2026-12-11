@@ -95,4 +95,7 @@ checked normal completion, a hung child and private-revision rejection using
 fake Hub responses. Provider I/O and the Modal runtime have not been tested.
 The child has a per-file limit, not a total scratch quota. A disposable worker
 scope, total scratch quota and concurrency ceiling remain required before the
-helper is routed.
+helper is routed. The verified checkpoint now uses a hard link to the private
+Hub cache blob, avoiding an additional full-size checkpoint copy. It still
+coexists with the evaluation input archive. Modal documents a default 512 GiB
+container disk quota; this is not a suitably small application-level bound.

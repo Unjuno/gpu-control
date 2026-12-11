@@ -38,8 +38,10 @@ def main():
     private_revision()
     path=Path(hf_hub_download(repo_id=ref['repo_id'],filename=ref['path_in_repo'],repo_type='model',
         revision=ref['revision'],token=token,cache_dir=str(Path.cwd()/'hub-cache'))).resolve(strict=True)
+    if Path.cwd() not in path.parents:
+        raise ValueError('invalid_checkpoint')
     digest=hashlib.sha256(); size=0
-    with path.open('rb') as source, open('checkpoint.pt','xb') as target:
+    with path.open('rb') as source:
         if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
             raise ValueError('invalid_checkpoint')
         while chunk:=source.read(1024*1024):
@@ -47,10 +49,12 @@ def main():
             if size>ref['size_bytes']:
                 raise ValueError('invalid_checkpoint')
             digest.update(chunk)
-            target.write(chunk)
     if size!=ref['size_bytes'] or digest.hexdigest()!=ref['sha256']:
         raise ValueError('invalid_checkpoint')
     private_revision()
+    # Link the verified cache blob instead of making a second 1 GiB copy.
+    # The parent opens without following symlinks and rechecks the full hash.
+    os.link(path,'checkpoint.pt',follow_symlinks=False)
 
 
 if __name__=='__main__':
