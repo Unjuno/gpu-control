@@ -846,7 +846,7 @@ test('expiry sweep skips active writers and preserves unexpired reservations', a
     assert.equal(objects.size, 1);
     assert.equal((await sweepExpiredKaggleCache(env, 100)).state, 'cleaned');
     assert.equal(objects.size, 0);
-    assert.equal((await sweepExpiredKaggleCache(env, 100)).state, 'idle');
+    assert.equal((await sweepExpiredKaggleCache(env, 100)).state, 'writers_pending');
     assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM cache_reservations').get().n, 2);
   } finally { f.sqlite.close(); }
 });
@@ -866,7 +866,9 @@ test('owner-requested expiry sweep never deletes another owner cache', async () 
     assert.equal((await sweepExpiredKaggleCache({DB:f.db,BUCKET:bucket},100,{owner:f.owner})).state,'cleaned');
     assert.equal(objects.size,1);
     assert.equal(f.sqlite.prepare('SELECT owner_id FROM cache_reservations').get().owner_id,'another-owner');
+    f.sqlite.prepare("UPDATE cache_page_writers SET state='writing' WHERE binding=?").run(other);
     assert.equal((await sweepExpiredKaggleCache({DB:f.db,BUCKET:bucket},100,{owner:f.owner})).state,'idle');
+    assert.equal((await sweepExpiredKaggleCache({DB:f.db,BUCKET:bucket},100)).state,'writers_pending');
     await assert.rejects(sweepExpiredKaggleCache({DB:f.db,BUCKET:bucket},100,{owner:''}),/CACHE_INVALID/);
   } finally {f.sqlite.close();}
 });

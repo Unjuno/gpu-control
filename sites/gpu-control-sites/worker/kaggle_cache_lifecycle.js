@@ -183,7 +183,15 @@ export async function sweepExpiredKaggleCache(env, now = Math.floor(Date.now() /
     WHERE expires_at<=? AND (? IS NULL OR owner_id=?) AND state IN ('active','deleting') AND NOT EXISTS
       (SELECT 1 FROM cache_page_writers w WHERE w.binding=r.binding AND w.generation=r.generation AND w.state='writing')
     ORDER BY expires_at,binding LIMIT 1`).bind(now,owner,owner).first();
-  if (!candidate) return { state: 'idle' };
+  if (!candidate) {
+    // An interrupted writer is not proof that its R2 write stopped. Surface
+    // it rather than reporting an empty queue or releasing its reservation.
+    const pending=await env.DB.prepare(`SELECT 1 AS pending FROM cache_reservations r
+      WHERE expires_at<=? AND (? IS NULL OR owner_id=?) AND state IN ('active','deleting') AND EXISTS
+        (SELECT 1 FROM cache_page_writers w WHERE w.binding=r.binding AND w.generation=r.generation AND w.state='writing')
+      LIMIT 1`).bind(now,owner,owner).first();
+    return { state: pending ? 'writers_pending' : 'idle' };
+  }
   if (typeof candidate.owner_id !== 'string' || !candidate.owner_id ||
       !/^[a-f0-9]{32}$/.test(candidate.run_id || '') || !/^[a-f0-9]{64}$/.test(candidate.binding || '') ||
       !/^[a-f0-9]{32}$/.test(candidate.generation || '')) throw new Error('CACHE_INVALID');
