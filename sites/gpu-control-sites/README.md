@@ -294,7 +294,10 @@ a live end-to-end run; staging can incur Modal charges. Hugging Face and RunPod
 fixed workloads do not imply arbitrary-repository support.
 
 Kaggle stage-stop evidence and the sender precreation fence preserve the prior
-run's reserved budget and leave cleanup unconfirmed. The optional
+run's reserved budget and leave cleanup unconfirmed. If a private Dataset was
+already created, its sender must also be confirmed stopped before a fenced
+kernel sender can release the active-run lease; the Dataset remains retained.
+The optional
 `OWNER_KAGGLE_STOPPED_FENCE_ENABLED=true` active-lease exception must remain off
 until the matching adapter, sender fence and D1 migrations through 0060 have
 been deployed and verified together. Older runs without exact stop evidence

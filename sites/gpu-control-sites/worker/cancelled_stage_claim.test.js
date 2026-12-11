@@ -133,15 +133,38 @@ test('stopped source and fenced sender release only the active lease, retaining 
   for (const defect of ['none','disabled','wrong_owner','wrong_commit','sender_created','missing_tombstone','kernel_claim']) {
     const {raw,db}=fixture(), auth=setup(raw,{proof:false}), next='b'.repeat(32), commit='d'.repeat(40), digest='e'.repeat(64);
     raw.exec(`CREATE TABLE owner_kaggle_stage_stops(plan_id TEXT,owner_id TEXT,fingerprint TEXT,source_commit TEXT,observed_at INTEGER);
-      CREATE TABLE owner_provider_operation_claims(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,state TEXT);
+      CREATE TABLE owner_provider_operation_claims(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,state TEXT,provider_version INTEGER,dataset_id TEXT,dataset_version INTEGER);
       CREATE TABLE owner_kaggle_sandboxes(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,sandbox_id TEXT,stopped_at INTEGER,not_created_at INTEGER);`);
     raw.prepare('UPDATE training_plans SET plan_json=? WHERE id=?').run(JSON.stringify({provider:'kaggle',commit,max_cost_microusd:500000}),old);
     raw.prepare('INSERT INTO owner_kaggle_stage_stops VALUES(?,?,?,?,?)').run(old,defect==='wrong_owner'?'other':owner,oldFp,defect==='wrong_commit'?'a'.repeat(40):commit,now);
-    raw.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?)').run(old,owner,oldFp,'kaggle_dataset_create',digest,'preflight_blocked');
+    raw.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?,?,?,?)').run(old,owner,oldFp,'kaggle_dataset_create',digest,'preflight_blocked',null,'user/dataset',null);
     raw.prepare('INSERT INTO owner_kaggle_sandboxes VALUES(?,?,?,?,?,?,?,?)').run(old,owner,oldFp,'kaggle_dataset_create',digest,defect==='sender_created'?'sb-created':null,null,defect==='missing_tombstone'?null:now);
-    if(defect==='kernel_claim') raw.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?)').run(old,owner,oldFp,'kaggle_kernel_push',digest,'sending');
+    if(defect==='kernel_claim') raw.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?,?,?,?)').run(old,owner,oldFp,'kaggle_kernel_push',digest,'sending',null,'user/dataset',1);
     const result=await claimTrainingDispatch(db,owner,next,next[0].repeat(64),now,30000000,auth[next],30000000,
       {source:'owner_selected_training',requestedMicrousd:500000,kaggleStoppedFenceReady:defect!=='disabled'});
+    assert.equal(Boolean(result),defect==='none',defect);
+    assert.equal(raw.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(old).cleanup_confirmed_at,null);
+    assert.equal(raw.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(old).reserved_microusd,500000);
+    raw.close();
+  }
+});
+
+test('a stopped dataset sender and a fenced kernel sender release only the active lease', async () => {
+  for (const defect of ['none','dataset_running','dataset_wrong_version','dataset_uncreated','kernel_absent','kernel_created','kernel_missing_tombstone','kernel_wrong_owner','kernel_wrong_dataset','kernel_wrong_version']) {
+    const {raw,db}=fixture(), auth=setup(raw,{proof:false}), next='b'.repeat(32), commit='d'.repeat(40), digest='e'.repeat(64);
+    raw.exec(`CREATE TABLE owner_kaggle_stage_stops(plan_id TEXT,owner_id TEXT,fingerprint TEXT,source_commit TEXT,observed_at INTEGER);
+      CREATE TABLE owner_provider_operation_claims(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,state TEXT,provider_version INTEGER,dataset_id TEXT,dataset_version INTEGER);
+      CREATE TABLE owner_kaggle_sandboxes(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,sandbox_id TEXT,stopped_at INTEGER,not_created_at INTEGER);`);
+    raw.prepare('UPDATE training_plans SET plan_json=? WHERE id=?').run(JSON.stringify({provider:'kaggle',commit,max_cost_microusd:500000}),old);
+    raw.prepare('INSERT INTO owner_kaggle_stage_stops VALUES(?,?,?,?,?)').run(old,owner,oldFp,commit,now);
+    const insert=raw.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?,?,?,?)');
+    insert.run(old,owner,oldFp,'kaggle_dataset_create',digest,'completed',defect==='dataset_wrong_version'?2:1,'user/dataset',null);
+    if(defect!=='kernel_absent') insert.run(old,defect==='kernel_wrong_owner'?'other':owner,oldFp,'kaggle_kernel_push',digest,'preflight_blocked',null,defect==='kernel_wrong_dataset'?'other/dataset':'user/dataset',defect==='kernel_wrong_version'?2:1);
+    const sandbox=raw.prepare('INSERT INTO owner_kaggle_sandboxes VALUES(?,?,?,?,?,?,?,?)');
+    sandbox.run(old,owner,oldFp,'kaggle_dataset_create',digest,'sb-dataset123',defect==='dataset_running'?null:now,defect==='dataset_uncreated'?now:null);
+    sandbox.run(old,defect==='kernel_wrong_owner'?'other':owner,oldFp,'kaggle_kernel_push',digest,defect==='kernel_created'?'sb-kernel123':null,null,defect==='kernel_missing_tombstone'?null:now);
+    const result=await claimTrainingDispatch(db,owner,next,next[0].repeat(64),now,30000000,auth[next],30000000,
+      {source:'owner_selected_training',requestedMicrousd:500000,kaggleStoppedFenceReady:true});
     assert.equal(Boolean(result),defect==='none',defect);
     assert.equal(raw.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(old).cleanup_confirmed_at,null);
     assert.equal(raw.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(old).reserved_microusd,500000);
