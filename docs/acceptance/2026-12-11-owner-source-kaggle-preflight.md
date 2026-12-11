@@ -1,0 +1,35 @@
+# Owner-selected source preflight: Kaggle candidate
+
+This is source and packaging evidence, not a GPU execution or release acceptance.
+It uses `Unjuno/model-as-a-paper` at commit
+`201099cb37708949cc0531872ede272ab519e70d` as an example of a user-owned
+repository. It does not make the feature specific to this repository.
+
+On 2026-12-11, the candidate `inspectOwnerFreePlan` checked the committed
+`scripts/gpu_control_smoke.py` using the real GitHub Contents API. An explicit
+private overlay selected Python 3.13 and provider-managed `torch==2.11.0+cu130`;
+the candidate source checks passed and the entrypoint was present, without
+confirming its file type or the provider runtime. Execution remained blocked
+with `OWNER_SELECTED_PROVIDER_NOT_READY` and quota unverified.
+
+The candidate `build_owner_source_bundle` then packaged the same actual Git
+commit and overlay locally. It included the entrypoint and
+`src/model_as_a_paper/model.py`, and the bundled manifest matched the overlay.
+The staged source was 657,793 bytes and the archive 669,428 bytes. The GitHub
+repository was not modified and no GPU or provider job was started.
+
+The selected entrypoint is a ten-step **synthetic integration check**, not a
+scientific training run. The requested Python and Torch versions are a
+candidate configuration: current Kaggle runtime compatibility, free quota,
+GPU allocation and package binaries remain unverified. Kaggle's provider
+image and managed packages are not hash-pinned by this plan.
+
+An earlier production Modal integration run for this commit recorded a
+178,349,951-byte checkpoint. The existing ordinary Kaggle output readback is
+bounded to 64 MiB, so this observation exposes a material remaining gap:
+the full checkpoint cannot yet be claimed recoverable or independently
+verified through the normal Kaggle output route. A cached large-output path
+remains disabled until its lifecycle and cost controls are enforced. Research
+training may also need an explicitly supplied dataset; the current candidate
+only attaches the per-run source Dataset and does not make a separate corpus
+available automatically.
