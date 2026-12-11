@@ -7,6 +7,7 @@ import sys
 
 import gradio as gr
 import spaces
+from huggingface_zero_gpu_isolation_probe import probe_landlock_filesystem
 
 
 @spaces.GPU(duration=30)
@@ -52,5 +53,7 @@ with gr.Blocks() as demo:
     button.click(gpu_diagnostic, outputs=output)
     sandbox = gr.Button("Check namespace support (CPU)")
     sandbox.click(namespace_diagnostic, outputs=output)
+    isolation = gr.Button("Check filesystem isolation (CPU)")
+    isolation.click(probe_landlock_filesystem, outputs=output)
 
 demo.launch()
