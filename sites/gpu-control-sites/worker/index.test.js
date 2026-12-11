@@ -406,6 +406,10 @@ test("capabilities exposes all provider routes and enables only configured route
     assert.equal(result.providers[3].owner_selected_repository.staging_may_incur_charges, true);
     assert.equal(result.providers[3].enabled, true);
     assert.equal(result.providers[3].blocker, null);
+    assert.equal(result.providers[4].owner_selected_repository.execution_available, false);
+    assert.equal(result.providers[4].owner_selected_repository.allowed_task, 'evaluate');
+    assert.equal(result.providers[4].owner_selected_repository.isolation_verified, false);
+    assert.equal(result.providers[4].owner_selected_repository.paid_fallback_allowed, false);
     assert.equal(result.providers[4].enabled, false);
     assert.equal(result.providers[4].blocker, "FREE_PROVIDER_NOT_CONFIGURED");
     assert.equal(result.machine_state.owner_selected_training.adapter_configured, true);

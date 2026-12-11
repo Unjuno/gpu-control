@@ -85,6 +85,7 @@ test('owner ZeroGPU evaluation plan is saved and cannot trigger another provider
     const result=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
     assert.equal(result.machine_state.state,'prepared');
     assert.equal(result.machine_state.executable,false);
+    assert.deepEqual(result.machine_state.execution_blockers, ['source_transport_unverified', 'isolation_unverified', 'quota_unverified', 'result_recovery_unverified']);
     assert.equal(result.approved_plan.commit,f.plan.commit);
     assert.equal(result.approved_plan.manifest.task,'evaluate');
     assert.equal(result.approved_plan.provider_max_cost_microusd,0);

@@ -102,7 +102,9 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       : mcpSubmitAuthorization
       ? "学習計画を保存しました。このMCPクライアントから送信するときに、固定commit・GPU・予算上限を1回だけ確認します。"
       : "学習計画を保存しました。送信前にauthorization_urlを開き、このplanの有料実行を確認してください。Modalへのログインは不要です。",
-    machine_state: { ...plan, ...(kaggleDraft ? { dataset_limit: ownerKaggleDatasetLimit() } : {}), executable: executableNow, run_id: existing.id,
+    machine_state: { ...plan, ...(kaggleDraft ? { dataset_limit: ownerKaggleDatasetLimit() } : {}),
+      ...(hfDraft ? { execution_blockers: ['source_transport_unverified', 'isolation_unverified',
+        'quota_unverified', 'result_recovery_unverified'] } : {}), executable: executableNow, run_id: existing.id,
       plan_fingerprint: fingerprint, idempotency_key: key, expires_at: existing.expires_at, state,
       authorization_state: !admission || !gpuBudgetReady ? "unavailable" : authorized ? "authorized" : "required",
       ...(admission && gpuBudgetReady && providerConfigured && !authorized && state === "prepared" && !mcpSubmitAuthorization

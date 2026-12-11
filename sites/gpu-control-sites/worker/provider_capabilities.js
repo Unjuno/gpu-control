@@ -143,6 +143,14 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
     execution_available: false, dataset_limit: ownerKaggleDatasetLimit(),
     staging_may_incur_charges: true,
   };
+  // The registered Orbitune evaluator and an arbitrary owner repository are
+  // different execution contracts. Provider enabled must not imply the latter.
+  providerByRoute.get(PROVIDER_ROUTES.huggingface_space.id).owner_selected_repository = {
+    execution_available: false, allowed_task: 'evaluate', max_runtime_seconds: 60,
+    isolation_verified: false, source_transport_verified: false, quota_verified: false,
+    result_recovery_verified: false, paid_fallback_allowed: false,
+    blocking_reason: 'OWNER_SELECTED_PROVIDER_NOT_READY',
+  };
   const enabledByWorkloadId = new Map([
     [WORKLOAD, available],
     [RUNPOD_WORKLOAD, runpodEnabled],
