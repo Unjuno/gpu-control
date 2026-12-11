@@ -103,6 +103,24 @@ def test_invalid_output_observation_never_crosses_boundary(change):
                                 runner_sha256=SHA, artifact_paths=[]) is False
 
 
+def test_bound_checkpoint_chunk_crosses_worker_boundary(tmp_path, monkeypatch):
+    entrypoint = tmp_path / 'chunk.py'
+    descriptor = {'filename': 'checkpoint.pt', 'size_bytes': 3, 'sha256': 'c' * 64}
+    result = {'state': 'succeeded', 'kernel_id': 'example/gc-run-' + RUN, 'version': 1,
+        'runner_sha256': SHA, 'binding_verified': True, 'private': True,
+        'chunk': {'offset': 0, 'data': 'YWJj', 'next_offset': 3, 'eof': True, 'size_bytes': 3,
+                  'sha256': descriptor['sha256'], 'integrity': 'unverified_until_full_file_sha256_matches'}}
+    entrypoint.write_text(f'import json\nprint(json.dumps({result!r}))\n')
+    monkeypatch.setenv('KAGGLE_API_TOKEN', 'fixture-token')
+    monkeypatch.setattr('owner_kaggle_readback_runner._ENTRYPOINT', entrypoint)
+    args = {**inputs(tmp_path), 'operation': 'chunk', 'artifact_paths': [],
+            'descriptor': descriptor, 'offset': 0, 'max_bytes': 3}
+    assert readback_owner_kaggle(**args) == result
+    result['chunk']['sha256'] = 'd' * 64
+    entrypoint.write_text(f'import json\nprint(json.dumps({result!r}))\n')
+    assert readback_owner_kaggle(**args)['reason'] == 'PROVIDER_READBACK_FAILED'
+
+
 @pytest.mark.skipif(sys.platform != 'linux' or not all(hasattr(os, name) for name in ('waitid', 'P_PID', 'WEXITED', 'WNOHANG', 'WNOWAIT')),
                     reason='waitid without reaping is unavailable on this platform')
 def test_normal_exit_terminates_remaining_process_group(tmp_path, monkeypatch):

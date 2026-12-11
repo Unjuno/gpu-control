@@ -215,4 +215,9 @@ wired into the deployed adapter or central ledger. The draft readback process
 now verifies the exact runner before fetching outputs and returns only verified
 metadata; it deletes temporary file bytes on exit. Durable private checkpoint
 and artifact storage or a bounded re-download path is still required before the
-user can retrieve their contents.
+user can retrieve their contents. A draft range reader and isolated subprocess
+now implement bounded re-download against a previously verified descriptor;
+the caller must obtain that descriptor from the owner's immutable, cleanup-
+confirmed run record. The full assembled file must match the stored SHA-256.
+The range reader is not connected to the live receipt or MCP tools, and actual
+provider support for the required range response remains untested.

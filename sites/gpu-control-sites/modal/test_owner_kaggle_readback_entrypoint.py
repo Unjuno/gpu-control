@@ -80,3 +80,33 @@ def test_output_readback_does_not_fetch_after_kernel_mismatch(monkeypatch):
                         lambda *a, **kw: pytest.fail('output must not be fetched'))
     with pytest.raises(ValueError):
         run_readback(object(), args)
+
+
+def test_chunk_is_read_only_after_exact_kernel_verification(monkeypatch):
+    args = SimpleNamespace(operation='chunk', owner='example', run_id='a' * 32, version=1,
+        runner_sha256='b' * 64, accelerator='NvidiaTeslaT4', artifact_paths=[],
+        descriptor={'filename': 'checkpoint.pt', 'size_bytes': 3, 'sha256': 'c' * 64}, offset=0, max_bytes=3)
+    calls = []
+    def verify_kernel(**_):
+        calls.append('kernel')
+        return {'state': 'submitted', 'binding_verified': True, 'version': 1, 'private': True,
+                'runner_sha256': args.runner_sha256, 'kernel_id': 'example/gc-run-' + args.run_id,
+                'dataset_id': 'example/gc-source-' + args.run_id}
+    def read_chunk(_api, **_):
+        assert calls == ['kernel']
+        return {'offset': 0, 'next_offset': 3, 'data': 'YWJj', 'eof': True,
+                'size_bytes': 3, 'sha256': 'c' * 64, 'integrity': 'unverified_until_full_file_sha256_matches'}
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.verify_private_kernel_contents', verify_kernel)
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.read_owner_kaggle_chunk', read_chunk)
+    value = run_readback(object(), args)
+    assert value['chunk']['data'] == 'YWJj' and value['kernel_id'] == 'example/gc-run-' + args.run_id
+
+
+def test_invalid_chunk_binding_never_contacts_provider(monkeypatch):
+    args = SimpleNamespace(operation='chunk', owner='example', run_id='a' * 32, version=1,
+        runner_sha256='b' * 64, accelerator='NvidiaTeslaT4', artifact_paths=[],
+        descriptor={'filename': '../secret', 'size_bytes': 3, 'sha256': 'c' * 64}, offset=0, max_bytes=3)
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.verify_private_kernel_contents',
+                        lambda **_: pytest.fail('provider must not be contacted'))
+    with pytest.raises(ValueError):
+        run_readback(object(), args)

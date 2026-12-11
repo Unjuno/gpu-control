@@ -28,34 +28,19 @@ def _safe_download_url(url):
         return False
 
 
-def read_owner_kaggle_output(api, *, owner, run_id, version, artifact_paths, destination,
-                             observe_exact, fetch=None):
-    # The slug is deterministic and owner/run-bound. Do not take a resource URL
-    # from the client, provider log or workload output.
-    ref = make_owner_kaggle_metadata(owner, run_id, 'NvidiaTeslaT4')['id']
-    if type(version) is not int or version != 1:
-        raise ValueError('invalid_output_binding')
-    if not isinstance(artifact_paths, list) or any(not isinstance(x, str) for x in artifact_paths):
-        raise ValueError('invalid_output_binding')
-    validate_output_paths(['metrics.json', 'checkpoint/checkpoint.pt', *artifact_paths])
-    root = Path(destination)
-    if root.is_symlink() or not root.is_dir() or any(root.iterdir()):
-        raise ValueError('invalid_output_directory')
-    allowed = {'gpu-control-result.json': 65536, 'checkpoint/checkpoint.pt': 1024**3,
-               'checkpoint/metrics.json': 8192}
-    allowed.update({'checkpoint/' + path: 256 * 1024**2 for path in artifact_paths})
+def _terminal_status(observe_exact, owner, run_id, version, ref):
+    try:
+        value = observe_exact(owner, run_id, version)
+    except Exception:
+        raise ValueError('output_identity_unverified') from None
+    if (not isinstance(value, dict) or value.get('kernel_id') != ref or value.get('private') is not True or
+            type(value.get('versionNumber')) is not int or value['versionNumber'] != version or
+            not isinstance(value.get('status'), str) or value['status'] not in {'complete', 'error', 'cancelled'}):
+        raise ValueError('output_identity_unverified')
+    return value['status']
 
-    def check():
-        try:
-            value = observe_exact(owner, run_id, version)
-        except Exception:
-            raise ValueError('output_identity_unverified') from None
-        if (not isinstance(value, dict) or value.get('kernel_id') != ref or value.get('private') is not True or
-                type(value.get('versionNumber')) is not int or value['versionNumber'] != version or
-                not isinstance(value.get('status'), str) or value['status'] not in {'complete', 'error', 'cancelled'}):
-            raise ValueError('output_identity_unverified')
-        return value['status']
-    observed_status = check()
+
+def _list_allowed_urls(api, ref, version, allowed):
     from kagglesdk.kernels.types.kernels_api_service import ApiListKernelSessionOutputRequest
     entries, seen_tokens, token = {}, set(), ''
     try:
@@ -83,15 +68,35 @@ def read_owner_kaggle_output(api, *, owner, run_id, version, artifact_paths, des
                             raise ValueError('invalid_output_listing')
                         entries[name] = url
                 if not next_token:
-                    break
+                    return entries
                 if next_token in seen_tokens:
                     raise ValueError('invalid_output_listing')
                 seen_tokens.add(next_token)
                 token = next_token
-            else:
-                raise ValueError('invalid_output_listing')
+            raise ValueError('invalid_output_listing')
     except Exception:
         raise ValueError('output_listing_failed') from None
+
+
+def read_owner_kaggle_output(api, *, owner, run_id, version, artifact_paths, destination,
+                             observe_exact, fetch=None):
+    # The slug is deterministic and owner/run-bound. Do not take a resource URL
+    # from the client, provider log or workload output.
+    ref = make_owner_kaggle_metadata(owner, run_id, 'NvidiaTeslaT4')['id']
+    if type(version) is not int or version != 1:
+        raise ValueError('invalid_output_binding')
+    if not isinstance(artifact_paths, list) or any(not isinstance(x, str) for x in artifact_paths):
+        raise ValueError('invalid_output_binding')
+    validate_output_paths(['metrics.json', 'checkpoint/checkpoint.pt', *artifact_paths])
+    root = Path(destination)
+    if root.is_symlink() or not root.is_dir() or any(root.iterdir()):
+        raise ValueError('invalid_output_directory')
+    allowed = {'gpu-control-result.json': 65536, 'checkpoint/checkpoint.pt': 1024**3,
+               'checkpoint/metrics.json': 8192}
+    allowed.update({'checkpoint/' + path: 256 * 1024**2 for path in artifact_paths})
+
+    observed_status = _terminal_status(observe_exact, owner, run_id, version, ref)
+    entries = _list_allowed_urls(api, ref, version, allowed)
     if 'gpu-control-result.json' not in entries:
         raise ValueError('output_result_missing')
     session = None
@@ -140,7 +145,8 @@ def read_owner_kaggle_output(api, *, owner, run_id, version, artifact_paths, des
                 except Exception:
                     pass
         verified = verify_owner_kaggle_output(root, artifact_paths=artifact_paths)
-        if check() != observed_status or (verified['state'] == 'completed_gpu_unverified' and observed_status != 'complete'):
+        if (_terminal_status(observe_exact, owner, run_id, version, ref) != observed_status or
+                verified['state'] == 'completed_gpu_unverified' and observed_status != 'complete'):
             raise ValueError('output_identity_unverified')
         return verified
     finally:

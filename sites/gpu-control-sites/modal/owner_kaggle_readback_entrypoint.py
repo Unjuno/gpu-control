@@ -16,6 +16,7 @@ from pathlib import Path
 
 from custom_training_plan import validate_output_paths
 from owner_kaggle_archive_verify import MAX_DATASET_ZIP_BYTES, verify_private_dataset_contents
+from owner_kaggle_chunk_readback import read_owner_kaggle_chunk, validate_chunk_binding
 from owner_kaggle_kernel_verify import verify_private_kernel_contents
 from owner_kaggle_live_readback import _DiscardOutput, download_exact_dataset, observe_private_kernel, pull_exact_kernel
 from owner_kaggle_metadata import make_owner_dataset_metadata, make_owner_kaggle_metadata
@@ -29,15 +30,18 @@ def validate_readback_args(args):
         values = (args.source_sha256, args.wheelhouse_sha256)
         if type(args.version) is not int or args.version < 1:
             raise ValueError('invalid_readback')
-    elif args.operation in {'kernel', 'output'}:
+    elif args.operation in {'kernel', 'output', 'chunk'}:
         make_owner_kaggle_metadata(args.owner, args.run_id, args.accelerator)
         values = (args.runner_sha256,)
         if type(args.version) is not int or args.version != 1:
             raise ValueError('invalid_readback')
-        if args.operation == 'output':
+        if args.operation in {'output', 'chunk'}:
             if not isinstance(args.artifact_paths, list) or any(not isinstance(x, str) for x in args.artifact_paths):
                 raise ValueError('invalid_readback')
             validate_output_paths(['metrics.json', 'checkpoint/checkpoint.pt', *args.artifact_paths])
+        if args.operation == 'chunk':
+            validate_chunk_binding(owner=args.owner, run_id=args.run_id, version=args.version,
+                artifact_paths=args.artifact_paths, descriptor=args.descriptor, offset=args.offset, max_bytes=args.max_bytes)
     else:
         raise ValueError('invalid_readback')
     if any(not isinstance(value, str) or re.fullmatch(r'[a-f0-9]{64}', value) is None for value in values):
@@ -60,7 +64,7 @@ def run_readback(api, args):
                 source_sha256=args.source_sha256, wheelhouse_sha256=args.wheelhouse_sha256,
                 deadline=time.monotonic() + 150, verify_private=identity, download_exact=download)
         kernel_dir = directory
-        if args.operation == 'output':
+        if args.operation in {'output', 'chunk'}:
             kernel_dir = str(Path(directory) / 'kernel')
             Path(kernel_dir).mkdir(mode=0o700)
         def observe(ref):
@@ -92,6 +96,13 @@ def run_readback(api, args):
             if (owner, run_id, version) != (args.owner, args.run_id, args.version):
                 raise ValueError('readback_identity_mismatch')
             return observe_private_kernel(api, owner=owner, run_id=run_id, version=version)
+        if args.operation == 'chunk':
+            chunk = read_owner_kaggle_chunk(api, owner=args.owner, run_id=args.run_id, version=args.version,
+                artifact_paths=args.artifact_paths, descriptor=args.descriptor, offset=args.offset,
+                max_bytes=args.max_bytes, observe_exact=observe_identity)
+            return {'state': 'succeeded', 'chunk': chunk, 'kernel_id': expected_kernel,
+                    'version': args.version, 'runner_sha256': args.runner_sha256,
+                    'binding_verified': True, 'private': True}
         result = read_owner_kaggle_output(api, owner=args.owner, run_id=args.run_id, version=args.version,
             artifact_paths=args.artifact_paths, destination=output_dir, observe_exact=observe_identity)
         return {**result, 'kernel_id': expected_kernel, 'version': args.version,
@@ -109,7 +120,7 @@ def _apply_limits():
 
 def main(argv=None, *, api_factory=None, apply_limits=_apply_limits):
     parser = argparse.ArgumentParser(allow_abbrev=False)
-    parser.add_argument('operation', choices=('dataset', 'kernel', 'output'))
+    parser.add_argument('operation', choices=('dataset', 'kernel', 'output', 'chunk'))
     parser.add_argument('--owner', required=True)
     parser.add_argument('--run-id', required=True)
     parser.add_argument('--version', type=int, required=True)
@@ -118,8 +129,15 @@ def main(argv=None, *, api_factory=None, apply_limits=_apply_limits):
     parser.add_argument('--runner-sha256')
     parser.add_argument('--accelerator')
     parser.add_argument('--artifact-path', action='append', default=[], dest='artifact_paths')
+    parser.add_argument('--descriptor')
+    parser.add_argument('--offset', type=int)
+    parser.add_argument('--max-bytes', type=int)
     args = parser.parse_args(argv)
     try:
+        if args.operation == 'chunk':
+            if not isinstance(args.descriptor, str) or len(args.descriptor) > 2048:
+                raise ValueError('invalid_readback')
+            args.descriptor = json.loads(args.descriptor)
         validate_readback_args(args)
         apply_limits()
         if api_factory is None:
@@ -132,7 +150,7 @@ def main(argv=None, *, api_factory=None, apply_limits=_apply_limits):
         with contextlib.redirect_stdout(_DiscardOutput()), contextlib.redirect_stderr(_DiscardOutput()):
             result = run_readback(api, args)
         output = json.dumps(result, sort_keys=True, separators=(',', ':'), allow_nan=False)
-        if len(output.encode('utf-8')) > (65536 if args.operation == 'output' else 8192):
+        if len(output.encode('utf-8')) > (65536 if args.operation in {'output', 'chunk'} else 8192):
             raise ValueError('readback_output_too_large')
         print(output, flush=True)
         return 0
