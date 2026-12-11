@@ -252,6 +252,11 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
         return new Response(JSON.stringify({ type: "file", path: "requirements.lock",
           encoding: "base64", size: lock.length, content: lock.toString("base64") }), { status: 200 });
       }
+      if (parsed.pathname === '/repos/sample-owner/sample-model/contents/src/train.py' && options.method === 'HEAD') {
+        assert.equal(options.headers.authorization, 'Bearer single-repo-token');
+        assert.equal(parsed.searchParams.get('ref'), 'd'.repeat(40));
+        return new Response(null, { status: 200 });
+      }
       throw new Error(`unexpected mocked GitHub request ${parsed.pathname}`);
     };
     try {

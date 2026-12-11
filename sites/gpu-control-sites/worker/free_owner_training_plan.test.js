@@ -61,6 +61,32 @@ test('credential or provider errors are not copied into the response', async () 
   assert.equal(JSON.stringify(result).includes('secret-marker'), false);
 });
 
+test('missing or inaccessible committed entrypoint blocks before a free-provider plan is created', async () => {
+  for (const [status, expected] of [[404, 'TRAINING_SOURCE_FILE_INVALID'], [403, 'TRAINING_GITHUB_RATE_LIMITED'], [500, 'TRAINING_GITHUB_LOOKUP_FAILED']]) {
+    let sawHead = false;
+    const fetcher = async (url, options) => {
+      const path = new URL(url).pathname;
+      if (options.method === 'HEAD') {
+        sawHead = true;
+        assert.equal(new URL(url).searchParams.get('ref'), source.commit);
+        assert.equal(options.headers.authorization, 'Bearer scoped-token');
+        assert.equal(options.redirect, 'manual');
+        return new Response(null, { status });
+      }
+      return path.endsWith('requirements.lock')
+        ? file('requirements.lock', Buffer.from(`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`))
+        : file('.gpu-control/experiment.json', Buffer.from(JSON.stringify(manifest)));
+    };
+    for (const provider of ['kaggle', 'huggingface_space']) {
+      const result = await inspectOwnerKagglePlan(source, { provider }, async () => 'scoped-token', fetcher);
+      assert.equal(result.blocking_reason, expected);
+      assert.equal(result.machine_state.execution_available, false);
+      assert.equal(result.machine_state.candidate_plan, undefined);
+    }
+    assert.equal(sawHead, true);
+  }
+});
+
 test('Kaggle can declare exact provider-managed packages without downloading a wheel', async () => {
   const runtimeManifest = { ...manifest, python_version: '3.13', kaggle_runtime_packages: { torch: '2.11.0+cu130' } };
   const fetcher = async (url) => new URL(url).pathname.endsWith('requirements.lock')

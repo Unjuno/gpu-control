@@ -1,4 +1,4 @@
-import { readTrainingSourceContract, inlineTrainingSourceContract } from './training_contract.js';
+import { readTrainingSourceContract, inlineTrainingSourceContract, probeTrainingEntrypoint } from './training_contract.js';
 import { ownerKaggleDatasetLimit } from './training_policy.js';
 import { sha256Hex } from './sha256.js';
 import { findTrainingBranchCandidates } from './training_branch_candidates.js';
@@ -39,6 +39,8 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
     contract = args.experiment_manifest !== undefined || args.dependency_lock_text !== undefined
       ? await inlineTrainingSourceContract(source.repository,source.commit,args.experiment_manifest,args.dependency_lock_text,fetchImpl,token)
       : await readTrainingSourceContract(source.repository, source.commit, fetchImpl, token);
+    if (!contract.entrypoint_presence) contract.entrypoint_presence = await probeTrainingEntrypoint(
+      source.repository, source.commit, contract.manifest.entrypoint, fetchImpl, token);
   } catch (error) {
     const branches = error?.message === 'TRAINING_EXPERIMENT_MANIFEST_NOT_FOUND'
       ? await findTrainingBranchCandidates(source, provider, token, fetchImpl) : null;
@@ -114,7 +116,7 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
       ? 'Kaggleのsourceと依存wheelは合計64 MiBまでです。実サイズはCPU準備時に確定し、超過時は投入前に停止します。CPU準備には費用が生じ得ます。' +
         (contract.manifest.kaggle_runtime_packages || runtimeSelection ? '指定された組み込みパッケージはバージョンを確認しますが、バイナリはハッシュ固定されず、他の組み込みパッケージも参照できます。' : '') +
         'quotaと投入経路が未確認のため実行できません。'
-      : '固定commitからmanifestと依存lockを読みました。実行ファイルの存在、GPU互換性、quota、投入経路は未確認のため実行できません。準備・制御処理には別料金が生じ得ます。',
+      : '固定commitからmanifestと依存lockを読み、実行ファイルの存在を確認しました。ファイルの種類、GPU互換性、quota、投入経路は未確認のため実行できません。準備・制御処理には別料金が生じ得ます。',
     machine_state: { ...common, candidate_plan: { execution_kind: 'owner_selected_python',
       execution_spec_id: executionSpecId, repository: source.repository, commit: source.commit,
       manifest_sha256: contract.manifest_sha256, dependencies_lock: contract.manifest.dependencies_lock,

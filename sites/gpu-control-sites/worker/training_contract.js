@@ -14,6 +14,26 @@ function validRelativePythonPath(value) {
       part && part !== "." && part !== ".." && /^[A-Za-z0-9_.-]+$/.test(part));
 }
 
+/** Check existence at the immutable commit; staging still verifies file type. */
+export async function probeTrainingEntrypoint(repository, commit, path, fetchImpl = fetch, installationToken = null) {
+  const source = parseTrainingSource(repository, commit);
+  if (!validRelativePythonPath(path)) throw new Error('TRAINING_SOURCE_FILE_INVALID');
+  const encoded = path.split('/').map(encodeURIComponent).join('/');
+  const url = new URL(`https://api.github.com/repos/${source.repository}/contents/${encoded}`);
+  url.searchParams.set('ref', source.commit);
+  let response;
+  try {
+    response = await fetchImpl(url.toString(), { method:'HEAD', redirect:'manual',
+      headers:{accept:'application/vnd.github+json','user-agent':'gpu-control-sites',
+        'x-github-api-version':'2022-11-28', ...(installationToken ? {authorization:`Bearer ${installationToken}`} : {})},
+      signal:AbortSignal.timeout(5000) });
+  } catch { throw new Error('TRAINING_GITHUB_LOOKUP_FAILED'); }
+  if (response.status === 404) throw new Error('TRAINING_SOURCE_FILE_INVALID');
+  if (response.status === 403 || response.status === 429) throw new Error('TRAINING_GITHUB_RATE_LIMITED');
+  if (response.status !== 200) throw new Error('TRAINING_GITHUB_LOOKUP_FAILED');
+  return 'present_not_type_verified';
+}
+
 function validOutputPath(value) {
   if (typeof value !== "string" || value.length > 240 || value.startsWith("/") || value.includes("*")) return false;
   const parts = value.split("/");
