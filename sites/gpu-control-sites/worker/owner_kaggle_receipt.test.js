@@ -250,6 +250,46 @@ async function exportClaimFixture() {
   return f;
 }
 
+test('export orchestration recovers a lost send without duplicating it', async () => {
+  const {progressOwnerKaggleCheckpointExport}=await import('../prototypes/owner_kaggle_export_orchestrator.js');
+  const f=await exportClaimFixture();
+  try {
+    let sends=0, inspections=0, reconciles=0;
+    const envelope=(request,state)=>({owner:f.owner,run_id:f.runId,plan_fingerprint:f.fingerprint,
+      binding_sha256:request.export_binding,state,sandbox_id:'sb-Abcdefgh1234'});
+    const adapter={
+      async start() { sends++; throw new Error('response lost'); },
+      async inspect(request) { inspections++; return envelope(request,inspections===1?'running':'stopped'); },
+      async reconcile(request) { reconciles++; return {...envelope(request,'verified'),receipt:{service:'huggingface_hub',
+        repo_id:'example/private',repo_type:'model',path_in_repo:`runs/${f.runId}/checkpoint.pt`,revision:'a'.repeat(40),
+        sha256:'b'.repeat(64),size_bytes:70000000,run_id:f.runId,source_sha:f.plan.commit,private:true}}; }
+    };
+    assert.equal((await progressOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,adapter)).state,'uncertain');
+    assert.equal((await progressOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,adapter)).state,'running');
+    assert.equal((await progressOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,adapter)).state,'completed');
+    f.sqlite.prepare('UPDATE training_plans SET provider_observation_json=NULL WHERE id=?').run(f.runId);
+    assert.equal((await progressOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,adapter)).state,'completed');
+    assert.deepEqual([sends,inspections,reconciles],[1,2,1]);
+    assert.equal(f.sqlite.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(f.runId).cleanup_confirmed_at,null);
+    await assert.rejects(progressOwnerKaggleCheckpointExport(f.env,'other',f.runId,adapter),/RUN_NOT_FOUND/);
+  } finally {f.sqlite.close();}
+});
+
+test('export orchestration rejects a mismatched adapter response', async () => {
+  const {progressOwnerKaggleCheckpointExport}=await import('../prototypes/owner_kaggle_export_orchestrator.js');
+  const f=await exportClaimFixture();
+  try {
+    let sends=0, reconciles=0;
+    const adapter={async start(request) { sends++; return {owner:'other',run_id:f.runId,plan_fingerprint:f.fingerprint,
+      binding_sha256:request.export_binding,state:'stopped',sandbox_id:'sb-Abcdefgh1234'}; },
+      async inspect() { throw new Error('unavailable'); },async reconcile() { reconciles++; }};
+    assert.equal((await progressOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,adapter)).state,'uncertain');
+    assert.equal((await progressOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,adapter)).state,'uncertain');
+    assert.equal(sends,1); assert.equal(reconciles,0);
+    assert.equal(f.sqlite.prepare('SELECT sandbox_stopped_at FROM owner_kaggle_checkpoint_exports').get().sandbox_stopped_at,null);
+  } finally {f.sqlite.close();}
+});
+
 test('checkpoint export reserves shared budget once and fences duplicate sends', async () => {
   const f=await exportClaimFixture();
   try {
