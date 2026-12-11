@@ -18,7 +18,10 @@ export async function progressKaggleDatasetVerification(db, identity, descriptor
         WHERE plan_id=? AND owner_id=? AND fingerprint=? AND binding_sha256=? AND dataset_id=? AND dataset_version=1`)
         .bind(runId,owner,fingerprint,bindingSha256,datasetId).first();
   if (!claim) return {state:'uncertain'};
-  if (claim.created) {
+  // A worker may stop after inserting the claim but before consuming it.
+  // Resume that unsent claim with the same atomic transition. Concurrent
+  // callers can observe claimed, but only one may advance it to sending.
+  if (allowStart && claim.state === 'claimed') {
     if (!await beginKaggleDatasetVerification(db,identity)) return {state:'uncertain'};
     try {
       const response=await send({...receipt,issued_at:now,expires_at:now+30});

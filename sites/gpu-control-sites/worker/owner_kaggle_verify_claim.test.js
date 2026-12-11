@@ -77,6 +77,30 @@ test('lost verifier create response is inspected, not resent, and exact evidence
   } finally { f.sqlite.close(); }
 });
 
+test('an interrupted unsent claim resumes once while concurrent recovery cannot duplicate it', async () => {
+  const f=fixture();
+  try {
+    const identity={...f.identity,operation:'kaggle_dataset_create',datasetVersion:null};
+    const descriptor={resource:identity.datasetId,source_sha256:'d'.repeat(64),wheelhouse_sha256:'e'.repeat(64)};
+    identity.bindingSha256=await ownerProviderBindingDigest(identity,descriptor);
+    for (const table of ['owner_provider_operation_claims','owner_kaggle_sandboxes'])
+      f.sqlite.prepare(`UPDATE ${table} SET binding_sha256=?`).run(identity.bindingSha256);
+    f.sqlite.prepare('UPDATE owner_kaggle_stage_receipts SET dataset_binding_sha256=?').run(identity.bindingSha256);
+    await claimKaggleDatasetVerification(f.db,identity); // worker stopped before begin
+    let sends=0;
+    const send=async()=>{ sends++; throw new Error('lost response'); };
+    const inspect=async()=>({state:'unknown'});
+    await progressKaggleDatasetVerification(f.db,identity,descriptor,send,inspect,{allowStart:false});
+    assert.equal(sends,0);
+    await Promise.all([progressKaggleDatasetVerification(f.db,identity,descriptor,send,inspect),
+      progressKaggleDatasetVerification(f.db,identity,descriptor,send,inspect)]);
+    assert.equal(sends,1);
+    assert.equal(f.sqlite.prepare('SELECT state FROM owner_kaggle_dataset_verifications').get().state,'sending');
+    await progressKaggleDatasetVerification(f.db,identity,descriptor,send,inspect);
+    assert.equal(sends,1);
+  } finally { f.sqlite.close(); }
+});
+
 test('only matching stopped verifier evidence is persisted, never overall cleanup', async () => {
   const f=fixture();
   try {
