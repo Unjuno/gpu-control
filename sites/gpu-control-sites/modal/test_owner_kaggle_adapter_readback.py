@@ -231,6 +231,7 @@ def test_signed_readiness_reads_user_quota_but_does_not_claim_org_or_image_verif
     readiness = result['machine_state']['owner_kaggle_stage']
     assert calls == [{'operation': 'quota', 'trusted_root': str(tmp_path), 'timeout_seconds': 12}]
     assert readiness['free_quota_available'] is True and readiness['quota_scope'] == 'authenticated_user'
+    assert readiness['quota_state'] == 'sufficient'
     assert readiness['account_authorized'] is False and readiness['stage_image_digest'] is None
     assert 'token' not in json.dumps(result)
 
@@ -242,6 +243,7 @@ def test_readiness_handles_unknown_quota_and_rejects_invalid_request(monkeypatch
     monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **_: {'state': 'error'})
     result = adapter._dispatch_owner_kaggle_readiness({'owner_kaggle_readiness': {'runtime_seconds': 300}})
     assert result['machine_state']['owner_kaggle_stage']['quota_remaining_seconds'] is None
+    assert result['machine_state']['owner_kaggle_stage']['quota_state'] == 'unknown'
     assert result['machine_state']['owner_kaggle_stage']['free_quota_available'] is False
     assert '確認できません' in result['human_summary']
     for value in (True, 0, 3001, '300'):

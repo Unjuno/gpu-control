@@ -875,6 +875,8 @@ def _dispatch_owner_kaggle_readiness(arguments):
             # create private resources under the configured organization.
             'account_authorized': False,
             'quota_scope': 'authenticated_user', 'quota_remaining_seconds': remaining,
+            'quota_state': ('unknown' if remaining is None else 'sufficient'
+                if remaining >= arguments['owner_kaggle_readiness']['runtime_seconds'] else 'insufficient'),
             'free_quota_available': remaining is not None and remaining >= arguments['owner_kaggle_readiness']['runtime_seconds'],
             # Modal injects this reserved variable for the running container.
             # The stage worker must independently match it before sandbox creation.

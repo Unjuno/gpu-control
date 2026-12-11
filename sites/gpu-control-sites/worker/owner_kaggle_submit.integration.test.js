@@ -223,3 +223,17 @@ test('status recovers a lost pre-create image rejection and releases the reserva
     assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
   } finally {f.close();}
 });
+
+test('quota shortage and unavailable quota report distinct blockers without launching', async()=>{
+  for(const [quotaState,expected] of [['insufficient','KAGGLE_GPU_QUOTA_INSUFFICIENT'],['unknown','KAGGLE_GPU_QUOTA_UNAVAILABLE']]) {
+    const f=await fixture(), sent=[];
+    try {
+      const result=await submitTrainingPlan(f.env,f.owner,args(f),async (_env,_owner,tool)=>{
+        sent.push(tool);return {machine_state:{owner_kaggle_stage:{...f.readiness,quota_state:quotaState,free_quota_available:false}}};
+      },()=>true,async()=>null);
+      assert.equal(result.blocking_reason,expected);
+      assert.deepEqual(sent,['experiment_capabilities']);
+      assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    } finally {f.close();}
+  }
+});

@@ -71,6 +71,10 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
       canonicalJson(preview.machine_state.manifest) !== canonicalJson(plan.manifest)) {
     return blocked(runId, 'TRAINING_PLAN_EXPIRED', '固定commitの実験条件が計画と一致しません。');
   }
+  if (readiness?.quota_state === 'insufficient') return blocked(runId, 'KAGGLE_GPU_QUOTA_INSUFFICIENT',
+    'KaggleのGPU利用枠が指定時間に足りません。実験は開始していません。');
+  if (readiness?.quota_state === 'unknown') return blocked(runId, 'KAGGLE_GPU_QUOTA_UNAVAILABLE',
+    'KaggleのGPU利用枠を確認できません。実験は開始していません。');
   if (readiness?.admission_enabled !== true || readiness?.free_quota_available !== true ||
       readiness?.account !== plan.kaggle_owner || readiness?.account_authorized !== true ||
       readiness?.stage_image_digest !== stageImage ||
