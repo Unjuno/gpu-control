@@ -147,6 +147,9 @@ test('owner ZeroGPU evaluation plan is saved and cannot trigger another provider
     assert.equal(result.approved_plan.manifest.task,'evaluate');
     assert.equal(result.approved_plan.provider_max_cost_microusd,0);
     assert.equal(result.approved_plan.paid_fallback_allowed,false);
+    assert.equal(result.machine_state.provider_cost_cap_verified,false);
+    assert.equal(result.machine_state.prepaid_credit_spend_possible,true);
+    assert.match(result.human_summary,/プリペイド残高を消費/);
     assert.equal(result.approved_plan.staging_and_control_cost,'unknown');
     assert.ok(!result.next_allowed_actions.includes('training_submit'));
     const status=await trainingPlanState(f.env,f.owner,result.machine_state.run_id,false,()=>true);

@@ -93,7 +93,12 @@ does not install the repository or execute a shell.
   boundary must first prove that workload code cannot read Space/provider or
   other users' credentials, inspect other requests, or change service files.
   ZeroGPU is a bounded Space function, not a general long-running job runner;
-  quota and eligible runtime must be checked per run. If such isolation or
+  quota and eligible runtime must be checked per run. As of 2026-12-12,
+  [ZeroGPU pricing](https://huggingface.co/docs/hub/spaces-zerogpu) says that
+  eligible paid tiers can consume prepaid credits after included quota. A $0
+  plan reservation is not evidence of a provider-enforced spending stop. The
+  free-only route must establish a current provider-side boundary before any
+  execution, or remain closed. If such isolation or
   free-only quota enforcement cannot be established, report the precise
   blocker rather than advertise generic execution. Hugging Face documents that
   the GPU worker is forked from the Space process and that multiprocessing
