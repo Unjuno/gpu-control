@@ -11,6 +11,7 @@ import { recordCancelledStageAdmission } from "./cancelled_stage_proof.js";
 import { readOwnerKaggleChunk, readOwnerKaggleStatus, reserveOwnerKaggleStatus } from "./owner_kaggle_receipt.js";
 import { recordOwnerKaggleStageRejection } from "./owner_kaggle_rejection.js";
 import { restoreOwnerProviderOperation } from "./owner_provider_dispatch.js";
+import { recordOwnerKaggleStageReceipt } from "./owner_kaggle_stage_receipt.js";
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -151,11 +152,16 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
                   local.machine_state.plan_fingerprint, remote.reason)) {
               return trainingPlanState(env, owner, args.run_id, false, isConfigured);
             }
-            if (!remote || Object.keys(remote).some((key) => !['state', 'phase'].includes(key)) ||
+            if (!remote || Object.keys(remote).some((key) => !['state', 'phase', 'stage_binding'].includes(key)) ||
                 !(remote.state === 'staging' && (remote.phase === undefined || remote.phase === 'source_ready') ||
                   remote.state === 'uncertain' && (remote.phase === undefined || remote.phase === 'source_failed'))) {
               throw new Error('PROVIDER_RESULT_INVALID');
             }
+            if (remote.phase === 'source_ready') {
+              await recordOwnerKaggleStageReceipt(env.DB, owner, args.run_id, local.machine_state.plan_fingerprint,
+                approvedPlan, remote.stage_binding, now);
+              remote = { state: remote.state, phase: remote.phase };
+            } else if (remote.stage_binding !== undefined) throw new Error('PROVIDER_RESULT_INVALID');
           }
         }
       } catch (error) {

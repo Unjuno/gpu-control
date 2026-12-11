@@ -100,7 +100,7 @@ def dispatch_owner_kaggle_stage(store, backend, owner, tool, args, *, account, a
     # record, but can only inspect the deterministic stage; it never creates.
     result = backend.inspect(plan, account, plan['accelerator'])
     if result.get('state') == 'ready':
-        return {'state': 'staging', 'phase': 'source_ready'}
+        return {'state': 'staging', 'phase': 'source_ready', 'stage_binding': result['binding']}
     if result.get('state') == 'failed':
         return {'state': 'uncertain', 'phase': 'source_failed', 'cleanup': 'pending'}
     return {key: result[key] for key in ('state', 'phase', 'cleanup') if key in result}

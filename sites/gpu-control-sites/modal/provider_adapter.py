@@ -398,6 +398,45 @@ def _open_custom_worker(envelope):
         raise ValueError("invalid_worker_envelope") from exc
 
 
+def _stage_binding_aad(owner, arguments):
+    return canonical_json_bytes({'owner': owner, 'run_id': arguments.get('run_id'),
+                                 'fingerprint': arguments.get('plan_fingerprint')})
+
+
+def _seal_stage_binding(owner, arguments, binding):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    key_id, key = _auth_key()
+    payload = canonical_json_bytes(binding)
+    if len(payload) > 8192:
+        raise ValueError('invalid_stage_binding')
+    derived = hmac.new(key, b'gpu-control-kaggle-stage-binding-v1', hashlib.sha256).digest()
+    nonce = os.urandom(12)
+    ciphertext = AESGCM(derived).encrypt(nonce, payload, _stage_binding_aad(owner, arguments))
+    return {'key_id': key_id, 'nonce': base64.b64encode(nonce).decode(),
+            'ciphertext': base64.b64encode(ciphertext).decode()}
+
+
+def _open_stage_binding(owner, arguments, envelope):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    try:
+        key_id, key = _auth_key()
+        if (not isinstance(envelope, dict) or set(envelope) != {'key_id', 'nonce', 'ciphertext'} or
+                envelope['key_id'] != key_id or not isinstance(envelope['ciphertext'], str) or
+                len(envelope['ciphertext']) > 12000):
+            raise ValueError()
+        nonce = base64.b64decode(envelope['nonce'], validate=True)
+        ciphertext = base64.b64decode(envelope['ciphertext'], validate=True)
+        if len(nonce) != 12:
+            raise ValueError()
+        derived = hmac.new(key, b'gpu-control-kaggle-stage-binding-v1', hashlib.sha256).digest()
+        result = json.loads(AESGCM(derived).decrypt(nonce, ciphertext, _stage_binding_aad(owner, arguments)))
+        if not isinstance(result, dict):
+            raise ValueError()
+        return result
+    except Exception as exc:
+        raise ValueError('invalid_stage_binding') from exc
+
+
 def _run_custom_training_worker(envelope_input):
     holder_id = modal.current_function_call_id()
     if not isinstance(holder_id, str) or re.fullmatch(r"fc-[A-Za-z0-9]{8,128}", holder_id) is None:
@@ -406,10 +445,15 @@ def _run_custom_training_worker(envelope_input):
     try:
         owner, tool, arguments = _open_custom_worker(envelope_input)
         result = _dispatch_custom_training(owner, tool, arguments, holder_id=holder_id)
+        stage_binding = result.pop('stage_binding', None)
+        if stage_binding is not None:
+            if tool != 'training_status' or result.get('phase') != 'source_ready':
+                raise ValueError('invalid_stage_binding')
+            result['sealed_stage_binding'] = _seal_stage_binding(owner, arguments, stage_binding)
         # FunctionCall results can be retained by Modal. Do not copy private
         # metrics, logs, checkpoints or artifact metadata into that store.
         return {**envelope, "result": {key: result[key] for key in
-            ("state", "phase", "execution_state", "reason", "cancelled_stage_proof") if key in result}}
+            ("state", "phase", "execution_state", "reason", "cancelled_stage_proof", "sealed_stage_binding") if key in result}}
     except ValueError as exc:
         # Never print exception text or inputs: they may contain credentials.
         # Only fixed labels derived from an allowlisted source location are
@@ -448,6 +492,11 @@ def _call_custom_training_worker(owner, tool, arguments):
     if value.get("error") is not None or not isinstance(value.get("result"), dict):
         raise RuntimeError("custom_training_worker_failed")
     result = value["result"]
+    sealed_stage_binding = result.pop('sealed_stage_binding', None)
+    if sealed_stage_binding is not None:
+        if tool != 'training_status' or result.get('phase') != 'source_ready':
+            raise ValueError('invalid_stage_binding')
+        result['stage_binding'] = _open_stage_binding(owner, arguments, sealed_stage_binding)
     if result.get("state") in {"succeeded", "failed", "cancelled"}:
         run_id = arguments.get("run_id")
         record = submission_store.get(f"custom-training:{run_id}") if isinstance(run_id, str) else None

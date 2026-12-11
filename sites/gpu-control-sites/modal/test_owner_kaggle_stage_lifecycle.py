@@ -67,7 +67,8 @@ def test_owner_submission_claims_once_and_recovers_without_secret_storage():
     assert len(backend.creates) == 1
     assert args['source_token'] not in repr(store) and args['authorization']['authorization_reference'] not in repr(store)
     status = {'run_id': RUN, 'plan_fingerprint': FP, 'approved_plan': args['plan']}
-    assert call(store, backend, 'training_status', status) == {'state': 'staging', 'phase': 'source_ready'}
+    assert call(store, backend, 'training_status', status) == {'state': 'staging', 'phase': 'source_ready',
+        'stage_binding': {'private': 'never returned'}}
     assert len(backend.creates) == 1 and len(backend.inspections) == 1
 
 
@@ -133,7 +134,44 @@ def test_adapter_dispatch_reaches_owner_stage_with_default_admission_closed(monk
     assert len(backend.creates) == 1
     status = {'run_id': RUN, 'plan_fingerprint': FP, 'approved_plan': args['plan']}
     assert adapter._dispatch_custom_training(OWNER, 'training_status', status,
-        holder_id='fc-12345678') == {'state': 'staging', 'phase': 'source_ready'}
+        holder_id='fc-12345678') == {'state': 'staging', 'phase': 'source_ready', 'stage_binding': {'private': 'never returned'}}
+
+
+def test_stage_binding_envelope_is_private_and_owner_run_bound(monkeypatch):
+    import provider_adapter as adapter
+    monkeypatch.setattr(adapter, '_auth_key', lambda: ('test-key', b'x' * 32))
+    args = {'run_id': RUN, 'plan_fingerprint': FP}
+    binding = {'repository': 'owner/private', 'source_sha256': 'a' * 64}
+    sealed = adapter._seal_stage_binding(OWNER, args, binding)
+    assert 'owner/private' not in str(sealed) and 'a' * 64 not in str(sealed)
+    assert adapter._open_stage_binding(OWNER, args, sealed) == binding
+    with pytest.raises(ValueError, match='invalid_stage_binding'):
+        adapter._open_stage_binding('other', args, sealed)
+    with pytest.raises(ValueError, match='invalid_stage_binding'):
+        adapter._open_stage_binding(OWNER, {**args, 'run_id': 'f' * 32}, sealed)
+
+
+def test_spawn_result_keeps_stage_binding_encrypted_and_recovers_it(monkeypatch):
+    import provider_adapter as adapter
+    monkeypatch.setattr(adapter, '_auth_key', lambda: ('test-key', b'x' * 32))
+    monkeypatch.setattr(adapter.modal, 'current_function_call_id', lambda: 'fc-12345678')
+    args = {'run_id': RUN, 'plan_fingerprint': FP}
+    binding = {'repository': 'owner/private', 'source_sha256': 'a' * 64}
+    monkeypatch.setattr(adapter, '_open_custom_worker', lambda _: (OWNER, 'training_status', args))
+    monkeypatch.setattr(adapter, '_dispatch_custom_training', lambda *a, **k:
+                        {'state': 'staging', 'phase': 'source_ready', 'stage_binding': binding})
+    saved = adapter._run_custom_training_worker({})
+    assert 'owner/private' not in str(saved) and 'a' * 64 not in str(saved)
+    assert 'sealed_stage_binding' in saved['result'] and 'stage_binding' not in saved['result']
+    class Call:
+        object_id = 'fc-12345678'
+        def get(self, timeout):
+            return saved
+    monkeypatch.setattr(adapter, '_seal_custom_worker', lambda *a: {})
+    monkeypatch.setattr(adapter, 'custom_training_worker', type('Worker', (), {'spawn': lambda *_: Call()})())
+    recovered = adapter._call_custom_training_worker(OWNER, 'training_status', args)
+    assert recovered['stage_binding'] == binding
+    assert 'sealed_stage_binding' not in recovered
 
 
 def test_stage_rejects_different_runtime_image_before_creating_or_claiming(monkeypatch):

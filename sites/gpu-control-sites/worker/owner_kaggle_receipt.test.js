@@ -7,6 +7,7 @@ import { dispatchOwnerProviderOperation, ownerProviderBindingDigest } from './ow
 import { loadOwnerKaggleChunkContext, loadOwnerKaggleStatusContext, readOwnerKaggleChunk, readOwnerKaggleStatus } from './owner_kaggle_receipt.js';
 import { handleTrainingTool } from './training_tools.js';
 import { persistTrainingTerminalResult } from './training_plan_state.js';
+import { recordOwnerKaggleStageReceipt } from './owner_kaggle_stage_receipt.js';
 
 async function setup(checkpointPath = 'checkpoint/checkpoint.pt') {
   const sqlite = new DatabaseSync(':memory:');
@@ -19,11 +20,13 @@ async function setup(checkpointPath = 'checkpoint/checkpoint.pt') {
       authorized_by TEXT, control_plane_sha TEXT, target_repository TEXT, target_sha TEXT, image_digest TEXT,
       provider TEXT, provider_resource_id TEXT, gpu_count INTEGER, runtime_seconds INTEGER, max_cost_microusd INTEGER,
       authorized_at INTEGER, expires_at INTEGER, consumed_at INTEGER);`);
-  for (const file of ['0053_owner_provider_operation_claims.sql', '0054_owner_provider_descriptors.sql', '0055_owner_kaggle_status_limit.sql'])
+  for (const file of ['0053_owner_provider_operation_claims.sql', '0054_owner_provider_descriptors.sql', '0055_owner_kaggle_status_limit.sql', '0056_owner_kaggle_stage_receipts.sql'])
     sqlite.exec(readFileSync(new URL(`../drizzle/${file}`, import.meta.url), 'utf8'));
   const runId = 'a'.repeat(32), owner = 'owner';
   const plan = { provider: 'kaggle', execution_kind: 'owner_selected_python', kaggle_owner: 'example',
-    accelerator: 'NvidiaTeslaT4', commit: 'c'.repeat(40),
+    accelerator: 'NvidiaTeslaT4', commit: 'c'.repeat(40), repository: 'owner/private',
+    manifest_sha256: '3'.repeat(64), lock_sha256: '4'.repeat(64), dependencies_lock: 'requirements.lock',
+    command: ['python', 'train.py'], runtime_seconds: 300,
     manifest: { outputs: ['metrics.json', checkpointPath, 'artifacts/report.txt'] } };
   const planJson = JSON.stringify(plan), fingerprint = await sha256Hex(JSON.stringify([owner, planJson]));
   const checkpoint = { filename: 'checkpoint.pt', size_bytes: 3, sha256: 'd'.repeat(64) };
@@ -391,7 +394,12 @@ test('status before kernel submission inspects the same owner-bound source stage
       env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
       delegate: async (_env, owner, tool, args) => {
         calls.push({ owner, tool, args });
-        return { state: 'staging', phase: 'source_ready' };
+        return { state: 'staging', phase: 'source_ready', stage_binding: {
+          commit:f.plan.commit, repository:f.plan.repository, manifest_sha256:f.plan.manifest_sha256,
+          lock_sha256:f.plan.lock_sha256, dependencies_lock:f.plan.dependencies_lock,
+          entrypoint:f.plan.command[1], runtime_seconds:f.plan.runtime_seconds,
+          source_sha256:'f'.repeat(64), wheelhouse_sha256:'1'.repeat(64), runner_sha256:'2'.repeat(64),
+          dataset_id:`example/gc-source-${f.runId}`, kernel_id:`example/gc-run-${f.runId}` } };
       },
     });
     assert.equal(result.machine_state.state, 'staging');
@@ -404,10 +412,35 @@ test('status before kernel submission inspects the same owner-bound source stage
     assert.equal(calls[0].args.plan_fingerprint, f.fingerprint);
     assert.deepEqual(calls[0].args.approved_plan, { ...f.plan, run_id: f.runId });
     assert.equal('kaggle_status_receipt' in calls[0].args, false);
+    assert.equal(f.sqlite.prepare('SELECT count(*) n FROM owner_kaggle_stage_receipts WHERE plan_id=?').get(f.runId).n, 1);
+    assert.equal(f.sqlite.prepare('SELECT count(*) n FROM owner_provider_operation_claims WHERE plan_id=?').get(f.runId).n, 0);
+    assert.equal('stage_binding' in result.machine_state, false);
     await assert.rejects(handleTrainingTool('training_status', { run_id: f.runId }, {
       env: { DB: f.db }, owner: 'other', isConfigured: () => true,
       delegate: async () => assert.fail('another owner cannot inspect the stage'),
     }), /RUN_NOT_FOUND/);
+  } finally { f.sqlite.close(); }
+});
+
+test('stage receipt is owner-bound, immutable and never creates a provider claim', async () => {
+  const f = await setup();
+  try {
+    f.sqlite.prepare('DELETE FROM owner_provider_operation_claims WHERE plan_id=?').run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    const binding={commit:f.plan.commit,repository:f.plan.repository,manifest_sha256:f.plan.manifest_sha256,
+      lock_sha256:f.plan.lock_sha256,dependencies_lock:f.plan.dependencies_lock,entrypoint:f.plan.command[1],
+      runtime_seconds:f.plan.runtime_seconds,source_sha256:'f'.repeat(64),wheelhouse_sha256:'1'.repeat(64),
+      runner_sha256:'2'.repeat(64),dataset_id:`example/gc-source-${f.runId}`,kernel_id:`example/gc-run-${f.runId}`};
+    const record=(owner,value)=>recordOwnerKaggleStageReceipt(f.db,owner,f.runId,f.fingerprint,f.plan,value,200);
+    await assert.rejects(record('other',binding),/OWNER_PROVIDER_BINDING_INVALID/);
+    const first=await record(f.owner,binding);
+    assert.deepEqual(await record(f.owner,binding),first);
+    await assert.rejects(record(f.owner,{...binding,source_sha256:'5'.repeat(64)}),/OWNER_PROVIDER_BINDING_INVALID/);
+    await assert.rejects(record(f.owner,{...binding,commit:'5'.repeat(40)}),/OWNER_PROVIDER_BINDING_INVALID/);
+    assert.equal(f.sqlite.prepare('SELECT count(*) n FROM owner_kaggle_stage_receipts').get().n,1);
+    assert.equal(f.sqlite.prepare('SELECT count(*) n FROM owner_provider_operation_claims').get().n,0);
+    f.sqlite.prepare('UPDATE training_plans SET cancel_requested_at=201 WHERE id=?').run(f.runId);
+    await assert.rejects(record(f.owner,binding),/OWNER_PROVIDER_BINDING_INVALID/);
   } finally { f.sqlite.close(); }
 });
 
