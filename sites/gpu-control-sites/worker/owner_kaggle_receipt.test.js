@@ -4,6 +4,9 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { sha256Hex } from './sha256.js';
 import { dispatchOwnerProviderOperation, ownerProviderBindingDigest } from './owner_provider_dispatch.js';
+import { claimOwnerProviderOperation } from './owner_provider_claims.js';
+import { canonicalJson } from './canonical_json.js';
+import { utcMonthKey } from './provider_budget_policy.js';
 import { loadOwnerKaggleChunkContext, loadOwnerKagglePartialCheckpointContext, loadOwnerKaggleStatusContext, readOwnerKaggleChunk, readOwnerKaggleStatus, recordOwnerKaggleKernelObservation } from './owner_kaggle_receipt.js';
 import { handleTrainingTool } from './training_tools.js';
 import { persistTrainingProviderObservation, persistTrainingTerminalResult, trainingPlanState } from './training_plan_state.js';
@@ -2141,6 +2144,45 @@ test('large-input run recovers one verifier and advances the same dataset before
     assert.equal((await status()).machine_state.cleanup_state,'unknown');
     assert.equal(kernelSends,1);
     assert.equal(f.sqlite.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(f.runId).cleanup_confirmed_at,null);
+  } finally {f.sqlite.close();}
+});
+
+test('status resumes an unsent dataset claim once after fresh readiness and budget checks', async () => {
+  const f=await setup();
+  try {
+    f.sqlite.prepare('DELETE FROM owner_provider_operation_claims WHERE plan_id=?').run(f.runId);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_stage_receipts WHERE plan_id=?').run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    f.sqlite.exec(`ALTER TABLE modal_compute_budget_reservations ADD COLUMN period_key TEXT;
+      CREATE TABLE modal_compute_budget_policy(scope TEXT,per_run_limit_microusd INTEGER,monthly_limit_microusd INTEGER);
+      INSERT INTO modal_compute_budget_policy VALUES('workspace',100,100);`);
+    const now=Math.floor(Date.now()/1000);
+    f.sqlite.prepare('UPDATE modal_compute_budget_reservations SET period_key=?').run(utcMonthKey(now));
+    const binding={commit:f.plan.commit,repository:f.plan.repository,manifest_sha256:f.plan.manifest_sha256,
+      lock_sha256:f.plan.lock_sha256,dependencies_lock:f.plan.dependencies_lock,entrypoint:f.plan.command[1],
+      runtime_seconds:f.plan.runtime_seconds,source_sha256:'f'.repeat(64),wheelhouse_sha256:'1'.repeat(64),
+      runner_sha256:'2'.repeat(64),dataset_id:`example/gc-source-${f.runId}`,kernel_id:`example/gc-run-${f.runId}`};
+    const receipt=await recordOwnerKaggleStageReceipt(f.db,f.owner,f.runId,f.fingerprint,f.plan,binding,now);
+    const identity={owner:f.owner,runId:f.runId,fingerprint:f.fingerprint,operation:'kaggle_dataset_create',
+      datasetId:binding.dataset_id,datasetVersion:null,bindingSha256:receipt.dataset_binding_sha256,now};
+    const descriptor={resource:binding.dataset_id,source_sha256:binding.source_sha256,wheelhouse_sha256:binding.wheelhouse_sha256};
+    assert.equal((await claimOwnerProviderOperation(f.db,identity,canonicalJson(descriptor))).created,true);
+    let sends=0;
+    const delegate=async (_env,_owner,tool,args)=>{
+      if (tool==='training_status') return {state:'staging',phase:'source_ready',stage_binding:binding,dataset_upload_ready:true};
+      assert.ok(args.kaggle_dataset_send_ticket); sends++; throw Error('lost response');
+    };
+    const services={env:{...enabledKaggleEnv(f.db),OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'101',
+      OWNER_TRAINING_QUOTE_EXPIRES_AT:String(f.plan.quote_expires_at)},owner:f.owner,isConfigured:()=>true,delegate};
+    await handleTrainingTool('training_status',{run_id:f.runId},services);
+    assert.equal(sends,0); // A changed price cannot use the old reservation.
+    services.env.OWNER_TRAINING_STAGING_HOURLY_MICROUSD='100';
+    await handleTrainingTool('training_status',{run_id:f.runId},services);
+    assert.equal(sends,1);
+    assert.equal(f.sqlite.prepare("SELECT state FROM owner_provider_operation_claims WHERE operation='kaggle_dataset_create'").get().state,'sending');
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    await handleTrainingTool('training_status',{run_id:f.runId},services);
+    assert.equal(sends,1);
   } finally {f.sqlite.close();}
 });
 

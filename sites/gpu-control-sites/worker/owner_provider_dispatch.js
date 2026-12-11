@@ -68,9 +68,11 @@ export async function dispatchOwnerProviderOperation(db, identity, descriptor, d
   await boundResource(identity, descriptor);
   const claim = await claimOwnerProviderOperation(db, identity, canonicalJson(descriptor));
   if (!claim) return { state: 'blocked' };
-  if (!claim.created) return { state: visibleState(claim.state),
+  if (!claim.created && claim.state !== 'claimed') return { state: visibleState(claim.state),
     ...(claim.provider_version !== null ? { version: claim.provider_version } : {}) };
-  const fence = await advanceOwnerProviderOperation(db, identity, 'sending');
+  // Only a claim that has never entered sending may resume. Recheck current
+  // month, workspace limits and quote atomically with that one-shot transition.
+  const fence = await advanceOwnerProviderOperation(db, identity, 'sending', null, {freshBudget:!claim.created});
   if (!fence) return { state: 'blocked' };
   let response;
   try { response = await delegate(); } catch { return { state: 'uncertain' }; }

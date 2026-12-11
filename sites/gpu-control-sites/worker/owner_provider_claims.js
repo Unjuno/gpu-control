@@ -1,4 +1,5 @@
 // Durable, owner- and plan-bound fences. Not an MCP tool or provider transport.
+import { utcMonthKey } from './provider_budget_policy.js';
 const HEX32 = /^[a-f0-9]{32}$/;
 const HEX64 = /^[a-f0-9]{64}$/;
 const OPERATIONS = new Set(["kaggle_dataset_create", "kaggle_kernel_push"]);
@@ -94,11 +95,11 @@ export async function getOwnerProviderOperation(db, identity) {
     .bind(runId, owner, fingerprint, operation, bindingSha256, datasetId, datasetVersion).first();
 }
 
-export async function advanceOwnerProviderOperation(db, identity, nextState, providerVersion = null) {
+export async function advanceOwnerProviderOperation(db, identity, nextState, providerVersion = null, { freshBudget = false } = {}) {
   validate(identity);
   const previous = nextState === 'sending' || nextState === 'preflight_blocked' ? 'claimed'
     : nextState === 'completed' ? 'sending' : null;
-  if (!previous || (nextState === 'completed'
+  if (typeof freshBudget !== 'boolean' || freshBudget && nextState !== 'sending' || !previous || (nextState === 'completed'
     ? !Number.isSafeInteger(providerVersion) || providerVersion < 1
     : providerVersion !== null)) throw new Error('OWNER_PROVIDER_TRANSITION_INVALID');
   const { owner, runId, fingerprint, operation, bindingSha256, datasetId, datasetVersion, now } = identity;
@@ -152,9 +153,20 @@ export async function advanceOwnerProviderOperation(db, identity, nextState, pro
                   AND json_extract(owner_provider_operation_claims.descriptor_json,'$.runner_sha256')=json_extract(r.binding_json,'$.runner_sha256')
                   AND json_extract(owner_provider_operation_claims.descriptor_json,'$.dataset_id')=owner_provider_operation_claims.dataset_id
                   AND json_extract(owner_provider_operation_claims.descriptor_json,'$.dataset_version')=owner_provider_operation_claims.dataset_version)))))
+      ${freshBudget ? `AND EXISTS (SELECT 1 FROM training_plans q
+        JOIN modal_compute_budget_reservations b ON b.run_id=q.id AND b.source='owner_selected_training'
+          AND b.plan_fingerprint=q.fingerprint AND b.period_key=?
+        JOIN modal_compute_budget_policy lim ON lim.scope='workspace'
+        WHERE q.id=owner_provider_operation_claims.plan_id AND q.owner_id=owner_provider_operation_claims.owner_id
+          AND q.fingerprint=owner_provider_operation_claims.fingerprint AND json_valid(q.plan_json)
+          AND json_type(q.plan_json,'$.quote_expires_at')='integer' AND json_extract(q.plan_json,'$.quote_expires_at')>?
+          AND b.reserved_microusd=json_extract(q.plan_json,'$.staging_max_cost_microusd')
+          AND b.reserved_microusd<=lim.per_run_limit_microusd
+          AND (SELECT COALESCE(SUM(x.reserved_microusd),0) FROM modal_compute_budget_reservations x
+            WHERE x.period_key=b.period_key)<=lim.monthly_limit_microusd)` : ''}
     RETURNING state, provider_version`)
     .bind(nextState, providerVersion, now, runId, owner, fingerprint, operation, bindingSha256, datasetId, datasetVersion, previous,
-      nextState, owner, fingerprint).first();
+      nextState, owner, fingerprint, ...(freshBudget ? [utcMonthKey(now),now] : [])).first();
 }
 
 // Written before the adapter request. A failed write leaves the existing

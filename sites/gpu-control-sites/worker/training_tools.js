@@ -21,6 +21,7 @@ import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
 import { progressKaggleDatasetVerification } from "./owner_kaggle_verify_dispatch.js";
 import { loadOwnerHfExecutionContext } from "./owner_hf_execution_context.js";
 import { validateOwnerHfResult } from "./owner_hf_result.js";
+import { canonicalJson } from "./canonical_json.js";
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -327,7 +328,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           const datasetClaim = await env.DB.prepare(`SELECT state FROM owner_provider_operation_claims
             WHERE plan_id=? AND owner_id=? AND fingerprint=? AND operation='kaggle_dataset_create'`)
             .bind(args.run_id, owner, local.machine_state.plan_fingerprint).first();
-          if (datasetClaim) {
+          // A claimed-but-unsent operation has not created a provider
+          // resource. Re-read the stopped stage and its sender readiness;
+          // dispatch will atomically recheck current budget before resuming.
+          if (datasetClaim && (datasetClaim.state !== 'claimed' || !ownerKaggleAdmissionConfigured(env))) {
             datasetObservation = true;
             const dataset = await restoreOwnerProviderOperation(env.DB, owner, args.run_id,
               local.machine_state.plan_fingerprint, 'kaggle_dataset_create', now);
@@ -434,6 +438,12 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
               }
             }
           } else {
+            if (datasetClaim) {
+              const current=ownerTrainingExecutionConfig(env);
+              if (current.staging_hourly_microusd!==approvedPlan.staging_hourly_microusd ||
+                  current.quote_expires_at!==approvedPlan.quote_expires_at || current.quote_expires_at<=now)
+                throw new Error('OWNER_KAGGLE_QUOTE_STALE');
+            }
             await reserveOwnerKaggleStatus(env.DB, now);
             stageObservation = true;
             remote = await delegate(env, owner, 'training_status', { run_id: args.run_id,
@@ -452,7 +462,24 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             if (remote.phase === 'source_ready') {
               const binding = remote.stage_binding;
               const uploadReady = remote.dataset_upload_ready === true;
-              const stageReceipt = await recordOwnerKaggleStageReceipt(env.DB, owner, args.run_id, local.machine_state.plan_fingerprint,
+              let stageReceipt;
+              if (datasetClaim) {
+                // Existing receipt and exact unsent claim must match the
+                // freshly observed stage; never overwrite either on recovery.
+                const saved=await restoreOwnerProviderOperation(env.DB,owner,args.run_id,
+                  local.machine_state.plan_fingerprint,'kaggle_dataset_create',now);
+                const row=await env.DB.prepare(`SELECT r.binding_json,r.dataset_binding_sha256 FROM owner_kaggle_stage_receipts r
+                  JOIN owner_provider_operation_claims c ON c.plan_id=r.plan_id AND c.owner_id=r.owner_id AND c.fingerprint=r.fingerprint
+                  WHERE r.plan_id=? AND r.owner_id=? AND r.fingerprint=? AND c.operation='kaggle_dataset_create'
+                    AND c.state='claimed' AND NOT EXISTS (SELECT 1 FROM owner_provider_operation_claims k
+                      WHERE k.plan_id=r.plan_id AND k.operation='kaggle_kernel_push')`)
+                  .bind(args.run_id,owner,local.machine_state.plan_fingerprint).first();
+                if (!saved || saved.state!=='claimed' || !row || row.binding_json!==canonicalJson(binding) ||
+                    row.dataset_binding_sha256!==saved.identity.bindingSha256 ||
+                    saved.descriptor.resource!==binding.dataset_id || saved.descriptor.source_sha256!==binding.source_sha256 ||
+                    saved.descriptor.wheelhouse_sha256!==binding.wheelhouse_sha256) throw new Error('OWNER_PROVIDER_BINDING_INVALID');
+                stageReceipt={dataset_binding_sha256:row.dataset_binding_sha256};
+              } else stageReceipt = await recordOwnerKaggleStageReceipt(env.DB, owner, args.run_id, local.machine_state.plan_fingerprint,
                 approvedPlan, binding, now);
               if (remote.stage_stop !== undefined) await recordOwnerKaggleStageStop(env.DB,owner,args.run_id,
                 local.machine_state.plan_fingerprint,approvedPlan,remote.stage_stop,now);
@@ -495,6 +522,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           }
         }
       } catch (error) {
+        if (error?.message === 'OWNER_KAGGLE_QUOTE_STALE') return { ...local, status:'blocked',
+          human_summary:'保存済みの費用見積もりが期限切れか現在の設定と異なるため、送信を再開しませんでした。',
+          machine_state:{...local.machine_state,cleanup_state:'unknown'},next_allowed_actions:['training_status'],
+          blocking_reason:'OWNER_KAGGLE_QUOTE_STALE' };
         if (['PROVIDER_STATUS_BUDGET_UNAVAILABLE', 'PROVIDER_STATUS_RATE_LIMITED'].includes(error?.message)) {
           return { ...local, human_summary: '保存済みの状態です。制御処理の呼び出し上限または間隔制限により、今回の照会は行っていません。',
             machine_state: { ...local.machine_state, provider_sync_skipped: error.message },

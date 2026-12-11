@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { dispatchOwnerProviderOperation, reconcileOwnerProviderOperation, ownerProviderBindingDigest, restoreOwnerProviderOperation } from './owner_provider_dispatch.js';
 import { advanceOwnerProviderOperation, claimOwnerProviderOperation } from './owner_provider_claims.js';
+import { canonicalJson } from './canonical_json.js';
 
 function setup() {
   const sqlite = new DatabaseSync(':memory:');
@@ -70,6 +71,34 @@ test('legacy claim without a descriptor cannot be upgraded into another send', a
       /OWNER_PROVIDER_BINDING_INVALID/);
     assert.equal(sends, 0);
   } finally { sqlite.close(); }
+});
+
+test('unsent claim resumes once only with current quote and budget', async () => {
+  for (const mutation of ['none','expired','old_month','over_monthly','over_run','cancelled']) {
+    const { sqlite, db, identity, descriptor } = setup();
+    try {
+      identity.bindingSha256 = await ownerProviderBindingDigest(identity,descriptor);
+      sqlite.prepare('UPDATE owner_kaggle_stage_receipts SET dataset_binding_sha256=?').run(identity.bindingSha256);
+      sqlite.exec(`ALTER TABLE modal_compute_budget_reservations ADD COLUMN period_key TEXT;
+        UPDATE modal_compute_budget_reservations SET period_key='1970-01';
+        CREATE TABLE modal_compute_budget_policy(scope TEXT,per_run_limit_microusd INTEGER,monthly_limit_microusd INTEGER);
+        INSERT INTO modal_compute_budget_policy VALUES('workspace',100,100);`);
+      sqlite.exec("UPDATE training_plans SET plan_json=json_set(plan_json,'$.quote_expires_at',200)");
+      await claimOwnerProviderOperation(db,identity,canonicalJson(descriptor)); // crash before sending
+      if (mutation==='expired') sqlite.exec("UPDATE training_plans SET plan_json=json_set(plan_json,'$.quote_expires_at',100)");
+      if (mutation==='old_month') sqlite.exec("UPDATE modal_compute_budget_reservations SET period_key='1969-12'");
+      if (mutation==='over_monthly') sqlite.exec('UPDATE modal_compute_budget_policy SET monthly_limit_microusd=99');
+      if (mutation==='over_run') sqlite.exec('UPDATE modal_compute_budget_policy SET per_run_limit_microusd=99');
+      if (mutation==='cancelled') sqlite.exec('UPDATE training_plans SET cancel_requested_at=100');
+      let sends=0;
+      const send=async()=>{sends++;throw Error('ambiguous');};
+      await Promise.all([dispatchOwnerProviderOperation(db,identity,descriptor,send),
+        dispatchOwnerProviderOperation(db,identity,descriptor,send)]);
+      assert.equal(sends,mutation==='none' ? 1 : 0,mutation);
+      await dispatchOwnerProviderOperation(db,identity,descriptor,send);
+      assert.equal(sends,mutation==='none' ? 1 : 0,mutation);
+    } finally {sqlite.close();}
+  }
 });
 
 test('lost response is observed and reconciled without a second send', async () => {
