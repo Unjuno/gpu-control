@@ -16,9 +16,13 @@ charges. Do not enable the route based on these tests.
 `kaggle_cache_reservation.js` is a separate SQLite-backed reservation
 experiment. Its input context must already have been authenticated and
 resolved from the persisted owner-bound result. Expired reservations continue
-to consume capacity; the code does not yet perform or verify R2 deletion,
-enforce writer fencing, limit provider call charges, or expose a cleanup API.
-Its test-only table is not a production D1 migration.
+to consume capacity. `kaggle_cache_lifecycle.js` prototypes per-generation
+writer claims and deletion verification before capacity release. A failed or
+ambiguous writer remains pending: reconciliation is not implemented. Neither
+module verifies the assembled artifact's SHA-256, limits provider call charges,
+or exposes a production cleanup API. Their test-only tables are not production
+D1 migrations. The earlier standalone page-cache prototype is not fenced and
+must not be used as a production write path.
 
 Run the offline prototype tests with:
 

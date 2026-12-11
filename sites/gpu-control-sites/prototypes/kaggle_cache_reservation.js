@@ -27,21 +27,23 @@ async function reserveKaggleCache(db, context, { now, maxBytes }) {
   }
   const size = descriptor.size_bytes;
   const binding = await sha256Hex(JSON.stringify([owner, runId, fingerprint, descriptor.sha256, size]));
+  const generation = crypto.randomUUID().replaceAll('-', '');
   // One SQL statement serializes quota accounting and insertion. Expired and
   // deleting rows count until the corresponding R2 objects are confirmed gone.
   await db.prepare(`INSERT INTO cache_reservations
-    (binding, owner_id, run_id, fingerprint, artifact_sha256, reserved_bytes, created_at, expires_at, state)
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'active'
+    (binding, owner_id, run_id, fingerprint, artifact_sha256, reserved_bytes, created_at, expires_at, state, generation)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?
     WHERE EXISTS (SELECT 1 FROM training_plans WHERE id=? AND owner_id=? AND fingerprint=? AND cleanup_confirmed_at > 0)
       AND (SELECT COALESCE(SUM(reserved_bytes), 0) FROM cache_reservations) + ? <= ?
     ON CONFLICT(binding) DO NOTHING`)
-    .bind(binding, owner, runId, fingerprint, descriptor.sha256, size, now, now + DAY_SECONDS,
+    .bind(binding, owner, runId, fingerprint, descriptor.sha256, size, now, now + DAY_SECONDS, generation,
       runId, owner, fingerprint, size, maxBytes).run();
   const row = await db.prepare(`SELECT binding, owner_id, run_id, fingerprint, artifact_sha256, reserved_bytes,
-      created_at, expires_at, state FROM cache_reservations WHERE binding=? AND owner_id=? AND run_id=? AND fingerprint=?
+      created_at, expires_at, state, generation FROM cache_reservations WHERE binding=? AND owner_id=? AND run_id=? AND fingerprint=?
       AND EXISTS (SELECT 1 FROM training_plans WHERE id=? AND owner_id=? AND fingerprint=? AND cleanup_confirmed_at > 0)`)
     .bind(binding, owner, runId, fingerprint, runId, owner, fingerprint).first();
-  if (!row || row.artifact_sha256 !== descriptor.sha256 || row.reserved_bytes !== size || row.state !== 'active') {
+  if (!row || row.artifact_sha256 !== descriptor.sha256 || row.reserved_bytes !== size || row.state !== 'active' ||
+      !HEX32.test(row.generation || '')) {
     throw new Error('CACHE_CAPACITY_UNAVAILABLE');
   }
   if (row.expires_at <= now) throw new Error('CACHE_RESERVATION_EXPIRED');
