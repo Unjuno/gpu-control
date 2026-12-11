@@ -602,6 +602,35 @@ test('expiry sweep skips active writers and preserves unexpired reservations', a
   } finally { f.sqlite.close(); }
 });
 
+test('an expiry sweep delayed after selection never deletes a replacement generation', async () => {
+  const f = await setup(), binding = 'b'.repeat(64), oldGeneration = 'c'.repeat(32), newGeneration = 'd'.repeat(32);
+  let release, selected;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const seen = new Promise((resolve) => { selected = resolve; });
+  const db = { batch: (...args) => f.db.batch(...args), prepare(sql) {
+    const statement = f.db.prepare(sql);
+    return { bind(...args) { const bound = statement.bind(...args);
+      if (!sql.includes("UPDATE cache_reservations SET state='deleting'")) return bound;
+      return { ...bound, async run() { selected(); await gate; return bound.run(); } };
+    } };
+  } };
+  let deleted = false;
+  try {
+    f.sqlite.exec(readFileSync(new URL('../drizzle/0058_owner_kaggle_checkpoint_cache.sql', import.meta.url), 'utf8'));
+    const insert = f.sqlite.prepare('INSERT INTO cache_reservations VALUES(?,?,?,?,?,?,?,?,?,?)');
+    insert.run(binding, f.owner, f.runId, f.fingerprint, 'e'.repeat(64), 100, 1, 50, 'active', oldGeneration);
+    const env = { DB: db, BUCKET: { async delete() { deleted = true; }, async get() { return null; } } };
+    const delayed = sweepExpiredKaggleCache(env, 100);
+    await seen;
+    f.sqlite.prepare('DELETE FROM cache_reservations WHERE binding=?').run(binding);
+    insert.run(binding, f.owner, f.runId, f.fingerprint, 'e'.repeat(64), 100, 101, 200, 'active', newGeneration);
+    release();
+    assert.equal((await delayed).state, 'unknown');
+    assert.equal(deleted, false);
+    assert.equal(f.sqlite.prepare('SELECT generation FROM cache_reservations WHERE binding=?').get(binding).generation, newGeneration);
+  } finally { f.sqlite.close(); }
+});
+
 test('a missing reservation does not claim that storage cleanup was confirmed', async () => {
   const f = await setup(), originalNow = Date.now;
   try {
