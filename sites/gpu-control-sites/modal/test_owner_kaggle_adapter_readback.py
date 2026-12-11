@@ -348,18 +348,22 @@ def test_signed_readiness_reads_user_quota_but_does_not_claim_org_or_image_verif
     monkeypatch.delenv('MODAL_IMAGE_ID', raising=False)
     calls = []
     monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', lambda **kw: calls.append(kw) or
-                        {'state': 'ok', 'remaining_seconds': 320, 'personal_namespace_verified': True, 'personal_dataset_scopes_verified': True})
+                        ({'state':'ok', 'personal_kernel_scopes_verified':True} if kw['operation'] == 'kernel_token' else
+                         {'state': 'ok', 'remaining_seconds': 320, 'personal_namespace_verified': True, 'personal_dataset_scopes_verified': True}))
     async def receive():
         return {'type': 'http.request', 'body': raw, 'more_body': False}
     request = Request({'type': 'http', 'method': 'POST', 'path': '/internal/sites/v1/tools/experiment_capabilities',
         'headers': [(b'x-gpu-control-sites-signature', signature.encode())]}, receive)
     result = asyncio.run(adapter.invoke('experiment_capabilities', request))
     readiness = result['machine_state']['owner_kaggle_stage']
-    assert calls == [{'operation': 'quota', 'owner': adapter.KAGGLE_ACCOUNT}]
+    assert sorted(calls, key=lambda item:item['operation']) == [
+        {'operation': 'kernel_token', 'owner': adapter.KAGGLE_ACCOUNT},
+        {'operation': 'quota', 'owner': adapter.KAGGLE_ACCOUNT}]
     assert readiness['free_quota_available'] is True and readiness['quota_scope'] == 'authenticated_user'
     assert readiness['quota_state'] == 'sufficient'
     assert readiness['personal_namespace_verified'] is True
     assert readiness['personal_dataset_scopes_verified'] is True
+    assert readiness['personal_kernel_scopes_verified'] is True
     assert readiness['dataset_sender_ready'] is True
     assert readiness['kernel_sender_ready'] is True
     assert readiness['output_reader_ready'] is True
@@ -373,6 +377,36 @@ def test_readiness_skips_quota_if_any_downstream_worker_is_not_ready(monkeypatch
     result = adapter._dispatch_owner_kaggle_readiness({'owner_kaggle_readiness': {'runtime_seconds': 300}})
     assert result['machine_state']['owner_kaggle_stage']['quota_state'] == 'unknown'
     assert result['machine_state']['owner_kaggle_stage']['dataset_sender_ready'] is False
+
+
+def test_readiness_never_certifies_kernel_when_token_preflight_fails(monkeypatch):
+    monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
+    monkeypatch.setenv('OWNER_KAGGLE_OUTPUT_READ_ENABLED', 'true')
+    monkeypatch.setattr(adapter, '_owner_kaggle_upload_worker_ready', lambda: True)
+    monkeypatch.setattr(adapter, '_owner_kaggle_kernel_worker_ready', lambda: True)
+    monkeypatch.setattr(adapter, 'owner_kaggle_readback_worker', object())
+    def readback(**args):
+        if args['operation'] == 'kernel_token':
+            return {'state':'error','reason':'PROVIDER_READBACK_FAILED'}
+        return {'state':'ok','remaining_seconds':320,'personal_namespace_verified':True,
+                'personal_dataset_scopes_verified':True}
+    monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', readback)
+    state = adapter._dispatch_owner_kaggle_readiness({'owner_kaggle_readiness':{'runtime_seconds':300}})['machine_state']['owner_kaggle_stage']
+    assert state['personal_dataset_scopes_verified'] is True
+    assert state['personal_kernel_scopes_verified'] is False
+
+
+def test_kernel_scope_worker_only_accepts_its_fixed_operation(monkeypatch):
+    seen=[]
+    monkeypatch.setattr(adapter, '_run_owner_kaggle_readback_worker', lambda **kwargs: seen.append(kwargs) or {'state':'ok'})
+    assert adapter._run_owner_kaggle_kernel_scope_worker(operation='kernel_token', owner='example') == {'state':'ok'}
+    assert seen == [{'operation':'kernel_token','owner':'example'}]
+    with pytest.raises(ValueError):
+        adapter._run_owner_kaggle_kernel_scope_worker(operation='kernel', owner='example')
+    with pytest.raises(ValueError):
+        adapter._run_owner_kaggle_read_only_worker(operation='kernel_token', owner='example')
+    with pytest.raises(ValueError):
+        adapter._run_owner_kaggle_quota_worker(operation='kernel_token', owner='example')
 
 
 def test_readiness_handles_unknown_quota_and_rejects_invalid_request(monkeypatch, tmp_path):

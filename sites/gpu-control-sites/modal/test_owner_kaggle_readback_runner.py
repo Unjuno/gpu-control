@@ -19,6 +19,19 @@ def inputs(root):
                 trusted_root=root, runner_sha256=SHA, accelerator='NvidiaTeslaT4')
 
 
+def test_kernel_token_worker_accepts_only_bounded_boolean_result(tmp_path, monkeypatch):
+    entrypoint = tmp_path / 'scope.py'
+    monkeypatch.setenv('KAGGLE_API_TOKEN', 'fixture-token')
+    monkeypatch.setattr('owner_kaggle_readback_runner._ENTRYPOINT', entrypoint)
+    for value, valid in [({'state':'ok','personal_kernel_scopes_verified':True}, True),
+                         ({'state':'ok','personal_kernel_scopes_verified':False}, True),
+                         ({'state':'ok','personal_kernel_scopes_verified':'yes'}, False),
+                         ({'state':'ok','personal_kernel_scopes_verified':True,'token':'secret'}, False)]:
+        entrypoint.write_text(f'import json\nprint(json.dumps({value!r}))\n')
+        result = readback_owner_kaggle(operation='kernel_token', owner='example', trusted_root=tmp_path, timeout_seconds=12)
+        assert (result == value) is valid
+
+
 def test_only_kaggle_token_is_inherited_and_temp_is_removed(tmp_path, monkeypatch):
     entrypoint = tmp_path / 'entry.py'
     result = {'state': 'submitted', 'kernel_id': 'example/gc-run-' + RUN, 'version': 1,

@@ -93,7 +93,7 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
   // reported as successful or retried automatically.
   if (readiness?.admission_enabled !== true || readiness?.free_quota_available !== true ||
       readiness?.account !== plan.kaggle_owner || readiness?.personal_namespace_verified !== true ||
-      readiness?.personal_dataset_scopes_verified !== true ||
+      readiness?.personal_dataset_scopes_verified !== true || readiness?.personal_kernel_scopes_verified !== true ||
       readiness?.stage_image_digest !== stageImage ||
       readiness?.control_plane_sha !== controlPlaneSha) {
     return blocked(runId, 'OWNER_KAGGLE_READINESS_UNAVAILABLE', 'Kaggle無料枠または準備環境を現在確認できません。');

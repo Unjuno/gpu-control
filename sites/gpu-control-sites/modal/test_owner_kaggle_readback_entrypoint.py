@@ -236,6 +236,29 @@ def test_quota_requires_active_unexpired_explicit_personal_scopes(capsys):
     assert call() is False
 
 
+def test_kernel_token_preflight_only_accepts_exact_active_personal_scope(capsys):
+    import time
+    from contextlib import nullcontext
+    from owner_kaggle_token_guard import KERNEL_WRITE_SCOPES
+    response = SimpleNamespace(active=True, username='example', exp=int(time.time())+600,
+                               scope=' '.join(sorted(KERNEL_WRITE_SCOPES)))
+    client = SimpleNamespace(security=SimpleNamespace(oauth_client=SimpleNamespace(introspect_token=lambda _: response)))
+    api = SimpleNamespace(_authenticated=True,
+        config_values={'auth_method':'ACCESS_TOKEN','username':'example','token':'private-test-token'},
+        build_kaggle_client=lambda:nullcontext(client))
+    def call():
+        assert main(['kernel_token','--owner','example'], api_factory=lambda:api, apply_limits=lambda:None) == 0
+        output = capsys.readouterr().out
+        assert 'private-test-token' not in output
+        return json.loads(output)['personal_kernel_scopes_verified']
+    assert call() is True
+    for field, value in [('username','other'),('active',False),('exp',1),
+                         ('scope',response.scope+' dataset_versions.create:*')]:
+        old=getattr(response,field);setattr(response,field,value)
+        assert call() is False
+        setattr(response,field,old)
+
+
 def test_quota_missing_or_invalid_is_not_reported_available(capsys):
     from datetime import timedelta
     for quota in (None, SimpleNamespace(total_time_allowed='3600', time_used=timedelta()),

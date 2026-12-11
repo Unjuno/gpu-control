@@ -130,11 +130,11 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                           source_sha256=None, wheelhouse_sha256=None,
                           runner_sha256=None, accelerator=None, artifact_paths=None,
                           descriptor=None, offset=None, max_bytes=None, timeout_seconds=None):
-    if timeout_seconds is not None and (operation not in ('chunk', 'page', 'output', 'status', 'quota', 'dataset_discover') or type(timeout_seconds) is not int or
+    if timeout_seconds is not None and (operation not in ('chunk', 'page', 'output', 'status', 'quota', 'kernel_token', 'dataset_discover') or type(timeout_seconds) is not int or
                                         not 1 <= timeout_seconds <= 15):
         raise ValueError('invalid_readback')
     timeout = _TIMEOUT if timeout_seconds is None else timeout_seconds
-    if operation == 'quota':
+    if operation in ('quota', 'kernel_token'):
         if (not isinstance(owner, str) or re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,49}', owner) is None or
                 run_id is not None or version is not None):
             raise ValueError('invalid_readback')
@@ -165,13 +165,13 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
     if not token or token != token.strip() or any(ch.isspace() for ch in token):
         raise ValueError('kaggle_token_unavailable')
     args = [sys.executable, str(_ENTRYPOINT), operation]
-    if operation == 'quota':
+    if operation in ('quota', 'kernel_token'):
         args += ['--owner', owner]
     else:
         args += ['--owner', owner, '--run-id', run_id]
         if version is not None:
             args += ['--version', str(version)]
-    if operation == 'quota':
+    if operation in ('quota', 'kernel_token'):
         pass
     elif operation in ('dataset', 'dataset_discover'):
         args += ['--source-sha256', source_sha256, '--wheelhouse-sha256', wheelhouse_sha256]
@@ -248,6 +248,11 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                             type(value['personal_dataset_scopes_verified']) is not bool or
                             (value['personal_dataset_scopes_verified'] and not value['personal_namespace_verified']) or
                             not 0 <= value['remaining_seconds'] <= 315360000):
+                        return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
+                    return value
+                if operation == 'kernel_token':
+                    if (not isinstance(value, dict) or set(value) != {'state', 'personal_kernel_scopes_verified'} or
+                            value['state'] != 'ok' or type(value['personal_kernel_scopes_verified']) is not bool):
                         return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
                     return value
                 if operation == 'status':

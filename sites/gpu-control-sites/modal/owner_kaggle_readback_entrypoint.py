@@ -24,13 +24,12 @@ from owner_kaggle_live_readback import _DiscardOutput, download_exact_dataset, o
 from owner_kaggle_metadata import make_owner_dataset_metadata, make_owner_kaggle_metadata
 from owner_kaggle_output_readback import read_owner_kaggle_output_streamed
 from owner_kaggle_provider import verify_private_dataset
-from owner_kaggle_token_guard import DATASET_WRITE_SCOPES
+from owner_kaggle_token_guard import DATASET_WRITE_SCOPES, KERNEL_WRITE_SCOPES
 
 
-def _authorized_personal_scopes(api, owner):
+def _authorized_personal_scopes(api, owner, required=DATASET_WRITE_SCOPES):
     # New resources have no numeric ID yet. Require explicit wildcard
     # permissions; do not infer permissions from roles or partial scopes.
-    required = DATASET_WRITE_SCOPES
     try:
         from kagglesdk.security.types.oauth_service import IntrospectTokenRequest
         config = api.config_values
@@ -78,7 +77,7 @@ def _read_only_personal_scopes(api, owner):
 
 
 def validate_readback_args(args):
-    if args.operation == 'quota':
+    if args.operation in {'quota', 'kernel_token'}:
         if (not isinstance(args.owner, str) or re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,49}', args.owner) is None or
                 args.run_id is not None or args.version is not None):
             raise ValueError('invalid_readback')
@@ -110,6 +109,9 @@ def validate_readback_args(args):
 
 def run_readback(api, args):
     validate_readback_args(args)
+    if args.operation == 'kernel_token':
+        return {'state': 'ok', 'personal_kernel_scopes_verified':
+                _authorized_personal_scopes(api, args.owner, KERNEL_WRITE_SCOPES)}
     if args.operation == 'quota':
         # The official SDK reports the authenticated user's GPU allowance,
         # which is not a guarantee of notebook capacity or organization access.
@@ -215,7 +217,7 @@ def run_readback(api, args):
 def _apply_limits(operation):
     # A parent watchdog is still required: cooperative deadlines and signal
     # handling cannot guarantee interruption of every native I/O operation.
-    small = operation in {'chunk', 'page', 'status', 'quota', 'dataset_discover'}
+    small = operation in {'chunk', 'page', 'status', 'quota', 'kernel_token', 'dataset_discover'}
     timeout = 15 if small else 180
     file_limit = 3 * 1024**2 if small else MAX_DATASET_ZIP_BYTES
     memory_limit = 512 * 1024**2 if small else 2 * 1024**3
@@ -227,7 +229,7 @@ def _apply_limits(operation):
 
 def main(argv=None, *, api_factory=None, apply_limits=None):
     parser = argparse.ArgumentParser(allow_abbrev=False)
-    parser.add_argument('operation', choices=('dataset', 'dataset_discover', 'kernel', 'status', 'output', 'chunk', 'page', 'quota'))
+    parser.add_argument('operation', choices=('dataset', 'dataset_discover', 'kernel', 'status', 'output', 'chunk', 'page', 'quota', 'kernel_token'))
     parser.add_argument('--owner')
     parser.add_argument('--run-id')
     parser.add_argument('--version', type=int)
@@ -258,7 +260,7 @@ def main(argv=None, *, api_factory=None, apply_limits=None):
         else:
             api = api_factory()
         with contextlib.redirect_stdout(_DiscardOutput()), contextlib.redirect_stderr(_DiscardOutput()):
-            if args.operation != 'quota' and not _read_only_personal_scopes(api, args.owner):
+            if args.operation not in {'quota', 'kernel_token'} and not _read_only_personal_scopes(api, args.owner):
                 raise ValueError('read_only_scope_unverified')
             result = run_readback(api, args)
         output = json.dumps(result, sort_keys=True, separators=(',', ':'), allow_nan=False)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import hmac
 import json
@@ -911,10 +912,17 @@ def _run_owner_kaggle_quota_worker(**options):
     return _run_owner_kaggle_readback_worker(**options)
 
 
+def _run_owner_kaggle_kernel_scope_worker(**options):
+    if options.get('operation') != 'kernel_token':
+        raise ValueError('invalid_readback')
+    return _run_owner_kaggle_readback_worker(**options)
+
+
 # Ordinary deployments do not require a Kaggle secret. Opting in to this
 # unreleased worker is a deployment-time choice; admission remains separate.
 owner_kaggle_readback_worker = None
 owner_kaggle_quota_worker = None
+owner_kaggle_kernel_scope_worker = None
 if os.environ.get('OWNER_KAGGLE_ISOLATED_READBACK_ENABLED') == 'true':
     owner_kaggle_readback_worker = app.function(
         image=adapter_image,
@@ -928,10 +936,18 @@ if os.environ.get('OWNER_KAGGLE_ISOLATED_READBACK_ENABLED') == 'true':
         timeout=20, cpu=1, memory=1024, max_containers=2, retries=0,
         single_use_containers=True, restrict_modal_access=True,
     )(_run_owner_kaggle_quota_worker)
+    owner_kaggle_kernel_scope_worker = app.function(
+        image=adapter_image,
+        secrets=[modal.Secret.from_name('gpu-control-kaggle-kernel-only', required_keys=['KAGGLE_API_TOKEN'])],
+        timeout=20, cpu=1, memory=1024, max_containers=2, retries=0,
+        single_use_containers=True, restrict_modal_access=True,
+    )(_run_owner_kaggle_kernel_scope_worker)
 
 
 def _isolated_owner_kaggle_readback(**options):
-    worker = owner_kaggle_quota_worker if options.get('operation') == 'quota' else owner_kaggle_readback_worker
+    worker = (owner_kaggle_quota_worker if options.get('operation') == 'quota' else
+              owner_kaggle_kernel_scope_worker if options.get('operation') == 'kernel_token' else
+              owner_kaggle_readback_worker)
     if worker is None:
         raise RuntimeError('isolated_readback_unavailable')
     return worker.remote(**options)
@@ -1127,7 +1143,7 @@ def _dispatch_owner_kaggle_readiness(arguments):
             type(arguments['owner_kaggle_readiness']['runtime_seconds']) is not int or
             not 1 <= arguments['owner_kaggle_readiness']['runtime_seconds'] <= 3000):
         raise ValueError('invalid_kaggle_readiness')
-    remaining, personal_namespace_verified, personal_dataset_scopes_verified = None, False, False
+    remaining, personal_namespace_verified, personal_dataset_scopes_verified, personal_kernel_scopes_verified = None, False, False, False
     dataset_ready = _owner_kaggle_upload_worker_ready()
     kernel_ready = _owner_kaggle_kernel_worker_ready()
     output_ready = (os.environ.get('OWNER_KAGGLE_OUTPUT_READ_ENABLED') == 'true'
@@ -1135,12 +1151,19 @@ def _dispatch_owner_kaggle_readiness(arguments):
     if (os.environ.get('OWNER_KAGGLE_ADMISSION_ENABLED') == 'true' and
             dataset_ready and kernel_ready and output_ready):
         try:
-            quota = _isolated_owner_kaggle_readback(operation='quota', owner=KAGGLE_ACCOUNT)
+            # Each worker has its own timeout. Run independent checks together
+            # so the readiness request is not their sum in the common case.
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                quota_future = pool.submit(_isolated_owner_kaggle_readback, operation='quota', owner=KAGGLE_ACCOUNT)
+                kernel_future = pool.submit(_isolated_owner_kaggle_readback, operation='kernel_token', owner=KAGGLE_ACCOUNT)
+                quota, kernel = quota_future.result(), kernel_future.result()
             if (quota.get('state') == 'ok' and type(quota.get('remaining_seconds')) is int and
                     0 <= quota['remaining_seconds'] <= 315360000):
                 remaining = quota['remaining_seconds']
                 personal_namespace_verified = quota.get('personal_namespace_verified') is True
                 personal_dataset_scopes_verified = personal_namespace_verified and quota.get('personal_dataset_scopes_verified') is True
+                personal_kernel_scopes_verified = (kernel.get('state') == 'ok' and
+                    kernel.get('personal_kernel_scopes_verified') is True)
         except Exception:
             pass
     return {'schema_version': 2, 'status': 'ok', 'human_summary': 'Kaggle GPU利用枠の確認結果です。' if remaining is not None else 'Kaggle GPU利用枠を確認できません。',
@@ -1151,6 +1174,7 @@ def _dispatch_owner_kaggle_readiness(arguments):
             # username match are accepted; organizations remain unsupported.
             'personal_namespace_verified': personal_namespace_verified,
             'personal_dataset_scopes_verified': personal_dataset_scopes_verified,
+            'personal_kernel_scopes_verified': personal_kernel_scopes_verified,
             # Configuration/readiness evidence only, not proof of live provider access.
             'dataset_sender_ready': dataset_ready,
             'kernel_sender_ready': kernel_ready,
