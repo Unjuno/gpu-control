@@ -14,7 +14,8 @@ export function normalizeTrainingArguments(name, input, env) {
   const args = { ...input };
   const canonicalRepository = typeof args.repository === "string"
     ? args.repository.replace(/^https:\/\/github\.com\//i, "").toLowerCase() : "";
-  if (name === "training_register" && args.commit === undefined && args.branch === undefined &&
+  if (name === "training_register" && !["kaggle", "huggingface_space"].includes(args.provider) &&
+      args.commit === undefined && args.branch === undefined &&
       canonicalRepository === MAP_TRAINING_REPOSITORY) {
     args.commit = mapTrainingConfiguration(env).source_sha;
   }
@@ -107,12 +108,15 @@ export function validTrainingToolArguments(name, args, env) {
   if (name === "training_register") {
     const mapConfig = mapTrainingConfiguration(env);
     const keys = Object.keys(args);
-    const allowed = new Set(["repository", "commit", "branch", "dataset", "run_name", "steps"]);
+    const allowed = new Set(["repository", "commit", "branch", "dataset", "run_name", "steps", "provider"]);
     const canonicalRepository = typeof args.repository === "string"
       ? args.repository.replace(/^https:\/\/github\.com\//i, "").toLowerCase() : "";
     const hasPinnedMapCommit = args.commit === mapConfig.source_sha &&
       canonicalRepository === MAP_TRAINING_REPOSITORY;
     return keys.includes("repository") && keys.every((key) => allowed.has(key)) &&
+      (args.provider === undefined || ["modal", "kaggle", "huggingface_space"].includes(args.provider)) &&
+      (!["kaggle", "huggingface_space"].includes(args.provider) ||
+        (args.dataset === undefined && args.run_name === undefined && args.steps === undefined)) &&
       typeof args.repository === "string" && args.repository.length <= 159 &&
       (args.branch === undefined || validGithubBranch(args.branch)) && !(args.branch !== undefined && args.commit !== undefined) &&
       (args.commit === undefined || (typeof args.commit === "string" && /^[0-9a-f]{40}$/.test(args.commit)) || hasPinnedMapCommit) &&

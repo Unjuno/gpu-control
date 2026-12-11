@@ -1,3 +1,5 @@
+import { normalizeTrainingArguments, validTrainingToolArguments } from "./training_input_contract.js";
+
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -342,7 +344,11 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
         }
         if (parsed.pathname === '/repos/unjuno/model-as-a-paper') {
           assert.equal(options.headers.authorization, 'Bearer single-repo-token');
-          return new Response(JSON.stringify({private:true}), {status:200});
+          return new Response(JSON.stringify({private:true, default_branch:'main'}), {status:200});
+        }
+        if (parsed.pathname === '/repos/unjuno/model-as-a-paper/commits') {
+          assert.equal(options.headers.authorization, 'Bearer single-repo-token');
+          return new Response(JSON.stringify([{sha:historicalMapCommit}]), {status:200});
         }
         if (parsed.pathname.startsWith("/repos/unjuno/model-as-a-paper/contents/")) {
           assert.equal(options.headers.authorization, "Bearer single-repo-token");
@@ -370,6 +376,19 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
         { repository: "unjuno/model-as-a-paper", commit: historicalMapCommit }, context);
       assert.equal(collision.blocking_reason, "TRAINING_REGISTRATION_LANE_CONFLICT");
       assert.equal((await getOwnedTrainingSource(env.DB, "selected-owner", "a".repeat(32))).execution_kind, "map_training");
+      // Explicit free selection resolves the current default branch and reuses
+      // the same owned registration without changing its legacy lane.
+      for (const provider of ['kaggle', 'huggingface_space']) {
+        const normalized = normalizeTrainingArguments('training_register',
+          {repository:'unjuno/model-as-a-paper',provider},env);
+        assert.equal(normalized.commit,undefined);
+        assert.equal(validTrainingToolArguments('training_register',normalized,env),true);
+        const selected = await handleTrainingTool('training_register',normalized,context);
+        assert.equal(selected.status,'ok');
+        assert.equal(selected.machine_state.commit,historicalMapCommit);
+        assert.equal(selected.machine_state.registration_id,'a'.repeat(32));
+      }
+
       delete env.MAP_TRAINING_SOURCE_SHA;
       const beforeNoConfig = scopedReads;
       const noConfig = await handleTrainingTool("training_register",

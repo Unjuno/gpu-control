@@ -68,7 +68,7 @@ authenticated Sites owner. Do not ask the user to log in to Modal again when
 Sites already returns owner-scoped records; Modal credentials are held by the
 server-side adapter and are not part of the chat connection.
 
-Register `unjuno/model-as-a-paper` with `training_register`. The server fills
+For the legacy Modal MAP lane, register `unjuno/model-as-a-paper` with `training_register`. The server fills
 the configured, reviewed commit when this repository is supplied without a
 commit. For this repository it creates a fixed execution profile by default
 (`papers`, `map44m`, 100,000 maximum steps); the owner may set `dataset`,
@@ -110,7 +110,7 @@ owner-scoped GitHub App connection before registering it:
    and give the user its installation link. They select only the repositories
    GPU Control should read. This is one-time account setup, not a per-run login.
 2. If the user named the repository and the GitHub connection is ready, call
-   `training_register` with that repository name directly. Call
+   `training_register` with that repository name and any explicitly requested provider. Call
    `github_repositories` only when the user has not identified a repository or
    registration reports that it is not selected. The server resolves
    and pins the current default-branch commit. Use an explicit 40-character

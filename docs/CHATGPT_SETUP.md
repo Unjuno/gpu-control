@@ -361,8 +361,8 @@ adapter and are separate from the Sites owner session. If the tool is
 unavailable or reports an authentication error, diagnose that exact MCP
 connection before changing provider credentials.
 
-Register with `training_register` using only
-`{"repository":"unjuno/model-as-a-paper"}`. The server supplies its
+For the legacy Modal MAP route, register with `training_register` using only
+`{"repository":"unjuno/model-as-a-paper"}`. For Kaggle or Hugging Face, pass the explicitly requested `provider` during registration and preparation; registration then pins the current default branch unless the user chose a commit or branch. The server supplies its
 configured, reviewed commit. For this repository, the server defaults to
 dataset `papers`, run name `map44m`, and a maximum of 100,000 steps; optional
 `dataset`, `run_name`, and `steps` values can be supplied at registration.
