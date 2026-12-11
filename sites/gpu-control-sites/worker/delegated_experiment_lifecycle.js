@@ -421,8 +421,8 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
   // break subsequent chunks, and retain private artifact bytes in D1.
   // An unsupported cancellation has no provider observation. Persisting it
   // would overwrite the previous terminal result or most recent status.
-  if (name !== "experiment_artifact" && !(name === "experiment_cancel" &&
-      response?.blocking_reason === "CANCELLATION_UNSUPPORTED")) {
+  if (name !== "experiment_artifact" && response?.blocking_reason !== "PROVIDER_STATE_UNCERTAIN" &&
+      !(name === "experiment_cancel" && response?.blocking_reason === "CANCELLATION_UNSUPPORTED")) {
     await persistProviderAdapterObservation(env, owner, args.run_id, response);
   }
   if (plan.workload === MODAL_GPU_WORKLOAD &&

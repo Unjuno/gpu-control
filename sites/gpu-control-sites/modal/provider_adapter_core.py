@@ -14,6 +14,7 @@ from typing import Any, Mapping
 
 from workload_registry import WORKLOADS, KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD
 from canonical_json import canonical_json_bytes
+from provider_runtime.contracts import ProviderObservationUnknown
 
 
 MODAL_GPU_PROVIDER_USAGE_LIMIT_USD = "30.00"
@@ -370,7 +371,13 @@ class ProviderAdapter:
             return _envelope(status="pending", summary="取消を要求しました。",
                 state={"run_id": arguments["run_id"], "state": "running", "provider_handle": handle},
                 next_actions=["experiment_status"])
-        observation = backend.capture(handle)
+        try:
+            observation = backend.capture(handle)
+        except ProviderObservationUnknown:
+            return _envelope(status="pending", summary="実験の現在状態と資源解放を確認できません。新しい実行は作成せず、同じ実験を再確認します。",
+                state={"run_id": arguments["run_id"], "state": "uncertain", "provider": provider,
+                       "provider_handle": handle, "cleanup_state": "unknown"},
+                next_actions=["experiment_status"], blocker="PROVIDER_STATE_UNCERTAIN")
         state = observation.state
         result = observation.result if isinstance(observation.result, dict) else None
         stalled = (state == "running" and result is not None and

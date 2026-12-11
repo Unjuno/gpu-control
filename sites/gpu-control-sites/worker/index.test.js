@@ -1723,7 +1723,7 @@ test("delegated private artifact uses the exact persisted immutable reference", 
   }
 });
 
-test("unsupported provider cancellation does not overwrite saved result or status", async () => {
+test("unsupported cancellation and uncertain status preserve saved provider evidence", async () => {
   const runId='8'.repeat(32), saved=JSON.stringify({status:'ok',machine_state:{state:'succeeded',result:{score:1}}});
   const plan={id:runId,owner_id:'test-owner',fingerprint:'d'.repeat(64),workload:'orbitune-zero-gpu-eval-v1',
     approved_plan_json:JSON.stringify({provider:'huggingface_space'}),state:'submitted',
@@ -1747,6 +1747,13 @@ test("unsupported provider cancellation does not overwrite saved result or statu
   try {
     const response=await maybeDelegateRunTool(env,'test-owner','experiment_cancel',{run_id:runId});
     assert.equal(response.blocking_reason,'CANCELLATION_UNSUPPORTED');
+    globalThis.fetch=async()=>Response.json({schema_version:2,status:'pending',human_summary:'unknown',
+      machine_state:{run_id:runId,state:'uncertain',cleanup_state:'unknown',
+        provider_handle:{provider:'huggingface_space',run_id:runId}},
+      next_allowed_actions:['experiment_status'],blocking_reason:'PROVIDER_STATE_UNCERTAIN'});
+    const uncertain=await maybeDelegateRunTool(env,'test-owner','experiment_status',{run_id:runId});
+    assert.equal(uncertain.blocking_reason,'PROVIDER_STATE_UNCERTAIN');
+    assert.equal(uncertain.machine_state.cleanup_state,'unknown');
     assert.equal(writes,0);
     assert.equal(plan.provider_state,'succeeded');
     assert.equal(plan.provider_response_json,saved);

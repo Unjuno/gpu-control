@@ -8,7 +8,7 @@ import math
 import re
 from typing import Any, Callable, Mapping
 
-from .contracts import Observation
+from .contracts import Observation, ProviderObservationUnknown
 from .settings import ProviderSettings
 
 
@@ -218,7 +218,7 @@ class HuggingFaceSpaceBackend:
         )
         self.verify_space(space_id, manifest["source_revision"])
         if response["state"] in {"unknown", "cancelled"}:
-            raise RuntimeError("Hugging Face Space execution state is unknown")
+            raise ProviderObservationUnknown("Hugging Face Space execution state is unknown")
         handle = self._handle(run, space_id, request_id, source_sha)
         handle["space_revision"] = manifest["source_revision"]
         if response["state"] not in {"queued", "running"}:
@@ -292,7 +292,7 @@ class HuggingFaceSpaceBackend:
             self.verify_space(space_id, revision)
         state = response["state"]
         if state in {"unknown", "cancelled"} or state == "failed" and not direct_observation:
-            raise RuntimeError("Hugging Face Space execution state is unknown")
+            raise ProviderObservationUnknown("Hugging Face Space execution state is unknown")
         if state in {"queued", "running"}:
             return Observation("running")
         handle["observation"] = response

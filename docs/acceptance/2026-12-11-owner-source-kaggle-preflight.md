@@ -40,6 +40,10 @@ ambiguous; a failure directly returned by the evaluation endpoint is retained.
 The adapter reports cancellation unsupported because this Space cannot stop a
 running GPU call. These changes are source-only until the adapter is deployed;
 the new Space behavior also requires a separately deployed and pinned revision.
+The candidate now returns a sanitized `PROVIDER_STATE_UNCERTAIN` response for
+a known handle with an ambiguous Space state, rather than a generic adapter
+error. Sites does not overwrite the last saved provider evidence with that
+response and offers only status reconciliation, never a replacement submit.
 
 An earlier production Modal integration run for this commit recorded a
 178,349,951-byte checkpoint. The existing ordinary Kaggle output readback is
