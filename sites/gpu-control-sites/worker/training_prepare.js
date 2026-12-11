@@ -17,7 +17,11 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   if (inputs.provider === 'kaggle' && preview.blocking_reason === 'OWNER_SELECTED_PROVIDER_NOT_READY' &&
       preview.machine_state?.registration_id) {
     const source = await getOwnedTrainingSource(env.DB, owner, preview.machine_state.registration_id);
-    const draft = source.execution_kind === 'owner_selected_python'
+    // An explicitly selected free-provider plan still requires scoped access
+    // and a validated manifest, even for a legacy registration.
+    const matchesSource = preview.machine_state.repository === source.repository &&
+      preview.machine_state.commit === source.commit;
+    const draft = matchesSource
       ? await buildOwnerKagglePlan(env, preview, Math.floor(Date.now() / 1000)) : null;
     if (draft) preview = { ...preview, status: 'ok', blocking_reason: null, machine_state: draft };
   }
@@ -26,7 +30,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
     const source = await getOwnedTrainingSource(env.DB, owner, preview.machine_state.registration_id);
     const candidate = preview.machine_state.candidate_plan;
     const manifest = preview.machine_state.manifest;
-    if (source.execution_kind === 'owner_selected_python' && manifest?.task === 'evaluate' &&
+    if (manifest?.task === 'evaluate' &&
         candidate.task === 'evaluate' && candidate.repository === source.repository && candidate.commit === source.commit &&
         candidate.paid_fallback_allowed === false && candidate.requested_gpu_cost_ceiling_microusd === 0 &&
         candidate.entrypoint === manifest.entrypoint && candidate.dependencies_lock === manifest.dependencies_lock &&

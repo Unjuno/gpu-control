@@ -108,6 +108,33 @@ test('preview distinguishes preparing an exact candidate from provider execution
   } finally {f.close();}
 });
 
+test('explicit free provider can prepare an owned legacy registration only after source access is checked', async()=>{
+  const f=await fixture({task:'evaluate'});
+  try {
+    f.sql.prepare('UPDATE training_registrations SET execution_kind=? WHERE id=?')
+      .run('map_training',f.plan.registration_id);
+    let checks=0;
+    const token=async(repository)=>{ assert.equal(repository,f.plan.repository); checks++; return 'scoped-token'; };
+    for (const provider of ['kaggle','huggingface_space']) {
+      const input={provider,registration_id:f.plan.registration_id,idempotency_key:`legacy-${provider}`};
+      const preview=await previewTrainingPlan(f.env,f.owner,input,token);
+      assert.equal(preview.machine_state.plan_prepare_available,true);
+      const result=await prepareTrainingPlan(f.env,f.owner,input,token,()=>true);
+      assert.equal(result.machine_state.state,'prepared');
+      assert.equal(result.approved_plan.execution_kind,'owner_selected_python');
+      assert.equal(result.approved_plan.provider,provider);
+      assert.equal(result.approved_plan.commit,f.plan.commit);
+      assert.equal(result.approved_plan.paid_fallback_allowed,false);
+    }
+    assert.equal(checks,4);
+    assert.equal(f.sql.prepare('SELECT execution_kind FROM training_registrations WHERE id=?')
+      .get(f.plan.registration_id).execution_kind,'map_training');
+    await assert.rejects(previewTrainingPlan(f.env,'other',{provider:'kaggle',registration_id:f.plan.registration_id},token),/TRAINING_REGISTRATION_NOT_FOUND/);
+    const denied=await previewTrainingPlan(f.env,f.owner,{provider:'kaggle',registration_id:f.plan.registration_id},async()=>{throw Error('access denied');});
+    assert.equal(denied.blocking_reason,'TRAINING_GITHUB_LOOKUP_FAILED');
+  } finally { f.close(); }
+});
+
 test('owner ZeroGPU evaluation plan is saved and cannot trigger another provider', async()=>{
   const f=await fixture({task:'evaluate'}), calls=[];
   try {

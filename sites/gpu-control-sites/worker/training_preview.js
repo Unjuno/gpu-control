@@ -29,8 +29,7 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
       // Preview can be blocked for execution while an exact plan can still be
       // prepared. Tell agents about that read/prepare step without claiming
       // that provider quota, admission or the execution route is available.
-      if (source.execution_kind === 'owner_selected_python' &&
-          preview.blocking_reason === 'OWNER_SELECTED_PROVIDER_NOT_READY' && preview.machine_state?.candidate_plan) {
+      if (preview.blocking_reason === 'OWNER_SELECTED_PROVIDER_NOT_READY' && preview.machine_state?.candidate_plan) {
         const preparable = args.provider === 'huggingface_space' ||
           Boolean(await buildOwnerKagglePlan(env, preview, Math.floor(Date.now() / 1000)));
         if (preparable) {
