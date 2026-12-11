@@ -851,6 +851,58 @@ test('expiry sweep skips active writers and preserves unexpired reservations', a
   } finally { f.sqlite.close(); }
 });
 
+test('owner-requested expiry sweep never deletes another owner cache', async () => {
+  const f=await setup(), objects=new Set(), generation='c'.repeat(32);
+  const bucket={async delete(keys){for(const key of keys)objects.delete(key);},async get(key){return objects.has(key)?{}:null;}};
+  try {
+    f.sqlite.exec(readFileSync(new URL('../drizzle/0058_owner_kaggle_checkpoint_cache.sql',import.meta.url),'utf8'));
+    const insert=f.sqlite.prepare('INSERT INTO cache_reservations VALUES(?,?,?,?,?,?,?,?,?,?)');
+    const own='a'.repeat(64), other='b'.repeat(64);
+    for(const [binding,owner] of [[own,f.owner],[other,'another-owner']]) {
+      insert.run(binding,owner,f.runId,f.fingerprint,'d'.repeat(64),100,1,10,'active',generation);
+      f.sqlite.prepare('INSERT INTO cache_page_writers VALUES(?,?,?,?,?)').run(binding,generation,0,'e'.repeat(32),'written');
+      objects.add(`kaggle-cache/${f.runId}/${binding}/${generation}/0`);
+    }
+    assert.equal((await sweepExpiredKaggleCache({DB:f.db,BUCKET:bucket},100,{owner:f.owner})).state,'cleaned');
+    assert.equal(objects.size,1);
+    assert.equal(f.sqlite.prepare('SELECT owner_id FROM cache_reservations').get().owner_id,'another-owner');
+    assert.equal((await sweepExpiredKaggleCache({DB:f.db,BUCKET:bucket},100,{owner:f.owner})).state,'idle');
+    await assert.rejects(sweepExpiredKaggleCache({DB:f.db,BUCKET:bucket},100,{owner:''}),/CACHE_INVALID/);
+  } finally {f.sqlite.close();}
+});
+
+test('existing reconciliation can clean one expired owner cache only when configured', async () => {
+  const f=await setup(), binding='a'.repeat(64), generation='c'.repeat(32), objects=new Set();
+  try {
+    f.sqlite.exec(readFileSync(new URL('../drizzle/0058_owner_kaggle_checkpoint_cache.sql',import.meta.url),'utf8'));
+    f.sqlite.prepare('INSERT INTO cache_reservations VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(binding,f.owner,f.runId,f.fingerprint,'d'.repeat(64),100,1,2,'active',generation);
+    f.sqlite.prepare('INSERT INTO cache_page_writers VALUES(?,?,?,?,?)').run(binding,generation,0,'e'.repeat(32),'written');
+    objects.add(`kaggle-cache/${f.runId}/${binding}/${generation}/0`);
+    const db={batch:(...args)=>f.db.batch(...args),prepare(sql){
+      if (sql.includes('FROM gateway_delegated_plans') || sql.includes('FROM runs r JOIN plans'))
+        return {bind(){return {async first(){return null;}}}};
+      return f.db.prepare(sql);
+    }};
+    const env={DB:db,BUCKET:{async delete(keys){for(const key of keys)objects.delete(key);},
+      async get(key){return objects.has(key)?{}:null;}}};
+    const call=()=>dispatchMcpTool('experiment_reconcile',{},null,env,null,{owner_id:f.owner},{});
+    assert.equal((await call()).machine_state.expired_cache_cleanup,undefined);
+    assert.equal(objects.size,1);
+    env.OWNER_KAGGLE_PARTIAL_CACHE_ENABLED='true';
+    assert.equal((await call()).machine_state.expired_cache_cleanup,'cleaned');
+    assert.equal(objects.size,0);
+    f.sqlite.prepare('INSERT INTO cache_reservations VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(binding,f.owner,f.runId,f.fingerprint,'d'.repeat(64),100,1,2,'active',generation);
+    f.sqlite.prepare('INSERT INTO cache_page_writers VALUES(?,?,?,?,?)').run(binding,generation,0,'e'.repeat(32),'written');
+    env.BUCKET.delete=async()=>{throw Error('storage detail must stay private');};
+    const failed=await call();
+    assert.equal(failed.machine_state.expired_cache_cleanup,'unknown');
+    assert.match(failed.human_summary,/削除は未確認/);
+    assert.equal(f.sqlite.prepare('SELECT state FROM cache_reservations').get().state,'deleting');
+  } finally {f.sqlite.close();}
+});
+
 test('an expiry sweep delayed after selection never deletes a replacement generation', async () => {
   const f = await setup(), binding = 'b'.repeat(64), oldGeneration = 'c'.repeat(32), newGeneration = 'd'.repeat(32);
   let release, selected;

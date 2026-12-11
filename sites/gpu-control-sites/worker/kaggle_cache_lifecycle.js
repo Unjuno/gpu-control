@@ -176,12 +176,13 @@ export async function cleanupOwnedKaggleCacheBinding(env, owner, runId, binding)
 
 // The generation selected by the sweeper must remain fixed: a new reservation
 // can reuse the binding after an old one has been removed.
-export async function sweepExpiredKaggleCache(env, now = Math.floor(Date.now() / 1000)) {
-  if (!Number.isSafeInteger(now) || now < 0 || !env?.DB || !env?.BUCKET) throw new Error('CACHE_INVALID');
+export async function sweepExpiredKaggleCache(env, now = Math.floor(Date.now() / 1000), { owner = null } = {}) {
+  if (!Number.isSafeInteger(now) || now < 0 || !env?.DB || !env?.BUCKET ||
+      owner !== null && (typeof owner !== 'string' || !owner || owner.length > 256)) throw new Error('CACHE_INVALID');
   const candidate = await env.DB.prepare(`SELECT binding,generation,owner_id,run_id FROM cache_reservations r
-    WHERE expires_at<=? AND state IN ('active','deleting') AND NOT EXISTS
+    WHERE expires_at<=? AND (? IS NULL OR owner_id=?) AND state IN ('active','deleting') AND NOT EXISTS
       (SELECT 1 FROM cache_page_writers w WHERE w.binding=r.binding AND w.generation=r.generation AND w.state='writing')
-    ORDER BY expires_at,binding LIMIT 1`).bind(now).first();
+    ORDER BY expires_at,binding LIMIT 1`).bind(now,owner,owner).first();
   if (!candidate) return { state: 'idle' };
   if (typeof candidate.owner_id !== 'string' || !candidate.owner_id ||
       !/^[a-f0-9]{32}$/.test(candidate.run_id || '') || !/^[a-f0-9]{64}$/.test(candidate.binding || '') ||

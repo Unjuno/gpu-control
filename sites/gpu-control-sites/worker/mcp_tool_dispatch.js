@@ -26,6 +26,7 @@ import { modalGpuWorkloadAdmissionEnabled, readModalGpuProviderEvidence } from "
 import { prepareGoogleColabExperiment } from "./google_colab_plan.js";
 import { submitGoogleColabExperiment, googleColabRunTool } from "./google_colab_lifecycle.js";
 import { attachRunLabels, persistRunLabel } from "./experiment_run_context.js";
+import { sweepExpiredKaggleCache } from "./kaggle_cache_lifecycle.js";
 
 const ZERO_GPU_WORKLOAD = WORKLOADS.huggingface_evaluation.id;
 export { readModalGpuProviderEvidence as modalGpuProviderEvidence };
@@ -164,9 +165,21 @@ async function dispatchMcpToolCore(name, args, request, env, context, principal,
     if (delegated) return delegated;
     return cancelLocalRun(env, owner, args.run_id, { synchronizeRunpod: synchronizeRunpodExperiment });
   }
-  if (name === "experiment_reconcile") return reconcileProviderRuns(env, owner, {
-    maybeDelegateRunTool, synchronizeRunpod: synchronizeRunpodExperiment, googleColabRunTool,
-  });
+  if (name === "experiment_reconcile") {
+    const response=await reconcileProviderRuns(env, owner, {
+      maybeDelegateRunTool, synchronizeRunpod: synchronizeRunpodExperiment, googleColabRunTool,
+    });
+    // Owner-requested maintenance is bounded to one expired cache generation.
+    // This does not establish unattended cleanup or enable the cache.
+    if (env.OWNER_KAGGLE_PARTIAL_CACHE_ENABLED !== 'true') return response;
+    let cleanup='unknown';
+    try { cleanup=(await sweepExpiredKaggleCache(env,Math.floor(Date.now()/1000),{owner})).state; }
+    catch { /* Preserve reservations when storage or database state is uncertain. */ }
+    const pending=['cleanup_pending','writers_pending','unknown'].includes(cleanup);
+    return {...response,
+      human_summary:pending ? `${response.human_summary} 期限切れキャッシュの削除は未確認です。` : response.human_summary,
+      machine_state:{...response.machine_state,expired_cache_cleanup:cleanup}};
+  }
   if (name === "experiment_artifact") {
     if (await isOwnedTrainingRun(env, owner, args.run_id)) {
       const checkpoint = args.artifact_id === 'checkpoint';
