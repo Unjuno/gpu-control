@@ -13,8 +13,16 @@ verification and recovery; and an authenticated, bounded provider-page
 transport. Account for Modal calls, R2 storage and operations, and network
 charges. Do not enable the route based on these tests.
 
+`kaggle_cache_reservation.js` is a separate SQLite-backed reservation
+experiment. Its input context must already have been authenticated and
+resolved from the persisted owner-bound result. Expired reservations continue
+to consume capacity; the code does not yet perform or verify R2 deletion,
+enforce writer fencing, limit provider call charges, or expose a cleanup API.
+Its test-only table is not a production D1 migration.
+
 Run the offline prototype tests with:
 
 ```sh
 node --test sites/gpu-control-sites/prototypes/kaggle_artifact_cache.test.js
+node --test sites/gpu-control-sites/worker/owner_kaggle_receipt.test.js
 ```

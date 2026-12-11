@@ -8,6 +8,8 @@ import { loadOwnerKaggleChunkContext, loadOwnerKaggleStatusContext, readOwnerKag
 import { handleTrainingTool } from './training_tools.js';
 import { persistTrainingTerminalResult } from './training_plan_state.js';
 import { recordOwnerKaggleStageReceipt } from './owner_kaggle_stage_receipt.js';
+import { reserveVerifiedKaggleCache } from '../prototypes/kaggle_cache_reservation.js';
+import * as cacheReservationModule from '../prototypes/kaggle_cache_reservation.js';
 
 async function setup(checkpointPath = 'checkpoint/checkpoint.pt') {
   const sqlite = new DatabaseSync(':memory:');
@@ -81,6 +83,63 @@ test('resolves only recorded owner checkpoint and declared artifact against exac
     await assert.rejects(loadOwnerKaggleChunkContext(f.db, 'other', f.runId, 'checkpoint', 200), /RUN_NOT_FOUND/);
     await assert.rejects(loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, '0'.repeat(64), 200), /ARTIFACT_NOT_AVAILABLE/);
   } finally { f.sqlite.close(); }
+});
+
+test('cache reservation resolves its descriptor from the saved owner result and server configuration', async () => {
+  const f = await setup();
+  const originalNow = Date.now;
+  try {
+    f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
+      fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT)`);
+    Date.now = () => 200000;
+    const env = { DB: f.db, KAGGLE_CACHE_MAX_BYTES: '1000' };
+    assert.deepEqual(Object.keys(cacheReservationModule), ['reserveVerifiedKaggleCache']);
+    const row = await reserveVerifiedKaggleCache(env, f.owner, f.runId, 'checkpoint');
+    assert.equal(row.artifact_sha256, f.checkpoint.sha256);
+    assert.equal(row.reserved_bytes, f.checkpoint.size_bytes);
+    assert.equal(row.created_at, 200);
+    await assert.rejects(reserveVerifiedKaggleCache(env, 'other', f.runId, 'checkpoint'), /RUN_NOT_FOUND/);
+    await assert.rejects(reserveVerifiedKaggleCache({ ...env, KAGGLE_CACHE_MAX_BYTES: '0' }, f.owner, f.runId, 'checkpoint'),
+      /CACHE_RESERVATION_INVALID/);
+  } finally { Date.now = originalNow; f.sqlite.close(); }
+});
+
+test('competing cache reservations respect workspace capacity and expired reservations keep their space', async () => {
+  const f = await setup();
+  const originalNow = Date.now;
+  try {
+    f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
+      fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT)`);
+    Date.now = () => 200000;
+    const env = { DB: f.db, KAGGLE_CACHE_MAX_BYTES: '6' };
+    const outcomes = await Promise.allSettled([
+      reserveVerifiedKaggleCache(env, f.owner, f.runId, 'checkpoint'),
+      reserveVerifiedKaggleCache(env, f.owner, f.runId, f.artifact.artifact_id),
+    ]);
+    assert.equal(outcomes.filter((item) => item.status === 'fulfilled').length, 1);
+    const rows = f.sqlite.prepare('SELECT * FROM cache_reservations').all();
+    assert.equal(rows.length, 1);
+    assert.ok(rows[0].reserved_bytes <= 6);
+    Date.now = () => (200 + 86400) * 1000;
+    const sameSelection = rows[0].artifact_sha256 === f.checkpoint.sha256 ? 'checkpoint' : f.artifact.artifact_id;
+    const otherSelection = sameSelection === 'checkpoint' ? f.artifact.artifact_id : 'checkpoint';
+    await assert.rejects(reserveVerifiedKaggleCache(env, f.owner, f.runId, sameSelection), /CACHE_RESERVATION_EXPIRED/);
+    await assert.rejects(reserveVerifiedKaggleCache(env, f.owner, f.runId, otherSelection), /CACHE_CAPACITY_UNAVAILABLE/);
+  } finally { Date.now = originalNow; f.sqlite.close(); }
+});
+
+test('an existing cache reservation cannot be reused after cleanup evidence changes', async () => {
+  const f = await setup();
+  const originalNow = Date.now;
+  try {
+    f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
+      fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT)`);
+    Date.now = () => 200000;
+    const env = { DB: f.db, KAGGLE_CACHE_MAX_BYTES: '1000' };
+    await reserveVerifiedKaggleCache(env, f.owner, f.runId, 'checkpoint');
+    f.sqlite.prepare('UPDATE training_plans SET cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    await assert.rejects(reserveVerifiedKaggleCache(env, f.owner, f.runId, 'checkpoint'), /RESULT_NOT_READY/);
+  } finally { Date.now = originalNow; f.sqlite.close(); }
 });
 
 test('accepts other safe manifest checkpoint paths under the existing contract', async () => {

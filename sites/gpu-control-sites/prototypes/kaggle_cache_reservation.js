@@ -1,0 +1,49 @@
+import { sha256Hex } from '../worker/sha256.js';
+import { loadOwnerKaggleChunkContext } from '../worker/owner_kaggle_receipt.js';
+
+const HEX32 = /^[a-f0-9]{32}$/, HEX64 = /^[a-f0-9]{64}$/;
+const DAY_SECONDS = 86400, MAX_WORKSPACE_BYTES = 10 * 1024 ** 3;
+
+/** The public entry derives time, workspace cap and the artifact descriptor server-side. */
+export async function reserveVerifiedKaggleCache(env, owner, runId, selection) {
+  if (!env || typeof env.KAGGLE_CACHE_MAX_BYTES !== 'string' ||
+      !/^[1-9][0-9]{0,10}$/.test(env.KAGGLE_CACHE_MAX_BYTES)) throw new Error('CACHE_RESERVATION_INVALID');
+  const maxBytes = Number(env.KAGGLE_CACHE_MAX_BYTES);
+  if (!Number.isSafeInteger(maxBytes) || maxBytes > MAX_WORKSPACE_BYTES) throw new Error('CACHE_RESERVATION_INVALID');
+  const now = Math.floor(Date.now() / 1000);
+  const context = await loadOwnerKaggleChunkContext(env.DB, owner, runId, selection, now);
+  return reserveKaggleCache(env.DB, context, { now, maxBytes });
+}
+
+/** Context must come from the verified owner-bound Kaggle result reader. */
+async function reserveKaggleCache(db, context, { now, maxBytes }) {
+  const { owner, run_id: runId, fingerprint, descriptor } = context ?? {};
+  if (!db || typeof db.prepare !== 'function' || typeof owner !== 'string' || owner.length < 1 || owner.length > 256 ||
+      !HEX32.test(runId || '') || !HEX64.test(fingerprint || '') || !descriptor || !HEX64.test(descriptor.sha256 || '') ||
+      !Number.isSafeInteger(descriptor.size_bytes) || descriptor.size_bytes < 1 || descriptor.size_bytes > 1024 ** 3 ||
+      !Number.isSafeInteger(now) || now < 0 || now > Number.MAX_SAFE_INTEGER - DAY_SECONDS ||
+      !Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_WORKSPACE_BYTES) {
+    throw new Error('CACHE_RESERVATION_INVALID');
+  }
+  const size = descriptor.size_bytes;
+  const binding = await sha256Hex(JSON.stringify([owner, runId, fingerprint, descriptor.sha256, size]));
+  // One SQL statement serializes quota accounting and insertion. Expired and
+  // deleting rows count until the corresponding R2 objects are confirmed gone.
+  await db.prepare(`INSERT INTO cache_reservations
+    (binding, owner_id, run_id, fingerprint, artifact_sha256, reserved_bytes, created_at, expires_at, state)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'active'
+    WHERE EXISTS (SELECT 1 FROM training_plans WHERE id=? AND owner_id=? AND fingerprint=? AND cleanup_confirmed_at > 0)
+      AND (SELECT COALESCE(SUM(reserved_bytes), 0) FROM cache_reservations) + ? <= ?
+    ON CONFLICT(binding) DO NOTHING`)
+    .bind(binding, owner, runId, fingerprint, descriptor.sha256, size, now, now + DAY_SECONDS,
+      runId, owner, fingerprint, size, maxBytes).run();
+  const row = await db.prepare(`SELECT binding, owner_id, run_id, fingerprint, artifact_sha256, reserved_bytes,
+      created_at, expires_at, state FROM cache_reservations WHERE binding=? AND owner_id=? AND run_id=? AND fingerprint=?
+      AND EXISTS (SELECT 1 FROM training_plans WHERE id=? AND owner_id=? AND fingerprint=? AND cleanup_confirmed_at > 0)`)
+    .bind(binding, owner, runId, fingerprint, runId, owner, fingerprint).first();
+  if (!row || row.artifact_sha256 !== descriptor.sha256 || row.reserved_bytes !== size || row.state !== 'active') {
+    throw new Error('CACHE_CAPACITY_UNAVAILABLE');
+  }
+  if (row.expires_at <= now) throw new Error('CACHE_RESERVATION_EXPIRED');
+  return row;
+}
