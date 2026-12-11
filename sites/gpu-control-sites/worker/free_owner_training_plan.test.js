@@ -139,26 +139,24 @@ test('inline source configuration is strict and cannot supply install commands o
   }
 });
 
-test('inline source checks the selected commit and rejects missing entrypoints or file collisions before staging', async () => {
+test('inline source checks the selected commit and rejects missing entrypoints before staging', async () => {
   const args={provider:'kaggle',experiment_manifest:{...manifest,dependencies_lock:'.gpu-control/generated-requirements.lock'},
     dependency_lock_text:`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`};
-  for (const mode of ['missing','collision','unavailable']) {
+  for (const mode of ['missing','available','unavailable']) {
     const urls=[];
     const fetcher=async (raw,options)=>{
       const url=new URL(raw); urls.push(url);
       assert.equal(url.origin,'https://api.github.com'); assert.equal(url.searchParams.get('ref'),source.commit);
       assert.equal(options.headers.authorization,'Bearer owner-token');
       const entry=url.pathname.endsWith('/src/train.py');
-      const existing=url.pathname.endsWith('/.gpu-control/experiment.json');
-      return new Response(null,{status:mode==='unavailable' ? 403 : entry ? mode==='missing' ? 404 : 200 :
-        existing && mode==='collision' ? 200 : 404});
+      return new Response(null,{status:mode==='unavailable' ? 403 : entry ? mode==='missing' ? 404 : 200 : 404});
     };
     const result=await inspectOwnerKagglePlan(source,args,async()=> 'owner-token',fetcher);
     assert.equal(result.blocking_reason,mode==='missing' ? 'TRAINING_SOURCE_FILE_INVALID' :
-      mode==='collision' ? 'TRAINING_EXPERIMENT_OVERLAY_CONFLICT' : 'TRAINING_GITHUB_LOOKUP_FAILED');
+      mode==='available' ? 'OWNER_SELECTED_PROVIDER_NOT_READY' : 'TRAINING_GITHUB_RATE_LIMITED');
     assert.equal(result.machine_state.execution_available,false);
     assert.ok(!JSON.stringify(result).includes('owner-token'));
-    assert.equal(urls.length,3);
+    assert.equal(urls.length,1);
   }
 });
 

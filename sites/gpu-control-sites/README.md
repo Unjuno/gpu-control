@@ -299,6 +299,10 @@ For Python packages using relative imports, a free-provider manifest may set
 module; ambiguous shadowing is rejected. The same fields work in an explicit
 plan-bound manifest without modifying the repository. This is candidate source,
 not evidence that Kaggle or ZeroGPU has executed the project.
+If the repository already contains GPU Control metadata, an explicitly supplied
+manifest and lock replace those two metadata files only in the private staged
+snapshot. The source commit and repository are unchanged; the exact supplied
+metadata and its hashes remain bound to the run plan.
 
 Kaggle stage-stop evidence and the sender precreation fence preserve the prior
 run's reserved budget and leave cleanup unconfirmed. If a private Dataset was

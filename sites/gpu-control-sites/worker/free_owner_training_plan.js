@@ -5,8 +5,7 @@ import { findTrainingBranchCandidates } from './training_branch_candidates.js';
 
 const PUBLIC_SOURCE_ERRORS = new Set(['TRAINING_SOURCE_INVALID', 'TRAINING_GITHUB_RATE_LIMITED',
   'TRAINING_EXPERIMENT_MANIFEST_NOT_FOUND', 'TRAINING_EXPERIMENT_MANIFEST_TOO_LARGE',
-  'TRAINING_EXPERIMENT_MANIFEST_INVALID', 'TRAINING_GITHUB_RESPONSE_INVALID', 'TRAINING_SOURCE_FILE_INVALID',
-  'TRAINING_EXPERIMENT_OVERLAY_CONFLICT']);
+  'TRAINING_EXPERIMENT_MANIFEST_INVALID', 'TRAINING_GITHUB_RESPONSE_INVALID', 'TRAINING_SOURCE_FILE_INVALID']);
 
 function selectedRuntimePackages(names, manifest, lockBytes) {
   if (names === undefined) return null;
@@ -49,8 +48,6 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
         ? '指定commitに実験設定はありません。設定を持つ別ブランチ候補を確認しました。commitは変更しておらず、実験も開始していません。'
         : branches?.available_branches.length
         ? '指定commitに実験設定はありません。ほかのブランチは存在しますが、実験の準備ができているとは確認できていません。commitは変更しておらず、実験も開始していません。'
-        : error?.message === 'TRAINING_EXPERIMENT_OVERLAY_CONFLICT'
-        ? '指定commitに同名の設定ファイルがあるため、一時計画で上書きできません。既存設定を確認してください。実験は開始していません。'
         : error?.message === 'TRAINING_SOURCE_FILE_INVALID'
         ? '指定commitに実行するPythonファイルが見つかりません。実験は開始していません。'
         : '固定commitの実験manifestと依存lockを確認できません。実験は開始していません。',

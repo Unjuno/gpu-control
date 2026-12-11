@@ -6,7 +6,7 @@ import zipfile
 
 import pytest
 
-from owner_source_bundle import build_owner_source_bundle, extract_owner_source_bundle
+from owner_source_bundle import apply_owner_experiment_overlay, build_owner_source_bundle, extract_owner_source_bundle
 
 
 def repository_with_commit(tmp_path):
@@ -52,15 +52,30 @@ def test_private_experiment_overlay_does_not_modify_commit_and_is_bound_to_bundl
     assert changed['sha256'] != first['sha256']
     (repo / '.gpu-control').mkdir(); (repo / '.gpu-control/experiment.json').write_text('existing')
     git('add','.gpu-control'); git('commit','-qm','existing')
-    with pytest.raises(ValueError,match='experiment_overlay_conflict'):
-        build_owner_source_bundle(repo,git('rev-parse','HEAD'),overlay=overlay)
+    replacement=build_owner_source_bundle(repo,git('rev-parse','HEAD'),overlay=overlay)
+    with zipfile.ZipFile(io.BytesIO(replacement['archive'])) as bundle:
+        assert bundle.read('.gpu-control/experiment.json').decode() == overlay['manifest_json']
     assert (repo / '.gpu-control/experiment.json').read_text() == 'existing'
     (repo / '.gpu-control/experiment.json').unlink()
     (repo / '.gpu-control/generated-requirements.lock').write_text('existing lock')
     git('add','-A'); git('commit','-qm','existing lock')
-    with pytest.raises(ValueError,match='experiment_overlay_conflict'):
-        build_owner_source_bundle(repo,git('rev-parse','HEAD'),overlay=overlay)
+    replacement=build_owner_source_bundle(repo,git('rev-parse','HEAD'),overlay=overlay)
+    with zipfile.ZipFile(io.BytesIO(replacement['archive'])) as bundle:
+        assert bundle.read('.gpu-control/generated-requirements.lock').decode() == overlay['lock_text']
     assert (repo / '.gpu-control/generated-requirements.lock').read_text() == 'existing lock'
+
+
+def test_overlay_rejects_symlink_and_directory_destinations(tmp_path):
+    root=tmp_path/'staged'; root.mkdir(); metadata=root/'.gpu-control'; metadata.mkdir()
+    outside=tmp_path/'outside'; outside.write_text('keep')
+    manifest=metadata/'experiment.json'; manifest.symlink_to(outside)
+    overlay={'manifest_json':'{}','lock_text':'# no additional wheels\n'}
+    with pytest.raises(ValueError,match='experiment_overlay_conflict'):
+        apply_owner_experiment_overlay(root,overlay)
+    assert outside.read_text() == 'keep'
+    manifest.unlink(); manifest.mkdir()
+    with pytest.raises(ValueError,match='experiment_overlay_conflict'):
+        apply_owner_experiment_overlay(root,overlay)
 
 
 def test_bundle_refuses_symlink_and_size_overflow(tmp_path):

@@ -164,12 +164,15 @@ def test_mounted_source_runs_bound_code_and_keeps_output(tmp_path, checkpoint_na
                 'dependencies_lock': 'requirements.lock', 'gpu_profiles': ['T4'],
                 'outputs': ['metrics.json', f'checkpoint/{checkpoint_name}', 'artifacts/summary.txt']}
     if module_mode:
-        manifest.update(entrypoint='src/example/train.py', entrypoint_module='example.train', pythonpath=['src'])
+        manifest.update(entrypoint='src/example/train.py', entrypoint_module='example.train', pythonpath=['src'],
+                        dependencies_lock='.gpu-control/generated-requirements.lock')
         (repo/'src'/'example').mkdir(parents=True)
         (repo/'src'/'example'/'__init__.py').write_text('')
         (repo/'src'/'example'/'config.py').write_text('VALUE = 42\n')
     manifest_bytes = json.dumps(manifest).encode()
-    (repo / '.gpu-control' / 'experiment.json').write_bytes(manifest_bytes)
+    (repo / '.gpu-control' / 'experiment.json').write_bytes(b'{"original":true}' if module_mode else manifest_bytes)
+    if module_mode:
+        (repo / '.gpu-control' / 'generated-requirements.lock').write_text('original lock')
     target = repo / manifest['entrypoint']
     target.write_text(('from .config import VALUE; ' if module_mode else 'import fixture; VALUE = fixture.VALUE; ') + 'import os, pathlib; '
         'p=pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"]); '
@@ -178,7 +181,11 @@ def test_mounted_source_runs_bound_code_and_keeps_output(tmp_path, checkpoint_na
         '(p / "artifacts").mkdir(); (p / "artifacts/summary.txt").write_text("complete")\n')
     git('add', '.', 'requirements.lock', '.gpu-control')
     git('commit', '-qm', 'output')
-    bundle = build_owner_source_bundle(repo, git('rev-parse', 'HEAD'))
+    overlay = {'manifest_json':manifest_bytes.decode(), 'lock_text':lock.decode()} if module_mode else None
+    bundle = build_owner_source_bundle(repo, git('rev-parse', 'HEAD'), overlay=overlay)
+    if module_mode:
+        assert (repo / '.gpu-control' / 'experiment.json').read_bytes() == b'{"original":true}'
+        assert (repo / '.gpu-control' / 'generated-requirements.lock').read_text() == 'original lock'
     (dataset / 'source.zip').write_bytes(bundle['archive'])
     output = tmp_path / 'output'
     output.mkdir()

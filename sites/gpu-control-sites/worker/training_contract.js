@@ -124,26 +124,10 @@ export async function inlineTrainingSourceContract(repository, commit, manifest,
       new TextEncoder().encode(JSON.stringify({manifest_json:manifestJson,lock_text:lockText})).length > 49152 ||
       !validateDependencyLock(lockBytes,manifest.kaggle_runtime_packages))
     throw new Error('TRAINING_EXPERIMENT_MANIFEST_INVALID');
-  // Probe only fixed paths at the selected commit. A successful HEAD is not
-  // proof that an entrypoint is a safe regular file; trusted staging checks it.
-  const paths=[manifest.entrypoint,MANIFEST_PATH,manifest.dependencies_lock];
-  let statuses;
-  try {
-    statuses=await Promise.all(paths.map(async path => {
-      const encoded=path.split('/').map(encodeURIComponent).join('/');
-      const url=new URL(`https://api.github.com/repos/${source.repository}/contents/${encoded}`);
-      url.searchParams.set('ref',source.commit);
-      const response=await fetchImpl(url.toString(),{method:'HEAD',redirect:'manual',
-        headers:{accept:'application/vnd.github+json','user-agent':'gpu-control-sites',
-          'x-github-api-version':'2022-11-28',...(installationToken ? {authorization:`Bearer ${installationToken}`} : {})},
-        signal:AbortSignal.timeout(5000)});
-      return response.status;
-    }));
-  } catch { throw new Error('TRAINING_GITHUB_LOOKUP_FAILED'); }
-  if (statuses[0] === 404) throw new Error('TRAINING_SOURCE_FILE_INVALID');
-  if (statuses[0] !== 200 || statuses.slice(1).some(status => ![200,404].includes(status)))
-    throw new Error('TRAINING_GITHUB_LOOKUP_FAILED');
-  if (statuses[1] === 200 || statuses[2] === 200) throw new Error('TRAINING_EXPERIMENT_OVERLAY_CONFLICT');
+  // The explicit plan overlay changes only the private staged snapshot, so
+  // existing repository metadata does not prevent provider-specific plans.
+  // HEAD proves existence, not file type; trusted staging verifies the latter.
+  await probeTrainingEntrypoint(source.repository, source.commit, manifest.entrypoint, fetchImpl, installationToken);
   return {repository:source.repository,commit:source.commit,manifest_path:'plan://experiment',manifest,
     manifest_sha256:await sha256Hex(manifestBytes),
     dependency_lock:{path:manifest.dependencies_lock,size_bytes:lockBytes.length,sha256:await sha256Hex(lockBytes),bytes:lockBytes},

@@ -28,7 +28,7 @@ def _valid_bundle_path(name):
 
 
 def apply_owner_experiment_overlay(source, overlay):
-    """Add only plan-bound experiment data without replacing repository files."""
+    """Apply plan-bound metadata only to the caller's private staged copy."""
     if not isinstance(overlay, dict) or set(overlay) != {'manifest_json', 'lock_text'}:
         raise ValueError('invalid_experiment_overlay')
     manifest, lock = overlay['manifest_json'], overlay['lock_text']
@@ -43,8 +43,13 @@ def apply_owner_experiment_overlay(source, overlay):
     for name, value in (('experiment.json', manifest), ('generated-requirements.lock', lock)):
         path = target / name
         try:
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-        except FileExistsError:
+            if path.is_symlink() or path.exists() and not path.is_file():
+                raise ValueError('experiment_overlay_conflict')
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                os.close(fd)
+                raise ValueError('experiment_overlay_conflict')
+        except OSError:
             raise ValueError('experiment_overlay_conflict') from None
         with os.fdopen(fd, 'wb') as stream:
             stream.write(value.encode('utf-8'))
