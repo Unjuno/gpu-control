@@ -114,3 +114,39 @@ def owned_kaggle_checkpoint(*, owner, evaluation_plan, source_plan, source_recei
             raise ValueError('checkpoint_digest_mismatch')
         output.seek(0)
         yield output, {'size_bytes':size, 'sha256':reference['sha256']}
+
+
+@contextmanager
+def owned_kaggle_hub_checkpoint(*, owner, evaluation_plan, source_plan, source_receipt,
+                                account, export_receipt, artifact_store):
+    """Read an exact owned Kaggle checkpoint already exported to private Hub.
+
+    Both receipts must be loaded from the authenticated owner's durable run;
+    an agent must not choose the Hub reference or repository. The caller must
+    isolate credentials and enforce the download deadline and storage quota.
+    """
+    reference=evaluation_plan.get('checkpoint_source') if isinstance(evaluation_plan,dict) else None
+    if (not isinstance(evaluation_plan,dict) or evaluation_plan.get('provider')!='huggingface_space' or
+            evaluation_plan.get('execution_kind')!='owner_selected_python' or not isinstance(reference,dict) or
+            set(reference)!={'run_id','provider','plan_fingerprint','source_commit','size_bytes','sha256'} or
+            reference.get('provider')!='kaggle' or not isinstance(source_receipt,dict) or
+            source_receipt.get('owner')!=owner or source_receipt.get('run_id')!=reference.get('run_id') or
+            source_receipt.get('fingerprint')!=reference.get('plan_fingerprint') or
+            source_receipt.get('commit')!=reference.get('source_commit') or
+            source_receipt.get('descriptor')!={'filename':'checkpoint.pt','size_bytes':reference.get('size_bytes'),
+                                                'sha256':reference.get('sha256')} or
+            not isinstance(export_receipt,dict) or export_receipt.get('run_id')!=reference.get('run_id') or
+            export_receipt.get('source_sha')!=reference.get('source_commit') or
+            export_receipt.get('size_bytes')!=reference.get('size_bytes') or
+            export_receipt.get('sha256')!=reference.get('sha256') or
+            not callable(getattr(artifact_store,'open_verified_checkpoint',None))):
+        raise ValueError('invalid_checkpoint_binding')
+    size=reference.get('size_bytes')
+    if type(size) is not int or not 1 <= size <= 1024**3:
+        raise ValueError('invalid_checkpoint_binding')
+    args={'run_id':reference['run_id'],'plan_fingerprint':reference['plan_fingerprint'],
+          'approved_plan':source_plan,'kaggle_receipt':source_receipt,'offset':0,
+          'max_bytes':min(PAGE_BYTES,size),'kaggle_page':True}
+    validate_kaggle_chunk_request(owner,'training_checkpoint',args,account=account)
+    with artifact_store.open_verified_checkpoint(export_receipt) as stream:
+        yield stream, {'size_bytes':size,'sha256':reference['sha256']}

@@ -1,10 +1,12 @@
 import hashlib
 import base64
 import time
+from types import SimpleNamespace
 
 import pytest
 
-from owner_hf_source import assemble_owner_hf_inputs_from_kaggle, assemble_owner_hf_inputs_from_modal
+from owner_hf_source import (assemble_owner_hf_inputs_from_kaggle, assemble_owner_hf_inputs_from_modal,
+                             assemble_owner_hf_inputs_from_kaggle_export)
 from owner_hf_input import verified_owner_hf_input
 from owner_kaggle_chunk_readback import PAGE_BYTES
 from test_owner_hf_source import fixture
@@ -124,3 +126,47 @@ def test_kaggle_checkpoint_rejects_wrong_owner_and_modified_pages(tmp_path):
     with pytest.raises(ValueError, match='checkpoint_digest_mismatch'):
         assemble_owner_hf_inputs_from_kaggle(**{**args,'read_page':modified})
     assert not list(tmp_path.glob('gpu-control-hf-input-*'))
+
+
+def test_private_hub_export_is_bound_to_kaggle_owner_and_evaluation(tmp_path):
+    from provider_runtime import ProviderSettings
+    from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
+    args,data,_=kaggle_case(tmp_path)
+    path=tmp_path/'hub-file'; path.write_bytes(data)
+    reference=args['plan']['checkpoint_source']; revision='a'*40
+    export={'service':'huggingface_hub','repo_id':'example/private','repo_type':'model',
+        'path_in_repo':f"runs/{reference['run_id']}/checkpoint.pt",'revision':revision,
+        'sha256':reference['sha256'],'size_bytes':len(data),'run_id':reference['run_id'],
+        'source_sha':reference['source_commit'],'private':True}
+    seen=[]
+    api=SimpleNamespace(repo_info=lambda **kw: SimpleNamespace(private=True,sha=revision))
+    def download(**kwargs):
+        seen.append((kwargs['repo_id'],kwargs['filename'],kwargs['revision']))
+        return str(path)
+    store=HuggingFaceArtifactStore(ProviderSettings(hf_artifact_write_token='test',
+        hf_artifact_repositories=('example/private',)),api=api,downloader=download)
+    for key in ('read_page','consume_page_budget','temporary_parent','deadline'):
+        args.pop(key)
+    args.update(export_receipt=export,artifact_store=store)
+    stream,descriptor=assemble_owner_hf_inputs_from_kaggle_export(**args)
+    try:
+        with verified_owner_hf_input(stream,descriptor,temporary_parent=tmp_path) as root:
+            assert (root/'checkpoint.pt').read_bytes()==data
+    finally: stream.close()
+    assert seen==[('example/private',export['path_in_repo'],revision)]
+    for field,value in [('run_id','0'*32),('source_sha','0'*40),('sha256','0'*64),
+                        ('repo_id','other/private'),('path_in_repo','other/checkpoint.pt'),('private',False)]:
+        with pytest.raises((ValueError,RuntimeError)):
+            assemble_owner_hf_inputs_from_kaggle_export(**{**args,'export_receipt':{**export,field:value}})
+    with pytest.raises(ValueError,match='invalid_checkpoint_binding'):
+        assemble_owner_hf_inputs_from_kaggle_export(**{**args,'owner':'other'})
+    store.api.repo_info=lambda **kw: SimpleNamespace(private=False,sha=revision)
+    with pytest.raises(RuntimeError,match='revision is not exact and private'):
+        assemble_owner_hf_inputs_from_kaggle_export(**args)
+    store.api.repo_info=lambda **kw: SimpleNamespace(private=True,sha='f'*40)
+    with pytest.raises(RuntimeError,match='revision is not exact and private'):
+        assemble_owner_hf_inputs_from_kaggle_export(**args)
+    store.api.repo_info=lambda **kw: SimpleNamespace(private=True,sha=revision)
+    path.write_bytes(b'z'*len(data))
+    with pytest.raises(RuntimeError,match='checkpoint_reconciliation_mismatch'):
+        assemble_owner_hf_inputs_from_kaggle_export(**args)

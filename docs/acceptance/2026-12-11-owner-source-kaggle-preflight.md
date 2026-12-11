@@ -80,3 +80,14 @@ responses are checked against the owner, run, plan and export binding. This
 still has no production adapter, endpoint or live provider verification, and
 the authenticated adapter, isolated credentials and enforced resource limits
 above remain prerequisites.
+
+A private-Hub checkpoint exported by this candidate can also be assembled as
+an owner-selected Hugging Face evaluation input without the per-page Kaggle
+readback limit. The assembly rechecks the owner-bound source and evaluation
+plans, the exact private Hub revision, full size and SHA-256. Local tests use
+fake provider responses and do not establish a deployed export, an isolated
+ZeroGPU executor, a bounded live download, or a successful evaluation.
+The current helper uses the Hub artifact write credential even for reads; the
+production worker must isolate that credential and should use a separate
+read-only token. Its worker-level hard deadline, total scratch quota and
+concurrency ceiling must be enforced before the helper is routed.

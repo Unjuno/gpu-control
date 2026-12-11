@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import base64
+from contextlib import contextmanager
 import hashlib
 import importlib
+import os
 from pathlib import Path, PurePosixPath
 import re
+import stat
 from typing import Any, Callable
 
 from .settings import ProviderSettings
@@ -184,6 +187,45 @@ class HuggingFaceArtifactStore:
         return {'service':'huggingface_hub', 'repo_id':repo_id, 'repo_type':'model',
                 'path_in_repo':remote_path, 'revision':revision, 'sha256':expected_sha256,
                 'size_bytes':expected_size, 'run_id':run_id, 'source_sha':source_sha, 'private':True}
+
+    @contextmanager
+    def open_verified_checkpoint(self, reference: object):
+        """Open one immutable private checkpoint after full size/hash verification.
+
+        The caller must derive the reference from an authenticated owned run,
+        and enforce a hard deadline and bounded private download storage.
+        """
+        required={'service','repo_id','repo_type','path_in_repo','revision','sha256',
+                  'size_bytes','run_id','source_sha','private'}
+        if not isinstance(reference,dict) or set(reference)!=required:
+            raise ValueError('invalid_checkpoint_reference')
+        repo=reference['repo_id']; run=reference['run_id']; revision=reference['revision']
+        size=reference['size_bytes']; digest=reference['sha256']; source=reference['source_sha']
+        if (not self.settings.hf_artifact_write_token or not isinstance(repo,str) or
+                _REPO_RE.fullmatch(repo) is None or repo not in self.settings.hf_artifact_repositories or
+                not isinstance(run,str) or re.fullmatch(r'[0-9a-f]{32}',run) is None or
+                not isinstance(revision,str) or _SHA40_RE.fullmatch(revision) is None or
+                not isinstance(source,str) or _SHA40_RE.fullmatch(source) is None or
+                not isinstance(digest,str) or re.fullmatch(r'[0-9a-f]{64}',digest) is None or
+                type(size) is not int or not 1 <= size <= min(self.max_bytes,1024**3) or
+                reference['service']!='huggingface_hub' or reference['repo_type']!='model' or
+                reference['private'] is not True or reference['path_in_repo']!=f'runs/{run}/checkpoint.pt'):
+            raise ValueError('invalid_checkpoint_reference')
+        self._verify_private_revision(repo,revision)
+        path=Path(self.downloader(repo_id=repo,filename=reference['path_in_repo'],repo_type='model',
+            revision=revision,token=self.settings.hf_artifact_write_token)).resolve(strict=True)
+        with path.open('rb') as stream:
+            info=os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size!=size:
+                raise RuntimeError('checkpoint_reconciliation_mismatch')
+            checksum=hashlib.sha256()
+            for chunk in iter(lambda:stream.read(1024*1024),b''):
+                checksum.update(chunk)
+            if checksum.hexdigest()!=digest:
+                raise RuntimeError('checkpoint_reconciliation_mismatch')
+            self._verify_private_revision(repo,revision)
+            stream.seek(0)
+            yield stream
 
     def read(self, reference: object, *, offset: int, max_bytes: int) -> dict[str, object]:
         """Read one verified chunk from an exact private immutable reference."""

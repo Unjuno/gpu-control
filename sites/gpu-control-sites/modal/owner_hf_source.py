@@ -17,7 +17,7 @@ from custom_training_backend import CustomTrainingBackend
 from custom_training_dependencies import MAX_PACKAGES, MAX_WHEELHOUSE_BYTES
 from custom_training_plan import validate_custom_command, validate_output_paths
 from owner_source_bundle import build_owner_source_bundle
-from owner_hf_checkpoint import owned_kaggle_checkpoint, owned_modal_checkpoint
+from owner_hf_checkpoint import owned_kaggle_checkpoint, owned_kaggle_hub_checkpoint, owned_modal_checkpoint
 
 
 def assemble_owner_hf_inputs_from_modal(*, owner, objects, wheelhouse, plan, stage_binding,
@@ -40,6 +40,17 @@ def assemble_owner_hf_inputs_from_kaggle(*, owner, objects, wheelhouse, plan, st
             deadline=deadline) as (checkpoint, descriptor):
         return assemble_owner_hf_inputs(objects=objects, wheelhouse=wheelhouse, plan=plan,
             stage_binding=stage_binding, checkpoint_stream=checkpoint, checkpoint_descriptor=descriptor)
+
+
+def assemble_owner_hf_inputs_from_kaggle_export(*, owner, objects, wheelhouse, plan, stage_binding,
+                                                source_plan, source_receipt, account, export_receipt,
+                                                artifact_store):
+    """Package a previously verified private Hub export of an owned Kaggle run."""
+    with owned_kaggle_hub_checkpoint(owner=owner,evaluation_plan=plan,source_plan=source_plan,
+            source_receipt=source_receipt,account=account,export_receipt=export_receipt,
+            artifact_store=artifact_store) as (checkpoint,descriptor):
+        return assemble_owner_hf_inputs(objects=objects,wheelhouse=wheelhouse,plan=plan,
+            stage_binding=stage_binding,checkpoint_stream=checkpoint,checkpoint_descriptor=descriptor)
 
 
 def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding, checkpoint_stream=None, checkpoint_descriptor=None):
