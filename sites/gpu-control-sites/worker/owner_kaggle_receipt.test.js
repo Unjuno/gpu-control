@@ -921,11 +921,15 @@ test('large checkpoint preserves verified metrics without claiming checkpoint, G
       }});
     assert.equal(rechecked.machine_state.metrics.values.loss,0.5);
     assert.equal((await trainingPlanState(env,f.owner,f.runId)).machine_state.metrics.values.loss,0.5);
+    // A cached result must not spend another provider call even when the
+    // rate limiter would allow it. Explicit status remains the refresh path.
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
     const chat=await dispatchMcpTool('experiment_result',{run_id:f.runId},new Request('https://site.invalid/mcp'),
-      env,{}, {owner_id:f.owner},{trainingAdapterConfigured:()=>true,trainingDelegate:async()=>assert.fail('rate limited')});
+      env,{}, {owner_id:f.owner},{trainingAdapterConfigured:()=>true,trainingDelegate:async()=>assert.fail('result read must not call provider')});
     assert.equal(chat.status,'pending');
     assert.equal(chat.blocking_reason,'CHECKPOINT_VERIFICATION_PENDING');
     assert.equal(chat.machine_state.metrics.values.loss,0.5);
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_kaggle_status_limits').get().n,0);
     assert.equal(f.sqlite.prepare('SELECT provider_result_json,cleanup_confirmed_at FROM training_plans').get().provider_result_json,null);
     assert.equal(f.sqlite.prepare('SELECT cleanup_confirmed_at FROM training_plans').get().cleanup_confirmed_at,null);
   } finally {f.sqlite.close();}

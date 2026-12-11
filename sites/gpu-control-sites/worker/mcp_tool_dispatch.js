@@ -1,6 +1,7 @@
 import { handleGithubTool, isGithubTool } from "./github_tools.js";
 import { handleGoogleColabTool, isGoogleColabTool } from "./google_colab_tools.js";
 import { handleTrainingTool, isTrainingTool } from "./training_tools.js";
+import { trainingPlanState } from "./training_plan_state.js";
 import { createOwnedRepositoryReadToken } from "./github_app_connection.js";
 import { prepareRunpodExperiment, RUNPOD_WORKLOAD } from "./runpod_plan.js";
 import { submitRunpodExperiment, synchronizeRunpodExperiment } from "./runpod_lifecycle.js";
@@ -117,6 +118,19 @@ async function dispatchMcpToolCore(name, args, request, env, context, principal,
   }
   if (name === "experiment_status" || name === "experiment_result") {
     if (await isOwnedTrainingRun(env, owner, args.run_id)) {
+      // A previously saved partial result is already the best available
+      // answer. Repeated result reads must not repeatedly call the paid
+      // provider adapter; experiment_status remains available to refresh it.
+      if (name === "experiment_result") {
+        const saved = await trainingPlanState(env, owner, args.run_id, false,
+          services.trainingAdapterConfigured || providerAdapterConfigured);
+        if (saved.machine_state.state === 'cleanup_pending' &&
+            saved.machine_state.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT') {
+          return { ...saved, status:'pending',
+            human_summary:'保存済みmetricsを表示しています。checkpointの完全性、GPU使用、cleanupは未確認です。最新状態はexperiment_statusで確認できます。',
+            next_allowed_actions:['experiment_status'], blocking_reason:'CHECKPOINT_VERIFICATION_PENDING' };
+        }
+      }
       const status = await handleTrainingTool("training_status", args, { env, owner,
         delegate: services.trainingDelegate || callProviderAdapterTool,
         isConfigured: services.trainingAdapterConfigured || providerAdapterConfigured,
