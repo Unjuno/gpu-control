@@ -1,4 +1,5 @@
 import hashlib
+import time
 from contextlib import nullcontext
 from types import SimpleNamespace
 
@@ -6,6 +7,7 @@ import pytest
 import requests
 
 from owner_kaggle_upload_entrypoint import main, submit_once
+from owner_kaggle_token_guard import DATASET_WRITE_SCOPES
 
 
 def setup_stage(tmp_path):
@@ -46,6 +48,10 @@ class FakeClient:
             return SimpleNamespace()
         self.blobs = SimpleNamespace(blob_api_client=SimpleNamespace(start_blob_upload=start))
         self.datasets = SimpleNamespace(dataset_api_client=SimpleNamespace(create_dataset=create))
+        def introspect(request):
+            self.http._session.send(requests.Request('POST','https://api.kaggle.com/v1/security.OAuthService/IntrospectToken').prepare())
+            return SimpleNamespace(active=True, username='owner', exp=int(time.time())+600, scope=' '.join(sorted(DATASET_WRITE_SCOPES)))
+        self.security = SimpleNamespace(oauth_client=SimpleNamespace(introspect_token=introspect))
     def __enter__(self): return self
     def __exit__(self, *_): self.http._session.close()
     def http_client(self): return self.http
@@ -110,6 +116,19 @@ def test_entrypoint_redacts_provider_exception(monkeypatch, capsys):
     assert output.out.strip() == '{"state":"uncertain"}' and output.err == ''
 
 
+def test_changed_write_token_never_uploads_or_creates_dataset(tmp_path):
+    root, source, wheel = setup_stage(tmp_path)
+    calls = []
+    client = FakeClient(calls, 'https://storage.googleapis.com/bucket/object?sig=fixture')
+    client.security.oauth_client.introspect_token = lambda _: SimpleNamespace(
+        active=True, username='another-user', exp=int(time.time())+600, scope=' '.join(sorted(DATASET_WRITE_SCOPES)))
+    with pytest.raises(ValueError, match='kaggle_write_identity_unverified'):
+        submit_once(owner='owner', run_id='a'*32, source_sha256=source, wheelhouse_sha256=wheel,
+                    dataset_root=root, token='test-private-token', client_factory=lambda _:client,
+                    session_factory=lambda:FakeUploadSession(calls, 200))
+    assert not any(item[0] in {'blob', 'put', 'create'} for item in calls)
+
+
 def test_real_sdk_serialization_with_mock_http_has_no_retries_or_blob_credentials(tmp_path, monkeypatch):
     import json
     root, source, wheel = setup_stage(tmp_path)
@@ -121,7 +140,10 @@ def test_real_sdk_serialization_with_mock_http_has_no_retries_or_blob_credential
         response._content_consumed = True
         response.request = request
         response.headers['Content-Type'] = 'application/json'
-        if request.url.endswith('/StartBlobUpload'):
+        if request.url.endswith('/IntrospectToken'):
+            response._content = json.dumps({'active':True,'username':'owner','exp':int(time.time())+600,
+                                            'scope':' '.join(sorted(DATASET_WRITE_SCOPES))}).encode()
+        elif request.url.endswith('/StartBlobUpload'):
             response._content = json.dumps({'token': 'opaque', 'createUrl': 'https://storage.googleapis.com/bucket/upload?signature=fixture'}).encode()
         else:
             response._content = b'{}'

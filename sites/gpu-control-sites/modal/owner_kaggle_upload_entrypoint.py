@@ -16,6 +16,7 @@ from owner_kaggle_input import copy_mounted_wheelhouse, read_mounted_source_bund
 from owner_kaggle_metadata import OWNER_KAGGLE_RECOVERY_MAX_BYTES, make_owner_dataset_metadata
 from owner_kaggle_output_readback import _safe_download_url
 from owner_kaggle_live_readback import _DiscardOutput
+from owner_kaggle_token_guard import DATASET_WRITE_SCOPES, require_owner_kaggle_write_token
 
 
 def _safe_api_url(url):
@@ -24,7 +25,7 @@ def _safe_api_url(url):
         return (parsed.scheme == 'https' and parsed.hostname == 'api.kaggle.com' and
             parsed.port in (None, 443) and not parsed.username and not parsed.password and not parsed.query and
             not parsed.fragment and parsed.path in {'/v1/blobs.BlobApiService/StartBlobUpload',
-                '/v1/datasets.DatasetApiService/CreateDataset'})
+                '/v1/datasets.DatasetApiService/CreateDataset', '/v1/security.OAuthService/IntrospectToken'})
     except (TypeError, ValueError):
         return False
 
@@ -76,6 +77,7 @@ def submit_once(*, owner, run_id, source_sha256, wheelhouse_sha256, dataset_root
                     raise ValueError('upload_failed')
                 return response
             session.send = guarded_send
+            require_owner_kaggle_write_token(client, owner, token, required_scopes=DATASET_WRITE_SCOPES)
             upload_session = (session_factory or requests.Session)()
             upload_session.trust_env = False
             upload_session.auth = None

@@ -177,8 +177,8 @@ def test_quota_worker_accepts_only_bounded_integer_and_cleans_temp(tmp_path, mon
     entrypoint = tmp_path / 'quota.py'
     monkeypatch.setenv('KAGGLE_API_TOKEN', 'fixture-token')
     monkeypatch.setattr('owner_kaggle_readback_runner._ENTRYPOINT', entrypoint)
-    for value, valid in [({'state': 'ok', 'remaining_seconds': 150, 'personal_namespace_verified': True, 'personal_scopes_verified': True}, True),
-                         ({'state': 'ok', 'remaining_seconds': 150, 'personal_namespace_verified': False, 'personal_scopes_verified': True}, False),
+    for value, valid in [({'state': 'ok', 'remaining_seconds': 150, 'personal_namespace_verified': True, 'personal_dataset_scopes_verified': True}, True),
+                         ({'state': 'ok', 'remaining_seconds': 150, 'personal_namespace_verified': False, 'personal_dataset_scopes_verified': True}, False),
                          ({'state': 'ok', 'remaining_seconds': True}, False),
                          ({'state': 'ok', 'remaining_seconds': -1}, False),
                          ({'state': 'ok', 'remaining_seconds': 150, 'token': 'private'}, False)]:

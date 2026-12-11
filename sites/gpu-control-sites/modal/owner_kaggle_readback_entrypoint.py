@@ -24,13 +24,13 @@ from owner_kaggle_live_readback import _DiscardOutput, download_exact_dataset, o
 from owner_kaggle_metadata import make_owner_dataset_metadata, make_owner_kaggle_metadata
 from owner_kaggle_output_readback import read_owner_kaggle_output_streamed
 from owner_kaggle_provider import verify_private_dataset
+from owner_kaggle_token_guard import DATASET_WRITE_SCOPES
 
 
 def _authorized_personal_scopes(api, owner):
     # New resources have no numeric ID yet. Require explicit wildcard
     # permissions; do not infer permissions from roles or partial scopes.
-    required = {'dataset_versions.create:*', 'datasets.get:*', 'kernels.update:*',
-                'kernels.get:*', 'kernels.execute:*'}
+    required = DATASET_WRITE_SCOPES
     try:
         from kagglesdk.security.types.oauth_service import IntrospectTokenRequest
         config = api.config_values
@@ -129,7 +129,7 @@ def run_readback(api, args):
             isinstance(config.get('username'), str) and config['username'] == args.owner)
         return {'state': 'ok', 'remaining_seconds': max(0, int(total_seconds - used_seconds)),
                 'personal_namespace_verified': personal_match,
-                'personal_scopes_verified': bool(personal_match and _authorized_personal_scopes(api, args.owner))}
+                'personal_dataset_scopes_verified': bool(personal_match and _authorized_personal_scopes(api, args.owner))}
     with tempfile.TemporaryDirectory(prefix='gpu-control-kaggle-readback-') as directory:
         if args.operation in {'dataset', 'dataset_discover'}:
             if args.operation == 'dataset_discover':

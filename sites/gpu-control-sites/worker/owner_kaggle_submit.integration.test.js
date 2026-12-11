@@ -75,7 +75,7 @@ async function fixture({ task = 'train' } = {}) {
     const bytes=path==='requirements.lock'?lockBytes:manifestBytes;
     return new Response(JSON.stringify({type:'file',path,size:bytes.length,encoding:'base64',content:bytes.toString('base64')})); };
   const readiness={admission_enabled:true,free_quota_available:true,account:'example',account_authorized:false,
-    personal_namespace_verified:true,personal_scopes_verified:true,stage_image_digest:stageImage,control_plane_sha:control,
+    personal_namespace_verified:true,personal_dataset_scopes_verified:true,stage_image_digest:stageImage,control_plane_sha:control,
     dataset_sender_ready:true,kernel_sender_ready:true,output_reader_ready:true};
   return {sql,db,env,owner,runId,fingerprint,plan,readiness,close(){globalThis.fetch=oldFetch;sql.close();}};
 }
@@ -276,7 +276,7 @@ test('invalid repository token is rejected before reservation or adapter calls',
 });
 
 test('user GPU quota does not substitute for exact personal identity, scopes, or stage image', async()=>{
-  for(const field of ['personal_namespace_verified','personal_scopes_verified','stage_image_digest']) {
+  for(const field of ['personal_namespace_verified','personal_dataset_scopes_verified','stage_image_digest']) {
     const f=await fixture(), sent=[];
     try {
       const readiness={...f.readiness,[field]:field==='stage_image_digest'?null:false,account_authorized:true};

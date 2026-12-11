@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from owner_kaggle_live_readback import _DiscardOutput
 from owner_kaggle_metadata import make_owner_kaggle_metadata
 from owner_kaggle_submit import _read_regular
+from owner_kaggle_token_guard import KERNEL_WRITE_SCOPES, require_owner_kaggle_write_token
 
 
 def _safe_api_url(url):
@@ -22,7 +23,8 @@ def _safe_api_url(url):
         p = urlsplit(url)
         return (p.scheme == 'https' and p.hostname == 'api.kaggle.com' and p.port in (None, 443) and
                 not p.username and not p.password and not p.query and not p.fragment and
-                p.path in {'/v1/kernels.KernelsApiService/ListKernels', '/v1/kernels.KernelsApiService/SaveKernel'})
+                p.path in {'/v1/kernels.KernelsApiService/ListKernels', '/v1/kernels.KernelsApiService/SaveKernel',
+                           '/v1/security.OAuthService/IntrospectToken'})
     except (TypeError, ValueError):
         return False
 
@@ -71,6 +73,7 @@ def push_once(*, owner, run_id, accelerator, runtime_seconds, runner_sha256, dat
                 raise ValueError('kernel_push_failed')
             return response
         session.send = guarded_send
+        require_owner_kaggle_write_token(client, owner, token, required_scopes=KERNEL_WRITE_SCOPES)
         kernels = client.kernels.kernels_api_client
         listing = ApiListKernelsRequest()
         listing.user, listing.search, listing.page_size = owner, metadata['id'].split('/')[1], 100

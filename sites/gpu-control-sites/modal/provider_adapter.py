@@ -924,7 +924,7 @@ if os.environ.get('OWNER_KAGGLE_ISOLATED_READBACK_ENABLED') == 'true':
     )(_run_owner_kaggle_read_only_worker)
     owner_kaggle_quota_worker = app.function(
         image=adapter_image,
-        secrets=[modal.Secret.from_name('gpu-control-kaggle-upload-only', required_keys=['KAGGLE_API_TOKEN'])],
+        secrets=[modal.Secret.from_name('gpu-control-kaggle-dataset-only', required_keys=['KAGGLE_API_TOKEN'])],
         timeout=20, cpu=1, memory=1024, max_containers=2, retries=0,
         single_use_containers=True, restrict_modal_access=True,
     )(_run_owner_kaggle_quota_worker)
@@ -1055,7 +1055,7 @@ def _dispatch_owner_kaggle_dataset_ticket(owner, arguments):
     from custom_training_sandbox import create_owner_kaggle_upload_sandbox
     # This Secret is a separate operator-provisioned credential; the multi-
     # provider worker Secret and adapter authentication key never enter it.
-    secret = modal.Secret.from_name('gpu-control-kaggle-upload-only', required_keys=['KAGGLE_API_TOKEN'])
+    secret = modal.Secret.from_name('gpu-control-kaggle-dataset-only', required_keys=['KAGGLE_API_TOKEN'])
     sandbox = create_owner_kaggle_upload_sandbox(plan, ticket, app=app, image=modal.Image.from_id(image_id),
         source_volume=custom_source_volume, create=modal.Sandbox.create, kaggle_secret=secret)
     sandbox_id = getattr(sandbox, 'object_id', None)
@@ -1104,7 +1104,7 @@ def _dispatch_owner_kaggle_kernel_ticket(owner, arguments):
     if not re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) or plan.get('image_digest') != image_id:
         raise ValueError('kernel_image_mismatch')
     from custom_training_sandbox import create_owner_kaggle_kernel_sandbox
-    secret = modal.Secret.from_name('gpu-control-kaggle-upload-only', required_keys=['KAGGLE_API_TOKEN'])
+    secret = modal.Secret.from_name('gpu-control-kaggle-kernel-only', required_keys=['KAGGLE_API_TOKEN'])
     sandbox = create_owner_kaggle_kernel_sandbox(plan, t, app=app, image=modal.Image.from_id(image_id),
         source_volume=custom_source_volume, create=modal.Sandbox.create, kaggle_secret=secret)
     sandbox_id = getattr(sandbox, 'object_id', None)
@@ -1127,7 +1127,7 @@ def _dispatch_owner_kaggle_readiness(arguments):
             type(arguments['owner_kaggle_readiness']['runtime_seconds']) is not int or
             not 1 <= arguments['owner_kaggle_readiness']['runtime_seconds'] <= 3000):
         raise ValueError('invalid_kaggle_readiness')
-    remaining, personal_namespace_verified, personal_scopes_verified = None, False, False
+    remaining, personal_namespace_verified, personal_dataset_scopes_verified = None, False, False
     dataset_ready = _owner_kaggle_upload_worker_ready()
     kernel_ready = _owner_kaggle_kernel_worker_ready()
     output_ready = (os.environ.get('OWNER_KAGGLE_OUTPUT_READ_ENABLED') == 'true'
@@ -1140,7 +1140,7 @@ def _dispatch_owner_kaggle_readiness(arguments):
                     0 <= quota['remaining_seconds'] <= 315360000):
                 remaining = quota['remaining_seconds']
                 personal_namespace_verified = quota.get('personal_namespace_verified') is True
-                personal_scopes_verified = personal_namespace_verified and quota.get('personal_scopes_verified') is True
+                personal_dataset_scopes_verified = personal_namespace_verified and quota.get('personal_dataset_scopes_verified') is True
         except Exception:
             pass
     return {'schema_version': 2, 'status': 'ok', 'human_summary': 'Kaggle GPU利用枠の確認結果です。' if remaining is not None else 'Kaggle GPU利用枠を確認できません。',
@@ -1150,7 +1150,7 @@ def _dispatch_owner_kaggle_readiness(arguments):
             # Only explicit wildcard permissions and an exact personal
             # username match are accepted; organizations remain unsupported.
             'personal_namespace_verified': personal_namespace_verified,
-            'personal_scopes_verified': personal_scopes_verified,
+            'personal_dataset_scopes_verified': personal_dataset_scopes_verified,
             # Configuration/readiness evidence only, not proof of live provider access.
             'dataset_sender_ready': dataset_ready,
             'kernel_sender_ready': kernel_ready,
