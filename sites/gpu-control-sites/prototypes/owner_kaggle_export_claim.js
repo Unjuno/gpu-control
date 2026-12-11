@@ -114,8 +114,9 @@ export async function beginOwnerKaggleCheckpointExport(env, owner, runId, bindin
   const {amount,repo}=exportConfiguration(env);
   const db=env.DB;
   const now=Math.floor(Date.now()/1000), period=utcMonthKey(now);
-  const row=await db.prepare(`UPDATE owner_kaggle_checkpoint_exports SET state='sending',updated_at=?
+  const row=await db.prepare(`UPDATE owner_kaggle_checkpoint_exports SET state='sending',sandbox_intent_at=?,updated_at=?
     WHERE plan_id=? AND owner_id=? AND binding_sha256=? AND repo_id=? AND state='claimed'
+    AND sandbox_intent_at IS NULL AND sandbox_id IS NULL AND sandbox_stopped_at IS NULL
     AND EXISTS (SELECT 1 FROM training_plans p WHERE p.id=owner_kaggle_checkpoint_exports.plan_id
       AND p.owner_id=owner_kaggle_checkpoint_exports.owner_id AND p.fingerprint=owner_kaggle_checkpoint_exports.fingerprint
       AND p.dispatch_claimed_at IS NOT NULL AND p.provider_result_json IS NULL
@@ -137,13 +138,34 @@ export async function beginOwnerKaggleCheckpointExport(env, owner, runId, bindin
       AND r.period_key=? AND r.reserved_microusd=? AND r.reserved_microusd+original.reserved_microusd<=b.per_run_limit_microusd
       AND (SELECT COALESCE(SUM(x.reserved_microusd),0) FROM modal_compute_budget_reservations x
         WHERE x.period_key=?)<=b.monthly_limit_microusd)
-    RETURNING state`).bind(now,runId,owner,binding,repo,period,amount,period).first();
+    RETURNING state`).bind(now,now,runId,owner,binding,repo,period,amount,period).first();
   return row?.state==='sending';
 }
 
-/** Persist only a verified receipt from the one trusted sender.
- * A caller recovering after a lost response must first independently confirm
- * that sender stopped; absence of a remote file is not stop evidence. */
+/** Save identity from an authenticated adapter, never from an MCP argument. */
+export async function recordOwnerKaggleExportSender(db,owner,runId,binding,sandboxId) {
+  if (typeof owner!=='string' || !owner || !HEX32.test(runId || '') || !HEX64.test(binding || '') ||
+      typeof sandboxId!=='string' || !/^sb-[A-Za-z0-9]{8,128}$/.test(sandboxId)) throw new Error('EXPORT_BINDING_INVALID');
+  const row=await db.prepare(`UPDATE owner_kaggle_checkpoint_exports SET sandbox_id=?,updated_at=?
+    WHERE plan_id=? AND owner_id=? AND binding_sha256=? AND state='sending' AND sandbox_intent_at IS NOT NULL
+      AND sandbox_stopped_at IS NULL AND (sandbox_id IS NULL OR sandbox_id=?) RETURNING sandbox_id`)
+    .bind(sandboxId,Math.floor(Date.now()/1000),runId,owner,binding,sandboxId).first();
+  return row?.sandbox_id===sandboxId;
+}
+
+/** Trusted adapter must independently inspect the previously recorded Sandbox. */
+export async function recordOwnerKaggleExportStopped(db,owner,runId,binding,sandboxId) {
+  if (typeof owner!=='string' || !owner || !HEX32.test(runId || '') || !HEX64.test(binding || '') ||
+      typeof sandboxId!=='string' || !/^sb-[A-Za-z0-9]{8,128}$/.test(sandboxId)) throw new Error('EXPORT_BINDING_INVALID');
+  const now=Math.floor(Date.now()/1000);
+  const row=await db.prepare(`UPDATE owner_kaggle_checkpoint_exports SET sandbox_stopped_at=COALESCE(sandbox_stopped_at,?),updated_at=?
+    WHERE plan_id=? AND owner_id=? AND binding_sha256=? AND state='sending' AND sandbox_intent_at IS NOT NULL
+      AND sandbox_id=? RETURNING sandbox_stopped_at`).bind(now,now,runId,owner,binding,sandboxId).first();
+  return Number.isSafeInteger(row?.sandbox_stopped_at) && row.sandbox_stopped_at>0;
+}
+
+/** Persist only a verified receipt after the exact trusted sender stopped.
+ * Absence of a remote file is never stop evidence. */
 export async function completeOwnerKaggleCheckpointExport(db, owner, runId, binding, receipt) {
   if (typeof owner!=='string' || !owner || !HEX32.test(runId || '') || !HEX64.test(binding || '') ||
       typeof db?.prepare!=='function' || !receipt || typeof receipt!=='object' || Array.isArray(receipt) ||
@@ -160,6 +182,7 @@ export async function completeOwnerKaggleCheckpointExport(db, owner, runId, bind
   const now=Math.floor(Date.now()/1000);
   const updated=await db.prepare(`UPDATE owner_kaggle_checkpoint_exports SET state='completed',receipt_json=?,updated_at=?
     WHERE plan_id=? AND owner_id=? AND binding_sha256=? AND state='sending' AND repo_id=? AND source_sha=?
+      AND sandbox_id IS NOT NULL AND sandbox_stopped_at IS NOT NULL
       AND checkpoint_sha256=? AND checkpoint_size=?
       AND EXISTS (SELECT 1 FROM training_plans p WHERE p.id=owner_kaggle_checkpoint_exports.plan_id
         AND p.owner_id=owner_kaggle_checkpoint_exports.owner_id AND p.fingerprint=owner_kaggle_checkpoint_exports.fingerprint

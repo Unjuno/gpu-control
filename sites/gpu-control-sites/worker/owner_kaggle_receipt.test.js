@@ -18,7 +18,8 @@ import { KAGGLE_ARTIFACT_PAGE_BYTES } from '../prototypes/kaggle_artifact_cache.
 import { createHash } from 'node:crypto';
 import { dispatchMcpTool } from './mcp_tool_dispatch.js';
 import { claimOwnerKaggleCheckpointExport, beginOwnerKaggleCheckpointExport,
-  completeOwnerKaggleCheckpointExport } from '../prototypes/owner_kaggle_export_claim.js';
+  completeOwnerKaggleCheckpointExport, recordOwnerKaggleExportSender,
+  recordOwnerKaggleExportStopped } from '../prototypes/owner_kaggle_export_claim.js';
 
 function installTestDigestStream() {
   const original = crypto.DigestStream;
@@ -237,6 +238,7 @@ async function exportClaimFixture() {
     CREATE TABLE modal_compute_budget_reservations(run_id TEXT PRIMARY KEY,source TEXT,plan_fingerprint TEXT,
       period_key TEXT,reserved_microusd INTEGER,created_at INTEGER);`);
   f.sqlite.exec(readFileSync(new URL('../drizzle/0064_owner_kaggle_checkpoint_exports.sql', import.meta.url),'utf8'));
+  f.sqlite.exec(readFileSync(new URL('../drizzle/0065_owner_kaggle_export_sender.sql', import.meta.url),'utf8'));
   const period=new Date().toISOString().slice(0,7);
   f.sqlite.prepare('INSERT INTO modal_compute_budget_reservations VALUES(?,?,?,?,?,?)')
     .run(f.runId,'owner_selected_training',f.fingerprint,period,100000,100);
@@ -281,6 +283,9 @@ test('checkpoint export persists only the exact verified receipt and never overw
         {...receipt,...change}),false); } catch (error) { assert.match(error.message,/EXPORT_RECEIPT_INVALID/); }
       assert.equal(f.sqlite.prepare('SELECT state FROM owner_kaggle_checkpoint_exports').get().state,'sending');
     }
+    assert.equal(await completeOwnerKaggleCheckpointExport(f.db,f.owner,f.runId,claim.binding_sha256,receipt),false);
+    assert.equal(await recordOwnerKaggleExportSender(f.db,f.owner,f.runId,claim.binding_sha256,'sb-Abcdefgh1234'),true);
+    assert.equal(await recordOwnerKaggleExportStopped(f.db,f.owner,f.runId,claim.binding_sha256,'sb-Abcdefgh1234'),true);
     assert.equal(await completeOwnerKaggleCheckpointExport(f.db,f.owner,f.runId,claim.binding_sha256,receipt),true);
     assert.equal(await completeOwnerKaggleCheckpointExport(f.db,f.owner,f.runId,claim.binding_sha256,receipt),true);
     assert.equal(await completeOwnerKaggleCheckpointExport(f.db,f.owner,f.runId,claim.binding_sha256,
@@ -289,6 +294,32 @@ test('checkpoint export persists only the exact verified receipt and never overw
     assert.equal(saved.state,'completed'); assert.deepEqual(JSON.parse(saved.receipt_json),receipt);
     assert.equal(await beginOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,claim.binding_sha256),false);
     assert.equal(f.sqlite.prepare('SELECT SUM(reserved_microusd) n FROM modal_compute_budget_reservations').get().n,120000);
+  } finally {f.sqlite.close();}
+});
+
+test('lost checkpoint export response requires stop evidence for the exact recorded sender', async () => {
+  const f=await exportClaimFixture();
+  try {
+    const claim=await claimOwnerKaggleCheckpointExport(f.env,f.owner,f.runId);
+    const receipt={service:'huggingface_hub',repo_id:'example/private',repo_type:'model',
+      path_in_repo:`runs/${f.runId}/checkpoint.pt`,revision:'a'.repeat(40),sha256:'b'.repeat(64),
+      size_bytes:70000000,run_id:f.runId,source_sha:f.plan.commit,private:true};
+    const sender='sb-Abcdefgh1234';
+    assert.equal(await beginOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,claim.binding_sha256),true);
+    assert.equal(await completeOwnerKaggleCheckpointExport(f.db,f.owner,f.runId,claim.binding_sha256,receipt),false);
+    assert.equal(await recordOwnerKaggleExportStopped(f.db,f.owner,f.runId,claim.binding_sha256,sender),false);
+    assert.equal(await recordOwnerKaggleExportSender(f.db,'other',f.runId,claim.binding_sha256,sender),false);
+    assert.equal(await recordOwnerKaggleExportSender(f.db,f.owner,f.runId,claim.binding_sha256,sender),true);
+    assert.equal(await recordOwnerKaggleExportSender(f.db,f.owner,f.runId,claim.binding_sha256,'sb-Other12345678'),false);
+    assert.equal(await recordOwnerKaggleExportStopped(f.db,f.owner,f.runId,claim.binding_sha256,'sb-Other12345678'),false);
+    assert.equal(await completeOwnerKaggleCheckpointExport(f.db,f.owner,f.runId,claim.binding_sha256,receipt),false);
+    assert.equal(await recordOwnerKaggleExportStopped(f.db,f.owner,f.runId,claim.binding_sha256,sender),true);
+    assert.equal(await recordOwnerKaggleExportStopped(f.db,f.owner,f.runId,claim.binding_sha256,sender),true);
+    assert.equal(await recordOwnerKaggleExportSender(f.db,f.owner,f.runId,claim.binding_sha256,sender),false);
+    assert.equal(await completeOwnerKaggleCheckpointExport(f.db,f.owner,f.runId,claim.binding_sha256,receipt),true);
+    const state=f.sqlite.prepare('SELECT state,sandbox_id,sandbox_stopped_at FROM owner_kaggle_checkpoint_exports').get();
+    assert.equal(state.state,'completed'); assert.equal(state.sandbox_id,sender); assert.ok(state.sandbox_stopped_at>0);
+    assert.equal(f.sqlite.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(f.runId).cleanup_confirmed_at,null);
   } finally {f.sqlite.close();}
 });
 

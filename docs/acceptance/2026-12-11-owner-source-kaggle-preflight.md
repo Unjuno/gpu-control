@@ -52,6 +52,8 @@ network, Hub or storage charges; the migration and claim must not be treated as
 an enabled export route. An unsent claim can move to the next month only after
 the new period's budget is reserved; a claim already marked sending never rolls
 over or sends again automatically.
-The candidate can persist a matching verified private Hub receipt once; this
-does not establish GPU usage or resource cleanup. Recovering after a lost
-response still requires independently confirmed sender-stop evidence.
+The candidate records a single sender's identity and stop evidence before it
+persists a matching verified private Hub receipt. These primitives are not
+routed: an authenticated adapter must independently establish the sender ID
+and its stopped state. A missing or unknown sender stays uncertain. Stopping
+the export sender does not establish GPU usage or whole-run cleanup.
