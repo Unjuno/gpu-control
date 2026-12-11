@@ -174,14 +174,31 @@ export async function cleanupOwnedKaggleCacheBinding(env, owner, runId, binding)
   return cleanupCacheGeneration(env, owner, runId, binding, initial.generation);
 }
 
-async function cleanupCacheGeneration(env, owner, runId, binding, generation) {
+// The generation selected by the sweeper must remain fixed: a new reservation
+// can reuse the binding after an old one has been removed.
+export async function sweepExpiredKaggleCache(env, now = Math.floor(Date.now() / 1000)) {
+  if (!Number.isSafeInteger(now) || now < 0 || !env?.DB || !env?.BUCKET) throw new Error('CACHE_INVALID');
+  const candidate = await env.DB.prepare(`SELECT binding,generation,owner_id,run_id FROM cache_reservations r
+    WHERE expires_at<=? AND state IN ('active','deleting') AND NOT EXISTS
+      (SELECT 1 FROM cache_page_writers w WHERE w.binding=r.binding AND w.generation=r.generation AND w.state='writing')
+    ORDER BY expires_at,binding LIMIT 1`).bind(now).first();
+  if (!candidate) return { state: 'idle' };
+  if (typeof candidate.owner_id !== 'string' || !candidate.owner_id ||
+      !/^[a-f0-9]{32}$/.test(candidate.run_id || '') || !/^[a-f0-9]{64}$/.test(candidate.binding || '') ||
+      !/^[a-f0-9]{32}$/.test(candidate.generation || '')) throw new Error('CACHE_INVALID');
+  return cleanupCacheGeneration(env, candidate.owner_id, candidate.run_id, candidate.binding, candidate.generation, now);
+}
+
+async function cleanupCacheGeneration(env, owner, runId, binding, generation, expiresBefore = null) {
   if (!env?.BUCKET || typeof env.BUCKET.get !== 'function' || typeof env.BUCKET.delete !== 'function' ||
       typeof env.DB?.batch !== 'function') throw new Error('CACHE_INVALID');
   await env.DB.prepare(`UPDATE cache_reservations SET state='deleting'
-    WHERE binding=? AND generation=? AND owner_id=? AND run_id=? AND state='active'`).bind(binding, generation, owner, runId).run();
-  const row = await env.DB.prepare('SELECT state,generation FROM cache_reservations WHERE binding=? AND generation=? AND owner_id=? AND run_id=?')
+    WHERE binding=? AND generation=? AND owner_id=? AND run_id=? AND state='active'
+    AND (? IS NULL OR expires_at<=?)`).bind(binding, generation, owner, runId, expiresBefore, expiresBefore).run();
+  const row = await env.DB.prepare('SELECT state,generation,expires_at FROM cache_reservations WHERE binding=? AND generation=? AND owner_id=? AND run_id=?')
     .bind(binding, generation, owner, runId).first();
   if (!row) return { state: 'unknown' };
+  if (expiresBefore !== null && row.expires_at > expiresBefore) return { state: 'not_expired' };
   if (row.state !== 'deleting') throw new Error('CACHE_INVALID');
   const pending = await env.DB.prepare(`SELECT COUNT(*) AS n FROM cache_page_writers WHERE binding=? AND generation=? AND state='writing'`)
     .bind(binding, generation).first();

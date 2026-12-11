@@ -12,6 +12,7 @@ import { resolveOwnerEvaluationCheckpoint } from './owner_evaluation_checkpoint.
 import { reserveVerifiedKaggleCache } from '../prototypes/kaggle_cache_reservation.js';
 import * as cacheReservationModule from '../prototypes/kaggle_cache_reservation.js';
 import { cacheVerifiedKagglePage, cleanupOwnedKaggleCacheBinding, cleanupVerifiedKaggleCache, verifyCachedKaggleArtifact } from '../prototypes/kaggle_cache_lifecycle.js';
+import { sweepExpiredKaggleCache } from './kaggle_cache_lifecycle.js';
 import { cachePartialKaggleCheckpointPage } from '../prototypes/kaggle_partial_page.js';
 import { KAGGLE_ARTIFACT_PAGE_BYTES } from '../prototypes/kaggle_artifact_cache.js';
 import { createHash } from 'node:crypto';
@@ -574,6 +575,30 @@ test('large cache cleanup is bounded, resumable, and retains capacity across a f
     assert.equal((await cleanupOwnedKaggleCacheBinding(env, f.owner, f.runId, binding)).state, 'cleaned');
     assert.equal(objects.size, 0);
     assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM cache_reservations').get().n, 0);
+  } finally { f.sqlite.close(); }
+});
+
+test('expiry sweep skips active writers and preserves unexpired reservations', async () => {
+  const f = await setup(), objects = new Set(), generation = 'c'.repeat(32);
+  const bucket = { async delete(keys) { for (const key of keys) objects.delete(key); }, async get(key) { return objects.has(key) ? {} : null; } };
+  try {
+    f.sqlite.exec(readFileSync(new URL('../drizzle/0058_owner_kaggle_checkpoint_cache.sql', import.meta.url), 'utf8'));
+    const insert = f.sqlite.prepare('INSERT INTO cache_reservations VALUES(?,?,?,?,?,?,?,?,?,?)');
+    const blocked = 'a'.repeat(64), expired = 'b'.repeat(64), fresh = 'c'.repeat(64);
+    for (const [binding, expiry] of [[blocked, 10], [expired, 20], [fresh, 200]])
+      insert.run(binding, f.owner, f.runId, f.fingerprint, 'd'.repeat(64), 100, 1, expiry, 'active', generation);
+    f.sqlite.prepare('INSERT INTO cache_page_writers VALUES(?,?,?,?,?)').run(blocked, generation, 0, 'e'.repeat(32), 'writing');
+    for (let page = 0; page < 65; page++) {
+      f.sqlite.prepare('INSERT INTO cache_page_writers VALUES(?,?,?,?,?)').run(expired, generation, page, 'e'.repeat(32), 'written');
+      objects.add(`kaggle-cache/${f.runId}/${expired}/${generation}/${page}`);
+    }
+    const env = { DB: f.db, BUCKET: bucket };
+    assert.equal((await sweepExpiredKaggleCache(env, 100)).state, 'cleanup_pending');
+    assert.equal(objects.size, 1);
+    assert.equal((await sweepExpiredKaggleCache(env, 100)).state, 'cleaned');
+    assert.equal(objects.size, 0);
+    assert.equal((await sweepExpiredKaggleCache(env, 100)).state, 'idle');
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM cache_reservations').get().n, 2);
   } finally { f.sqlite.close(); }
 });
 
