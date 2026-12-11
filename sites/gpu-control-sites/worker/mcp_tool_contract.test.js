@@ -138,7 +138,8 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
   assert.deepEqual(submit.annotations,
     { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
-  for (const name of ["experiment_status", "experiment_result"]) {
+  assert.match(byName.training_status.description, /may advance the authorized Dataset verification, upload, or kernel submission/);
+  for (const name of ["experiment_status", "experiment_result", "training_status"]) {
     assert.deepEqual(byName[name].annotations,
       { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }, name);
   }
