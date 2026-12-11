@@ -3,7 +3,7 @@ import { utcMonthKey } from './provider_budget_policy.js';
 // Internal only. This is a durable read-operation fence, not an MCP tool and
 // not authorization to create a Sandbox. The exact plan must reserve the cost
 // of verification before this claim is admitted. A returned existing claim
-// is recovery evidence only, never authority to start another Sandbox. A
+// is recovery evidence only, never authority to start another Sandbox.
 // The sending transition below rechecks these conditions and cancellation.
 export async function claimKaggleDatasetVerification(db, identity) {
   const { owner, runId, fingerprint, bindingSha256, datasetId, now } = identity ?? {};
@@ -44,6 +44,46 @@ export async function beginKaggleDatasetVerification(db, identity) {
       AND EXISTS (SELECT 1${verificationEligibilitySql()}) RETURNING state`)
     .bind(now,runId,owner,fingerprint,bindingSha256,datasetId,now,
       utcMonthKey(now),runId,owner,fingerprint,bindingSha256,datasetId).first();
+}
+
+// Persist only authenticated, exact verifier observations. A stopped verifier
+// proves neither that other resources were removed nor that run cleanup passed.
+export async function recordKaggleVerificationObservation(db, identity, descriptor, observed) {
+  const { owner, runId, fingerprint, bindingSha256, datasetId, now } = identity ?? {};
+  if (typeof owner !== 'string' || !owner || owner.length > 256 ||
+      !/^[a-f0-9]{32}$/.test(runId || '') || !/^[a-f0-9]{64}$/.test(fingerprint || '') ||
+      !/^[a-f0-9]{64}$/.test(bindingSha256 || '') ||
+      typeof datasetId !== 'string' || !datasetId.endsWith(`/gc-source-${runId}`) ||
+      !Number.isSafeInteger(now) || now < 0 || descriptor?.resource !== datasetId ||
+      !/^[a-f0-9]{64}$/.test(descriptor?.source_sha256 || '') ||
+      !/^[a-f0-9]{64}$/.test(descriptor?.wheelhouse_sha256 || '') ||
+      !observed || typeof observed !== 'object') return null;
+  let state, sandboxId = null, stoppedAt = null, verifiedAt = null, notCreatedAt = null;
+  if (observed.state === 'precreate_blocked') {
+    if (observed.owner !== owner || observed.run_id !== runId || observed.fingerprint !== fingerprint ||
+        observed.binding_sha256 !== bindingSha256 || observed.operation !== 'kaggle_dataset_verify') return null;
+    state = 'uncertain'; notCreatedAt = now;
+  } else if (observed.state === 'running' || observed.state === 'verified') {
+    if (typeof observed.sandbox_id !== 'string' || !/^sb-[A-Za-z0-9]{8,128}$/.test(observed.sandbox_id)) return null;
+    state = observed.state === 'verified' ? 'verified' : 'sending';
+    sandboxId = observed.sandbox_id;
+    if (state === 'verified') {
+      if (observed.sandbox_state !== 'stopped' || observed.cleanup !== 'unknown' ||
+          observed.dataset_id !== datasetId || observed.dataset_version !== 1 ||
+          observed.binding_sha256 !== bindingSha256 || observed.source_sha256 !== descriptor.source_sha256 ||
+          observed.wheelhouse_sha256 !== descriptor.wheelhouse_sha256) return null;
+      stoppedAt = now; verifiedAt = now;
+    }
+  } else return null;
+  return await db.prepare(`UPDATE owner_kaggle_dataset_verifications
+    SET state=?, sandbox_id=COALESCE(sandbox_id,?), sandbox_stopped_at=?, verified_at=?,
+        not_created_at=?, updated_at=?
+    WHERE plan_id=? AND owner_id=? AND fingerprint=? AND binding_sha256=? AND dataset_id=?
+      AND dataset_version=1 AND state='sending' AND updated_at<=?
+      AND (sandbox_id IS NULL OR sandbox_id=?)
+      AND (? IS NULL OR sandbox_id IS NULL) RETURNING state`)
+    .bind(state,sandboxId,stoppedAt,verifiedAt,notCreatedAt,now,runId,owner,fingerprint,bindingSha256,
+      datasetId,now,sandboxId,notCreatedAt).first();
 }
 
 function verificationEligibilitySql() {

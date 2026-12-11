@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { beginKaggleDatasetVerification, claimKaggleDatasetVerification } from './owner_kaggle_verify_claim.js';
+import { beginKaggleDatasetVerification, claimKaggleDatasetVerification, recordKaggleVerificationObservation } from './owner_kaggle_verify_claim.js';
 
 function fixture() {
   const sqlite = new DatabaseSync(':memory:');
@@ -18,6 +18,7 @@ function fixture() {
     CREATE TABLE provider_free_policies(provider TEXT,max_cost_microusd INTEGER,paid_fallback_allowed INTEGER);
     INSERT INTO provider_free_policies VALUES ('kaggle',0,0);`);
   sqlite.exec(readFileSync(new URL('../drizzle/0062_kaggle_dataset_verification.sql', import.meta.url),'utf8'));
+  sqlite.exec(readFileSync(new URL('../drizzle/0063_kaggle_verification_observations.sql', import.meta.url),'utf8'));
   const identity = { owner:'owner', runId:'a'.repeat(32), fingerprint:'b'.repeat(64),
     bindingSha256:'c'.repeat(64), datasetId:`example/gc-source-${'a'.repeat(32)}`, now:100 };
   const plan = { provider:'kaggle', execution_kind:'owner_selected_python', kaggle_owner:'example',
@@ -47,6 +48,40 @@ test('one owner-bound verification claim survives a retry without another claim'
     assert.deepEqual(await claimKaggleDatasetVerification(f.db,f.identity),{created:false,state:'claimed'});
     assert.equal(await claimKaggleDatasetVerification(f.db,{...f.identity,owner:'other'}),null);
     assert.equal(f.sqlite.prepare('SELECT count(*) n FROM owner_kaggle_dataset_verifications').get().n,1);
+  } finally { f.sqlite.close(); }
+});
+
+test('only matching stopped verifier evidence is persisted, never overall cleanup', async () => {
+  const f=fixture();
+  try {
+    await claimKaggleDatasetVerification(f.db,f.identity);
+    await beginKaggleDatasetVerification(f.db,f.identity);
+    const descriptor={resource:f.identity.datasetId,source_sha256:'d'.repeat(64),wheelhouse_sha256:'e'.repeat(64)};
+    const observed={state:'verified',sandbox_state:'stopped',sandbox_id:'sb-12345678',cleanup:'unknown',
+      dataset_id:f.identity.datasetId,dataset_version:1,binding_sha256:f.identity.bindingSha256,
+      source_sha256:descriptor.source_sha256,wheelhouse_sha256:descriptor.wheelhouse_sha256};
+    assert.equal(await recordKaggleVerificationObservation(f.db,f.identity,descriptor,{...observed,source_sha256:'f'.repeat(64)}),null);
+    assert.equal(await recordKaggleVerificationObservation(f.db,f.identity,descriptor,{...observed,cleanup:'confirmed'}),null);
+    assert.equal((await recordKaggleVerificationObservation(f.db,f.identity,descriptor,{state:'running',sandbox_id:'sb-12345678'})).state,'sending');
+    assert.equal(await recordKaggleVerificationObservation(f.db,f.identity,descriptor,{...observed,sandbox_id:'sb-87654321'}),null);
+    assert.equal((await recordKaggleVerificationObservation(f.db,f.identity,descriptor,observed)).state,'verified');
+    assert.equal(await recordKaggleVerificationObservation(f.db,f.identity,descriptor,observed),null);
+    assert.deepEqual({...f.sqlite.prepare('SELECT state,sandbox_stopped_at,verified_at,not_created_at FROM owner_kaggle_dataset_verifications').get()},
+      {state:'verified',sandbox_stopped_at:100,verified_at:100,not_created_at:null});
+    assert.equal(f.sqlite.prepare('SELECT cleanup_confirmed_at FROM training_plans').get().cleanup_confirmed_at,null);
+  } finally { f.sqlite.close(); }
+});
+
+test('precreate evidence cannot overwrite an observed verifier sandbox', async () => {
+  const f=fixture();
+  try {
+    await claimKaggleDatasetVerification(f.db,f.identity);
+    await beginKaggleDatasetVerification(f.db,f.identity);
+    const descriptor={resource:f.identity.datasetId,source_sha256:'d'.repeat(64),wheelhouse_sha256:'e'.repeat(64)};
+    await recordKaggleVerificationObservation(f.db,f.identity,descriptor,{state:'running',sandbox_id:'sb-12345678'});
+    const blocked={state:'precreate_blocked',owner:f.identity.owner,run_id:f.identity.runId,
+      fingerprint:f.identity.fingerprint,binding_sha256:f.identity.bindingSha256,operation:'kaggle_dataset_verify'};
+    assert.equal(await recordKaggleVerificationObservation(f.db,f.identity,descriptor,blocked),null);
   } finally { f.sqlite.close(); }
 });
 
