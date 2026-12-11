@@ -1056,15 +1056,15 @@ def _dispatch_owner_kaggle_dataset_ticket(owner, arguments):
     digest = hashlib.sha256(canonical_json_bytes(expected)).hexdigest()
     if not isinstance(ticket['binding_sha256'], str) or not hmac.compare_digest(ticket['binding_sha256'], digest):
         raise ValueError('invalid_dataset_send_ticket')
+    # Fail closed until the fixed entrypoint, its network transport, exact
+    # image contents and dedicated named Secret are reviewed and deployed.
+    if not _owner_kaggle_upload_worker_ready():
+        return {'state': 'blocked', 'reason': 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'}
     # A different signed envelope/nonce must not reissue a ticket for this run.
     if submission_store.put('owner-kaggle-dataset-ticket:' + ticket['run_id'],
                             {'owner': owner, 'fingerprint': ticket['fingerprint'], 'binding_sha256': digest},
                             skip_if_exists=True) is not True:
         raise ValueError('dataset_ticket_already_consumed')
-    # Fail closed until the fixed entrypoint, its network transport, exact
-    # image contents and dedicated named Secret are reviewed and deployed.
-    if not _owner_kaggle_upload_worker_ready():
-        return {'state': 'blocked', 'reason': 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'}
     image_id = os.environ.get('MODAL_IMAGE_ID', '')
     if (not re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) or plan.get('image_digest') != image_id):
         raise ValueError('dataset_upload_image_mismatch')
@@ -1111,11 +1111,11 @@ def _dispatch_owner_kaggle_kernel_ticket(owner, arguments):
     digest = hashlib.sha256(canonical_json_bytes(expected)).hexdigest()
     if not isinstance(t['binding_sha256'], str) or not hmac.compare_digest(t['binding_sha256'], digest):
         raise ValueError('invalid_kernel_send_ticket')
+    if not _owner_kaggle_kernel_worker_ready():
+        return {'state': 'blocked', 'reason': 'OWNER_KAGGLE_KERNEL_WORKER_NOT_DEPLOYED'}
     if submission_store.put('owner-kaggle-kernel-ticket:' + t['run_id'],
         {'owner': owner, 'fingerprint': t['fingerprint'], 'binding_sha256': digest}, skip_if_exists=True) is not True:
         raise ValueError('kernel_ticket_already_consumed')
-    if not _owner_kaggle_kernel_worker_ready():
-        return {'state': 'blocked', 'reason': 'OWNER_KAGGLE_KERNEL_WORKER_NOT_DEPLOYED'}
     image_id = os.environ.get('MODAL_IMAGE_ID', '')
     if not re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) or plan.get('image_digest') != image_id:
         raise ValueError('kernel_image_mismatch')
@@ -1129,11 +1129,24 @@ def _dispatch_owner_kaggle_kernel_ticket(owner, arguments):
 
 
 def _owner_kaggle_kernel_worker_ready():
-    return False
+    return _owner_kaggle_sender_configured('OWNER_KAGGLE_KERNEL_SENDER_ENABLED')
 
 
 def _owner_kaggle_upload_worker_ready():
-    return False
+    return _owner_kaggle_sender_configured('OWNER_KAGGLE_DATASET_SENDER_ENABLED')
+
+
+def _owner_kaggle_sender_configured(flag):
+    """Configuration evidence only; token scope and quota are checked separately."""
+    image_id = os.environ.get('MODAL_IMAGE_ID', '')
+    return (os.environ.get('OWNER_KAGGLE_SENDER_RELEASE_ENABLED') == 'true' and
+            os.environ.get('OWNER_KAGGLE_ADMISSION_ENABLED') == 'true' and
+            os.environ.get(flag) == 'true' and
+            re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) is not None and
+            custom_source_volume is not None and
+            callable(getattr(getattr(modal, 'Sandbox', None), 'create', None)) and
+            callable(getattr(getattr(modal, 'Image', None), 'from_id', None)) and
+            callable(getattr(getattr(modal, 'Secret', None), 'from_name', None)))
 
 
 def _dispatch_owner_kaggle_readiness(arguments):

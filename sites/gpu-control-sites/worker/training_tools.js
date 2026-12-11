@@ -13,6 +13,7 @@ import { recordOwnerKaggleStageRejection } from "./owner_kaggle_rejection.js";
 import { restoreOwnerProviderOperation, reconcileOwnerProviderOperation, dispatchOwnerProviderOperation, ownerProviderBindingDigest } from "./owner_provider_dispatch.js";
 import { recordOwnerKaggleSandboxIntent, recordOwnerKaggleSandboxObservation } from "./owner_provider_claims.js";
 import { recordOwnerKaggleStageReceipt } from "./owner_kaggle_stage_receipt.js";
+import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -247,10 +248,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             remote = (dataset.state === 'completed' && Number.isSafeInteger(dataset.provider_version) && dataset.provider_version > 0 || reconciled?.state === 'completed')
               ? { state: local.machine_state.state === 'uncertain' ? 'uncertain' : 'staging', phase: 'dataset_ready' }
               : { state: 'uncertain', phase: 'dataset_unconfirmed' };
-            // A verified dataset can advance only after an authenticated adapter
-            // advertises a reviewed sender. Current adapter always reports false.
+            // A verified dataset advances only while admission remains enabled
+            // and the authenticated adapter advertises its configured sender.
             if (dataset.state === 'completed' && dataset.provider_version === 1 &&
-                env.OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED === 'true') {
+                ownerKaggleAdmissionConfigured(env)) {
               await reserveOwnerKaggleStatus(env.DB, now);
               const readiness = await delegate(env, owner, 'training_status', { run_id: args.run_id,
                 plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
@@ -307,10 +308,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
               const stageReceipt = await recordOwnerKaggleStageReceipt(env.DB, owner, args.run_id, local.machine_state.plan_fingerprint,
                 approvedPlan, binding, now);
               remote = { state: remote.state, phase: remote.phase };
-              // Admission requires an explicit local flag AND a signed adapter
-              // readiness response. Current adapters report false until the
-              // fixed isolated worker is deployed and independently verified.
-              if (env.OWNER_KAGGLE_DATASET_ADMISSION_ENABLED === 'true' &&
+              // Continue only while all local admission flags remain enabled
+              // and the signed adapter reports its sender configuration.
+              if (ownerKaggleAdmissionConfigured(env) &&
                   uploadReady) {
                 {
                   const identity = { owner, runId: args.run_id, fingerprint: local.machine_state.plan_fingerprint,

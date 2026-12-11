@@ -7,6 +7,7 @@ import { previewTrainingPlan } from "./training_preview.js";
 import { sha256Hex } from "./sha256.js";
 import { buildOwnerKagglePlan } from "./owner_kaggle_plan.js";
 import { getOwnedTrainingSource } from "./training_source.js";
+import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
 
 /** Persist the exact preview plan under the owner's idempotency key. */
 export async function prepareTrainingPlan(env, owner, args, getSourceToken = async () => null, isConfigured = () => true) {
@@ -71,7 +72,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const kaggleDraft = ownerSelected && plan.provider === 'kaggle';
   const hfDraft = ownerSelected && plan.provider === 'huggingface_space';
   const ownerConfig = ownerTrainingExecutionConfig(env);
-  const admission = kaggleDraft || hfDraft ? false : ownerSelected
+  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? false : ownerSelected
     ? ownerTrainingAdmissionEnabled(env) &&
       ownerConfig.max_runtime_seconds >= plan.runtime_seconds
     : mapConfig.admission_enabled &&
@@ -83,7 +84,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const currentBudgetPolicy = await readProviderBudgetPolicy(env.DB);
   const planMonthlyBudget = plan.monthly_budget_microusd ?? mapConfig.monthly_microusd;
   const gpuBudgetReady = assessModalTrainingBudget(currentBudgetPolicy, { maxCostMicrousd: plan.max_cost_microusd,
-    monthlyLimitMicrousd: planMonthlyBudget, requireGpuAdmission: true }).ready;
+    monthlyLimitMicrousd: planMonthlyBudget, requireRemaining:true, requireGpuAdmission: !kaggleDraft }).ready;
   const executableNow = state === "prepared" && admission && gpuBudgetReady && providerConfigured &&
     (authorized || mcpSubmitAuthorization);
   if (executableNow) actions.unshift("training_submit");
@@ -93,7 +94,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       : kaggleDraft
       ? "Kaggle計画を保存しました。sourceと依存wheelは合計64 MiBまでです。CPU準備は最大600秒、Dataset送信とkernel投入は各最大60秒として同じ予算枠で見積もります。制御関数・通信・保存等の料金は別です。" +
         (plan.manifest?.kaggle_runtime_packages ? "指定された組み込みパッケージはバージョン確認のみでハッシュ固定されず、他の組み込みパッケージも参照できます。" : "") +
-        "quota・権限・実行経路が未確認のため、まだ送信できません。"
+        (executableNow ? "送信時にquota・権限・実行経路を再確認します。" : "quota・権限・実行経路が未確認のため、まだ送信できません。")
       : !admission
       ? "学習計画は保存しましたが、現在この条件の実行受付は停止中です。"
       : !gpuBudgetReady
@@ -107,7 +108,9 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       : "学習計画を保存しました。送信前にauthorization_urlを開き、このplanの有料実行を確認してください。Modalへのログインは不要です。",
     machine_state: { ...plan, ...(kaggleDraft ? { dataset_limit: ownerKaggleDatasetLimit() } : {}),
       ...(hfDraft ? { execution_blockers: ['source_transport_unverified', 'isolation_unverified',
-        'quota_unverified', 'result_recovery_unverified'] } : {}), executable: executableNow, run_id: existing.id,
+        'quota_unverified', 'result_recovery_unverified'] } : {}),
+      ...(kaggleDraft ? { submission_preflight_available:executableNow, provider_readiness:'unverified' } : {}),
+      executable: kaggleDraft ? false : executableNow, run_id: existing.id,
       plan_fingerprint: fingerprint, idempotency_key: key, expires_at: existing.expires_at, state,
       authorization_state: !admission || !gpuBudgetReady ? "unavailable" : authorized ? "authorized" : "required",
       ...(admission && gpuBudgetReady && providerConfigured && !authorized && state === "prepared" && !mcpSubmitAuthorization

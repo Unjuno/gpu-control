@@ -1541,6 +1541,12 @@ test('failed kernel-claim lookup never replaces durable running status', async (
   } finally { f.sqlite.close(); }
 });
 
+function enabledKaggleEnv(db) {
+  return {DB:db,OWNER_KAGGLE_RELEASE_ENABLED:'true',OWNER_KAGGLE_ADMISSION_ENABLED:'true',
+    OWNER_KAGGLE_DATASET_ADMISSION_ENABLED:'true',OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED:'true',
+    OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true'};
+}
+
 test('only a durable sending claim can produce the short-lived dataset grant', async () => {
   const f=await setup();
   try {
@@ -1563,7 +1569,12 @@ test('only a durable sending claim can produce the short-lived dataset grant', a
         f.sqlite.prepare('SELECT dataset_binding_sha256 FROM owner_kaggle_stage_receipts WHERE plan_id=?').get(f.runId).dataset_binding_sha256);
       grants++; return {state:'blocked',reason:'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'};
     };
-    const result=await handleTrainingTool('training_status',{run_id:f.runId},{env:{DB:f.db,OWNER_KAGGLE_DATASET_ADMISSION_ENABLED:'true'},owner:f.owner,isConfigured:()=>true,delegate});
+    const stopped={...enabledKaggleEnv(f.db),OWNER_KAGGLE_RELEASE_ENABLED:'false'};
+    await handleTrainingTool('training_status',{run_id:f.runId},{env:stopped,owner:f.owner,isConfigured:()=>true,delegate});
+    assert.equal(grants,0);
+    assert.equal(f.sqlite.prepare("SELECT count(*) AS n FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_dataset_create'").get(f.runId).n,0);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    const result=await handleTrainingTool('training_status',{run_id:f.runId},{env:enabledKaggleEnv(f.db),owner:f.owner,isConfigured:()=>true,delegate});
     assert.equal(grants,1); assert.equal(result.machine_state.state,'uncertain');
     assert.equal(f.sqlite.prepare("SELECT state FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_dataset_create'").get(f.runId).state,'sending');
     // Adapter rejection is not sufficient proof to release an in-flight claim.
@@ -1609,7 +1620,7 @@ test('verified dataset alone can issue a single owner-bound kernel grant after r
     const binding={commit:f.plan.commit,dataset_id:`example/gc-source-${f.runId}`,kernel_id:`example/gc-run-${f.runId}`,runner_sha256:'2'.repeat(64)};
     f.sqlite.prepare('UPDATE owner_kaggle_stage_receipts SET binding_json=? WHERE plan_id=?').run(JSON.stringify(binding),f.runId);
     const calls=[];
-    await handleTrainingTool('training_status',{run_id:f.runId},{env:{DB:f.db,OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED:'true'},owner:f.owner,isConfigured:()=>true,
+    await handleTrainingTool('training_status',{run_id:f.runId},{env:enabledKaggleEnv(f.db),owner:f.owner,isConfigured:()=>true,
       delegate:async (_env,owner,tool,args)=>{
         calls.push(tool); assert.equal(owner,f.owner);
         if(tool==='training_status') {assert.deepEqual(args.kaggle_kernel_readiness,{});return {ready:true};}

@@ -66,7 +66,7 @@ async function fixture({ task = 'train' } = {}) {
   const text=JSON.stringify(plan), fingerprint=await sha256Hex(JSON.stringify([owner,text]));
   sql.prepare('INSERT INTO training_registrations VALUES(?,?,?,?,?)').run(registration,owner,plan.repository,commit,plan.execution_kind);
   sql.prepare('INSERT INTO training_plans(id,owner_id,fingerprint,plan_json,expires_at) VALUES(?,?,?,?,?)').run(runId,owner,fingerprint,text,expires);
-  const env={DB:db,OWNER_KAGGLE_ADMISSION_ENABLED:'true',OWNER_KAGGLE_DATASET_ADMISSION_ENABLED:'true',
+  const env={DB:db,OWNER_KAGGLE_RELEASE_ENABLED:'true',OWNER_KAGGLE_ADMISSION_ENABLED:'true',OWNER_KAGGLE_DATASET_ADMISSION_ENABLED:'true',
     OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED:'true',OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true',OWNER_KAGGLE_STAGE_IMAGE_ID:stageImage,
     OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'360000',OWNER_TRAINING_QUOTE_EXPIRES_AT:String(expires),
     OWNER_TRAINING_MONTHLY_MICROUSD:'30000000',MAP_TRAINING_CONTROL_PLANE_SHA:control,
@@ -172,6 +172,7 @@ test('ZeroGPU refuses training and nonzero GPU spend without saving a plan', asy
 test('Kaggle prepare saves an owner-bound fixed plan without enabling execution', async()=>{
   const f=await fixture();
   try {
+    delete f.env.OWNER_KAGGLE_RELEASE_ENABLED;
     const input={provider:'kaggle',registration_id:f.plan.registration_id,idempotency_key:'draft-one'};
     const result=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
     assert.equal(result.machine_state.state,'prepared');
@@ -192,6 +193,35 @@ test('Kaggle prepare saves an owner-bound fixed plan without enabling execution'
     assert.ok(!status.next_allowed_actions.includes('training_submit'));
     await assert.rejects(prepareTrainingPlan(f.env,'other',input,async()=>null,()=>true),/TRAINING_REGISTRATION_NOT_FOUND/);
   } finally { f.close(); }
+});
+
+test('configured Kaggle plan exposes a submit preflight without claiming provider readiness', async()=>{
+  const f=await fixture();
+  try {
+    const result=await prepareTrainingPlan(f.env,f.owner,{provider:'kaggle',registration_id:f.plan.registration_id,
+      idempotency_key:'configured-kaggle'},async()=>null,()=>true);
+    assert.equal(result.machine_state.executable,false);
+    assert.equal(result.machine_state.provider_readiness,'unverified');
+    assert.equal(result.machine_state.submission_preflight_available,true);
+    assert.ok(result.next_allowed_actions.includes('training_submit'));
+    const status=await trainingPlanState(f.env,f.owner,result.machine_state.run_id,false,()=>true);
+    assert.ok(status.next_allowed_actions.includes('training_submit'));
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    delete f.env.OWNER_KAGGLE_RELEASE_ENABLED;
+    const closed=await trainingPlanState(f.env,f.owner,result.machine_state.run_id,false,()=>true);
+    assert.ok(!closed.next_allowed_actions.includes('training_submit'));
+  } finally {f.close();}
+});
+
+test('removing Kaggle release gate prevents submit before any provider call', async()=>{
+  const f=await fixture();
+  try {
+    delete f.env.OWNER_KAGGLE_RELEASE_ENABLED;
+    const result=await submitTrainingPlan(f.env,f.owner,args(f),async()=>assert.fail('provider must not be called'),
+      ()=>true,async()=>assert.fail('source token must not be fetched'));
+    assert.equal(result.blocking_reason,'OWNER_KAGGLE_ADMISSION_DISABLED');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+  } finally {f.close();}
 });
 
 test('Kaggle prepare fails closed when staging quote or free policy is unavailable', async()=>{
@@ -225,6 +255,30 @@ test('owner Kaggle submission reserves CPU budget once and forwards only the app
     const auth=f.sql.prepare('SELECT consumed_at FROM training_authorizations WHERE plan_id=?').get(f.runId);
     assert.ok(auth.consumed_at);
     assert.equal(JSON.stringify(auth).includes('source-token-private-0123456789'),false);
+  } finally {f.close();}
+});
+
+test('prepared Kaggle plan can reach one bound staging dispatch after preflight', async()=>{
+  const f=await fixture(), calls=[];
+  try {
+    const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'kaggle',registration_id:f.plan.registration_id,
+      idempotency_key:'end-to-end-preflight'},async()=>null,()=>true);
+    const input={run_id:prepared.machine_state.run_id,plan_fingerprint:prepared.machine_state.plan_fingerprint,
+      approved_plan:prepared.approved_plan};
+    const delegate=async (_env,owner,tool,request)=>{
+      calls.push(tool);assert.equal(owner,f.owner);
+      if(tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:f.readiness}};
+      assert.equal(tool,'training_submit');assert.equal(request.plan.run_id,input.run_id);
+      assert.equal(request.authorization.plan_fingerprint,input.plan_fingerprint);
+      return {state:'staging'};
+    };
+    const result=await submitTrainingPlan(f.env,f.owner,input,delegate,()=>true,async()=>null);
+    assert.equal(result.machine_state.state,'staging');
+    assert.deepEqual(calls,['experiment_capabilities','training_submit']);
+    const replay=await submitTrainingPlan(f.env,f.owner,input,delegate,()=>true,async()=>null);
+    assert.ok(['staging','dispatching'].includes(replay.machine_state.state));
+    assert.deepEqual(calls,['experiment_capabilities','training_submit']);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations WHERE run_id=?').get(input.run_id).n,1);
   } finally {f.close();}
 });
 

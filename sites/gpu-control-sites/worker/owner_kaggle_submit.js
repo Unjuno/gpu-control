@@ -7,6 +7,7 @@ import { previewTrainingPlan } from './training_preview.js';
 import { canonicalJson } from './canonical_json.js';
 import { reserveOwnerKaggleStatus } from './owner_kaggle_receipt.js';
 import { recordOwnerKaggleStageRejection } from './owner_kaggle_rejection.js';
+import { ownerKaggleAdmissionConfigured } from './owner_kaggle_admission.js';
 
 const blocked = (runId, reason, summary) => ({ schema_version: 2, status: 'blocked',
   human_summary: summary, machine_state: { run_id: runId }, next_allowed_actions: ['training_status'], blocking_reason: reason });
@@ -18,11 +19,9 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
     delegate, isConfigured, getSourceToken) {
   const now = Math.floor(Date.now() / 1000);
   const config = ownerTrainingExecutionConfig(env);
-  if (env.OWNER_KAGGLE_ADMISSION_ENABLED !== 'true' || !isConfigured(env))
+  if (env.OWNER_KAGGLE_RELEASE_ENABLED !== 'true' || env.OWNER_KAGGLE_ADMISSION_ENABLED !== 'true' || !isConfigured(env))
     return blocked(runId, 'OWNER_KAGGLE_ADMISSION_DISABLED', 'Kaggle実験の受付はまだ有効ではありません。');
-  if (env.OWNER_KAGGLE_DATASET_ADMISSION_ENABLED !== 'true' ||
-      env.OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED !== 'true' ||
-      env.OWNER_KAGGLE_OUTPUT_READ_ENABLED !== 'true')
+  if (!ownerKaggleAdmissionConfigured(env))
     return blocked(runId, 'OWNER_KAGGLE_PIPELINE_NOT_READY', 'Kaggleの送信または結果取得が未準備のため、ソース準備も開始しません。');
   const stageImage = env.OWNER_KAGGLE_STAGE_IMAGE_ID;
   const budget = plan.max_cost_microusd;

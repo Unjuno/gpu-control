@@ -2,6 +2,7 @@ import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizat
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
+import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
 
 export const RECOVERABLE_CHECKPOINT_FAILURES = new Set([
   "TRAINING_RUNTIME_LIMIT", "TRAINING_OUTPUT_INVALID", "TRAINING_METRICS_MISSING", "TRAINING_PROCESS_SIGNALED",
@@ -41,20 +42,20 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const ownerSelected = plan.execution_kind === "owner_selected_python";
   const kaggleDraft = ownerSelected && plan.provider === "kaggle";
   const hfDraft = ownerSelected && plan.provider === "huggingface_space";
-  const admission = kaggleDraft || hfDraft ? false : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
+  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? false : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
   const providerConfigured = isConfigured(env);
   const budgetPolicy = state === "prepared" ? await readProviderBudgetPolicy(db) : null;
   const monthlyLimit = ownerSelected ? plan.monthly_budget_microusd : mapConfig.monthly_microusd;
   const budgetAssessment = budgetPolicy ? assessModalTrainingBudget(budgetPolicy, {
     maxCostMicrousd: plan.max_cost_microusd, monthlyLimitMicrousd: monthlyLimit,
-    requireRemaining: true, requireGpuAdmission: true,
+    requireRemaining: true, requireGpuAdmission: !kaggleDraft,
   }) : null;
   const modalPolicyReady = budgetAssessment?.policyAvailable === true;
-  const gpuAdmissionReady = budgetAssessment?.gpuAdmissionEnabled === true;
+  const gpuAdmissionReady = kaggleDraft || budgetAssessment?.gpuAdmissionEnabled === true;
   const budgetWithinPolicy = budgetAssessment?.limitsSatisfied === true;
   const submitAdmissionReady = admission && gpuAdmissionReady && budgetWithinPolicy;
   const readinessBlocker = state !== "prepared" ? null
-    : kaggleDraft || hfDraft ? "OWNER_SELECTED_PROVIDER_NOT_READY"
+    : hfDraft || kaggleDraft && !admission ? "OWNER_SELECTED_PROVIDER_NOT_READY"
     : !modalPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE"
     : !gpuAdmissionReady ? "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
     : !budgetWithinPolicy ? "TRAINING_BUDGET_EXCEEDS_MODAL_PROVIDER_POLICY"
@@ -94,7 +95,9 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ...(providerResult || providerObservation || {}),
       state,
       ...(kaggleDraft ? { provider_dataset_version: 'unverified',
-        input_integrity: 'runner_checks_before_execution_not_independently_verified' } : {}),
+        input_integrity: 'runner_checks_before_execution_not_independently_verified',
+        ...(state === 'prepared' ? {provider_readiness:'unverified',
+          submission_preflight_available:submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization)} : {}) } : {}),
       ...(kaggleDraft && plan.manifest?.kaggle_runtime_packages ? {
         runtime_packages: plan.manifest.kaggle_runtime_packages,
         runtime_package_provenance: 'provider_managed_version_check_required_not_hash_pinned',

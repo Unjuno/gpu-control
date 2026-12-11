@@ -392,6 +392,35 @@ def test_readiness_skips_quota_if_any_downstream_worker_is_not_ready(monkeypatch
     assert result['machine_state']['owner_kaggle_stage']['dataset_sender_ready'] is False
 
 
+def test_sender_readiness_requires_explicit_release_flags_and_runtime_prerequisites(monkeypatch):
+    monkeypatch.setattr(adapter, 'custom_source_volume', object())
+    monkeypatch.setattr(adapter, 'modal', SimpleNamespace(
+        Sandbox=SimpleNamespace(create=lambda *a,**k:None),
+        Image=SimpleNamespace(from_id=lambda *a,**k:None),
+        Secret=SimpleNamespace(from_name=lambda *a,**k:None)))
+    monkeypatch.setenv('MODAL_IMAGE_ID','im-12345678')
+    monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED','true')
+    monkeypatch.delenv('OWNER_KAGGLE_SENDER_RELEASE_ENABLED',raising=False)
+    monkeypatch.setenv('OWNER_KAGGLE_DATASET_SENDER_ENABLED','true')
+    monkeypatch.setenv('OWNER_KAGGLE_KERNEL_SENDER_ENABLED','true')
+    assert adapter._owner_kaggle_upload_worker_ready() is False
+    assert adapter._owner_kaggle_kernel_worker_ready() is False
+    monkeypatch.setenv('OWNER_KAGGLE_SENDER_RELEASE_ENABLED','true')
+    assert adapter._owner_kaggle_upload_worker_ready() is True
+    assert adapter._owner_kaggle_kernel_worker_ready() is True
+    monkeypatch.delenv('OWNER_KAGGLE_ADMISSION_ENABLED')
+    assert adapter._owner_kaggle_kernel_worker_ready() is False
+    monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED','true')
+    monkeypatch.setenv('OWNER_KAGGLE_KERNEL_SENDER_ENABLED','TRUE')
+    assert adapter._owner_kaggle_kernel_worker_ready() is False
+    assert adapter._owner_kaggle_upload_worker_ready() is True
+    monkeypatch.setenv('MODAL_IMAGE_ID','invalid')
+    assert adapter._owner_kaggle_upload_worker_ready() is False
+    monkeypatch.setenv('MODAL_IMAGE_ID','im-12345678')
+    monkeypatch.setattr(adapter, 'custom_source_volume', None)
+    assert adapter._owner_kaggle_upload_worker_ready() is False
+
+
 def test_readiness_never_certifies_kernel_when_token_preflight_fails(monkeypatch):
     monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
     monkeypatch.setenv('OWNER_KAGGLE_OUTPUT_READ_ENABLED', 'true')
@@ -504,7 +533,8 @@ def test_dataset_send_ticket_is_owner_bound_short_lived_and_single_use(monkeypat
     with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_dataset_ticket('owner', {**args, 'kaggle_dataset_send_ticket': modified})
     assert not items
     assert adapter._dispatch_owner_kaggle_dataset_ticket('owner', args)['reason'] == 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'
-    with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_dataset_ticket('owner', args)
+    assert not items
+    assert adapter._dispatch_owner_kaggle_dataset_ticket('owner', args)['reason'] == 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'
 
 
 def test_signed_dataset_ticket_route_blocks_nonce_and_new_nonce_replay(monkeypatch):
@@ -539,7 +569,7 @@ def test_signed_dataset_ticket_route_blocks_nonce_and_new_nonce_replay(monkeypat
         return asyncio.run(adapter.invoke('training_submit', request))
     assert invoke('3' * 32)['reason'] == 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'
     assert getattr(invoke('3' * 32), 'status_code', None) in (400, 403, 409)
-    assert getattr(invoke('4' * 32), 'status_code', None) in (400, 403, 409)
+    assert invoke('4' * 32)['reason'] == 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'
 
 
 def test_ticket_launch_path_uses_only_dedicated_secret_and_exact_image(monkeypatch):
@@ -596,7 +626,8 @@ def test_kernel_ticket_binding_is_single_use_and_cannot_launch_when_not_ready(mo
     assert not items
     assert adapter._dispatch_owner_kaggle_kernel_ticket('owner', args) == {
         'state': 'blocked', 'reason': 'OWNER_KAGGLE_KERNEL_WORKER_NOT_DEPLOYED'}
-    with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_kernel_ticket('owner', args)
+    assert not items
+    assert adapter._dispatch_owner_kaggle_kernel_ticket('owner', args)['reason'] == 'OWNER_KAGGLE_KERNEL_WORKER_NOT_DEPLOYED'
 
 
 def test_control_sandbox_lookup_checks_bound_tags_and_never_treats_missing_as_stopped(monkeypatch):

@@ -96,6 +96,20 @@ networked workload installation or arbitrary shell interface is implied.
 
 ## Integration status
 
+The candidate includes default-off Sites and adapter release gates for the
+Kaggle sender. Their presence alone is not proof of provider readiness and
+must not be enabled while the repository is parked without the applicable
+reviewed policy change and release gates. When enabled, a saved plan exposes
+submit preflight; submit still checks the exact owner-bound plan, quota,
+personal token scopes, stage image, sender/readback configuration, and shared
+Modal staging reservation. GPU quota does not cover Modal control calls,
+storage, or egress. Existing production flags and credentials are unchanged.
+If release is withdrawn after Sites records a send intent, an adapter-side
+pre-create rejection does not by itself prove that another request or adapter
+revision did not create a resource. The run and budget remain uncertain;
+durable no-create evidence and reconciliation are still required to recover
+that case without risking a duplicate send.
+
 The offline Hugging Face input assembler and verifier can carry an optional
 checkpoint (up to 1 GiB) alongside the pinned source and locked wheels. They
 stream and compare its size and SHA-256 before exposing the input directory.
