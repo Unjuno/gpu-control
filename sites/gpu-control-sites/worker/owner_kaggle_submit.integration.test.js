@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { submitTrainingPlan } from './training_submit.js';
 import { prepareTrainingPlan } from './training_prepare.js';
@@ -8,6 +9,7 @@ import { previewTrainingPlan } from './training_preview.js';
 import { trainingPlanState, persistTrainingTerminalResult } from './training_plan_state.js';
 import { handleTrainingTool } from './training_tools.js';
 import { sha256Hex } from './sha256.js';
+import { canonicalJson } from './canonical_json.js';
 import { validTrainingToolArguments } from './training_input_contract.js';
 
 async function fixture({ task = 'train' } = {}) {
@@ -292,6 +294,34 @@ test('ZeroGPU plan pins an owned cleanup-confirmed checkpoint without starting e
     f.sql.prepare('UPDATE training_plans SET cleanup_confirmed_at=10,owner_id=? WHERE id=?').run('other',f.runId);
     await assert.rejects(prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'wrong-owner'},async()=>null,()=>true),/CHECKPOINT_SOURCE_NOT_FOUND/);
     assert.equal(f.sql.prepare('SELECT count(*) n FROM training_plans WHERE idempotency_key IN (?,?)').get('no-cleanup','wrong-owner').n,0);
+  } finally {f.close();}
+});
+
+test('ZeroGPU preparation can pin an exact verified export without starting any provider', async()=>{
+  const f=await fixture({task:'evaluate'});
+  try {
+    f.sql.exec(readFileSync(new URL('../drizzle/0064_owner_kaggle_checkpoint_exports.sql',import.meta.url),'utf8'));
+    f.sql.exec(readFileSync(new URL('../drizzle/0065_owner_kaggle_export_sender.sql',import.meta.url),'utf8'));
+    f.sql.prepare('UPDATE training_plans SET dispatch_claimed_at=1,cleanup_confirmed_at=NULL,provider_result_json=NULL WHERE id=?').run(f.runId);
+    const repo='example/private',digest='f'.repeat(64),size=70000000;
+    const binding=await sha256Hex(canonicalJson(['kaggle-checkpoint-export-v1',f.owner,f.runId,f.fingerprint,f.plan.commit,repo,digest,size]));
+    f.sql.prepare('INSERT INTO modal_compute_budget_reservations VALUES(?,?,?,?,?,?)')
+      .run('d'.repeat(32),'owner_selected_training',f.fingerprint,'2026-12',1,1);
+    const receipt={service:'huggingface_hub',repo_id:repo,repo_type:'model',path_in_repo:`runs/${f.runId}/checkpoint.pt`,
+      revision:'a'.repeat(40),sha256:digest,size_bytes:size,run_id:f.runId,source_sha:f.plan.commit,private:true};
+    f.sql.prepare(`INSERT INTO owner_kaggle_checkpoint_exports(plan_id,owner_id,fingerprint,binding_sha256,source_sha,
+      checkpoint_sha256,checkpoint_size,repo_id,reservation_id,state,receipt_json,created_at,updated_at,
+      sandbox_intent_at,sandbox_id,sandbox_stopped_at) VALUES(?,?,?,?,?,?,?,?,?,'completed',?,?,?,?,?,?)`)
+      .run(f.runId,f.owner,f.fingerprint,binding,f.plan.commit,digest,size,repo,'d'.repeat(32),JSON.stringify(receipt),1,2,1,'sb-Abcdefgh1234',2);
+    const input={provider:'huggingface_space',registration_id:f.plan.registration_id,source_run_id:f.runId,idempotency_key:'hf-export'};
+    await assert.rejects(prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true),/CHECKPOINT_SOURCE_NOT_READY/);
+    f.env.OWNER_KAGGLE_EXPORT_READ_ENABLED='true';
+    const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.deepEqual(prepared.approved_plan.checkpoint_source,{run_id:f.runId,provider:'kaggle',plan_fingerprint:f.fingerprint,
+      source_commit:f.plan.commit,size_bytes:size,sha256:digest});
+    assert.equal(prepared.approved_plan.checkpoint_source_cleanup,'unknown');
+    assert.equal(prepared.machine_state.executable,false);
+    assert.equal(f.sql.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(f.runId).cleanup_confirmed_at,null);
   } finally {f.close();}
 });
 

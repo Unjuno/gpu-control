@@ -99,6 +99,11 @@ helper is routed. The checkpoint is streamed directly to one bounded file
 instead of creating a Hub cache copy. It still coexists with the evaluation
 input archive. Modal documents a default 512 GiB
 container disk quota; this is not a suitably small application-level bound.
+An opt-in Sites candidate can resolve a completed, owner-bound verified export
+as a checkpoint source for a saved Hugging Face evaluation plan, without
+claiming that GPU execution or whole-run cleanup succeeded. The flag is off by
+default, its export migrations are not applied to production by this change,
+and evaluation submission and live export transport remain disconnected.
 On 2026-12-11, the streaming primitive also downloaded a 540,217-byte public
 Hugging Face test file from the provider CDN and verified its full SHA-256
 against its immutable Hub metadata. This does not verify private credentials,

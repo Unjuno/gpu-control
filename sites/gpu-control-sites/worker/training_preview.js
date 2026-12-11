@@ -21,7 +21,8 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
       const preview = await inspectOwnerFreePlan(source, args, getSourceToken);
       if (args.provider === 'huggingface_space' && args.source_run_id !== undefined && preview.machine_state?.candidate_plan) {
         const checkpoint = await resolveOwnerEvaluationCheckpoint(env.DB, owner, args.source_run_id,
-          {allowKaggleEarlyRead:env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true'});
+          {allowKaggleEarlyRead:env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true',
+           allowVerifiedExport:env.OWNER_KAGGLE_EXPORT_READ_ENABLED === 'true'});
         preview.machine_state.candidate_plan.checkpoint_source = checkpoint.reference;
         preview.machine_state.candidate_plan.checkpoint_source_cleanup = checkpoint.cleanup_state;
       }

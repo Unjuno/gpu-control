@@ -1,14 +1,28 @@
 import { sha256Hex } from './sha256.js';
 import { loadOwnerKaggleChunkContext } from './owner_kaggle_receipt.js';
+import { readVerifiedOwnerKaggleExport } from './owner_kaggle_export_receipt.js';
 
 /** Bind a persisted checkpoint to this owner without inferring cleanup.
  * This is a plan input, not a download or a deserialization check. */
-export async function resolveOwnerEvaluationCheckpoint(db, owner, runId, {allowKaggleEarlyRead=false, now=Math.floor(Date.now()/1000)}={}) {
+export async function resolveOwnerEvaluationCheckpoint(db, owner, runId, {allowKaggleEarlyRead=false,
+  allowVerifiedExport=false, now=Math.floor(Date.now()/1000)}={}) {
   if (typeof runId !== 'string' || !/^[a-f0-9]{32}$/.test(runId)) throw new Error('INVALID_ARGUMENTS');
   const row = await db.prepare(`SELECT fingerprint, plan_json, provider_result_json, dispatch_claimed_at,
       dispatch_rejection, cleanup_confirmed_at FROM training_plans WHERE owner_id=? AND id=?`)
     .bind(owner, runId).first();
   if (!row) throw new Error('CHECKPOINT_SOURCE_NOT_FOUND');
+  // A completed owner-bound export can prove checkpoint bytes even if the
+  // source run only has a partial result. It cannot prove GPU or run cleanup.
+  if (row.provider_result_json===null && allowVerifiedExport===true) {
+    let exported;
+    try { exported=await readVerifiedOwnerKaggleExport(db,owner,runId); }
+    catch { throw new Error('CHECKPOINT_SOURCE_NOT_READY'); }
+    if (!exported || exported.plan_fingerprint!==row.fingerprint) throw new Error('CHECKPOINT_SOURCE_NOT_READY');
+    const a=exported.artifact;
+    return {reference:{run_id:runId,provider:'kaggle',plan_fingerprint:row.fingerprint,
+      source_commit:a.source_sha,size_bytes:a.size_bytes,sha256:a.sha256},
+      cleanup_state:Number.isSafeInteger(row.cleanup_confirmed_at) && row.cleanup_confirmed_at>=1 ? 'confirmed' : 'unknown'};
+  }
   let plan, result;
   try {
     if (!/^[a-f0-9]{64}$/.test(row.fingerprint || '') || typeof row.plan_json !== 'string' ||

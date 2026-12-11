@@ -337,6 +337,29 @@ test('checkpoint export persists only the exact verified receipt and never overw
   } finally {f.sqlite.close();}
 });
 
+test('HF evaluation resolves only the exact completed owner export without claiming run cleanup', async () => {
+  const f=await exportClaimFixture();
+  try {
+    const claim=await claimOwnerKaggleCheckpointExport(f.env,f.owner,f.runId);
+    const receipt={service:'huggingface_hub',repo_id:'example/private',repo_type:'model',
+      path_in_repo:`runs/${f.runId}/checkpoint.pt`,revision:'a'.repeat(40),sha256:'b'.repeat(64),
+      size_bytes:70000000,run_id:f.runId,source_sha:f.plan.commit,private:true};
+    await assert.rejects(resolveOwnerEvaluationCheckpoint(f.db,f.owner,f.runId,{allowVerifiedExport:true}),/CHECKPOINT_SOURCE_NOT_READY/);
+    assert.equal(await beginOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,claim.binding_sha256),true);
+    assert.equal(await recordOwnerKaggleExportSender(f.db,f.owner,f.runId,claim.binding_sha256,'sb-Abcdefgh1234'),true);
+    assert.equal(await recordOwnerKaggleExportStopped(f.db,f.owner,f.runId,claim.binding_sha256,'sb-Abcdefgh1234'),true);
+    assert.equal(await completeOwnerKaggleCheckpointExport(f.db,f.owner,f.runId,claim.binding_sha256,receipt),true);
+    await assert.rejects(resolveOwnerEvaluationCheckpoint(f.db,f.owner,f.runId),/CHECKPOINT_SOURCE_NOT_READY/);
+    const result=await resolveOwnerEvaluationCheckpoint(f.db,f.owner,f.runId,{allowVerifiedExport:true});
+    assert.deepEqual(result,{reference:{run_id:f.runId,provider:'kaggle',plan_fingerprint:f.fingerprint,
+      source_commit:f.plan.commit,size_bytes:70000000,sha256:'b'.repeat(64)},cleanup_state:'unknown'});
+    await assert.rejects(resolveOwnerEvaluationCheckpoint(f.db,'other',f.runId,{allowVerifiedExport:true}),/CHECKPOINT_SOURCE_NOT_FOUND/);
+    f.sqlite.prepare('UPDATE owner_kaggle_checkpoint_exports SET receipt_json=?').run(JSON.stringify({...receipt,sha256:'f'.repeat(64)}));
+    await assert.rejects(resolveOwnerEvaluationCheckpoint(f.db,f.owner,f.runId,{allowVerifiedExport:true}),/CHECKPOINT_SOURCE_NOT_READY/);
+    assert.equal(f.sqlite.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(f.runId).cleanup_confirmed_at,null);
+  } finally {f.sqlite.close();}
+});
+
 test('lost checkpoint export response requires stop evidence for the exact recorded sender', async () => {
   const f=await exportClaimFixture();
   try {
