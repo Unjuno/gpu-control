@@ -49,6 +49,13 @@ def _private_directory(value: str | os.PathLike) -> Path:
     resolved = path.resolve(strict=True)
     if resolved != path:
         raise ValueError("invalid_workload_directory")
+    # Bubblewrap maps the launcher's host UID to the workload UID in its user
+    # namespace. Chowning these directories to the in-namespace numeric UID on
+    # the host would instead make them inaccessible after the mapping.
+    info = resolved.stat()
+    mode = stat.S_IMODE(info.st_mode)
+    if info.st_uid != os.geteuid() or mode & 0o077 or mode & 0o700 != 0o700:
+        raise ValueError("invalid_workload_directory")
     return resolved
 
 
@@ -58,8 +65,9 @@ def build_sandbox_command(source_dir: str | os.PathLike, output_dir: str | os.Pa
 
     All isolation flags are mandatory: if user, PID, IPC or network namespaces
     are unavailable, bubblewrap must fail instead of running owner code.
-    The caller creates source/output directories privately; source must not be
-    writable by the workload before or during command construction.
+    The caller creates private source/output directories owned by the launcher
+    and ensures no concurrent writer can alter source. It is mounted read-only
+    inside the workload namespace.
     """
     source, output = _private_directory(source_dir), _private_directory(output_dir)
     if source == output or source.is_relative_to(output) or output.is_relative_to(source):

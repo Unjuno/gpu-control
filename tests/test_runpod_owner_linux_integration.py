@@ -38,12 +38,18 @@ def test_namespace_hides_host_data_and_clears_ambient_credentials(tmp_path, monk
         "assert not os.path.exists(sys.argv[1])\n"
         "assert set(name for _, name in socket.if_nameindex()) == {'lo'}\n"
         "assert os.environ['CUDA_VISIBLE_DEVICES'] == '0'\n"
+        "try:\n"
+        "  open('/workspace/train.py', 'a').close()\n"
+        "except OSError:\n"
+        "  pass\n"
+        "else:\n"
+        "  raise AssertionError('source is writable')\n"
         "with open('/output/marker.json', 'w') as f: json.dump({'sandbox': 'ok'}, f)\n"
         "print('namespace-fixture-ok')\n"
     )
-    source.chmod(0o555)
-    script.chmod(0o444)
-    os.chown(output, 10001, 10001)
+    source.chmod(0o700)
+    output.chmod(0o700)
+    script.chmod(0o600)
     monkeypatch.setenv("RUNPOD_API_KEY", "host-only-test-sentinel")
     result = runner.run_isolated(source, output, "train.py", [str(hidden)], 15)
     assert result["state"] == "succeeded", result

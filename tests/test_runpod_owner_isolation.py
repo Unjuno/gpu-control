@@ -22,6 +22,8 @@ def workload(tmp_path, monkeypatch):
     source, output = (tmp_path / "source").resolve(), (tmp_path / "output").resolve()
     source.mkdir()
     output.mkdir()
+    source.chmod(0o700)
+    output.chmod(0o700)
     (source / "train.py").write_text("print('fixture')\n")
     original = Path.lstat
 
@@ -64,14 +66,24 @@ def test_source_symlink_and_nested_output_are_rejected(workload, tmp_path):
         runner.build_sandbox_command(source, output, "link.py", [])
     nested = source / "output"
     nested.mkdir()
+    nested.chmod(0o700)
     with pytest.raises(ValueError, match="invalid_workload_directory"):
         runner.build_sandbox_command(source, nested, "train.py", [])
+
+
+def test_source_and_output_must_be_private_to_the_launcher(workload):
+    source, output = workload
+    source.chmod(0o755)
+    with pytest.raises(ValueError, match="invalid_workload_directory"):
+        runner.build_sandbox_command(source, output, "train.py", [])
 
 
 def test_missing_gpu_is_not_reported_as_gpu_execution(tmp_path, monkeypatch):
     source, output = (tmp_path / "source").resolve(), (tmp_path / "output").resolve()
     source.mkdir()
     output.mkdir()
+    source.chmod(0o700)
+    output.chmod(0o700)
     (source / "train.py").write_text("pass\n")
     original = Path.lstat
 
@@ -109,6 +121,18 @@ def test_timeout_kills_entire_process_group(workload, tmp_path, monkeypatch):
     result = runner.run_isolated(*workload, "train.py", [], 1)
     assert result["state"] == "timeout"
     time.sleep(1.2)
+    assert not marker.exists()
+
+
+@pytest.mark.skipif(not _WAITID_AVAILABLE, reason="requires safe POSIX waitid(WNOWAIT)")
+def test_exited_leader_cannot_leave_a_child_running(workload, tmp_path, monkeypatch):
+    marker = tmp_path / "escaped-after-exit"
+    child = f"import time,pathlib;time.sleep(1);pathlib.Path({str(marker)!r}).touch()"
+    parent = f"import subprocess,sys,time;subprocess.Popen([sys.executable,'-c',{child!r}]);time.sleep(0.1)"
+    monkeypatch.setattr(runner, "build_sandbox_command", lambda *_args: [sys.executable, "-c", parent])
+    result = runner.run_isolated(*workload, "train.py", [], 3)
+    assert result["state"] == "succeeded"
+    time.sleep(1.1)
     assert not marker.exists()
 
 
