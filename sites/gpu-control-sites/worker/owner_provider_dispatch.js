@@ -71,6 +71,9 @@ export async function dispatchOwnerProviderOperation(db, identity, descriptor, d
   if (!fence) return { state: 'blocked' };
   let response;
   try { response = await delegate(); } catch { return { state: 'uncertain' }; }
+  // Even a worker-not-deployed rejection is not proof that no other
+  // adapter revision or in-flight request started work. Once 'sending' is
+  // durable, only verified readback may complete it; never release or resend.
   if (!validObservation(identity, descriptor, response)) return { state: 'uncertain' };
   const saved = await advanceOwnerProviderOperation(db, identity, 'completed', response.version);
   return saved ? { state: 'completed', version: response.version } : { state: 'uncertain' };
