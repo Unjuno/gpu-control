@@ -1,7 +1,7 @@
 import { authorizeTrainingMcpSubmit, getTrainingAuthorization } from './training_authorization.js';
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from './provider_budget_policy.js';
 import { claimTrainingDispatch } from './training_dispatch_claim.js';
-import { OWNER_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_KAGGLE_UPLOAD_SECONDS, OWNER_KAGGLE_KERNEL_PUSH_SECONDS, ownerKaggleSandboxEstimates } from './training_policy.js';
+import { OWNER_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_KAGGLE_UPLOAD_SECONDS, OWNER_KAGGLE_KERNEL_PUSH_SECONDS, OWNER_KAGGLE_LARGE_DATASET_MAX_BYTES, OWNER_KAGGLE_LEGACY_LARGE_DATASET_MAX_BYTES, ownerKaggleSandboxEstimates } from './training_policy.js';
 import { ownerTrainingExecutionConfig } from './training_runtime_profile.js';
 import { previewTrainingPlan } from './training_preview.js';
 import { canonicalJson } from './canonical_json.js';
@@ -44,7 +44,7 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
       plan.staging_hourly_microusd !== config.staging_hourly_microusd ||
       !Number.isSafeInteger(plan.estimated_staging_cost_microusd) || plan.estimated_staging_cost_microusd !== expectedEstimate ||
       (largeInput ? plan.dataset_upload_runtime_seconds !== 300 || plan.dataset_verification_runtime_seconds !== 300 ||
-        plan.dataset_source_wheel_bytes_limit !== 1024 * 1024 * 1024 :
+        ![OWNER_KAGGLE_LARGE_DATASET_MAX_BYTES, OWNER_KAGGLE_LEGACY_LARGE_DATASET_MAX_BYTES].includes(plan.dataset_source_wheel_bytes_limit) :
         plan.dataset_upload_runtime_seconds !== OWNER_KAGGLE_UPLOAD_SECONDS || Object.hasOwn(plan,'dataset_source_wheel_bytes_limit')) ||
       plan.kernel_push_runtime_seconds !== OWNER_KAGGLE_KERNEL_PUSH_SECONDS ||
       !Number.isSafeInteger(plan.estimated_total_sandbox_cost_microusd) ||

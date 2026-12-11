@@ -842,11 +842,11 @@ test('large-input draft binds capacity and all Sandbox time without advertising 
     f.env.OWNER_TRAINING_MAX_COST_MICROUSD='200000';
     const input={provider:'kaggle',registration_id:f.plan.registration_id,idempotency_key:'large-draft'};
     const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
-    assert.equal(prepared.approved_plan.dataset_source_wheel_bytes_limit,1024**3);
+    assert.equal(prepared.approved_plan.dataset_source_wheel_bytes_limit,4*1024**3);
     assert.equal(prepared.approved_plan.dataset_upload_runtime_seconds,300);
     assert.equal(prepared.approved_plan.dataset_verification_runtime_seconds,300);
     assert.equal(prepared.approved_plan.estimated_total_sandbox_cost_microusd,Math.ceil(360000*1260/3240));
-    assert.equal(prepared.machine_state.dataset_limit.max_source_and_wheel_bytes,1024**3);
+    assert.equal(prepared.machine_state.dataset_limit.max_source_and_wheel_bytes,4*1024**3);
     assert.equal(prepared.machine_state.submission_preflight_available,false);
     assert.equal(prepared.machine_state.executable,false);
     assert.ok(!prepared.next_allowed_actions.includes('training_submit'));
@@ -910,7 +910,7 @@ test('large-input plan dispatches only after both Sites and adapter verifier rea
       CREATE TABLE owner_kaggle_dataset_verifications(plan_id TEXT,owner_id TEXT,fingerprint TEXT,binding_sha256 TEXT,dataset_id TEXT,dataset_version INTEGER,state TEXT,sandbox_id TEXT,sandbox_stopped_at INTEGER,verified_at INTEGER,not_created_at INTEGER);`);
     const ready=await submitTrainingPlan(f.env,f.owner,args,async (_env,_owner,tool,body)=>{
       if (tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:{...f.readiness,verifier_sender_ready:true}}};
-      assert.equal(tool,'training_submit'); assert.equal(body.plan.dataset_source_wheel_bytes_limit,1024**3);
+      assert.equal(tool,'training_submit'); assert.equal(body.plan.dataset_source_wheel_bytes_limit,4*1024**3);
       submits++;return {state:'staging'};
     },()=>true,async()=>null);
     assert.equal(ready.machine_state.state,'staging'); assert.equal(submits,1);

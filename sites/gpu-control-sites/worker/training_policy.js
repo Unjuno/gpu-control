@@ -14,6 +14,10 @@ export const DEFAULT_MAP_EXECUTION = Object.freeze({
 
 // Applies to owner-selected Kaggle dataset staging and uncertain-upload readback.
 export const OWNER_KAGGLE_DATASET_MAX_BYTES = 64 * 1024 * 1024;
+// The large-input path remains opt-in and requires the separate verifier.
+// Keep the previous bound valid for already-persisted, unexpired plans.
+export const OWNER_KAGGLE_LARGE_DATASET_MAX_BYTES = 4 * 1024 ** 3;
+export const OWNER_KAGGLE_LEGACY_LARGE_DATASET_MAX_BYTES = 1024 ** 3;
 export function ownerKaggleDatasetLimit() {
   return { max_source_and_wheel_bytes: OWNER_KAGGLE_DATASET_MAX_BYTES,
     actual_size: 'unknown_until_cpu_staging', over_limit: 'blocked_before_dataset_upload',
