@@ -191,11 +191,12 @@ def test_stage_sandbox_and_bundle_keep_the_same_bound_arguments(tmp_path):
             account='example',accelerator='NvidiaTeslaT4',source_root=source,checkpoint_root=checkpoints,stage=stage)
 
 
-def test_stage_entrypoint_reconstructs_exact_argument_vector(tmp_path,monkeypatch,capsys):
+@pytest.mark.parametrize('dataset_limit', [1024**3, 4 * 1024**3])
+def test_stage_entrypoint_reconstructs_exact_argument_vector(tmp_path,monkeypatch,capsys,dataset_limit):
     import owner_kaggle_stage_entrypoint as entrypoint
     arguments=['--output','{output_dir}','--steps','3']
     plan,_,_,_=fixture(tmp_path,arguments=arguments)
-    plan['dataset_source_wheel_bytes_limit']=1024**3
+    plan['dataset_source_wheel_bytes_limit']=dataset_limit
     _,options=create_owner_kaggle_stage_sandbox(plan,account='example',accelerator='NvidiaTeslaT4',
         app=object(),image=object(),source_volume=object(),checkpoint_volume=object(),
         create=lambda *args,**kwargs:(args,kwargs))
@@ -203,7 +204,7 @@ def test_stage_entrypoint_reconstructs_exact_argument_vector(tmp_path,monkeypatc
     def invoke(received,**kwargs):
         assert received['command']==['python','train.py',*arguments]
         assert received['manifest']['arguments']==arguments
-        assert received['dataset_source_wheel_bytes_limit']==1024**3
+        assert received['dataset_source_wheel_bytes_limit']==dataset_limit
         return {'state':'fixture'}
     monkeypatch.setattr(entrypoint,'stage_owner_kaggle_to_mounts',invoke)
     entrypoint.main()
@@ -351,11 +352,12 @@ def test_upload_sandbox_uses_fixed_budget_read_only_input_and_only_dedicated_sec
         app='app', image='fixed-image', source_volume=Volume(),
         create=lambda *args, **kwargs: calls.append((args, kwargs)), kaggle_secret='dedicated-secret')
     assert calls[-1][1]['env']['GPU_CONTROL_DATASET_MAX_BYTES'] == str(1024**3)
-    long_plan={**plan, 'dataset_source_wheel_bytes_limit':1024**3,
+    long_plan={**plan, 'dataset_source_wheel_bytes_limit':4 * 1024**3,
         'dataset_upload_runtime_seconds':300,'dataset_verification_runtime_seconds':300}
     create_owner_kaggle_upload_sandbox(long_plan, ticket, app='app', image='fixed-image', source_volume=Volume(),
         create=lambda *args, **kwargs: calls.append((args, kwargs)), kaggle_secret='dedicated-secret')
     assert calls[-1][1]['timeout'] == 300
+    assert calls[-1][1]['env']['GPU_CONTROL_DATASET_MAX_BYTES'] == str(4 * 1024**3)
     assert calls[-1][1]['env']['GPU_CONTROL_UPLOAD_RUNTIME_SECONDS'] == '300'
     with pytest.raises(ValueError):
         create_owner_kaggle_upload_sandbox({**plan, 'dataset_upload_runtime_seconds':300}, ticket,
