@@ -7,7 +7,7 @@ import { previewTrainingPlan } from "./training_preview.js";
 import { sha256Hex } from "./sha256.js";
 import { buildOwnerKagglePlan } from "./owner_kaggle_plan.js";
 import { getOwnedTrainingSource } from "./training_source.js";
-import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
+import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from "./owner_kaggle_admission.js";
 
 /** Persist the exact preview plan under the owner's idempotency key. */
 export async function prepareTrainingPlan(env, owner, args, getSourceToken = async () => null, isConfigured = () => true) {
@@ -92,14 +92,14 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const planMonthlyBudget = plan.monthly_budget_microusd ?? mapConfig.monthly_microusd;
   const gpuBudgetReady = assessModalTrainingBudget(currentBudgetPolicy, { maxCostMicrousd: plan.max_cost_microusd,
     monthlyLimitMicrousd: planMonthlyBudget, requireRemaining:true, requireGpuAdmission: !kaggleDraft }).ready;
-  const executableNow = state === "prepared" && !largeKaggleDraft && admission && gpuBudgetReady && providerConfigured &&
+  const executableNow = state === "prepared" && (!largeKaggleDraft || ownerKaggleLargeInputConfigured(env)) && admission && gpuBudgetReady && providerConfigured &&
     (authorized || mcpSubmitAuthorization);
   if (executableNow) actions.unshift("training_submit");
   return { ...preview, approved_plan: plan, next_allowed_actions: actions,
     human_summary: hfDraft
       ? "ZeroGPU評価計画を保存しました。無料quota、秘密情報の隔離、成果物とcleanupの経路は未確認のため送信できません。準備・制御処理の費用も未確認です。"
       : kaggleDraft
-      ? `Kaggle計画を保存しました。sourceと依存wheelは合計${largeKaggleDraft ? '1 GiB' : '64 MiB'}までです。GPUセッションの時間上限には、結果の保存に最大60秒を確保します。準備と実験に使える時間はそれより短くなります。CPU準備は最大600秒、Dataset送信は最大${plan.dataset_upload_runtime_seconds}秒、kernel投入は最大60秒${largeKaggleDraft ? '、Dataset照合は最大300秒' : ''}として同じ予算枠で見積もります。制御関数・通信・保存等の料金は別です。` +
+      ? `Kaggle計画を保存しました。sourceと依存wheelは合計${largeKaggleDraft ? '1 GiB' : '64 MiB'}までです。GPUセッションの時間上限には、結果の保存に最大60秒を確保します。準備と実験に使える時間はそれより短くなります。CPU準備は最大600秒、Dataset送信は最大${plan.dataset_upload_runtime_seconds}秒、kernel投入は最大60秒${largeKaggleDraft ? '、Dataset照合は最大300秒' : ''}として同じ予算枠で見積もります。通常の結果取得は合計64 MiB・12秒以内で、大きなcheckpointは回収できない場合があります。制御関数・通信・保存等の料金は別です。` +
         (plan.experiment_overlay ? "実験設定と依存lockはこの計画に保存し、リポジトリは変更しません。" : "") +
         (plan.manifest?.kaggle_runtime_packages || plan.kaggle_runtime_packages ? "指定された組み込みパッケージはバージョン確認のみでハッシュ固定されず、他の組み込みパッケージも参照できます。" : "") +
         (executableNow ? "送信時にquota・権限・実行経路を再確認します。" : "quota・権限・実行経路が未確認のため、まだ送信できません。")

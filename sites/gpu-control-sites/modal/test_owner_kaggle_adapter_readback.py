@@ -575,6 +575,38 @@ def test_signed_dataset_ticket_route_blocks_nonce_and_new_nonce_replay(monkeypat
     assert invoke('4' * 32)['state'] == 'precreate_blocked'
 
 
+def test_large_input_stage_rechecks_verifier_at_dispatch_after_preflight(monkeypatch):
+    import owner_kaggle_stage_lifecycle as lifecycle
+    args={'run_id':'a'*32,'plan':{'provider':'kaggle','dataset_verification_runtime_seconds':300}}
+    monkeypatch.setattr(adapter,'submission_store',SimpleNamespace(get=lambda *_:None))
+    monkeypatch.setattr(adapter,'_owner_kaggle_upload_worker_ready',lambda:True)
+    monkeypatch.setattr(adapter,'_owner_kaggle_kernel_worker_ready',lambda:True)
+    monkeypatch.setattr(adapter,'_owner_kaggle_sender_configured',lambda _flag:False)
+    monkeypatch.setattr(adapter,'owner_kaggle_readback_worker',object())
+    monkeypatch.setenv('OWNER_KAGGLE_OUTPUT_READ_ENABLED','true')
+    monkeypatch.setattr(lifecycle,'dispatch_owner_kaggle_stage',lambda *a,**k:pytest.fail('must not create a stage'))
+    monkeypatch.setattr(lifecycle,'reject_owner_kaggle_stage_image',lambda *a,**k:{'state':'blocked','reason':k['reason']})
+    assert adapter._dispatch_custom_training('owner','training_submit',args,holder_id=None) == {
+        'state':'blocked','reason':'OWNER_KAGGLE_PIPELINE_NOT_READY'}
+    monkeypatch.setattr(adapter,'_owner_kaggle_sender_configured',lambda _flag:True)
+    monkeypatch.setattr(adapter.modal.Secret,'from_name',lambda *a,**k:SimpleNamespace(
+        hydrate=lambda:(_ for _ in ()).throw(RuntimeError('missing required key'))))
+    assert adapter._dispatch_custom_training('owner','training_submit',args,holder_id=None) == {
+        'state':'blocked','reason':'OWNER_KAGGLE_PIPELINE_NOT_READY'}
+
+
+def test_verifier_readiness_hydrates_only_the_exact_read_secret_and_fails_closed(monkeypatch):
+    calls=[]
+    monkeypatch.setattr(adapter,'_owner_kaggle_sender_configured',lambda flag:flag=='OWNER_KAGGLE_VERIFY_SENDER_ENABLED')
+    class Secret:
+        def hydrate(self): calls.append('hydrate')
+    monkeypatch.setattr(adapter.modal.Secret,'from_name',lambda name,**kwargs:calls.append((name,kwargs)) or Secret())
+    assert adapter._owner_kaggle_verifier_worker_ready() is True
+    assert calls == [('gpu-control-kaggle-read-only',{'required_keys':['KAGGLE_API_TOKEN']}),'hydrate']
+    monkeypatch.setattr(Secret,'hydrate',lambda self:(_ for _ in ()).throw(RuntimeError('private provider error')))
+    assert adapter._owner_kaggle_verifier_worker_ready() is False
+
+
 def test_ticket_launch_path_uses_only_dedicated_secret_and_exact_image(monkeypatch):
     import custom_training_sandbox
     args0 = request_args()

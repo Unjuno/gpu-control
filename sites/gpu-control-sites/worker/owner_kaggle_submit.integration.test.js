@@ -738,10 +738,57 @@ test('large-input draft binds capacity and all Sandbox time without advertising 
     assert.equal(submitted.blocking_reason,'OWNER_KAGGLE_VERIFIER_NOT_READY');
     assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
     assert.match(prepared.human_summary,/1 GiB/);
+    assert.match(prepared.human_summary,/大きなcheckpointは回収できない/);
     assert.match(prepared.human_summary,/保存等の料金は別/);
     f.env.OWNER_TRAINING_MAX_COST_MICROUSD='100000';
     const insufficient=await prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'large-no-budget'},async()=>null,()=>true);
     assert.equal(insufficient.status,'blocked');
+  } finally {f.close();}
+});
+
+test('large-input plan dispatches only after both Sites and adapter verifier readiness', async()=>{
+  const f=await fixture();
+  try {
+    f.env.OWNER_KAGGLE_LARGE_INPUT_DRAFT_ENABLED='true';
+    f.env.OWNER_TRAINING_MAX_COST_MICROUSD='200000';
+    const prepared=await prepareTrainingPlan(f.env,f.owner,
+      {provider:'kaggle',registration_id:f.plan.registration_id,idempotency_key:'large-preflight'},async()=>null,()=>true);
+    const args={run_id:prepared.machine_state.run_id,plan_fingerprint:prepared.machine_state.plan_fingerprint,
+      approved_plan:prepared.approved_plan};
+    f.env.OWNER_KAGGLE_LARGE_INPUT_RELEASE_ENABLED='true';
+    f.env.OWNER_KAGGLE_VERIFY_SENDER_ENABLED='true';
+    f.env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED='true';
+    const visible=await prepareTrainingPlan(f.env,f.owner,
+      {provider:'kaggle',registration_id:f.plan.registration_id,idempotency_key:'large-preflight'},async()=>null,()=>true);
+    assert.equal(visible.machine_state.plan_fingerprint,args.plan_fingerprint);
+    assert.equal(visible.machine_state.submission_preflight_available,true);
+    assert.equal(visible.machine_state.executable,false);
+    assert.ok(visible.next_allowed_actions.includes('training_submit'));
+    let submits=0;
+    const delegate=async (_env,_owner,tool)=>{
+      if (tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:{...f.readiness,verifier_sender_ready:false}}};
+      submits++; return {state:'staging'};
+    };
+    const notReady=await submitTrainingPlan(f.env,f.owner,args,delegate,()=>true,async()=>null);
+    assert.equal(notReady.blocking_reason,'OWNER_KAGGLE_PIPELINE_NOT_READY');
+    assert.equal(submits,0);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    f.sql.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    f.sql.exec(`ALTER TABLE owner_provider_operation_claims ADD COLUMN binding_sha256 TEXT;
+      ALTER TABLE owner_provider_operation_claims ADD COLUMN dataset_id TEXT;
+      ALTER TABLE owner_provider_operation_claims ADD COLUMN dataset_version INTEGER;
+      ALTER TABLE owner_provider_operation_claims ADD COLUMN provider_version INTEGER;
+      CREATE TABLE owner_kaggle_sandboxes(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,sandbox_id TEXT,stopped_at INTEGER,not_created_at INTEGER);
+      CREATE TABLE owner_kaggle_stage_stops(plan_id TEXT,owner_id TEXT,fingerprint TEXT,source_commit TEXT,observed_at INTEGER);
+      CREATE TABLE owner_kaggle_kernel_observations(plan_id TEXT,owner_id TEXT,fingerprint TEXT,binding_sha256 TEXT,provider_version INTEGER,provider_state TEXT,observed_at INTEGER);
+      CREATE TABLE owner_kaggle_dataset_verifications(plan_id TEXT,owner_id TEXT,fingerprint TEXT,binding_sha256 TEXT,dataset_id TEXT,dataset_version INTEGER,state TEXT,sandbox_id TEXT,sandbox_stopped_at INTEGER,verified_at INTEGER,not_created_at INTEGER);`);
+    const ready=await submitTrainingPlan(f.env,f.owner,args,async (_env,_owner,tool,body)=>{
+      if (tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:{...f.readiness,verifier_sender_ready:true}}};
+      assert.equal(tool,'training_submit'); assert.equal(body.plan.dataset_source_wheel_bytes_limit,1024**3);
+      submits++;return {state:'staging'};
+    },()=>true,async()=>null);
+    assert.equal(ready.machine_state.state,'staging'); assert.equal(submits,1);
+    assert.equal(f.sql.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(args.run_id).reserved_microusd,200000);
   } finally {f.close();}
 });
 

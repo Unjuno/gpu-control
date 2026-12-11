@@ -2,7 +2,7 @@ import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizat
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
-import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
+import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from "./owner_kaggle_admission.js";
 import { sha256Hex } from "./sha256.js";
 import { validateOwnerHfResult } from "./owner_hf_result.js";
 
@@ -56,9 +56,10 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const modalPolicyReady = budgetAssessment?.policyAvailable === true;
   const gpuAdmissionReady = kaggleDraft || budgetAssessment?.gpuAdmissionEnabled === true;
   const budgetWithinPolicy = budgetAssessment?.limitsSatisfied === true;
-  const submitAdmissionReady = !largeKaggleDraft && admission && gpuAdmissionReady && budgetWithinPolicy;
+  const largeVerifierReady = !largeKaggleDraft || ownerKaggleLargeInputConfigured(env);
+  const submitAdmissionReady = largeVerifierReady && admission && gpuAdmissionReady && budgetWithinPolicy;
   const readinessBlocker = state !== "prepared" ? null
-    : largeKaggleDraft ? "OWNER_KAGGLE_VERIFIER_NOT_READY"
+    : !largeVerifierReady ? "OWNER_KAGGLE_VERIFIER_NOT_READY"
     : hfDraft || kaggleDraft && !admission ? "OWNER_SELECTED_PROVIDER_NOT_READY"
     : !modalPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE"
     : !gpuAdmissionReady ? "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"

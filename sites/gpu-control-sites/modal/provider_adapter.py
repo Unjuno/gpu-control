@@ -328,6 +328,7 @@ def _dispatch_custom_training(owner, tool, arguments, *, holder_id):
         if tool == "training_submit":
             if (not _owner_kaggle_upload_worker_ready() or not _owner_kaggle_kernel_worker_ready() or
                     os.environ.get('OWNER_KAGGLE_OUTPUT_READ_ENABLED') != 'true' or
+                    ('dataset_verification_runtime_seconds' in plan and not _owner_kaggle_verifier_worker_ready()) or
                     owner_kaggle_readback_worker is None):
                 from owner_kaggle_stage_lifecycle import reject_owner_kaggle_stage_image
                 return reject_owner_kaggle_stage_image(submission_store, owner, arguments, account=KAGGLE_ACCOUNT,
@@ -1317,6 +1318,19 @@ def _owner_kaggle_sender_configured(flag):
             callable(getattr(getattr(modal, 'Secret', None), 'from_name', None)))
 
 
+def _owner_kaggle_verifier_worker_ready():
+    # from_name is lazy. Hydration asks Modal to resolve the exact Secret and
+    # assert the required key exists, without reading or exposing its value.
+    if not _owner_kaggle_sender_configured('OWNER_KAGGLE_VERIFY_SENDER_ENABLED'):
+        return False
+    try:
+        secret = modal.Secret.from_name('gpu-control-kaggle-read-only',required_keys=['KAGGLE_API_TOKEN'])
+        secret.hydrate()
+        return True
+    except Exception:
+        return False
+
+
 def _dispatch_owner_kaggle_readiness(arguments):
     if (not isinstance(arguments, dict) or set(arguments) != {'owner_kaggle_readiness'} or
             not isinstance(arguments['owner_kaggle_readiness'], dict) or
@@ -1359,6 +1373,7 @@ def _dispatch_owner_kaggle_readiness(arguments):
             # Configuration/readiness evidence only, not proof of live provider access.
             'dataset_sender_ready': dataset_ready,
             'kernel_sender_ready': kernel_ready,
+            'verifier_sender_ready': _owner_kaggle_verifier_worker_ready(),
             'output_reader_ready': output_ready,
             # Scopes do not prove resource IAM or every fine-grained permission.
             'account_authorized': False,

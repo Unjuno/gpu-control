@@ -7,7 +7,7 @@ import { previewTrainingPlan } from './training_preview.js';
 import { canonicalJson } from './canonical_json.js';
 import { reserveOwnerKaggleStatus } from './owner_kaggle_receipt.js';
 import { recordOwnerKaggleStageRejection } from './owner_kaggle_rejection.js';
-import { ownerKaggleAdmissionConfigured } from './owner_kaggle_admission.js';
+import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from './owner_kaggle_admission.js';
 
 const blocked = (runId, reason, summary) => ({ schema_version: 2, status: 'blocked',
   human_summary: summary, machine_state: { run_id: runId }, next_allowed_actions: ['training_status'], blocking_reason: reason });
@@ -23,13 +23,13 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
     return blocked(runId, 'OWNER_KAGGLE_ADMISSION_DISABLED', 'Kaggle実験の受付はまだ有効ではありません。');
   if (!ownerKaggleAdmissionConfigured(env))
     return blocked(runId, 'OWNER_KAGGLE_PIPELINE_NOT_READY', 'Kaggleの送信または結果取得が未準備のため、ソース準備も開始しません。');
-  // A longer verification plan must not start until its complete orchestration
-  // and cleanup path is connected; legacy plans keep their existing behavior.
-  if (Object.hasOwn(plan, 'dataset_verification_runtime_seconds'))
+  const largeInput = Object.hasOwn(plan, 'dataset_verification_runtime_seconds');
+  if (largeInput && !ownerKaggleLargeInputConfigured(env))
     return blocked(runId, 'OWNER_KAGGLE_VERIFIER_NOT_READY', '大きなDatasetの照合経路はまだ準備中です。実験は開始していません。');
   const stageImage = env.OWNER_KAGGLE_STAGE_IMAGE_ID;
   const budget = plan.max_cost_microusd;
-  const estimates = ownerKaggleSandboxEstimates(config.staging_hourly_microusd);
+  const estimates = ownerKaggleSandboxEstimates(config.staging_hourly_microusd,
+    largeInput ? plan.dataset_verification_runtime_seconds : 0, plan.dataset_upload_runtime_seconds);
   const expectedEstimate = estimates?.staging;
   if (plan.execution_kind !== 'owner_selected_python' || plan.provider !== 'kaggle' ||
       plan.control_plane_sha !== controlPlaneSha || plan.provider_resource_id !== 'gpu-control-provider-adapter/owner_kaggle_stage' ||
@@ -43,7 +43,9 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
       !Number.isSafeInteger(config.staging_hourly_microusd) || config.staging_hourly_microusd < 1 ||
       plan.staging_hourly_microusd !== config.staging_hourly_microusd ||
       !Number.isSafeInteger(plan.estimated_staging_cost_microusd) || plan.estimated_staging_cost_microusd !== expectedEstimate ||
-      plan.dataset_upload_runtime_seconds !== OWNER_KAGGLE_UPLOAD_SECONDS ||
+      (largeInput ? plan.dataset_upload_runtime_seconds !== 300 || plan.dataset_verification_runtime_seconds !== 300 ||
+        plan.dataset_source_wheel_bytes_limit !== 1024 * 1024 * 1024 :
+        plan.dataset_upload_runtime_seconds !== OWNER_KAGGLE_UPLOAD_SECONDS || Object.hasOwn(plan,'dataset_source_wheel_bytes_limit')) ||
       plan.kernel_push_runtime_seconds !== OWNER_KAGGLE_KERNEL_PUSH_SECONDS ||
       !Number.isSafeInteger(plan.estimated_total_sandbox_cost_microusd) ||
       plan.estimated_total_sandbox_cost_microusd !== estimates?.total || estimates.total > budget || plan.quote_expires_at !== config.quote_expires_at ||
@@ -90,7 +92,7 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
     return blocked(runId, 'TRAINING_PLAN_EXPIRED', '固定commitの実験条件が計画と一致しません。');
   }
   if (readiness?.dataset_sender_ready !== true || readiness?.kernel_sender_ready !== true ||
-      readiness?.output_reader_ready !== true)
+      readiness?.output_reader_ready !== true || largeInput && readiness?.verifier_sender_ready !== true)
     return blocked(runId, 'OWNER_KAGGLE_PIPELINE_NOT_READY', 'Kaggleの送信または結果取得が未準備のため、ソース準備も開始しません。');
   if (readiness?.quota_state === 'insufficient') return blocked(runId, 'KAGGLE_GPU_QUOTA_INSUFFICIENT',
     'KaggleのGPU利用枠が指定時間に足りません。実験は開始していません。');
