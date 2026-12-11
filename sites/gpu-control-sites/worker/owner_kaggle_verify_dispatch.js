@@ -5,7 +5,7 @@ import { beginKaggleDatasetVerification, claimKaggleDatasetVerification,
 
 // Call only with the owner-bound approved plan and the descriptor restored
 // from D1. An existing claim permits inspection, never a second Sandbox.
-export async function progressKaggleDatasetVerification(db, identity, descriptor, send, inspect) {
+export async function progressKaggleDatasetVerification(db, identity, descriptor, send, inspect, {allowStart=true} = {}) {
   if (identity?.operation !== 'kaggle_dataset_create' || identity.datasetVersion !== null ||
       await ownerProviderBindingDigest(identity, descriptor) !== identity.bindingSha256)
     throw new Error('OWNER_PROVIDER_BINDING_INVALID');
@@ -13,7 +13,10 @@ export async function progressKaggleDatasetVerification(db, identity, descriptor
   const receipt={owner,run_id:runId,fingerprint,binding_sha256:bindingSha256,
     dataset_id:datasetId,dataset_version:1,source_sha256:descriptor.source_sha256,
     wheelhouse_sha256:descriptor.wheelhouse_sha256};
-  const claim=await claimKaggleDatasetVerification(db,identity);
+  const claim=allowStart ? await claimKaggleDatasetVerification(db,identity)
+    : await db.prepare(`SELECT state,0 AS created FROM owner_kaggle_dataset_verifications
+        WHERE plan_id=? AND owner_id=? AND fingerprint=? AND binding_sha256=? AND dataset_id=? AND dataset_version=1`)
+        .bind(runId,owner,fingerprint,bindingSha256,datasetId).first();
   if (!claim) return {state:'uncertain'};
   if (claim.created) {
     if (!await beginKaggleDatasetVerification(db,identity)) return {state:'uncertain'};
@@ -30,10 +33,11 @@ export async function progressKaggleDatasetVerification(db, identity, descriptor
       await recordKaggleVerificationObservation(db,identity,descriptor,response);
     } catch { /* The same receipt can be inspected again; it cannot create. */ }
   }
-  const row=await db.prepare(`SELECT state FROM owner_kaggle_dataset_verifications
+  const row=await db.prepare(`SELECT state,sandbox_stopped_at FROM owner_kaggle_dataset_verifications
     WHERE plan_id=? AND owner_id=? AND fingerprint=? AND binding_sha256=? AND dataset_id=?
       AND dataset_version=1`).bind(runId,owner,fingerprint,bindingSha256,datasetId).first();
-  if (row?.state !== 'verified') return {state:'uncertain'};
+  if (row?.state !== 'verified') return {state:'uncertain',
+    ...(row?.state === 'uncertain' && row.sandbox_stopped_at !== null ? {phase:'verification_stopped_unverified'} : {})};
   const completed=await advanceOwnerProviderOperation(db,identity,'completed',1);
   // A concurrent status can already have advanced this same claim. The caller
   // reloads it on the next request rather than guessing its provider state.

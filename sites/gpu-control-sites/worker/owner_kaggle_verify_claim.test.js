@@ -111,6 +111,32 @@ test('precreate evidence cannot overwrite an observed verifier sandbox', async (
   } finally { f.sqlite.close(); }
 });
 
+test('a stopped but unsuccessful verifier records termination without proving input or cleanup', async () => {
+  const f=fixture();
+  try {
+    const identity={...f.identity,operation:'kaggle_dataset_create',datasetVersion:null};
+    const descriptor={resource:identity.datasetId,source_sha256:'d'.repeat(64),wheelhouse_sha256:'e'.repeat(64)};
+    identity.bindingSha256=await ownerProviderBindingDigest(identity,descriptor);
+    for (const table of ['owner_provider_operation_claims','owner_kaggle_sandboxes'])
+      f.sqlite.prepare(`UPDATE ${table} SET binding_sha256=?`).run(identity.bindingSha256);
+    f.sqlite.prepare('UPDATE owner_kaggle_stage_receipts SET dataset_binding_sha256=?').run(identity.bindingSha256);
+    let sends=0, inspections=0;
+    const send=async()=>{sends++;return {state:'uncertain'};};
+    const inspect=async()=>{inspections++;return {state:'stopped_unverified',sandbox_id:'sb-12345678',
+      binding_sha256:identity.bindingSha256,cleanup:'unknown'};};
+    assert.equal((await progressKaggleDatasetVerification(f.db,identity,descriptor,send,inspect,{allowStart:false})).state,'uncertain');
+    assert.equal(sends,0); assert.equal(inspections,0);
+    await progressKaggleDatasetVerification(f.db,identity,descriptor,send,inspect);
+    assert.equal((await progressKaggleDatasetVerification(f.db,identity,descriptor,send,inspect,{allowStart:false})).phase,'verification_stopped_unverified');
+    assert.equal((await progressKaggleDatasetVerification(f.db,identity,descriptor,send,inspect)).phase,'verification_stopped_unverified');
+    assert.equal(sends,1); assert.equal(inspections,1);
+    const row=f.sqlite.prepare('SELECT state,sandbox_stopped_at,verified_at FROM owner_kaggle_dataset_verifications').get();
+    assert.equal(row.state,'uncertain'); assert.equal(row.sandbox_stopped_at,100); assert.equal(row.verified_at,null);
+    assert.equal(f.sqlite.prepare('SELECT state FROM owner_provider_operation_claims').get().state,'sending');
+    assert.equal(f.sqlite.prepare('SELECT cleanup_confirmed_at FROM training_plans').get().cleanup_confirmed_at,null);
+  } finally {f.sqlite.close();}
+});
+
 test('verification needs a stopped exact sender, free policy and budget including verification', async () => {
   for (const mutation of [
     'UPDATE owner_kaggle_sandboxes SET stopped_at=NULL',

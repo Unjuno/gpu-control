@@ -661,9 +661,13 @@ def test_verify_ticket_is_owner_bound_one_shot_and_uses_read_only_secret(monkeyp
     assert blocked['state']=='precreate_blocked' and blocked['operation']=='kaggle_dataset_verify'
     records.clear()
     sandbox.stdout=[json.dumps({**result,'version':True})]
-    assert adapter._inspect_owner_kaggle_verify_sandbox('owner',status_args)['state']=='unknown'
+    assert adapter._inspect_owner_kaggle_verify_sandbox('owner',status_args)['state']=='stopped_unverified'
     sandbox.stdout=[json.dumps({**result,'source_sha256':'f'*64})]
-    assert adapter._inspect_owner_kaggle_verify_sandbox('owner',status_args)['state']=='unknown'
+    assert adapter._inspect_owner_kaggle_verify_sandbox('owner',status_args)['state']=='stopped_unverified'
+    sandbox.poll=lambda:1
+    stopped=adapter._inspect_owner_kaggle_verify_sandbox('owner',status_args)
+    assert stopped == {'state':'stopped_unverified','sandbox_id':'sb-12345678',
+                       'binding_sha256':digest,'cleanup':'unknown'}
     sandbox.poll=lambda:None
     assert adapter._inspect_owner_kaggle_verify_sandbox('owner',status_args)['state']=='running'
     tags['gpu-control-binding']='f'*64

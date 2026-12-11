@@ -300,13 +300,15 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             if (dataset.state === 'sending') {
               await reserveOwnerKaggleStatus(env.DB, now);
               if (Number.isSafeInteger(approvedPlan.dataset_verification_runtime_seconds)) {
-                if (name === 'training_status' && local.machine_state.cancel_requested_at === null &&
-                    env.OWNER_KAGGLE_VERIFY_SENDER_ENABLED === 'true' && ownerKaggleAdmissionConfigured(env)) {
+                if (name === 'training_status') {
+                  const allowStart = local.machine_state.cancel_requested_at === null &&
+                    env.OWNER_KAGGLE_VERIFY_SENDER_ENABLED === 'true' && ownerKaggleAdmissionConfigured(env);
                   reconciled = await progressKaggleDatasetVerification(env.DB,dataset.identity,dataset.descriptor,
                     (ticket) => delegate(env,owner,'training_submit',{run_id:args.run_id,
                       plan_fingerprint:local.machine_state.plan_fingerprint,approved_plan:approvedPlan,kaggle_verify_ticket:ticket}),
                     (receipt) => delegate(env,owner,'training_status',{run_id:args.run_id,
-                      plan_fingerprint:local.machine_state.plan_fingerprint,approved_plan:approvedPlan,kaggle_verify_receipt:receipt}));
+                      plan_fingerprint:local.machine_state.plan_fingerprint,approved_plan:approvedPlan,kaggle_verify_receipt:receipt}),
+                    {allowStart});
                 }
               } else {
                 const receipt = { owner, run_id: args.run_id, fingerprint: local.machine_state.plan_fingerprint,
@@ -321,7 +323,8 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             }
             remote = (dataset.state === 'completed' && Number.isSafeInteger(dataset.provider_version) && dataset.provider_version > 0 || reconciled?.state === 'completed')
               ? { state: local.machine_state.state === 'uncertain' ? 'uncertain' : 'staging', phase: 'dataset_ready' }
-              : { state: 'uncertain', phase: 'dataset_unconfirmed' };
+              : { state: 'uncertain', phase: reconciled?.phase === 'verification_stopped_unverified'
+                  ? 'dataset_verification_stopped_unverified' : 'dataset_unconfirmed' };
             // A verified dataset advances only while admission remains enabled
             // and the authenticated adapter advertises its configured sender.
             if (dataset.state === 'completed' && dataset.provider_version === 1 &&
@@ -544,7 +547,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     const { legacy_cleanup_evidence: _internalEvidence, cancelled_stage_attestation: _stageAttestation,
       cleanup_state: _remoteCleanup,
       cleanup: _remoteCleanupAlias, ...publicRemote } = remote;
-    return { ...local, human_summary: adapterOutcomeUnknown
+    return { ...local, human_summary: remote?.phase === 'dataset_verification_stopped_unverified'
+        ? 'Dataset照合Sandboxの停止は確認しましたが、内容の検証には成功していません。実験は再投入せず、cleanupも未確認です。'
+        : adapterOutcomeUnknown
         ? "Modalの実行結果を確定できないため、provider resource・cleanup状態は不明です。二重実行を避けて同じrunの照合を続けます。"
         : partialKaggleOutput
         ? "metricsは取得しました。checkpointは大きいため未検証で、GPU使用とcleanupも未確認です。"

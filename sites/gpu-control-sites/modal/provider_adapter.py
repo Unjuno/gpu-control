@@ -1215,21 +1215,25 @@ def _inspect_owner_kaggle_verify_sandbox(owner, arguments):
             return {'state':'running','sandbox_id':sandbox_id}
         if type(code) is not int:
             return {'state':'unknown'}
+        stopped_unverified = {'state':'stopped_unverified', 'sandbox_id':sandbox_id,
+                              'binding_sha256':t['binding_sha256'], 'cleanup':'unknown'}
+        if code != 0:
+            return stopped_unverified
         output=bytearray()
         for chunk in sandbox.stdout:
             raw=chunk.encode('utf-8') if isinstance(chunk,str) else bytes(chunk)
             if len(output)+len(raw)>8192:
-                return {'state':'unknown','sandbox_id':sandbox_id}
+                return stopped_unverified
             output.extend(raw)
         try:
             result=json.loads(bytes(output).decode('utf-8'))
         except (ValueError,UnicodeError):
-            return {'state':'unknown','sandbox_id':sandbox_id}
+            return stopped_unverified
         expected={'state':'verified','run_id':t['run_id'],'dataset_id':t['dataset_id'],'version':1,
             'source_sha256':t['source_sha256'],'wheelhouse_sha256':t['wheelhouse_sha256'],
             'binding_sha256':t['binding_sha256']}
         if code != 0 or not isinstance(result,dict) or type(result.get('version')) is not int or result != expected:
-            return {'state':'unknown','sandbox_id':sandbox_id}
+            return stopped_unverified
         # Process termination and complete run cleanup are different facts.
         return {'state':'verified','sandbox_state':'stopped','sandbox_id':sandbox_id,
                 'dataset_id':t['dataset_id'],'dataset_version':1,'source_sha256':t['source_sha256'],

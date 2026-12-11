@@ -63,9 +63,9 @@ export async function recordKaggleVerificationObservation(db, identity, descript
     if (observed.owner !== owner || observed.run_id !== runId || observed.fingerprint !== fingerprint ||
         observed.binding_sha256 !== bindingSha256 || observed.operation !== 'kaggle_dataset_verify') return null;
     state = 'uncertain'; notCreatedAt = now;
-  } else if (observed.state === 'running' || observed.state === 'verified') {
+  } else if (observed.state === 'running' || observed.state === 'verified' || observed.state === 'stopped_unverified') {
     if (typeof observed.sandbox_id !== 'string' || !/^sb-[A-Za-z0-9]{8,128}$/.test(observed.sandbox_id)) return null;
-    state = observed.state === 'verified' ? 'verified' : 'sending';
+    state = observed.state === 'verified' ? 'verified' : observed.state === 'stopped_unverified' ? 'uncertain' : 'sending';
     sandboxId = observed.sandbox_id;
     if (state === 'verified') {
       if (observed.sandbox_state !== 'stopped' || observed.cleanup !== 'unknown' ||
@@ -73,6 +73,9 @@ export async function recordKaggleVerificationObservation(db, identity, descript
           observed.binding_sha256 !== bindingSha256 || observed.source_sha256 !== descriptor.source_sha256 ||
           observed.wheelhouse_sha256 !== descriptor.wheelhouse_sha256) return null;
       stoppedAt = now; verifiedAt = now;
+    } else if (observed.state === 'stopped_unverified') {
+      if (observed.binding_sha256 !== bindingSha256 || observed.cleanup !== 'unknown') return null;
+      stoppedAt = now;
     }
   } else return null;
   return await db.prepare(`UPDATE owner_kaggle_dataset_verifications
