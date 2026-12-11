@@ -47,7 +47,9 @@ def test_invalid_plan_does_not_create_staging(tmp_path, change):
 
 @pytest.mark.parametrize('layout', ['{slug}', '{owner}/{slug}', 'datasets/{owner}/{slug}'])
 @pytest.mark.parametrize('task', ['train', 'evaluate'])
-def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path, layout, task):
+@pytest.mark.parametrize('selected_runtime', [False, True])
+def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path, layout, task, selected_runtime):
+    import ensurepip
     repo, _, git = repository_with_commit(tmp_path)
     input_root = tmp_path / 'input'
     dataset = input_root / layout.format(owner='example', slug='gc-source-' + 'a' * 32)
@@ -59,7 +61,8 @@ def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path
         z.writestr('fixture-1.0.dist-info/WHEEL', 'Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n')
         z.writestr('fixture-1.0.dist-info/RECORD', '')
     wheel_sha = hashlib.sha256(wheel.read_bytes()).hexdigest()
-    lock = f'fixture==1.0 --hash=sha256:{wheel_sha}\n'.encode()
+    lock = ((f'pip=={ensurepip.version()} --hash=sha256:{"a" * 64}\n' if selected_runtime else '') +
+            f'fixture==1.0 --hash=sha256:{wheel_sha}\n').encode()
     (repo / 'requirements.lock').write_bytes(lock)
     (repo / '.gpu-control').mkdir()
     manifest = {'schema_version': 1, 'task': task, 'entrypoint': 'train.py',
@@ -79,7 +82,9 @@ def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path
     args = {**plan(), 'source_sha256': bundle['sha256'],
             'manifest_sha256': hashlib.sha256(manifest_bytes).hexdigest(),
             'lock_sha256': hashlib.sha256(lock).hexdigest(),
-            'wheelhouse_sha256': hashlib.sha256(wheel_sha.encode()).hexdigest(), 'task': task}
+            'wheelhouse_sha256': hashlib.sha256(wheel_sha.encode()).hexdigest(), 'task': task,
+            **({'kaggle_runtime_selection':{'names':['pip'],'packages':{'pip':ensurepip.version()}}}
+               if selected_runtime else {})}
     stage_owner_kernel(tmp_path / 'kernel', **args)
     output = tmp_path / 'output'
     output.mkdir()
@@ -101,6 +106,15 @@ def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path
     verified = verify_owner_kaggle_output(output, artifact_paths=[], require_checkpoint=task == 'train')
     assert verified['state'] == 'completed_gpu_unverified'
     assert (verified['checkpoint']['sha256'] == hashlib.sha256(b'42').hexdigest()) if task == 'train' else verified['checkpoint'] is None
+    if selected_runtime and layout == '{slug}' and task == 'train':
+        stage_owner_kernel(tmp_path / 'bad-kernel', **{**args,
+            'kaggle_runtime_selection':{'names':['pip'],'packages':{'pip':'0.0.0'}}})
+        bad_output=tmp_path / 'bad-output'; bad_output.mkdir()
+        bad_script=(tmp_path / 'bad-kernel' / 'runner.py').read_text().replace('/kaggle/input',str(input_root)).replace('/kaggle/working',str(bad_output))
+        bad_runner=tmp_path / 'bad-runner.py'; bad_runner.write_text(bad_script)
+        failed=subprocess.run([sys.executable,'-I',str(bad_runner)],cwd=tmp_path,capture_output=True,timeout=30)
+        assert failed.returncode != 0
+        assert verify_owner_kaggle_output(bad_output,artifact_paths=[])['failure_code']=='KAGGLE_RUNTIME_LOCK_MISMATCH'
     # A mutable dataset reference must never permit changed source to run.
     (dataset / 'source.zip').write_bytes(b'changed')
     second_output = tmp_path / 'second-output'

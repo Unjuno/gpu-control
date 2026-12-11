@@ -405,6 +405,32 @@ test('prepared Kaggle plan can reach one bound staging dispatch after preflight'
   } finally {f.close();}
 });
 
+test('plan-selected runtime packages stay bound across prepare and the one-shot staging dispatch', async()=>{
+  const f=await fixture(), calls=[];
+  try {
+    const args={provider:'kaggle',registration_id:f.plan.registration_id,
+      kaggle_runtime_package_names:['torch'],idempotency_key:'runtime-plan-binding'};
+    assert.equal(validTrainingToolArguments('training_prepare',args,f.env),true);
+    const prepared=await prepareTrainingPlan(f.env,f.owner,args,async()=>null,()=>true);
+    assert.deepEqual(prepared.approved_plan.kaggle_runtime_package_names,['torch']);
+    assert.deepEqual(prepared.approved_plan.kaggle_runtime_packages,{torch:'2.0.0'});
+    const submit={run_id:prepared.machine_state.run_id,plan_fingerprint:prepared.machine_state.plan_fingerprint,
+      approved_plan:prepared.approved_plan};
+    assert.equal(validTrainingToolArguments('training_submit',submit,f.env),true);
+    const response=await submitTrainingPlan(f.env,f.owner,submit,async (_env,_owner,tool,input)=>{
+      calls.push(tool);
+      if (tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:f.readiness}};
+      assert.deepEqual(input.plan.kaggle_runtime_package_names,['torch']);
+      assert.deepEqual(input.plan.kaggle_runtime_packages,{torch:'2.0.0'});
+      return {state:'staging'};
+    },()=>true,async()=>null);
+    assert.equal(response.machine_state.state,'staging');
+    assert.deepEqual(calls,['experiment_capabilities','training_submit']);
+    assert.equal(validTrainingToolArguments('training_preview',{provider:'huggingface_space',
+      registration_id:f.plan.registration_id,kaggle_runtime_package_names:['torch']},f.env),false);
+  } finally {f.close();}
+});
+
 test('Kaggle source staging never starts when a downstream lane is unavailable', async()=>{
   for (const field of ['dataset_sender_ready','kernel_sender_ready','output_reader_ready',
     'OWNER_KAGGLE_DATASET_ADMISSION_ENABLED','OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED','OWNER_KAGGLE_OUTPUT_READ_ENABLED']) {

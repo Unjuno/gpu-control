@@ -7,6 +7,26 @@ const PUBLIC_SOURCE_ERRORS = new Set(['TRAINING_SOURCE_INVALID', 'TRAINING_GITHU
   'TRAINING_EXPERIMENT_MANIFEST_NOT_FOUND', 'TRAINING_EXPERIMENT_MANIFEST_TOO_LARGE',
   'TRAINING_EXPERIMENT_MANIFEST_INVALID', 'TRAINING_GITHUB_RESPONSE_INVALID', 'TRAINING_SOURCE_FILE_INVALID']);
 
+function selectedRuntimePackages(names, manifest, lockBytes) {
+  if (names === undefined) return null;
+  if (!Array.isArray(names) || names.length < 1 || names.length > 32 || new Set(names).size !== names.length ||
+      names.some(name => typeof name !== 'string' || name.length > 128 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)))
+    throw new Error('INVALID_ARGUMENTS');
+  const packages={...(manifest.kaggle_runtime_packages || {})}, versions=new Map();
+  for (const raw of new TextDecoder('utf-8',{fatal:true}).decode(lockBytes).split(/\r?\n/)) {
+    const match=/^([A-Za-z0-9][A-Za-z0-9_.-]{0,127})==([A-Za-z0-9][A-Za-z0-9.!+_-]{0,127})\s/.exec(raw.trim());
+    if (match) versions.set(match[1].replace(/[-_.]+/g,'-').toLowerCase(),match[2]);
+  }
+  for (const name of names) {
+    const version=versions.get(name);
+    if (!version || Object.hasOwn(packages,name) && packages[name] !== version)
+      throw new Error('KAGGLE_RUNTIME_PACKAGE_NOT_IN_LOCK');
+    packages[name]=version;
+  }
+  if (Object.keys(packages).length > 32) throw new Error('KAGGLE_RUNTIME_PACKAGE_NOT_IN_LOCK');
+  return {names:[...names].sort(),packages:Object.fromEntries(Object.entries(packages).sort(([a],[b])=>a.localeCompare(b)))};
+}
+
 /** Inspect immutable owner-selected inputs for the forthcoming free-provider lanes.
  * This builds a candidate only; it does not authorize, quote or start a job. */
 export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchImpl = fetch) {
@@ -43,6 +63,13 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
   if (!sourceReadiness.ready) return { schema_version: 2, status: 'blocked',
     human_summary: '固定commitは確認しましたが、実験manifestまたは依存lockに不足があります。',
     machine_state: common, next_allowed_actions: [], blocking_reason: 'TRAINING_MANIFEST_OR_LOCK_INVALID' };
+  let runtimeSelection=null;
+  if (args.kaggle_runtime_package_names !== undefined) {
+    if (provider !== 'kaggle') throw new Error('INVALID_ARGUMENTS');
+    try { runtimeSelection=selectedRuntimePackages(args.kaggle_runtime_package_names,contract.manifest,contract.dependency_lock.bytes); }
+    catch { return {schema_version:2,status:'blocked',human_summary:'指定した組み込みパッケージと固定lockが一致しません。実験は開始していません。',
+      machine_state:common,next_allowed_actions:[],blocking_reason:'KAGGLE_RUNTIME_PACKAGE_NOT_IN_LOCK'}; }
+  }
   if (provider !== 'kaggle' && contract.manifest.kaggle_runtime_packages) return {
     schema_version: 2, status: 'blocked', human_summary: 'Kaggle組み込み依存は他のプロバイダーでは使用できません。',
     machine_state: common, next_allowed_actions: [], blocking_reason: 'PROVIDER_RUNTIME_PACKAGES_UNSUPPORTED' };
@@ -75,7 +102,7 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
   return { schema_version: 2, status: 'blocked',
     human_summary: provider === 'kaggle'
       ? 'Kaggleのsourceと依存wheelは合計64 MiBまでです。実サイズはCPU準備時に確定し、超過時は投入前に停止します。CPU準備には費用が生じ得ます。' +
-        (contract.manifest.kaggle_runtime_packages ? '指定された組み込みパッケージはバージョンを確認しますが、バイナリはハッシュ固定されず、他の組み込みパッケージも参照できます。' : '') +
+        (contract.manifest.kaggle_runtime_packages || runtimeSelection ? '指定された組み込みパッケージはバージョンを確認しますが、バイナリはハッシュ固定されず、他の組み込みパッケージも参照できます。' : '') +
         'quotaと投入経路が未確認のため実行できません。'
       : '固定commitからmanifestと依存lockを読みました。実行ファイルの存在、GPU互換性、quota、投入経路は未確認のため実行できません。準備・制御処理には別料金が生じ得ます。',
     machine_state: { ...common, candidate_plan: { execution_kind: 'owner_selected_python',
@@ -92,6 +119,10 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
         runtime_package_provenance: 'provider_managed_version_check_required_not_hash_pinned',
         ambient_runtime_packages_visible: true,
       } : {}),
+      ...(runtimeSelection ? {kaggle_runtime_package_names:runtimeSelection.names,
+        runtime_packages:runtimeSelection.packages,
+        runtime_package_provenance:'provider_managed_version_check_required_not_hash_pinned',
+        ambient_runtime_packages_visible:true} : {}),
       staging_and_control_cost: 'not_quoted', provider_runtime_image: 'provider_managed_unpinned' } },
     next_allowed_actions: [], blocking_reason: 'OWNER_SELECTED_PROVIDER_NOT_READY' };
 }

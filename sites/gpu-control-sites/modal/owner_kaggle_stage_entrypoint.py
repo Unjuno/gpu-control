@@ -12,6 +12,14 @@ def main():
         'command': ['python', os.environ['GPU_CONTROL_ENTRYPOINT']],
         'runtime_seconds': int(os.environ['GPU_CONTROL_RUNTIME_SECONDS']),
         'manifest': {'task': os.environ.get('GPU_CONTROL_TASK', 'train')}}
+    selection = os.environ.get('GPU_CONTROL_KAGGLE_RUNTIME_SELECTION')
+    if selection is not None:
+        if len(selection.encode('utf-8')) > 16384:
+            raise ValueError('invalid_kaggle_stage')
+        value = json.loads(selection)
+        if not isinstance(value, dict) or set(value) != {'names','packages'}:
+            raise ValueError('invalid_kaggle_stage')
+        plan['kaggle_runtime_package_names'], plan['kaggle_runtime_packages'] = value['names'], value['packages']
     result = stage_owner_kaggle_to_mounts(plan, account=os.environ['GPU_CONTROL_KAGGLE_ACCOUNT'],
         accelerator=os.environ['GPU_CONTROL_KAGGLE_ACCELERATOR'],
         source_token=os.environ.get('GPU_CONTROL_SOURCE_TOKEN') or None)

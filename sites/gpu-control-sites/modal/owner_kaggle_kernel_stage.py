@@ -24,7 +24,7 @@ MODULES = (
 
 def stage_owner_kernel(destination, *, owner, run_id, accelerator, source_sha256,
                        manifest_sha256, lock_sha256, wheelhouse_sha256, entrypoint,
-                       runtime_seconds, task='train'):
+                       runtime_seconds, task='train', kaggle_runtime_selection=None):
     metadata = make_owner_kaggle_metadata(owner, run_id, accelerator)
     for digest in (source_sha256, manifest_sha256, lock_sha256, wheelhouse_sha256):
         if not isinstance(digest, str) or re.fullmatch(r'[a-f0-9]{64}', digest) is None:
@@ -34,10 +34,23 @@ def stage_owner_kernel(destination, *, owner, run_id, accelerator, source_sha256
         raise ValueError('invalid_runtime')
     if task not in ('train', 'evaluate'):
         raise ValueError('invalid_task')
+    if kaggle_runtime_selection is not None:
+        from custom_training_dependencies import validate_kaggle_runtime_packages
+        if (not isinstance(kaggle_runtime_selection, dict) or set(kaggle_runtime_selection) != {'names','packages'} or
+                not isinstance(kaggle_runtime_selection['names'], list) or
+                not 1 <= len(kaggle_runtime_selection['names']) <= 32 or
+                any(not isinstance(name, str) for name in kaggle_runtime_selection['names']) or
+                kaggle_runtime_selection['names'] != sorted(set(kaggle_runtime_selection['names']))):
+            raise ValueError('invalid_kaggle_runtime_packages')
+        packages = validate_kaggle_runtime_packages(kaggle_runtime_selection['packages'])
+        if any(name not in packages for name in kaggle_runtime_selection['names']):
+            raise ValueError('invalid_kaggle_runtime_packages')
     config = {'input_root': '/kaggle/input', 'owner': owner, 'run_id': run_id,
               'source_sha256': source_sha256, 'manifest_sha256': manifest_sha256,
               'lock_sha256': lock_sha256, 'wheelhouse_sha256': wheelhouse_sha256,
               'entrypoint': entrypoint, 'runtime_seconds': runtime_seconds, 'task': task}
+    if kaggle_runtime_selection is not None:
+        config['kaggle_runtime_selection'] = kaggle_runtime_selection
     bundle = io.BytesIO()
     root = Path(__file__).resolve().parent
     with zipfile.ZipFile(bundle, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
@@ -74,11 +87,16 @@ def stage_owner_kernel(destination, *, owner, run_id, accelerator, source_sha256
               '            config["entrypoint"], manifest_sha256=config["manifest_sha256"],\n'
               '            lock_sha256=config["lock_sha256"], wheelhouse_sha256=config["wheelhouse_sha256"],\n'
               '            work_root=tmp, checkpoint_dir=checkpoint, runtime_seconds=remaining,\n'
-              '            allow_evaluation_without_checkpoint=config["task"] == "evaluate")\n'
+              '            allow_evaluation_without_checkpoint=config["task"] == "evaluate",\n'
+              '            kaggle_runtime_selection=config.get("kaggle_runtime_selection"))\n'
               '    except Exception as exc:\n'
+              '        code = ("TRAINING_RUNTIME_LIMIT" if isinstance(exc, TimeoutError) else\n'
+              '                "KAGGLE_RUNTIME_PACKAGE_VERSION_MISMATCH" if isinstance(exc, ValueError) and str(exc) == "kaggle_runtime_package_version_mismatch" else\n'
+              '                "KAGGLE_RUNTIME_LOCK_MISMATCH" if isinstance(exc, ValueError) and str(exc) == "kaggle_runtime_lock_version_mismatch" else\n'
+              '                "TRAINING_SETUP_FAILED")\n'
               '        result = {"state":"failed", "exit_code":None, "output":"", "output_truncated":False,\n'
               '                  "gpu_activity_seen":False, "checkpoint":None, "metrics":None, "artifacts":[],\n'
-              '                  "failure_code":"TRAINING_RUNTIME_LIMIT" if isinstance(exc, TimeoutError) else "TRAINING_SETUP_FAILED"}\n'
+              '                  "failure_code":code}\n'
               '    result["gpu_usage_evidence"] = "unverified"\n'
               '    (output / "gpu-control-result.json").write_text(json.dumps(result), encoding="utf-8")\n'
               '    if result.get("state") != "succeeded":\n'

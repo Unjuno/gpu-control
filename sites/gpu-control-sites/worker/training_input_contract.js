@@ -41,7 +41,7 @@ export function validTrainingToolArguments(name, args, env) {
     typeof args.run_id === "string" && /^[0-9a-f]{32}$/.test(args.run_id) &&
     typeof args.plan_fingerprint === "string" && /^[0-9a-f]{64}$/.test(args.plan_fingerprint) &&
     args.approved_plan && typeof args.approved_plan === "object" && !Array.isArray(args.approved_plan) &&
-    Object.keys(args.approved_plan).length <= 32;
+    Object.keys(args.approved_plan).length <= 36;
   if (name === "training_prepare") {
     const { idempotency_key: key, run_label: runLabel, ...inputs } = args;
     return typeof key === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(key) &&
@@ -51,6 +51,14 @@ export function validTrainingToolArguments(name, args, env) {
   if (name === "training_preview") {
     const provider = args.provider;
     if (provider !== undefined && !["modal", "kaggle", "huggingface_space"].includes(provider)) return false;
+    if (args.kaggle_runtime_package_names !== undefined) {
+      const names=args.kaggle_runtime_package_names;
+      if (provider !== 'kaggle' || !Array.isArray(names) || names.length < 1 || names.length > 32 ||
+          new Set(names).size !== names.length || names.some((name) => typeof name !== 'string' ||
+            name.length > 128 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name))) return false;
+      const {kaggle_runtime_package_names: _names,...remaining}=args;
+      args=remaining;
+    }
     if (args.source_run_id !== undefined) {
       if (provider !== 'huggingface_space' || typeof args.source_run_id !== 'string' ||
           !/^[a-f0-9]{32}$/.test(args.source_run_id)) return false;

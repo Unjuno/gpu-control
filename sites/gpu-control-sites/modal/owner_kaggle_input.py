@@ -16,8 +16,8 @@ from pathlib import Path
 
 from owner_source_bundle import MAX_ARCHIVE_BYTES, extract_owner_source_bundle, check_deadline
 from owner_source_runner import run_owner_source
-from custom_training_dependencies import (MAX_PACKAGES, MAX_WHEELHOUSE_BYTES, validate_hashed_lock, split_kaggle_runtime_lock,
-                                          validate_kaggle_runtime_packages)
+from custom_training_dependencies import (MAX_PACKAGES, MAX_WHEELHOUSE_BYTES, validate_hashed_lock,
+                                          split_kaggle_runtime_lock, resolve_kaggle_runtime_packages)
 from custom_training_job import (artifacts_manifest, checkpoint_manifest,
                                  install_locked_dependencies, metrics_manifest)
 from custom_training_plan import validate_custom_command, validate_output_paths
@@ -172,7 +172,7 @@ def copy_mounted_wheelhouse(dataset_root, expected_sha256, destination, *, deadl
 
 def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manifest_sha256,
                              lock_sha256, wheelhouse_sha256, work_root, checkpoint_dir, runtime_seconds,
-                             allow_evaluation_without_checkpoint=False, input_checkpoint=None):
+                             allow_evaluation_without_checkpoint=False, input_checkpoint=None, kaggle_runtime_selection=None):
     """Run in a separately isolated worker, after verifying mounted bytes.
 
     This function alone does not establish provider identity, free quota,
@@ -215,8 +215,8 @@ def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manif
                 hashlib.sha256(lock.read_bytes()).hexdigest() != lock_sha256):
             raise ValueError('lock_digest_mismatch')
         runtime_packages = manifest.get('kaggle_runtime_packages')
-        if runtime_packages is not None:
-            runtime_packages = validate_kaggle_runtime_packages(runtime_packages)
+        if runtime_packages is not None or kaggle_runtime_selection is not None:
+            runtime_packages = resolve_kaggle_runtime_packages(lock, runtime_packages, kaggle_runtime_selection)
         validate_hashed_lock(lock, allow_empty=runtime_packages is not None)
         if runtime_packages:
             split_kaggle_runtime_lock(lock, runtime_packages)

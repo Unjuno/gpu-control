@@ -95,6 +95,11 @@ def create_owner_kaggle_stage_sandbox(plan, *, account, accelerator, app, image,
            'GPU_CONTROL_ENTRYPOINT': plan['command'][1], 'GPU_CONTROL_RUNTIME_SECONDS': str(plan['runtime_seconds']),
            'GPU_CONTROL_KAGGLE_ACCOUNT': account, 'GPU_CONTROL_KAGGLE_ACCELERATOR': accelerator,
            'GPU_CONTROL_TASK': plan.get('manifest', {}).get('task', 'train')}
+    if 'kaggle_runtime_package_names' in plan:
+        import json
+        env['GPU_CONTROL_KAGGLE_RUNTIME_SELECTION'] = json.dumps({
+            'names':plan['kaggle_runtime_package_names'], 'packages':plan['kaggle_runtime_packages']},
+            sort_keys=True, separators=(',', ':'))
     if source_token is not None:
         env['GPU_CONTROL_SOURCE_TOKEN'] = source_token
     return create('python', '/root/site-modal/owner_kaggle_stage_entrypoint.py',

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from custom_training_fetch import fetch_public_commit
 from custom_training_source import stage_commit
-from custom_training_dependencies import download_locked_wheels, split_kaggle_runtime_lock, validate_kaggle_runtime_packages
+from custom_training_dependencies import download_locked_wheels, split_kaggle_runtime_lock, resolve_kaggle_runtime_packages
 
 
 def remove_created_stage_tree(path, identity):
@@ -99,7 +99,8 @@ def stage_to_volumes(repository, commit, run_id, *, source_volume, checkpoint_vo
 def stage_to_mounts(repository, commit, run_id, *, source_root="/source-store",
                     checkpoint_root="/checkpoint-store", source_token=None,
                     fetch=fetch_public_commit, download=download_locked_wheels,
-                    materialize=stage_commit, max_dataset_bytes=None, allow_kaggle_runtime_packages=False):
+                    materialize=stage_commit, max_dataset_bytes=None, allow_kaggle_runtime_packages=False,
+                    kaggle_runtime_selection=None):
     """Stage only through this fixed trusted CPU entrypoint inside a bounded Sandbox."""
     if not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None:
         raise ValueError("invalid_run_id")
@@ -146,10 +147,10 @@ def stage_to_mounts(repository, commit, run_id, *, source_root="/source-store",
             if python_version not in {"3.11", "3.12", "3.13"}:
                 raise ValueError("training_manifest_invalid")
             runtime_packages = manifest.get('kaggle_runtime_packages')
-            if runtime_packages is not None:
+            if runtime_packages is not None or kaggle_runtime_selection is not None:
                 if allow_kaggle_runtime_packages is not True:
                     raise ValueError('training_manifest_invalid')
-                runtime_packages = validate_kaggle_runtime_packages(runtime_packages)
+                runtime_packages = resolve_kaggle_runtime_packages(lock_file, runtime_packages, kaggle_runtime_selection)
                 split_kaggle_runtime_lock(lock_file, runtime_packages)
             wheel_limit = None
             if max_dataset_bytes is not None:

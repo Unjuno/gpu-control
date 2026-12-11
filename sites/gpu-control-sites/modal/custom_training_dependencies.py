@@ -85,6 +85,30 @@ def split_kaggle_runtime_lock(path, runtime_packages):
     return '\n'.join(lines) + '\n'
 
 
+def resolve_kaggle_runtime_packages(path, declared, selection):
+    """Recompute a plan's explicit selection from the original hash-locked source."""
+    base = validate_kaggle_runtime_packages(declared) if declared is not None else {}
+    if selection is None:
+        return base or None
+    if (not isinstance(selection, dict) or set(selection) != {'names', 'packages'} or
+            not isinstance(selection['names'], list) or not 1 <= len(selection['names']) <= 32 or
+            any(not isinstance(name, str) for name in selection['names']) or
+            selection['names'] != sorted(set(selection['names']))):
+        raise ValueError('invalid_kaggle_runtime_packages')
+    expected = validate_kaggle_runtime_packages(selection['packages'])
+    locked = validate_hashed_lock(path, allow_empty=bool(base))
+    for name in selection['names']:
+        if name not in locked:
+            raise ValueError('kaggle_runtime_lock_version_mismatch')
+        if name in base and base[name] != locked[name]['version']:
+            raise ValueError('kaggle_runtime_lock_version_mismatch')
+        base[name] = locked[name]['version']
+    if base != expected:
+        raise ValueError('kaggle_runtime_lock_version_mismatch')
+    split_kaggle_runtime_lock(path, base)
+    return base
+
+
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *_args, **_kwargs):
         return None

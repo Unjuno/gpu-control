@@ -290,7 +290,7 @@ def test_provider_runtime_package_is_version_checked_before_owner_code(tmp_path,
     assert not list((tmp_path / 'output-1').iterdir())
 
 
-def test_matching_runtime_package_can_remain_in_original_lock_with_extra_wheel(tmp_path):
+def test_plan_selected_runtime_package_remains_in_original_lock_with_extra_wheel(tmp_path):
     import ensurepip
     repo, _, git = repository_with_commit(tmp_path)
     dataset = tmp_path / 'dataset'; dataset.mkdir()
@@ -306,7 +306,7 @@ def test_matching_runtime_package_can_remain_in_original_lock_with_extra_wheel(t
     manifest = {'schema_version':1, 'task':'train', 'entrypoint':'train.py',
         'python_version':f'{sys.version_info.major}.{sys.version_info.minor}',
         'dependencies_lock':'requirements.lock', 'gpu_profiles':['T4'],
-        'outputs':['metrics.json','checkpoints'], 'kaggle_runtime_packages':{'pip':ensurepip.version()}}
+        'outputs':['metrics.json','checkpoints']}
     (repo / '.gpu-control').mkdir(); (repo / 'requirements.lock').write_bytes(lock)
     (repo / 'train.py').write_text('import os,pathlib,fixture; p=pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"]); '
         '(p / "checkpoint.pt").write_bytes(b"ok"); (p / "metrics.json").write_text(\'{"score":42}\')\n')
@@ -318,6 +318,15 @@ def test_matching_runtime_package_can_remain_in_original_lock_with_extra_wheel(t
     result = run_mounted_owner_source(dataset, bundle['sha256'], 'train.py',
         manifest_sha256=hashlib.sha256(raw).hexdigest(), lock_sha256=hashlib.sha256(lock).hexdigest(),
         wheelhouse_sha256=hashlib.sha256(wheel_sha.encode()).hexdigest(), work_root=tmp_path,
-        checkpoint_dir=output, runtime_seconds=60)
+        checkpoint_dir=output, runtime_seconds=60,
+        kaggle_runtime_selection={'names':['pip'],'packages':{'pip':ensurepip.version()}})
     assert result['state'] == 'succeeded' and result['metrics']['values'] == {'score':42}
     assert (repo / 'requirements.lock').read_bytes() == lock
+    bad = tmp_path / 'bad-output'; bad.mkdir()
+    with pytest.raises(ValueError, match='kaggle_runtime_lock_version_mismatch'):
+        run_mounted_owner_source(dataset, bundle['sha256'], 'train.py',
+            manifest_sha256=hashlib.sha256(raw).hexdigest(), lock_sha256=hashlib.sha256(lock).hexdigest(),
+            wheelhouse_sha256=hashlib.sha256(wheel_sha.encode()).hexdigest(), work_root=tmp_path,
+            checkpoint_dir=bad, runtime_seconds=60,
+            kaggle_runtime_selection={'names':['pip'],'packages':{'pip':'0.0.0'}})
+    assert not list(bad.iterdir())

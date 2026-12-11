@@ -94,7 +94,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       ? "ZeroGPU評価計画を保存しました。無料quota、秘密情報の隔離、成果物とcleanupの経路は未確認のため送信できません。準備・制御処理の費用も未確認です。"
       : kaggleDraft
       ? "Kaggle計画を保存しました。sourceと依存wheelは合計64 MiBまでです。GPUセッションの時間上限には、結果の保存に最大60秒を確保します。準備と実験に使える時間はそれより短くなります。CPU準備は最大600秒、Dataset送信とkernel投入は各最大60秒として同じ予算枠で見積もります。制御関数・通信・保存等の料金は別です。" +
-        (plan.manifest?.kaggle_runtime_packages ? "指定された組み込みパッケージはバージョン確認のみでハッシュ固定されず、他の組み込みパッケージも参照できます。" : "") +
+        (plan.manifest?.kaggle_runtime_packages || plan.kaggle_runtime_packages ? "指定された組み込みパッケージはバージョン確認のみでハッシュ固定されず、他の組み込みパッケージも参照できます。" : "") +
         (executableNow ? "送信時にquota・権限・実行経路を再確認します。" : "quota・権限・実行経路が未確認のため、まだ送信できません。")
       : !admission
       ? "学習計画は保存しましたが、現在この条件の実行受付は停止中です。"

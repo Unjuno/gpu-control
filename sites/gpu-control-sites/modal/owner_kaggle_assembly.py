@@ -33,7 +33,9 @@ def assemble_owner_kaggle_inputs(destination, *, objects, wheelhouse, plan, stag
             accelerator=accelerator, source_sha256=bundle['sha256'],
             manifest_sha256=plan['manifest_sha256'], lock_sha256=plan['lock_sha256'],
             wheelhouse_sha256=stage_binding['wheelhouse_sha256'], entrypoint=plan['command'][1],
-            runtime_seconds=plan['runtime_seconds'], task=plan.get('manifest', {}).get('task', 'train'))
+            runtime_seconds=plan['runtime_seconds'], task=plan.get('manifest', {}).get('task', 'train'),
+            **({'kaggle_runtime_selection':{'names':plan['kaggle_runtime_package_names'],
+                'packages':plan['kaggle_runtime_packages']}} if 'kaggle_runtime_package_names' in plan else {}))
         completed = True
         return {'commit': bundle['commit'], 'source_sha256': bundle['sha256'],
                 'dataset_id': dataset['dataset_id'], 'kernel_id': kernel['kernel_id'],

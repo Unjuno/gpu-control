@@ -49,6 +49,8 @@ export async function buildOwnerKagglePlan(env, preview, now) {
     kaggle_owner: account, accelerator: c.accelerator,
     provider_resource_id: 'gpu-control-provider-adapter/owner_kaggle_stage', gpu_count: 1,
     runtime_seconds: c.runtime_seconds, provider_max_cost_microusd: 0, paid_fallback_allowed: false,
+    ...(c.kaggle_runtime_package_names ? {kaggle_runtime_package_names:c.kaggle_runtime_package_names,
+      kaggle_runtime_packages:c.runtime_packages} : {}),
     max_cost_microusd: cost, staging_max_cost_microusd: cost, staging_runtime_seconds: 600,
     staging_cpu_cores: 1, staging_memory_mib: 1024, staging_hourly_microusd: config.staging_hourly_microusd,
     estimated_staging_cost_microusd: estimate, dataset_upload_runtime_seconds: OWNER_KAGGLE_UPLOAD_SECONDS, kernel_push_runtime_seconds: OWNER_KAGGLE_KERNEL_PUSH_SECONDS,

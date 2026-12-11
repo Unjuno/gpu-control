@@ -12,12 +12,12 @@ from owner_kaggle_stage import stage_owner_kaggle_to_mounts
 from test_custom_training_source import git, make_repo
 
 
-def fixture(tmp_path, python_version='3.11', runtime_packages=None, runtime_in_lock=False):
+def fixture(tmp_path, python_version='3.11', runtime_packages=None, runtime_in_lock=False, selection_only=False):
     repo, _ = make_repo(tmp_path)
     (repo / '.gpu-control').mkdir()
     manifest = {'schema_version': 1, 'task': 'train', 'entrypoint': 'train.py', 'python_version': python_version,
                 'dependencies_lock': 'requirements.lock', 'gpu_profiles': ['T4'], 'outputs': ['metrics.json', 'checkpoints']}
-    if runtime_packages:
+    if runtime_packages and not selection_only:
         manifest['kaggle_runtime_packages'] = runtime_packages
     raw = json.dumps(manifest).encode()
     lock = ((f'torch=={runtime_packages["torch"]} --hash=sha256:' + 'c' * 64 + '\n').encode()
@@ -31,6 +31,9 @@ def fixture(tmp_path, python_version='3.11', runtime_packages=None, runtime_in_l
     plan = {'repository': 'owner/project', 'commit': commit, 'run_id': 'a' * 32,
             'manifest_sha256': hashlib.sha256(raw).hexdigest(), 'lock_sha256': hashlib.sha256(lock).hexdigest(),
             'dependencies_lock': 'requirements.lock', 'command': ['python', 'train.py'], 'runtime_seconds': 60}
+    if selection_only:
+        plan['kaggle_runtime_package_names'] = sorted(runtime_packages)
+        plan['kaggle_runtime_packages'] = runtime_packages
     source, checkpoints = tmp_path / 'source', tmp_path / 'checkpoints'
     source.mkdir()
     checkpoints.mkdir()
@@ -98,6 +101,16 @@ def test_source_stage_keeps_matching_runtime_package_in_pinned_lock(tmp_path):
         source_token='fixture-token-' + 'x' * 32, source_root=source, checkpoint_root=checkpoints, stage=stage)
     assert result['lock_sha256'] == plan['lock_sha256']
     assert result['wheelhouse_sha256'] == hashlib.sha256(b'').hexdigest()
+
+
+def test_plan_selection_stages_runtime_without_changing_manifest_or_lock(tmp_path):
+    plan, source, checkpoints, stage = fixture(tmp_path, python_version='3.13',
+        runtime_packages={'torch':'2.11.0+cu130'}, runtime_in_lock=True, selection_only=True)
+    result = stage_owner_kaggle_to_mounts(plan, account='example', accelerator='NvidiaTeslaT4',
+        source_token='fixture-token-' + 'x' * 32, source_root=source, checkpoint_root=checkpoints, stage=stage)
+    assert result['lock_sha256'] == plan['lock_sha256']
+    runner = (source / (plan['run_id'] + '-kaggle') / 'kernel' / 'runner.py').read_text()
+    assert 'kaggle_runtime_selection' in runner and '2.11.0+cu130' in runner
 
 
 def test_failed_assembly_cleans_only_this_new_stage(tmp_path):
@@ -191,6 +204,16 @@ def test_stage_sandbox_is_bounded_and_receives_no_provider_credentials(tmp_path)
     assert options['env']['GPU_CONTROL_SOURCE_TOKEN'] == 'fixture-token-' + 'x' * 32
     assert all(not any(name in key for name in ('KAGGLE_API_TOKEN', 'RUNPOD', 'HF_TOKEN', 'HMAC'))
                for key in options['env'])
+    selected={**plan,'kaggle_runtime_package_names':['torch'],'kaggle_runtime_packages':{'torch':'2.0.0'}}
+    _, selected_options = create_owner_kaggle_stage_sandbox(selected, account='example', accelerator='NvidiaTeslaT4',
+        app=object(), image=object(), source_volume=object(), checkpoint_volume=object(),
+        create=lambda *args, **kwargs:(args, kwargs))
+    assert json.loads(selected_options['env']['GPU_CONTROL_KAGGLE_RUNTIME_SELECTION']) == {
+        'names':['torch'],'packages':{'torch':'2.0.0'}}
+    with pytest.raises(ValueError):
+        create_owner_kaggle_stage_sandbox({**selected,'kaggle_runtime_packages':{'other':'2.0.0'}},
+            account='example',accelerator='NvidiaTeslaT4',app=None,image=None,source_volume=None,checkpoint_volume=None,
+            create=lambda *a, **k:pytest.fail('must not create'))
     with pytest.raises(ValueError):
         create_owner_kaggle_stage_sandbox({**plan, 'command': ['bash', '-c', 'bad']}, account='example',
             accelerator='NvidiaTeslaT4', app=None, image=None, source_volume=None, checkpoint_volume=None,

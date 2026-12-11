@@ -77,6 +77,20 @@ test('Kaggle can declare exact provider-managed packages without downloading a w
   assert.equal(hf.machine_state.execution_available, false);
 });
 
+test('Kaggle plan binds explicit runtime names to versions from the original lock', async () => {
+  const fetcher = async (url) => new URL(url).pathname.endsWith('requirements.lock')
+    ? file('requirements.lock', Buffer.from(`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`))
+    : file('.gpu-control/experiment.json', Buffer.from(JSON.stringify(manifest)));
+  const result=await inspectOwnerKagglePlan(source,{provider:'kaggle',kaggle_runtime_package_names:['torch']},async()=>null,fetcher);
+  assert.equal(result.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+  assert.deepEqual(result.machine_state.candidate_plan.kaggle_runtime_package_names,['torch']);
+  assert.deepEqual(result.machine_state.candidate_plan.runtime_packages,{torch:'2.0.0'});
+  assert.match(result.human_summary,/ハッシュ固定されず/);
+  const invalid=await inspectOwnerKagglePlan(source,{provider:'kaggle',kaggle_runtime_package_names:['unknown']},async()=>null,fetcher);
+  assert.equal(invalid.blocking_reason,'KAGGLE_RUNTIME_PACKAGE_NOT_IN_LOCK');
+  assert.equal(invalid.machine_state.execution_available,false);
+});
+
 test('ZeroGPU candidate permits evaluation without a checkpoint output and rejects training', async () => {
   const fetchFor = (task) => async (url) => new URL(url).pathname.endsWith('requirements.lock')
     ? file('requirements.lock', Buffer.from(`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`))

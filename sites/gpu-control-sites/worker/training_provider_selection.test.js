@@ -27,3 +27,12 @@ test('provider selection preserves existing Modal bounds and rejects unknown pro
   assert.equal(validTrainingToolArguments('training_preview', { registration_id, provider: 'modal',
     runtime_seconds: 60, max_cost_microusd: 0 }, {}), false);
 });
+
+test('runtime package selection is bounded, explicit, and Kaggle-only', () => {
+  const base={registration_id:'a'.repeat(32),provider:'kaggle'};
+  assert.equal(validTrainingToolArguments('training_preview',{...base,kaggle_runtime_package_names:['torch','triton']},{}),true);
+  for (const names of [[],['torch','torch'],['Torch'],['torch;command'],Array.from({length:33},(_,i)=>`pkg-${i}`)])
+    assert.equal(validTrainingToolArguments('training_preview',{...base,kaggle_runtime_package_names:names},{}),false);
+  for (const provider of ['modal','huggingface_space'])
+    assert.equal(validTrainingToolArguments('training_preview',{...base,provider,kaggle_runtime_package_names:['torch']},{}),false);
+});

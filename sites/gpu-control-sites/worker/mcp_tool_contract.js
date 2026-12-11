@@ -25,6 +25,9 @@ export const schemas = {
       source_run_id: { type: "string", pattern: "^[0-9a-f]{32}$", description: "Optional owner-run checkpoint for an owner-selected Hugging Face evaluation draft. With configured Kaggle early reads, a completed Kaggle source may have cleanup unknown; the plan reports this explicitly. Resolve the run from the user's history; do not ask the user to supply an internal ID." },
       provider: { type: "string", enum: ["modal", "kaggle", "huggingface_space"],
         description: "Requested provider. Owner-selected Kaggle and Hugging Face are not available yet; specifying either fails closed without Modal fallback." },
+      kaggle_runtime_package_names: {type:"array", minItems:1, maxItems:32, uniqueItems:true,
+        items:{type:"string",maxLength:128,pattern:"^[a-z0-9]+(?:-[a-z0-9]+)*$"},
+        description:"Optional Kaggle-only exact names already in the fixed dependency lock. The server binds their locked versions into the plan; the GPU runtime checks those installed versions before running. Provider-installed binaries are not hash-verified and other provider packages remain visible. Never apply this option silently."},
       execution_spec_id: { type: "string", pattern: "^[0-9a-f]{32}$" },
       repository: { type: "string", maxLength: 159 },
       commit: { type: "string", pattern: "^[0-9a-f]{40}$" },
@@ -175,7 +178,7 @@ schemas.training_submit = {
   type: "object", properties: {
     run_id: { type: "string", pattern: "^[0-9a-f]{32}$" },
     plan_fingerprint: { type: "string", pattern: "^[0-9a-f]{64}$" },
-    approved_plan: { type: "object", additionalProperties: true, maxProperties: 32 },
+    approved_plan: { type: "object", additionalProperties: true, maxProperties: 36 },
   }, required: ["run_id", "plan_fingerprint", "approved_plan"], additionalProperties: false,
 };
 schemas.training_checkpoint = {

@@ -3,6 +3,7 @@ import re
 from custom_training_fetch import valid_source_token
 from custom_training_plan import validate_custom_command
 from owner_kaggle_metadata import make_owner_kaggle_metadata
+from custom_training_dependencies import validate_kaggle_runtime_packages
 
 
 def validate_stage_inputs(plan, account, accelerator, source_token):
@@ -27,4 +28,12 @@ def validate_stage_inputs(plan, account, accelerator, source_token):
     manifest = plan.get('manifest', {})
     if not isinstance(manifest, dict) or manifest.get('task', 'train') not in ('train', 'evaluate'):
         raise ValueError('invalid_kaggle_stage')
+    names, packages = plan.get('kaggle_runtime_package_names'), plan.get('kaggle_runtime_packages')
+    if names is not None or packages is not None:
+        if (not isinstance(names, list) or not 1 <= len(names) <= 32 or
+                any(not isinstance(name, str) for name in names) or names != sorted(set(names))):
+            raise ValueError('invalid_kaggle_stage')
+        packages = validate_kaggle_runtime_packages(packages)
+        if any(name not in packages for name in names):
+            raise ValueError('invalid_kaggle_stage')
     make_owner_kaggle_metadata(account, run_id, accelerator)

@@ -29,6 +29,14 @@ the runtime package's binary against the lock's wheel hashes. If no extra wheels
 needed, the required lock file can contain only a comment. This option is not
 accepted for Modal or Hugging Face execution. Kaggle admission remains closed
 until the complete route and actual provider runtime are independently tested.
+The agent may alternatively supply `kaggle_runtime_package_names` to Kaggle
+preview/prepare. The server takes the exact versions from the pinned lock and
+binds both names and versions to the plan; no repository modification is
+needed. The stage and generated kernel independently recompute the selection
+from that lock, and the worker checks installed versions before owner code.
+The agent must disclose that provider-managed binaries are not hash verified;
+this is an explicit selection, not automatic replacement. The installed
+versions and image compatibility remain unknown until provider execution.
 The staging worker first resolves the exact compatible, hash-locked wheels and
 checks their combined declared size before downloading any wheel. An oversized
 lock therefore fails before wheel transfer, but still incurs any source staging

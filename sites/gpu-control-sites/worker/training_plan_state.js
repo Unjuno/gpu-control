@@ -100,8 +100,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         input_integrity: 'runner_checks_before_execution_not_independently_verified',
         ...(state === 'prepared' ? {provider_readiness:'unverified',
           submission_preflight_available:submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization)} : {}) } : {}),
-      ...(kaggleDraft && plan.manifest?.kaggle_runtime_packages ? {
-        runtime_packages: plan.manifest.kaggle_runtime_packages,
+      ...(kaggleDraft && (plan.kaggle_runtime_packages || plan.manifest?.kaggle_runtime_packages) ? {
+        runtime_packages: plan.kaggle_runtime_packages || plan.manifest.kaggle_runtime_packages,
         runtime_package_provenance: 'provider_managed_version_check_required_not_hash_pinned',
         runtime_package_check: 'not_independently_verified',
         ambient_runtime_packages_visible: true } : {}),
