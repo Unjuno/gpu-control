@@ -34,6 +34,10 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
       blocking_reason: "TRAINING_AUTHORIZATION_NOT_CONFIGURED" };
   }
   const ownerSelected = plan.execution_kind === "owner_selected_python";
+  if (ownerSelected && plan.provider === 'huggingface_space') return {
+    schema_version: 2, status: 'blocked', human_summary: 'ZeroGPUの所有者コード評価は、実行環境と秘密情報の隔離を確認できていないため開始していません。',
+    machine_state: { run_id: runId, provider: 'huggingface_space' }, next_allowed_actions: ['training_status'],
+    blocking_reason: 'OWNER_SELECTED_PROVIDER_NOT_READY' };
   if (ownerSelected && plan.provider === "kaggle") return submitOwnerKaggleStage(env, owner, runId,
     fingerprint, plan, controlPlaneSha, delegate, isConfigured, getSourceToken);
   const ownerConfig = ownerTrainingExecutionConfig(env);

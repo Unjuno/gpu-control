@@ -40,7 +40,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const mcpSubmitAuthorization = supportsMcpTrainingSubmit(plan);
   const ownerSelected = plan.execution_kind === "owner_selected_python";
   const kaggleDraft = ownerSelected && plan.provider === "kaggle";
-  const admission = kaggleDraft ? false : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
+  const hfDraft = ownerSelected && plan.provider === "huggingface_space";
+  const admission = kaggleDraft || hfDraft ? false : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
   const providerConfigured = isConfigured(env);
   const budgetPolicy = state === "prepared" ? await readProviderBudgetPolicy(db) : null;
   const monthlyLimit = ownerSelected ? plan.monthly_budget_microusd : mapConfig.monthly_microusd;
@@ -53,7 +54,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const budgetWithinPolicy = budgetAssessment?.limitsSatisfied === true;
   const submitAdmissionReady = admission && gpuAdmissionReady && budgetWithinPolicy;
   const readinessBlocker = state !== "prepared" ? null
-    : kaggleDraft ? "OWNER_SELECTED_PROVIDER_NOT_READY"
+    : kaggleDraft || hfDraft ? "OWNER_SELECTED_PROVIDER_NOT_READY"
     : !modalPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE"
     : !gpuAdmissionReady ? "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
     : !budgetWithinPolicy ? "TRAINING_BUDGET_EXCEEDS_MODAL_PROVIDER_POLICY"
@@ -70,7 +71,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     : state === "prepared" ? [...(submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization) ? ["training_submit"] : []), "training_cancel"] : [];
   return { schema_version: 2, status: "ok",
     human_summary: readinessBlocker === "OWNER_SELECTED_PROVIDER_NOT_READY"
-      ? "Kaggle計画は保存済みですが、quota、アカウント権限と実行経路はまだ確認されていません。"
+      ? (hfDraft ? "ZeroGPU評価計画は保存済みですが、quota、秘密情報の隔離と実行経路はまだ確認されていません。"
+        : "Kaggle計画は保存済みですが、quota、アカウント権限と実行経路はまだ確認されていません。")
       : readinessBlocker === "OWNER_TRAINING_ADMISSION_DISABLED"
       ? "保存済み計画は確認できましたが、owner-selected GPUの受付は停止中です。"
       : readinessBlocker === "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"

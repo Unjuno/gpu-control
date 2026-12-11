@@ -20,13 +20,36 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       ? await buildOwnerKagglePlan(env, preview, Math.floor(Date.now() / 1000)) : null;
     if (draft) preview = { ...preview, status: 'ok', blocking_reason: null, machine_state: draft };
   }
+  if (inputs.provider === 'huggingface_space' && preview.blocking_reason === 'OWNER_SELECTED_PROVIDER_NOT_READY' &&
+      preview.machine_state?.registration_id && preview.machine_state?.candidate_plan) {
+    const source = await getOwnedTrainingSource(env.DB, owner, preview.machine_state.registration_id);
+    const candidate = preview.machine_state.candidate_plan;
+    const manifest = preview.machine_state.manifest;
+    if (source.execution_kind === 'owner_selected_python' && manifest?.task === 'evaluate' &&
+        candidate.task === 'evaluate' && candidate.repository === source.repository && candidate.commit === source.commit &&
+        candidate.paid_fallback_allowed === false && candidate.requested_gpu_cost_ceiling_microusd === 0 &&
+        candidate.entrypoint === manifest.entrypoint && candidate.dependencies_lock === manifest.dependencies_lock &&
+        candidate.manifest_sha256 === preview.machine_state.manifest_sha256 &&
+        candidate.lock_sha256 === preview.machine_state.dependency_lock?.sha256 &&
+        Number.isSafeInteger(candidate.runtime_seconds) && candidate.runtime_seconds >= 1 && candidate.runtime_seconds <= 60) {
+      const plan = { execution_kind: 'owner_selected_python', provider: 'huggingface_space',
+        registration_id: source.registration_id, execution_spec_id: candidate.execution_spec_id,
+        repository: source.repository, commit: source.commit, manifest,
+        manifest_sha256: candidate.manifest_sha256, lock_sha256: candidate.lock_sha256,
+        dependencies_lock: candidate.dependencies_lock, command: ['python', candidate.entrypoint],
+        accelerator: 'ZeroGPU', gpu_count: 1, runtime_seconds: candidate.runtime_seconds,
+        provider_max_cost_microusd: 0, paid_fallback_allowed: false,
+        staging_and_control_cost: 'unknown', quota_state: 'unverified', isolation_state: 'unverified' };
+      preview = { ...preview, status: 'ok', blocking_reason: null, machine_state: plan };
+    }
+  }
   if (preview.status !== "ok") return preview;
 
   const { executable, ...plan } = preview.machine_state;
   const json = JSON.stringify(plan);
   const fingerprint = await sha256Hex(JSON.stringify([owner, json]));
   const now = Math.floor(Date.now() / 1000);
-  const expires = Math.min(now + 600, plan.quote_expires_at);
+  const expires = plan.provider === 'huggingface_space' ? now + 600 : Math.min(now + 600, plan.quote_expires_at);
   if (expires <= now) throw new Error("TRAINING_PLAN_EXPIRED");
   await env.DB.prepare(`INSERT INTO training_plans
     (id, owner_id, registration_id, idempotency_key, fingerprint, plan_json, created_at, expires_at)
@@ -45,8 +68,9 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const mcpSubmitAuthorization = supportsMcpTrainingSubmit(plan);
   const ownerSelected = plan.execution_kind === "owner_selected_python";
   const kaggleDraft = ownerSelected && plan.provider === 'kaggle';
+  const hfDraft = ownerSelected && plan.provider === 'huggingface_space';
   const ownerConfig = ownerTrainingExecutionConfig(env);
-  const admission = kaggleDraft ? false : ownerSelected
+  const admission = kaggleDraft || hfDraft ? false : ownerSelected
     ? ownerTrainingAdmissionEnabled(env) &&
       ownerConfig.max_runtime_seconds >= plan.runtime_seconds
     : mapConfig.admission_enabled &&
@@ -63,7 +87,9 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
     (authorized || mcpSubmitAuthorization);
   if (executableNow) actions.unshift("training_submit");
   return { ...preview, approved_plan: plan, next_allowed_actions: actions,
-    human_summary: kaggleDraft
+    human_summary: hfDraft
+      ? "ZeroGPU評価計画を保存しました。無料quota、秘密情報の隔離、成果物とcleanupの経路は未確認のため送信できません。準備・制御処理の費用も未確認です。"
+      : kaggleDraft
       ? "Kaggle計画を保存しました。GPU quota、アカウント権限と実行経路の確認が必要なため、まだ送信できません。準備処理には別料金が生じ得ます。"
       : !admission
       ? "学習計画は保存しましたが、現在この条件の実行受付は停止中です。"

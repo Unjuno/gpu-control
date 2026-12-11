@@ -8,7 +8,7 @@ import { trainingPlanState } from './training_plan_state.js';
 import { handleTrainingTool } from './training_tools.js';
 import { sha256Hex } from './sha256.js';
 
-async function fixture() {
+async function fixture({ task = 'train' } = {}) {
   const sql = new DatabaseSync(':memory:');
   sql.exec(`CREATE TABLE training_registrations(id TEXT PRIMARY KEY,owner_id TEXT,repository TEXT,source_sha TEXT,execution_kind TEXT);
     CREATE TABLE training_plans(id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,plan_json TEXT,expires_at INTEGER,
@@ -47,7 +47,7 @@ async function fixture() {
     } catch (error) { sql.exec('ROLLBACK'); throw error; } },
   };
   const now = Math.floor(Date.now() / 1000), owner='owner', runId='a'.repeat(32), registration='b'.repeat(32), commit='c'.repeat(40);
-  const manifest = { schema_version:1, task:'train', entrypoint:'train.py', python_version:'3.12',
+  const manifest = { schema_version:1, task, entrypoint:'train.py', python_version:'3.12',
     dependencies_lock:'requirements.lock', gpu_profiles:['T4'], outputs:['checkpoints','metrics.json'] };
   const manifestBytes=Buffer.from(JSON.stringify(manifest)), lockBytes=Buffer.from(`torch==2.0.0 --hash=sha256:${'d'.repeat(64)}\n`);
   const manifestSha=createHash('sha256').update(manifestBytes).digest('hex'), lockSha=createHash('sha256').update(lockBytes).digest('hex');
@@ -76,6 +76,55 @@ async function fixture() {
   return {sql,db,env,owner,runId,fingerprint,plan,readiness,close(){globalThis.fetch=oldFetch;sql.close();}};
 }
 const args=(f)=>({run_id:f.runId,plan_fingerprint:f.fingerprint,approved_plan:f.plan});
+
+test('owner ZeroGPU evaluation plan is saved and cannot trigger another provider', async()=>{
+  const f=await fixture({task:'evaluate'}), calls=[];
+  try {
+    const input={provider:'huggingface_space',registration_id:f.plan.registration_id,idempotency_key:'hf-draft-one'};
+    const result=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(result.machine_state.state,'prepared');
+    assert.equal(result.machine_state.executable,false);
+    assert.equal(result.approved_plan.commit,f.plan.commit);
+    assert.equal(result.approved_plan.manifest.task,'evaluate');
+    assert.equal(result.approved_plan.provider_max_cost_microusd,0);
+    assert.equal(result.approved_plan.paid_fallback_allowed,false);
+    assert.equal(result.approved_plan.staging_and_control_cost,'unknown');
+    assert.ok(!result.next_allowed_actions.includes('training_submit'));
+    const status=await trainingPlanState(f.env,f.owner,result.machine_state.run_id,false,()=>true);
+    assert.equal(status.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+    const submit=await submitTrainingPlan(f.env,f.owner,{run_id:result.machine_state.run_id,
+      plan_fingerprint:result.machine_state.plan_fingerprint,approved_plan:result.approved_plan},
+      async (...x)=>calls.push(x),()=>true,async()=>{throw Error('no token call');});
+    assert.equal(submit.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+    assert.equal(calls.length,0);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    const repeat=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(repeat.machine_state.run_id,result.machine_state.run_id);
+    await assert.rejects(prepareTrainingPlan(f.env,'other',input,async()=>null,()=>true),/TRAINING_REGISTRATION_NOT_FOUND/);
+    const cancelled=await handleTrainingTool('training_cancel',{run_id:result.machine_state.run_id},
+      {env:f.env,owner:f.owner,delegate:async()=>assert.fail('draft cancellation must stay local'),isConfigured:()=>true});
+    assert.equal(cancelled.machine_state.state,'cancelled');
+    assert.equal(cancelled.machine_state.cleanup_state,'not_required');
+  } finally {f.close();}
+});
+
+test('ZeroGPU refuses training and nonzero GPU spend without saving a plan', async()=>{
+  const f=await fixture();
+  try {
+    const result=await prepareTrainingPlan(f.env,f.owner,{provider:'huggingface_space',registration_id:f.plan.registration_id,
+      idempotency_key:'hf-training'},async()=>null,()=>true);
+    assert.equal(result.blocking_reason,'ZERO_GPU_EVALUATION_ONLY');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM training_plans WHERE idempotency_key=?').get('hf-training').n,0);
+  } finally {f.close();}
+  const evaluation=await fixture({task:'evaluate'});
+  try {
+    const result=await prepareTrainingPlan(evaluation.env,evaluation.owner,{provider:'huggingface_space',
+      registration_id:evaluation.plan.registration_id,runtime_seconds:60,max_cost_microusd:1,
+      idempotency_key:'hf-paid-forbidden'},async()=>null,()=>true);
+    assert.equal(result.blocking_reason,'FREE_PROVIDER_PLAN_INVALID');
+    assert.equal(evaluation.sql.prepare('SELECT count(*) n FROM training_plans WHERE idempotency_key=?').get('hf-paid-forbidden').n,0);
+  } finally {evaluation.close();}
+});
 
 test('Kaggle prepare saves an owner-bound fixed plan without enabling execution', async()=>{
   const f=await fixture();

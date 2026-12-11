@@ -38,7 +38,7 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
     schema_version: 2, status: 'blocked', human_summary: 'ZeroGPU候補は短時間の評価用です。学習へ切り替えていません。',
     machine_state: common, next_allowed_actions: [], blocking_reason: 'ZERO_GPU_EVALUATION_ONLY' };
   const runtime = args.runtime_seconds ?? (provider === 'kaggle' ? 300 : 60);
-  if (!Number.isSafeInteger(runtime) || runtime < 1 || runtime > 3000 ||
+  if (!Number.isSafeInteger(runtime) || runtime < 1 || runtime > (provider === 'huggingface_space' ? 60 : 3000) ||
       args.max_cost_microusd !== undefined && args.max_cost_microusd !== 0) {
     return { schema_version: 2, status: 'blocked',
       human_summary: '無料GPU候補は無料枠のみで、指定した時間またはGPU費用条件を受け付けられません。',
