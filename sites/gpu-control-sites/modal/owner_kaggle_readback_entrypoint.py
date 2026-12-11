@@ -49,7 +49,29 @@ def _authorized_personal_scopes(api, owner):
         if not scopes or any(re.fullmatch(r'[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?:(?:\*|[0-9]+)', item) is None
                              for item in scopes):
             return False
-        return required.issubset(scopes)
+        return len(scopes) == len(required) and set(scopes) == required
+    except Exception:
+        return False
+
+
+def _read_only_personal_scopes(api, owner):
+    """Reject broad roles and any extra scope before parsing provider content."""
+    try:
+        from kagglesdk.security.types.oauth_service import IntrospectTokenRequest
+        config = api.config_values
+        if (api._authenticated is not True or config.get('auth_method') != 'ACCESS_TOKEN' or
+                config.get('username') != owner or not isinstance(config.get('token'), str)):
+            return False
+        request = IntrospectTokenRequest()
+        request.token = config['token']
+        with api.build_kaggle_client() as client:
+            response = client.security.oauth_client.introspect_token(request)
+        if (response.active is not True or response.username != owner or
+                type(response.exp) is not int or response.exp <= int(time.time()) or
+                not isinstance(response.scope, str) or len(response.scope) > 1024):
+            return False
+        scopes = response.scope.split()
+        return len(scopes) == 2 and set(scopes) == {'datasets.get:*', 'kernels.get:*'}
     except Exception:
         return False
 
@@ -233,6 +255,8 @@ def main(argv=None, *, api_factory=None, apply_limits=None):
         else:
             api = api_factory()
         with contextlib.redirect_stdout(_DiscardOutput()), contextlib.redirect_stderr(_DiscardOutput()):
+            if args.operation != 'quota' and not _read_only_personal_scopes(api, args.owner):
+                raise ValueError('read_only_scope_unverified')
             result = run_readback(api, args)
         output = json.dumps(result, sort_keys=True, separators=(',', ':'), allow_nan=False)
         if len(output.encode('utf-8')) > (65536 if args.operation in {'output', 'chunk'} else 8192):

@@ -200,6 +200,30 @@ def test_readback_fails_closed_when_isolated_worker_not_configured(monkeypatch):
         adapter._isolated_owner_kaggle_readback(operation='quota', owner='UnjunoOrg')
 
 
+def test_quota_and_artifact_read_use_separate_workers(monkeypatch):
+    calls = []
+    class Worker:
+        def __init__(self, name): self.name = name
+        def remote(self, **options):
+            calls.append((self.name, options['operation']))
+            return {'state': 'ok'}
+    monkeypatch.setattr(adapter, 'owner_kaggle_quota_worker', Worker('upload'))
+    monkeypatch.setattr(adapter, 'owner_kaggle_readback_worker', Worker('read'))
+    adapter._isolated_owner_kaggle_readback(operation='quota', owner='example')
+    adapter._isolated_owner_kaggle_readback(operation='chunk', owner='example')
+    assert calls == [('upload', 'quota'), ('read', 'chunk')]
+
+
+def test_each_worker_rejects_other_workers_operations(monkeypatch):
+    monkeypatch.setattr(adapter, '_run_owner_kaggle_readback_worker', lambda **options: options)
+    with pytest.raises(ValueError, match='invalid_readback'):
+        adapter._run_owner_kaggle_quota_worker(operation='chunk')
+    with pytest.raises(ValueError, match='invalid_readback'):
+        adapter._run_owner_kaggle_read_only_worker(operation='quota')
+    assert adapter._run_owner_kaggle_quota_worker(operation='quota')['operation'] == 'quota'
+    assert adapter._run_owner_kaggle_read_only_worker(operation='chunk')['operation'] == 'chunk'
+
+
 def test_chunk_worker_uses_strict_resource_limits(monkeypatch):
     import owner_kaggle_readback_entrypoint as worker
     limits, alarms = {}, []

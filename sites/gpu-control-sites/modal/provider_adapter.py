@@ -884,22 +884,42 @@ def _run_owner_kaggle_readback_worker(**options):
     return readback_owner_kaggle(**options, trusted_root=scratch, timeout_seconds=12)
 
 
+def _run_owner_kaggle_read_only_worker(**options):
+    if options.get('operation') not in {'dataset', 'dataset_discover', 'kernel', 'status', 'output', 'chunk'}:
+        raise ValueError('invalid_readback')
+    return _run_owner_kaggle_readback_worker(**options)
+
+
+def _run_owner_kaggle_quota_worker(**options):
+    if options.get('operation') != 'quota':
+        raise ValueError('invalid_readback')
+    return _run_owner_kaggle_readback_worker(**options)
+
+
 # Ordinary deployments do not require a Kaggle secret. Opting in to this
 # unreleased worker is a deployment-time choice; admission remains separate.
 owner_kaggle_readback_worker = None
+owner_kaggle_quota_worker = None
 if os.environ.get('OWNER_KAGGLE_ISOLATED_READBACK_ENABLED') == 'true':
     owner_kaggle_readback_worker = app.function(
+        image=adapter_image,
+        secrets=[modal.Secret.from_name('gpu-control-kaggle-read-only', required_keys=['KAGGLE_API_TOKEN'])],
+        timeout=20, cpu=1, memory=1024, max_containers=2, retries=0,
+        single_use_containers=True, restrict_modal_access=True,
+    )(_run_owner_kaggle_read_only_worker)
+    owner_kaggle_quota_worker = app.function(
         image=adapter_image,
         secrets=[modal.Secret.from_name('gpu-control-kaggle-upload-only', required_keys=['KAGGLE_API_TOKEN'])],
         timeout=20, cpu=1, memory=1024, max_containers=2, retries=0,
         single_use_containers=True, restrict_modal_access=True,
-    )(_run_owner_kaggle_readback_worker)
+    )(_run_owner_kaggle_quota_worker)
 
 
 def _isolated_owner_kaggle_readback(**options):
-    if owner_kaggle_readback_worker is None:
+    worker = owner_kaggle_quota_worker if options.get('operation') == 'quota' else owner_kaggle_readback_worker
+    if worker is None:
         raise RuntimeError('isolated_readback_unavailable')
-    return owner_kaggle_readback_worker.remote(**options)
+    return worker.remote(**options)
 
 
 def _dispatch_owner_kaggle_chunk(owner, tool, arguments):
