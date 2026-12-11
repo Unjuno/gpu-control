@@ -57,8 +57,10 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     : !budgetWithinPolicy ? "TRAINING_BUDGET_EXCEEDS_MODAL_PROVIDER_POLICY"
     : !admission ? (ownerSelected ? "OWNER_TRAINING_ADMISSION_DISABLED" : "MAP_TRAINING_ADMISSION_DISABLED")
     : !providerConfigured ? "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED" : null;
-  const nextAllowedActions = providerResult
-    ? [...(providerResult.state === "succeeded" ? ["training_checkpoint",
+  const nextAllowedActions = providerResult?.state === "completed_gpu_unverified" && row.cleanup_confirmed_at === null
+    ? ["training_status"]
+    : providerResult
+    ? [...(["succeeded", "completed_gpu_unverified"].includes(providerResult.state) ? ["training_checkpoint",
       ...(Array.isArray(providerResult.artifacts) && providerResult.artifacts.length ? ["training_artifact"] : [])]
       : (ownerSelected
         ? RECOVERABLE_CHECKPOINT_FAILURES.has(providerResult.failure_code) && validCheckpoint(providerResult.checkpoint)
@@ -73,6 +75,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ? "Modal計算ルート共通の予算ポリシーを確認できません。"
       : readinessBlocker === "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED"
       ? "保存済み計画は確認できましたが、実行アダプターが設定されていません。"
+      : state === "completed_gpu_unverified"
+      ? "処理は終了しましたが、実GPUの使用は確認できていません。"
       : "保存済みの学習計画の状態です。",
     machine_state: { run_id: runId, state, execution_kind: plan.execution_kind || "map_training",
       plan_fingerprint: row.fingerprint,
@@ -81,6 +85,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         : row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
       ...(providerResult || providerObservation || {}),
       state,
+      ...(state === "completed_gpu_unverified" ? { gpu_used: null, gpu_usage_evidence: "unverified" } : {}),
       authorization_state: state !== "prepared" ? "none" : !submitAdmissionReady ? "unavailable" : authorized ? "authorized" : "required",
       ...(!mcpSubmitAuthorization && submitAdmissionReady && providerConfigured && !authorized && state === "prepared"
         ? { authorization_url: trainingAuthorizationUrl(runId, row.fingerprint) } : {}),
@@ -93,7 +98,7 @@ function readProviderResult(value) {
   if (typeof value !== "string" || value.length > 65536) return null;
   try {
     const result = JSON.parse(value);
-    return result && ["succeeded", "failed", "cancelled"].includes(result.state) ? result : null;
+    return result && ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(result.state) ? result : null;
   } catch { return null; }
 }
 
@@ -102,14 +107,14 @@ function readProviderObservation(value) {
   try {
     const observation = JSON.parse(value);
     return observation && ["staging", "running", "cleanup_pending", "cancel_requested", "cancelled",
-      "succeeded", "failed", "uncertain"].includes(observation.state) &&
+      "succeeded", "completed_gpu_unverified", "failed", "uncertain"].includes(observation.state) &&
       Number.isInteger(observation.observed_at) ? observation : null;
   } catch { return null; }
 }
 
 export async function persistTrainingProviderObservation(db, owner, runId, fingerprint, observation) {
   if (!observation || !["staging", "running", "cleanup_pending", "cancel_requested", "cancelled",
-    "succeeded", "failed", "uncertain"].includes(observation.state) ||
+    "succeeded", "completed_gpu_unverified", "failed", "uncertain"].includes(observation.state) ||
       !Number.isInteger(observation.observed_at)) return false;
   const json = JSON.stringify({ state: observation.state, observed_at: observation.observed_at });
   const saved = await db.prepare(`UPDATE training_plans SET provider_observation_json=?
@@ -147,7 +152,7 @@ export async function loadApprovedTrainingResult(db, owner, runId, fingerprint, 
     ...(Array.isArray(result.artifacts) ? { artifacts: result.artifacts } : {}) };
 }
 
-const TERMINAL_TRAINING_STATES = new Set(["succeeded", "failed", "cancelled"]);
+const TERMINAL_TRAINING_STATES = new Set(["succeeded", "completed_gpu_unverified", "failed", "cancelled"]);
 const PERSISTED_PROVIDER_RESULT_FIELDS = ["state", "execution_kind", "exit_code", "gpu_used", "gpu", "checkpoint", "metrics",
   "artifacts", "failure_code", "output", "output_truncated", "steps", "dataset", "run_name",
   "source_sha", "image_digest"];
@@ -198,10 +203,14 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
   if (!result || !TERMINAL_TRAINING_STATES.has(result.state) ||
       !["confirmed", "unknown"].includes(result.cleanup)) return false;
   const mapTraining = result.execution_kind === "map_training";
+  const gpuUnverified = result.state === "completed_gpu_unverified";
+  if (gpuUnverified && (result.execution_kind !== "owner_selected_python" || result.gpu_used !== null ||
+      result.gpu != null || result.failure_code != null)) return false;
   if (!mapTraining && result.checkpoint != null && !validCheckpoint(result.checkpoint)) return false;
   if (result.exit_code !== undefined && result.exit_code !== null &&
       (!Number.isInteger(result.exit_code) || result.exit_code < 0 || result.exit_code > 255)) return false;
-  if (result.gpu_used !== undefined && typeof result.gpu_used !== "boolean") return false;
+  if (result.gpu_used !== undefined && typeof result.gpu_used !== "boolean" &&
+      !(gpuUnverified && result.gpu_used === null)) return false;
   if (result.failure_code !== undefined && result.failure_code !== null &&
       (typeof result.failure_code !== "string" || result.failure_code.length > 128)) return false;
   if (result.output !== undefined && typeof result.output !== "string") return false;
@@ -214,6 +223,8 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
           result.metrics !== undefined || (result.artifacts !== undefined && !await validArtifacts(result.artifacts)))
         : (result.exit_code !== 0 || !validCheckpoint(result.checkpoint) || !validMetrics(result.metrics) ||
           !await validArtifacts(result.artifacts))))) return false;
+  if (gpuUnverified && (result.exit_code !== 0 || !validCheckpoint(result.checkpoint) ||
+      !validMetrics(result.metrics) || !await validArtifacts(result.artifacts))) return false;
   const bounded = Object.fromEntries(PERSISTED_PROVIDER_RESULT_FIELDS
     .filter((key) => Object.hasOwn(result, key)).map((key) => [key, result[key]]));
   if (typeof bounded.output === "string" && new TextEncoder().encode(bounded.output).byteLength > 8192) return false;
@@ -233,7 +244,8 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
       provider_result_json=COALESCE(provider_result_json, ?),
       cleanup_confirmed_at=COALESCE(cleanup_confirmed_at, ?)
     WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
-      AND (provider_result_json IS NULL OR provider_result_json=?)`)
+      AND (provider_result_json IS NULL OR provider_result_json=?)
+      ${gpuUnverified ? "AND json_valid(plan_json) AND json_extract(plan_json, '$.provider')='kaggle' AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'" : ""}`)
     .bind(json, result.cleanup === "confirmed" ? now : null, owner, runId, fingerprint, json).run();
   return (saved?.meta?.changes ?? saved?.changes ?? 0) > 0;
 }

@@ -197,7 +197,7 @@ export async function listTrainingSources(db, owner, env = {}) {
     }
     const observedState = ["staging", "running", "cleanup_pending", "cancel_requested", "cancelled",
       "succeeded", "failed", "uncertain"].includes(observation?.state) ? observation.state : null;
-    const state = result && ["succeeded", "failed", "cancelled"].includes(result.state)
+    const state = result && ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(result.state)
       ? result.state : cancel_requested_at != null ? "cancel_requested" : observedState || "dispatching";
     return { ...run, state, result_available: Boolean(result),
       cleanup_state: cleanup_confirmed_at !== null ? "confirmed" : "unknown",

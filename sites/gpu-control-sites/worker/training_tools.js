@@ -41,7 +41,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       (local.machine_state.execution_kind === "owner_selected_python"
         ? RECOVERABLE_CHECKPOINT_FAILURES.has(local.machine_state.failure_code)
         : local.machine_state.failure_code === "TRAINING_RUNTIME_LIMIT");
-    if (local.machine_state.state !== "dispatching" && local.machine_state.state !== "succeeded" && !failedRecovery) {
+    if (!["dispatching", "succeeded", "completed_gpu_unverified"].includes(local.machine_state.state) && !failedRecovery) {
       throw new Error("RESULT_NOT_READY");
     }
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
@@ -64,7 +64,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
   }
   if (name === "training_artifact") {
     const local = await trainingPlanState(env, owner, args.run_id);
-    if (local.machine_state.state !== "dispatching" && local.machine_state.state !== "succeeded") {
+    if (!["dispatching", "succeeded", "completed_gpu_unverified"].includes(local.machine_state.state)) {
       throw new Error("RESULT_NOT_READY");
     }
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
@@ -88,7 +88,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
   if (name === "training_status" || name === "training_cancel") {
     const local = await trainingPlanState(env, owner, args.run_id, name === "training_cancel", isConfigured);
     const reconcilableStates = new Set(["dispatching", "staging", "running", "cleanup_pending",
-      "cancel_requested", "uncertain", "succeeded", "failed", "cancelled"]);
+      "cancel_requested", "uncertain", "succeeded", "completed_gpu_unverified", "failed", "cancelled"]);
     if (local.machine_state.cleanup_state === "not_required" || !reconcilableStates.has(local.machine_state.state) ||
         (local.machine_state.state !== "dispatching" && local.machine_state.cleanup_state === "confirmed")) return local;
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
@@ -100,12 +100,22 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       run_id: args.run_id, plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
     });
     const adapterOutcomeUnknown = remote?.state === "not_found" || remote?.state === "uncertain";
-    const knownTerminal = ["succeeded", "failed", "cancelled"].includes(local.machine_state.state);
+    const knownTerminal = ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(local.machine_state.state);
+    // An unavailable adapter is not a new provider result. Preserve the
+    // durable Kaggle output while continuing to report cleanup as unknown.
+    if (adapterOutcomeUnknown && local.machine_state.state === "completed_gpu_unverified") {
+      return { ...local, human_summary: "処理は終了しましたがGPU使用とcleanupは確認できていません。同じrunを照合します。",
+        machine_state: { ...local.machine_state, cleanup_state: "unknown" },
+        next_allowed_actions: ["training_status"], blocking_reason: "SUBMISSION_OUTCOME_UNCONFIRMED" };
+    }
     let state = adapterOutcomeUnknown ? (knownTerminal ? local.machine_state.state
       : local.machine_state.cancel_requested_at !== null ? "cancel_requested" : "uncertain") : remote?.state;
     if (local.machine_state.cancel_requested_at !== null &&
         ["staging", "running", "uncertain"].includes(state)) state = "cancel_requested";
-    if (!["staging", "running", "cleanup_pending", "cancel_requested", "cancelled", "succeeded", "failed", "uncertain"].includes(state)) {
+    if (!["staging", "running", "cleanup_pending", "cancel_requested", "cancelled", "succeeded", "completed_gpu_unverified", "failed", "uncertain"].includes(state) ||
+        (state === "completed_gpu_unverified" &&
+          (approvedPlan.provider !== "kaggle" || approvedPlan.execution_kind !== "owner_selected_python" ||
+           remote?.gpu_used !== null || remote?.gpu != null))) {
       throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
     }
     const observedAt = Math.floor(Date.now() / 1000);
@@ -123,25 +133,28 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     const nextActions = ["staging", "running"].includes(state) ? ["training_status", "training_cancel"]
       : state === "cleanup_pending" ? ["training_status"]
       : ["cancel_requested", "uncertain"].includes(state) ? ["training_status"]
-      : state === "succeeded" || (local.machine_state.execution_kind === "owner_selected_python"
+      : ["succeeded", "completed_gpu_unverified"].includes(state) || (local.machine_state.execution_kind === "owner_selected_python"
         ? RECOVERABLE_CHECKPOINT_FAILURES.has(remote.failure_code)
         : remote.failure_code === "TRAINING_RUNTIME_LIMIT") ? ["training_checkpoint"] : [];
-    if (state === "succeeded" && Array.isArray(remote.artifacts) && remote.artifacts.length > 0) {
+    if (["succeeded", "completed_gpu_unverified"].includes(state) && Array.isArray(remote.artifacts) && remote.artifacts.length > 0) {
       nextActions.push("training_artifact");
     }
-    let cleanupConfirmed = ["succeeded", "failed", "cancelled"].includes(state) &&
+    let cleanupConfirmed = ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(state) &&
       (remote?.cleanup_state === "confirmed" || remote?.cleanup === "confirmed");
     if (remote?.legacy_cleanup_evidence) {
       cleanupConfirmed = cleanupConfirmed && knownTerminal && local.machine_state.state === state &&
         await recordLegacyCleanupEvidence(env.DB, owner, args.run_id, local.machine_state.plan_fingerprint,
           remote.legacy_cleanup_evidence, observedAt);
     }
-    if (["succeeded", "failed", "cancelled"].includes(state) && !cleanupConfirmed) nextActions.push("training_status");
-    const persistedResult = ["succeeded", "failed", "cancelled"].includes(state) ? { ...remote,
+    if (state === "completed_gpu_unverified" && !cleanupConfirmed) {
+      nextActions.splice(0, nextActions.length, "training_status");
+    } else if (["succeeded", "failed", "cancelled"].includes(state) && !cleanupConfirmed) nextActions.push("training_status");
+    const persistedResult = ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(state) ? { ...remote,
       execution_kind: local.machine_state.execution_kind || "map_training",
       cleanup: cleanupConfirmed ? "confirmed" : "unknown" } : null;
     if (persistedResult && !await persistTrainingTerminalResult(env.DB, owner, args.run_id,
-      local.machine_state.plan_fingerprint, persistedResult, observedAt) && cleanupConfirmed) {
+      local.machine_state.plan_fingerprint, persistedResult, observedAt) &&
+        (cleanupConfirmed || state === "completed_gpu_unverified")) {
       throw new Error("TRAINING_CLEANUP_PERSIST_FAILED");
     }
     const { legacy_cleanup_evidence: _internalEvidence, cancelled_stage_attestation: _stageAttestation,
@@ -149,8 +162,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       cleanup: _remoteCleanupAlias, ...publicRemote } = remote;
     return { ...local, human_summary: adapterOutcomeUnknown
         ? "Modalの実行結果を確定できないため、provider resource・cleanup状態は不明です。二重実行を避けて同じrunの照合を続けます。"
-        : "Modalの学習実行状態です。",
+        : state === "completed_gpu_unverified"
+        ? "処理は終了しましたが、実GPUの使用は確認できていません。"
+        : "学習実行状態です。",
       machine_state: { ...local.machine_state, ...publicRemote, state, observed_at: observedAt,
+        ...(state === "completed_gpu_unverified" ? { gpu_used: null, gpu_usage_evidence: "unverified" } : {}),
         ...(adapterOutcomeUnknown ? { provider_resource_created: "unknown", cleanup_state: "unknown" } : {}),
         ...(cleanupConfirmed ? { cleanup_state: "confirmed" } : {}) },
       next_allowed_actions: nextActions,

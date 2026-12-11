@@ -32,9 +32,10 @@ async function setup(checkpointPath = 'checkpoint/checkpoint.pt') {
   sqlite.prepare(`INSERT INTO training_plans (id,owner_id,fingerprint,plan_json,dispatch_claimed_at,
     cleanup_confirmed_at,provider_result_json,expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(runId, owner, fingerprint, planJson, 1, 10, JSON.stringify(result), 2000000000);
-  const db = { prepare(sql) { return { bind(...args) { return { async first() {
-    return sqlite.prepare(sql).get(...args) || null;
-  } }; } }; } };
+  const db = { prepare(sql) { return { bind(...args) { return {
+    async first() { return sqlite.prepare(sql).get(...args) || null; },
+    async run() { return { meta: { changes: Number(sqlite.prepare(sql).run(...args).changes) } }; },
+  }; } }; } };
   const dataset = { owner, runId, fingerprint, operation: 'kaggle_dataset_create', datasetVersion: null,
     datasetId: `example/gc-source-${runId}`, now: 100 };
   const source = { resource: dataset.datasetId, source_sha256: 'f'.repeat(64), wheelhouse_sha256: '1'.repeat(64) };
@@ -71,6 +72,72 @@ test('accepts other safe manifest checkpoint paths under the existing contract',
   try {
     const context = await loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, 'checkpoint', 200);
     assert.deepEqual(context.descriptor, f.checkpoint);
+  } finally { f.sqlite.close(); }
+});
+
+test('completed output remains readable after cleanup without claiming GPU use', async () => {
+  const f = await setup();
+  try {
+    const result = { ...f.result, state: 'completed_gpu_unverified', gpu_used: null, exit_code: 0 };
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=?').run(JSON.stringify(result));
+    assert.deepEqual((await loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, 'checkpoint', 200)).descriptor, f.checkpoint);
+    assert.deepEqual((await loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, f.artifact.artifact_id, 200)).descriptor, f.artifact);
+    const status = await handleTrainingTool('training_status', { run_id: f.runId },
+      { env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
+        delegate: async () => assert.fail('completed run must not be re-submitted or polled') });
+    assert.equal(status.machine_state.state, 'completed_gpu_unverified');
+    assert.equal(status.machine_state.gpu_used, null);
+    assert.match(status.human_summary, /実GPUの使用は確認できていません/);
+    assert.ok(status.next_allowed_actions.includes('training_checkpoint'));
+    f.sqlite.prepare('UPDATE training_plans SET cleanup_confirmed_at=NULL').run();
+    await assert.rejects(loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, 'checkpoint', 200), /RESULT_NOT_READY/);
+  } finally { f.sqlite.close(); }
+});
+
+test('status saves an unverified GPU result and waits for separate cleanup before artifact reads', async () => {
+  const f = await setup();
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL').run();
+    let calls = 0;
+    const result = { state: 'completed_gpu_unverified', gpu_used: null, exit_code: 0,
+      checkpoint: f.checkpoint, artifacts: [f.artifact],
+      metrics: { filename: 'metrics.json', size_bytes: 10, sha256: 'a'.repeat(64), values: { loss: 1 } },
+      gpu_usage_evidence: 'provider-claim-must-not-override', output: '', output_truncated: false };
+    const services = { env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
+      delegate: async () => ({ ...result, cleanup: ++calls === 1 ? 'unknown' : 'confirmed' }) };
+    const first = await handleTrainingTool('training_status', { run_id: f.runId }, services);
+    assert.equal(first.machine_state.state, 'completed_gpu_unverified');
+    assert.equal(first.machine_state.gpu_used, null);
+    assert.equal(first.machine_state.gpu_usage_evidence, 'unverified');
+    assert.equal(first.machine_state.cleanup_state, 'unknown');
+    assert.deepEqual(first.next_allowed_actions, ['training_status']);
+    await assert.rejects(loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, 'checkpoint', 200), /RESULT_NOT_READY/);
+    const second = await handleTrainingTool('training_status', { run_id: f.runId }, services);
+    assert.equal(second.machine_state.cleanup_state, 'confirmed');
+    assert.ok(second.next_allowed_actions.includes('training_checkpoint'));
+    assert.deepEqual((await loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, 'checkpoint', 200)).descriptor, f.checkpoint);
+    assert.equal(calls, 2);
+    const stored = JSON.parse(f.sqlite.prepare('SELECT provider_result_json FROM training_plans').get().provider_result_json);
+    assert.equal(stored.state, 'completed_gpu_unverified');
+    assert.equal(stored.gpu_used, null);
+    assert.equal(stored.gpu_usage_evidence, undefined);
+  } finally { f.sqlite.close(); }
+});
+
+test('an unavailable adapter cannot erase an already saved unverified terminal result', async () => {
+  const f = await setup();
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=?,cleanup_confirmed_at=NULL')
+      .run(JSON.stringify({ ...f.result, state: 'completed_gpu_unverified', gpu_used: null, exit_code: 0 }));
+    for (const state of ['uncertain', 'not_found']) {
+      const status = await handleTrainingTool('training_status', { run_id: f.runId },
+        { env: { DB: f.db }, owner: f.owner, isConfigured: () => true, delegate: async () => ({ state }) });
+      assert.equal(status.machine_state.state, 'completed_gpu_unverified');
+      assert.equal(status.machine_state.gpu_used, null);
+      assert.equal(status.machine_state.cleanup_state, 'unknown');
+      assert.equal(status.blocking_reason, 'SUBMISSION_OUTCOME_UNCONFIRMED');
+      assert.deepEqual(status.next_allowed_actions, ['training_status']);
+    }
   } finally { f.sqlite.close(); }
 });
 

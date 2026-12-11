@@ -68,7 +68,8 @@ export async function loadOwnerKaggleChunkContext(db, owner, runId, selection, n
   }
   const artifactPaths = outputs.filter((path) => path.startsWith('artifacts/'));
   const savedCheckpoint = checkpointDescriptor(result?.checkpoint);
-  const successful = result?.state === 'succeeded' && result.gpu_used === true;
+  const successful = result?.state === 'succeeded' && result.gpu_used === true ||
+    result?.state === 'completed_gpu_unverified' && result.gpu_used === null && result.exit_code === 0;
   const recoverable = result?.state === 'failed' && RECOVERABLE_CHECKPOINT_FAILURES.has(result.failure_code);
   if ((!successful && !recoverable) || !savedCheckpoint) throw new Error('RESULT_NOT_READY');
   let selected = savedCheckpoint;

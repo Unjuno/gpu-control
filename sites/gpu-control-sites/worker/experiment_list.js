@@ -33,6 +33,28 @@ export async function listExperiments(env, owner, args) {
   let trainingWhere = "p.owner_id = ? AND p.dispatch_claimed_at IS NOT NULL";
   if (cursor) { trainingWhere += " AND (p.created_at < ? OR (p.created_at = ? AND p.id < ?))";
     trainingBindings.push(cursorAt, cursorAt, cursorId); }
+  // Filter each source before LIMIT; otherwise newer unrelated runs can hide
+  // an older match and produce a false empty page without a continuation.
+  const safePlan = "CASE WHEN json_valid(p.plan_json) THEN p.plan_json ELSE '{}' END";
+  const safeResult = "CASE WHEN json_valid(p.provider_result_json) THEN p.provider_result_json ELSE '{}' END";
+  const safeObservation = "CASE WHEN json_valid(p.provider_observation_json) THEN p.provider_observation_json ELSE '{}' END";
+  if (args.provider) {
+    trainingWhere += ` AND COALESCE(json_extract(${safePlan}, '$.provider'), 'modal') = ?`;
+    trainingBindings.push(args.provider);
+  }
+  if (args.workload) {
+    trainingWhere += ` AND COALESCE(json_extract(${safePlan}, '$.workload'), 'owner-selected-training') = ?`;
+    trainingBindings.push(args.workload);
+  }
+  if (args.state) {
+    const resultState = `json_extract(${safeResult}, '$.state')`;
+    const observationState = `json_extract(${safeObservation}, '$.state')`;
+    trainingWhere += ` AND (CASE
+      WHEN ${resultState} IN ('succeeded','completed_gpu_unverified','failed','cancelled') THEN ${resultState}
+      WHEN ${observationState} IN ('staging','running','cleanup_pending','cancel_requested','cancelled','succeeded','failed','uncertain') THEN ${observationState}
+      ELSE 'dispatching' END) = ?`;
+    trainingBindings.push(args.state);
+  }
   try {
     const { results } = await env.DB.prepare(`SELECT p.id AS run_id, p.created_at,
         p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json,
@@ -46,15 +68,16 @@ export async function listExperiments(env, owner, args) {
       try { plan = JSON.parse(row.plan_json); } catch { return []; }
       try { result = row.provider_result_json ? JSON.parse(row.provider_result_json) : null; } catch {}
       try { observation = row.provider_observation_json ? JSON.parse(row.provider_observation_json) : null; } catch {}
-      const state = ["succeeded", "failed", "cancelled"].includes(result?.state) ? result.state
+      const state = ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(result?.state) ? result.state
         : ["staging", "running", "cleanup_pending", "cancel_requested", "cancelled", "succeeded", "failed", "uncertain"]
           .includes(observation?.state) ? observation.state : "dispatching";
       const updatedAt = observation?.observed_at || row.created_at;
       return [{ run_id: row.run_id, state, created_at: row.created_at, updated_at: updatedAt,
-        finished_at: ["succeeded", "failed", "cancelled"].includes(state) ? updatedAt : null,
+        finished_at: ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(state) ? updatedAt : null,
         workload: plan.workload || "owner-selected-training", repository: row.repository, source_sha: row.source_sha,
         provider: plan.provider || "modal", execution_origin: plan.provider || "modal",
         result_available: Boolean(result), cleanup_state: row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
+        ...(state === "completed_gpu_unverified" ? { gpu_usage_evidence: "unverified" } : {}),
         ...(observation?.observed_at ? { observed_at: observation.observed_at } : {}) }];
     });
   } catch (error) {

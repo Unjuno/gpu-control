@@ -194,6 +194,34 @@ test("experiment_list includes owner-selected training and keeps success separat
   } finally { sqlite.close(); }
 });
 
+test("filtered training lists find older unverified GPU results before pagination", async () => {
+  const { sqlite, env } = sqliteListEnvironment();
+  try {
+    sqlite.prepare("INSERT INTO training_registrations VALUES (?,?,?,?)")
+      .run("registration", "test-owner", "sample-owner/model", sourceSha);
+    const insert = sqlite.prepare(`INSERT INTO training_plans
+      (id, owner_id, registration_id, dispatch_claimed_at, created_at, cleanup_confirmed_at,
+       provider_result_json, provider_observation_json, plan_json) VALUES (?,?,?,?,?,?,?,?,?)`);
+    const older = "1".repeat(32);
+    insert.run(older, "test-owner", "registration", 1, 10, 20,
+      JSON.stringify({ state: "completed_gpu_unverified", gpu_used: null }), null,
+      JSON.stringify({ provider: "kaggle", execution_kind: "owner_selected_python" }));
+    for (let index = 2; index <= 5; index++) {
+      insert.run(String(index).repeat(32), "test-owner", "registration", index, 10 + index, null,
+        null, JSON.stringify({ state: "running", observed_at: 20 + index }),
+        JSON.stringify({ provider: "modal", execution_kind: "owner_selected_python" }));
+    }
+    const result = await listExperiments(env, "test-owner", { state: "completed_gpu_unverified", provider: "kaggle", limit: 1 });
+    assert.equal(result.experiments.length, 1);
+    assert.equal(result.experiments[0].run_id, older);
+    assert.equal(result.experiments[0].state, "completed_gpu_unverified");
+    assert.equal(result.experiments[0].gpu_usage_evidence, "unverified");
+    assert.equal(result.experiments[0].cleanup_state, "confirmed");
+    assert.equal(result.page.has_more, false);
+    assert.deepEqual((await listExperiments(env, "other-owner", { state: "completed_gpu_unverified" })).experiments, []);
+  } finally { sqlite.close(); }
+});
+
 test("experiment_list reports pre-submit cancellation cleanup and terminal time", async () => {
   const env = readModelEnvironment();
   const plan = {
