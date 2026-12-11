@@ -464,6 +464,54 @@ def test_readiness_never_certifies_kernel_when_token_preflight_fails(monkeypatch
     assert state['personal_kernel_scopes_verified'] is False
 
 
+def test_ephemeral_readback_injects_only_the_short_lived_kaggle_token(monkeypatch):
+    import owner_kaggle_token_guard
+    seen=[]
+    monkeypatch.setenv('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED', 'true')
+    monkeypatch.setenv('KAGGLE_API_TOKEN', 'root-fixture')
+    monkeypatch.setattr(owner_kaggle_token_guard, 'mint_trusted_ephemeral_admin',
+        lambda root, account, ttl: seen.append(('mint', root, account, ttl)) or 'child-fixture')
+    monkeypatch.setattr(adapter.modal.Secret, 'from_dict',
+        lambda values: seen.append(('secret', values)) or 'temporary-secret')
+    class Worker:
+        def with_options(self, **kwargs):
+            seen.append(('options', kwargs))
+            return self
+        def remote(self, **kwargs):
+            seen.append(('remote', kwargs))
+            return {'state':'ok'}
+    monkeypatch.setattr(adapter, 'owner_kaggle_quota_worker', Worker())
+    assert adapter._isolated_owner_kaggle_readback(operation='quota', owner='unjunoorg') == {'state':'ok'}
+    assert seen[0] == ('mint','root-fixture','unjunoorg',180)
+    assert seen[1] == ('secret',{'KAGGLE_API_TOKEN':'child-fixture'})
+    assert seen[2] == ('options',{'secrets':['temporary-secret'],
+                                  'env':{'GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN':'true'}})
+    assert seen[3] == ('remote',{'operation':'quota','owner':'unjunoorg'})
+
+
+def test_ephemeral_readiness_requires_both_independent_token_checks(monkeypatch):
+    monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
+    monkeypatch.setenv('OWNER_KAGGLE_OUTPUT_READ_ENABLED', 'true')
+    monkeypatch.setenv('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED', 'true')
+    monkeypatch.setattr(adapter, '_owner_kaggle_upload_worker_ready', lambda: True)
+    monkeypatch.setattr(adapter, '_owner_kaggle_kernel_worker_ready', lambda: True)
+    monkeypatch.setattr(adapter, 'owner_kaggle_readback_worker', object())
+    for kernel_verified in (False, True):
+        def readback(**args):
+            if args['operation'] == 'kernel_token':
+                return {'state':'ok','personal_kernel_scopes_verified':False,
+                        'trusted_ephemeral_admin_verified':kernel_verified}
+            return {'state':'ok','remaining_seconds':320,'personal_namespace_verified':True,
+                    'personal_dataset_scopes_verified':False,'trusted_ephemeral_admin_verified':True}
+        monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', readback)
+        state = adapter._dispatch_owner_kaggle_readiness(
+            {'owner_kaggle_readiness':{'runtime_seconds':300}})['machine_state']['owner_kaggle_stage']
+        assert state['credential_mode'] == 'trusted_ephemeral_admin'
+        assert state['trusted_ephemeral_admin_verified'] is kernel_verified
+        assert state['personal_dataset_scopes_verified'] is False
+        assert state['personal_kernel_scopes_verified'] is False
+
+
 def test_kernel_scope_worker_only_accepts_its_fixed_operation(monkeypatch):
     seen=[]
     monkeypatch.setattr(adapter, '_run_owner_kaggle_readback_worker', lambda **kwargs: seen.append(kwargs) or {'state':'ok'})
@@ -633,6 +681,14 @@ def test_verifier_readiness_hydrates_only_the_exact_read_secret_and_fails_closed
     assert adapter._owner_kaggle_verifier_worker_ready() is False
 
 
+def test_verifier_ephemeral_mode_still_requires_sender_configuration(monkeypatch):
+    monkeypatch.setenv('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED', 'true')
+    monkeypatch.setattr(adapter, '_owner_kaggle_sender_configured', lambda _flag: False)
+    assert adapter._owner_kaggle_verifier_worker_ready() is False
+    monkeypatch.setattr(adapter, '_owner_kaggle_sender_configured', lambda _flag: True)
+    assert adapter._owner_kaggle_verifier_worker_ready() is True
+
+
 def test_ticket_launch_path_uses_only_dedicated_secret_and_exact_image(monkeypatch):
     import custom_training_sandbox
     args0 = request_args()
@@ -659,6 +715,48 @@ def test_ticket_launch_path_uses_only_dedicated_secret_and_exact_image(monkeypat
     assert seen[0] == ('gpu-control-kaggle-dataset-only', {'required_keys': ['KAGGLE_API_TOKEN']})
     assert seen[1]['kaggle_secret'] == 'dedicated' and seen[1]['image'] == plan['image_digest']
     assert 'adapter_auth_secret' not in seen[1] and 'provider_secret' not in seen[1]
+
+
+@pytest.mark.parametrize('mint_ok', [False, True])
+def test_dataset_ticket_uses_ephemeral_secret_or_fences_before_creation(monkeypatch, mint_ok):
+    import custom_training_sandbox
+    import owner_kaggle_token_guard
+    args0=request_args()
+    run,fp,plan=args0['run_id'],args0['plan_fingerprint'],args0['approved_plan']
+    plan.update(image_digest='im-12345678',dataset_upload_runtime_seconds=60,
+                paid_fallback_allowed=False,provider_max_cost_microusd=0)
+    desc={'resource':'unjunoorg/gc-source-'+run,'source_sha256':'d'*64,'wheelhouse_sha256':'e'*64}
+    digest=hashlib.sha256(canonical_json_bytes({'owner':'owner','run_id':run,'fingerprint':fp,
+        'operation':'kaggle_dataset_create','dataset_version':None,'descriptor':desc})).hexdigest()
+    now=int(time.time())
+    ticket={'owner':'owner','run_id':run,'fingerprint':fp,'binding_sha256':digest,
+        'dataset_id':desc['resource'],'source_sha256':desc['source_sha256'],
+        'wheelhouse_sha256':desc['wheelhouse_sha256'],'issued_at':now,'expires_at':now+30}
+    seen=[]
+    monkeypatch.setenv('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED','true')
+    monkeypatch.setenv('KAGGLE_API_TOKEN','root-fixture')
+    monkeypatch.setenv('MODAL_IMAGE_ID','im-12345678')
+    monkeypatch.setattr(adapter,'submission_store',type('Store',(),{'put':lambda *a,**k:True})())
+    monkeypatch.setattr(adapter,'_owner_kaggle_upload_worker_ready',lambda:True)
+    monkeypatch.setattr(adapter.modal.Image,'from_id',lambda _:'fixed-image')
+    def mint(root,account,ttl):
+        assert (root,account,ttl)==('root-fixture','unjunoorg',180)
+        if not mint_ok: raise ValueError('sensitive detail')
+        return 'child-fixture'
+    monkeypatch.setattr(owner_kaggle_token_guard,'mint_trusted_ephemeral_admin',mint)
+    monkeypatch.setattr(adapter.modal.Secret,'from_dict',lambda values:seen.append(('secret',values)) or 'ephemeral')
+    monkeypatch.setattr(custom_training_sandbox,'create_owner_kaggle_upload_sandbox',
+                        lambda *a,**kw:seen.append(('sandbox',kw)))
+    result=adapter._dispatch_owner_kaggle_dataset_ticket('owner',{'run_id':run,'plan_fingerprint':fp,
+        'approved_plan':plan,'kaggle_dataset_send_ticket':ticket})
+    if mint_ok:
+        assert result=={'state':'uncertain'}
+        assert seen[0]==('secret',{'KAGGLE_API_TOKEN':'child-fixture'})
+        assert seen[1][1]['kaggle_secret']=='ephemeral' and seen[1][1]['ephemeral_admin'] is True
+        assert 'root-fixture' not in repr(seen[1])
+    else:
+        assert result['state']=='precreate_blocked' and seen==[]
+        assert 'sensitive detail' not in repr(result)
 
 
 def test_verify_ticket_is_owner_bound_one_shot_and_uses_read_only_secret(monkeypatch):
@@ -735,7 +833,8 @@ def test_verify_ticket_is_owner_bound_one_shot_and_uses_read_only_secret(monkeyp
 
 def test_training_environment_passes_explicit_sender_flags_without_credentials(monkeypatch):
     flags=('OWNER_KAGGLE_SENDER_RELEASE_ENABLED','OWNER_KAGGLE_DATASET_SENDER_ENABLED',
-           'OWNER_KAGGLE_KERNEL_SENDER_ENABLED','OWNER_KAGGLE_VERIFY_SENDER_ENABLED')
+           'OWNER_KAGGLE_KERNEL_SENDER_ENABLED','OWNER_KAGGLE_VERIFY_SENDER_ENABLED',
+           'OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED')
     for flag in flags:monkeypatch.setenv(flag,'true')
     monkeypatch.setenv('KAGGLE_API_TOKEN','sensitive-fixture')
     result=adapter._training_environment()
@@ -743,6 +842,7 @@ def test_training_environment_passes_explicit_sender_flags_without_credentials(m
     assert result['OWNER_KAGGLE_VERIFY_SENDER_ENABLED']=='true'
     assert result['OWNER_KAGGLE_DATASET_SENDER_ENABLED']=='true'
     assert result['OWNER_KAGGLE_KERNEL_SENDER_ENABLED']=='true'
+    assert result['OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED']=='true'
     assert 'KAGGLE_API_TOKEN' not in result
     for flag in flags: monkeypatch.delenv(flag)
     assert not any(flag in adapter._training_environment() for flag in flags)

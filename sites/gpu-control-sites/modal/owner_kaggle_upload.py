@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 
 from owner_kaggle_input import copy_mounted_wheelhouse, read_mounted_source_bundle
-from owner_kaggle_metadata import OWNER_KAGGLE_RECOVERY_MAX_BYTES, make_owner_dataset_metadata
+from owner_kaggle_metadata import OWNER_KAGGLE_RECOVERY_MAX_BYTES, OWNER_KAGGLE_SOURCE_BUNDLE, make_owner_dataset_metadata
 
 
 def upload_owner_dataset(*, owner, run_id, fingerprint, source_sha256, wheelhouse_sha256, stage,
@@ -74,7 +74,7 @@ def upload_owner_dataset(*, owner, run_id, fingerprint, source_sha256, wheelhous
                 # recovery transfer cap. The snapshot contains verified files.
                 if len(source) + sum(path.stat().st_size for path in upload.iterdir()) > OWNER_KAGGLE_RECOVERY_MAX_BYTES:
                     raise ValueError('dataset_recovery_limit_exceeded')
-                (upload / 'source.zip').write_bytes(source)
+                (upload / OWNER_KAGGLE_SOURCE_BUNDLE).write_bytes(source)
                 (upload / 'dataset-metadata.json').write_text(json.dumps(metadata, sort_keys=True), encoding='utf-8')
                 attempted = True
                 result = runner(('kaggle', 'datasets', 'create', '-p', str(upload)))

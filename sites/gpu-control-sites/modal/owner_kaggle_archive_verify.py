@@ -12,7 +12,8 @@ import time
 import zipfile
 
 from custom_training_dependencies import MAX_PACKAGES, MAX_WHEELHOUSE_BYTES
-from owner_kaggle_metadata import make_owner_dataset_metadata
+from owner_kaggle_metadata import (make_owner_dataset_metadata, OWNER_KAGGLE_SOURCE_BUNDLE,
+                                   OWNER_KAGGLE_LEGACY_SOURCE_BUNDLE)
 from owner_source_bundle import MAX_ARCHIVE_BYTES
 
 MAX_DATASET_ZIP_BYTES = MAX_WHEELHOUSE_BYTES + MAX_ARCHIVE_BYTES + 16 * 1024 * 1024
@@ -36,9 +37,11 @@ def verify_dataset_archive(path, *, source_sha256, wheelhouse_sha256, deadline):
         with zipfile.ZipFile(stream) as archive:
             entries = archive.infolist()
             names = [entry.filename for entry in entries]
+            source_names = set(names) & {OWNER_KAGGLE_SOURCE_BUNDLE, OWNER_KAGGLE_LEGACY_SOURCE_BUNDLE}
             if (not 1 <= len(entries) <= MAX_PACKAGES + 1 or len(names) != len(set(names)) or
-                    names.count('source.zip') != 1):
+                    len(source_names) != 1):
                 raise ValueError('invalid_dataset_archive')
+            source_name = source_names.pop()
             total_wheels, wheel_hashes, source_hash = 0, [], None
             for entry in entries:
                 _check_deadline(deadline)
@@ -46,9 +49,9 @@ def verify_dataset_archive(path, *, source_sha256, wheelhouse_sha256, deadline):
                 mode = entry.external_attr >> 16
                 if (entry.is_dir() or stat.S_IFMT(mode) not in (0, stat.S_IFREG) or
                         entry.flag_bits & 1 or
-                        (name != 'source.zip' and re.fullmatch(r'[A-Za-z0-9_.+-]{1,251}\.whl', name) is None)):
+                        (name != source_name and re.fullmatch(r'[A-Za-z0-9_.+-]{1,251}\.whl', name) is None)):
                     raise ValueError('invalid_dataset_archive')
-                limit = MAX_ARCHIVE_BYTES if name == 'source.zip' else MAX_WHEELHOUSE_BYTES - total_wheels
+                limit = MAX_ARCHIVE_BYTES if name == source_name else MAX_WHEELHOUSE_BYTES - total_wheels
                 if not 1 <= entry.file_size <= limit:
                     raise ValueError('invalid_dataset_archive')
                 digest, size = hashlib.sha256(), 0
@@ -61,7 +64,7 @@ def verify_dataset_archive(path, *, source_sha256, wheelhouse_sha256, deadline):
                         digest.update(chunk)
                 if size != entry.file_size:
                     raise ValueError('invalid_dataset_archive')
-                if name == 'source.zip':
+                if name == source_name:
                     source_hash = digest.hexdigest()
                 else:
                     total_wheels += size

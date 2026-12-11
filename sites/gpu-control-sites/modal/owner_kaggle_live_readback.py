@@ -9,7 +9,8 @@ import contextlib
 import os
 from pathlib import Path
 
-from owner_kaggle_metadata import OWNER_KAGGLE_RECOVERY_MAX_BYTES, make_owner_dataset_metadata, make_owner_kaggle_metadata
+from owner_kaggle_metadata import (OWNER_KAGGLE_RECOVERY_MAX_BYTES, OWNER_KAGGLE_SOURCE_BUNDLE,
+    OWNER_KAGGLE_LEGACY_SOURCE_BUNDLE, make_owner_dataset_metadata, make_owner_kaggle_metadata)
 from provider_runtime.kaggle_bridge import _status_payload
 
 
@@ -174,10 +175,12 @@ def verify_dataset_streamed(api, *, owner, run_id, version, source_sha256, wheel
                 for item in files:
                     name, url, size = getattr(item, 'name', None), getattr(item, 'url', None), getattr(item, 'total_bytes', None)
                     if (not isinstance(name, str) or name in entries or
-                            (name != 'source.zip' and re.fullmatch(r'[A-Za-z0-9_.+-]{1,251}\.whl', name) is None) or
+                            (name not in {OWNER_KAGGLE_SOURCE_BUNDLE, OWNER_KAGGLE_LEGACY_SOURCE_BUNDLE} and
+                             re.fullmatch(r'[A-Za-z0-9_.+-]{1,251}\.whl', name) is None) or
                             not isinstance(url, str) or (url != '' and not _safe_download_url(url)) or
                             type(size) is not int or size < 1 or
-                            size > (MAX_ARCHIVE_BYTES if name == 'source.zip' else MAX_WHEELHOUSE_BYTES)):
+                            size > (MAX_ARCHIVE_BYTES if name in {OWNER_KAGGLE_SOURCE_BUNDLE,
+                                OWNER_KAGGLE_LEGACY_SOURCE_BUNDLE} else MAX_WHEELHOUSE_BYTES)):
                         raise ValueError('invalid_dataset_listing')
                     entries[name] = (url, size)
                 if not next_token:
@@ -190,12 +193,14 @@ def verify_dataset_streamed(api, *, owner, run_id, version, source_sha256, wheel
                 raise ValueError('invalid_dataset_listing')
     except Exception:
         raise ValueError('dataset_listing_failed') from None
-    if 'source.zip' not in entries or not 1 <= len(entries) <= MAX_PACKAGES + 1:
+    source_names = set(entries) & {OWNER_KAGGLE_SOURCE_BUNDLE, OWNER_KAGGLE_LEGACY_SOURCE_BUNDLE}
+    if len(source_names) != 1 or not 1 <= len(entries) <= MAX_PACKAGES + 1:
         raise ValueError('invalid_dataset_listing')
-    wheel_bytes = sum(size for name, (_, size) in entries.items() if name != 'source.zip')
+    source_name = source_names.pop()
+    wheel_bytes = sum(size for name, (_, size) in entries.items() if name != source_name)
     # Bound control-plane transfer independently of the training wheel limit.
     if (not 0 <= wheel_bytes <= MAX_WHEELHOUSE_BYTES or
-            wheel_bytes + entries['source.zip'][1] > max_total_bytes):
+            wheel_bytes + entries[source_name][1] > max_total_bytes):
         raise ValueError('invalid_dataset_listing')
     session = None
     if fetch is None:
@@ -238,8 +243,8 @@ def verify_dataset_streamed(api, *, owner, run_id, version, source_sha256, wheel
     finally:
         if session is not None:
             session.close()
-    combined = hashlib.sha256('\n'.join(sorted(value for name, value in hashes.items() if name != 'source.zip')).encode('ascii')).hexdigest()
-    if hashes['source.zip'] != source_sha256 or combined != wheelhouse_sha256:
+    combined = hashlib.sha256('\n'.join(sorted(value for name, value in hashes.items() if name != source_name)).encode('ascii')).hexdigest()
+    if hashes[source_name] != source_sha256 or combined != wheelhouse_sha256:
         raise ValueError('dataset_content_mismatch')
     check_time()
     check_identity()

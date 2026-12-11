@@ -146,7 +146,8 @@ def test_pinned_sdk_sends_exact_kernel_version_to_provider(monkeypatch, tmp_path
                         ('dataset', 'example', 'gc-source-' + RUN, 2)]
 
 
-def test_streamed_dataset_verifies_large_file_without_disk_and_rejects_changed_or_external_url(monkeypatch):
+@pytest.mark.parametrize('source_name',['source.zip','source.gcbundle'])
+def test_streamed_dataset_verifies_large_file_without_disk_and_rejects_changed_or_external_url(monkeypatch,source_name):
     import hashlib
     import time
     from contextlib import nullcontext
@@ -155,7 +156,7 @@ def test_streamed_dataset_verifies_large_file_without_disk_and_rejects_changed_o
     wheel = b'w' * (4 * 1024 * 1024)
     source_hash = hashlib.sha256(source).hexdigest()
     wheel_hash = hashlib.sha256(hashlib.sha256(wheel).hexdigest().encode('ascii')).hexdigest()
-    files = [SimpleNamespace(name='source.zip', url='https://storage.googleapis.com/example/source', total_bytes=len(source)),
+    files = [SimpleNamespace(name=source_name, url='https://storage.googleapis.com/example/source', total_bytes=len(source)),
              SimpleNamespace(name='example-1-py3-none-any.whl', url='https://storage.googleapis.com/example/wheel', total_bytes=len(wheel))]
     result = SimpleNamespace(dataset_files=files, next_page_token='', error_message='')
     api = SimpleNamespace(build_kaggle_client=lambda: nullcontext(SimpleNamespace(datasets=SimpleNamespace(
@@ -209,7 +210,7 @@ def test_streamed_dataset_verifies_large_file_without_disk_and_rejects_changed_o
     assert verify_dataset_streamed(api, owner='example', run_id=run_id, version=1,
         source_sha256=source_hash, wheelhouse_sha256=wheel_hash, deadline=time.monotonic() + 10,
         verify_private=identity, fetch=fetch, resolve_url=resolve)['state'] == 'verified'
-    assert resolved == [('example/gc-source-' + run_id, 1, 'source.zip')]
+    assert resolved == [('example/gc-source-' + run_id, 1, source_name)]
     assert all('headers' not in call and 'auth' not in call for call in calls)
     # A declared provider-runtime-only plan can have no downloaded wheels.
     original_files = result.dataset_files

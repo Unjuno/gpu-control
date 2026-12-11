@@ -32,6 +32,18 @@ def test_hashes_downloaded_source_and_wheels(tmp_path):
         verify_dataset_archive(path, **{**digests(), 'source_sha256': '0' * 64})
 
 
+def test_hashes_non_archive_extension_and_rejects_both_source_names(tmp_path):
+    path=tmp_path/'dataset.zip'
+    with zipfile.ZipFile(path,'w') as archive:
+        archive.writestr('source.gcbundle',b'source')
+        archive.writestr('fixture-1.0-py3-none-any.whl',b'wheel')
+    assert verify_dataset_archive(path,**digests())['wheelhouse_packages']==1
+    with zipfile.ZipFile(path,'a') as archive:
+        archive.writestr('source.zip',b'source')
+    with pytest.raises(ValueError,match='invalid_dataset_archive'):
+        verify_dataset_archive(path,**digests())
+
+
 def test_hashes_source_only_dataset_with_empty_wheelhouse(tmp_path):
     path = tmp_path / 'dataset.zip'
     with zipfile.ZipFile(path, 'w') as archive:

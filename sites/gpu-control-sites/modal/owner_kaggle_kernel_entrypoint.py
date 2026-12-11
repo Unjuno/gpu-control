@@ -30,7 +30,7 @@ def _safe_api_url(url):
 
 
 def push_once(*, owner, run_id, accelerator, runtime_seconds, runner_sha256, dataset_version, stage, token,
-              client_factory=None, deadline=None):
+              client_factory=None, deadline=None, allow_trusted_ephemeral_admin=False):
     import requests
     from kagglesdk.kaggle_client import KaggleClient
     from kagglesdk.kaggle_env import KaggleEnv
@@ -73,7 +73,8 @@ def push_once(*, owner, run_id, accelerator, runtime_seconds, runner_sha256, dat
                 raise ValueError('kernel_push_failed')
             return response
         session.send = guarded_send
-        require_owner_kaggle_write_token(client, owner, token, required_scopes=KERNEL_WRITE_SCOPES)
+        require_owner_kaggle_write_token(client, owner, token, required_scopes=KERNEL_WRITE_SCOPES,
+            allow_trusted_ephemeral_admin=allow_trusted_ephemeral_admin)
         kernels = client.kernels.kernels_api_client
         listing = ApiListKernelsRequest()
         listing.user, listing.search, listing.page_size = owner, metadata['id'].split('/')[1], 100
@@ -102,7 +103,8 @@ def main():
             push_once(owner=os.environ.get('GPU_CONTROL_KAGGLE_ACCOUNT'), run_id=os.environ.get('GPU_CONTROL_RUN_ID'),
                 accelerator=os.environ.get('GPU_CONTROL_ACCELERATOR'), runtime_seconds=int(os.environ.get('GPU_CONTROL_RUNTIME_SECONDS', '0')),
                 runner_sha256=os.environ.get('GPU_CONTROL_RUNNER_SHA256'), dataset_version=int(os.environ.get('GPU_CONTROL_DATASET_VERSION', '0')),
-                stage='/kernel', token=os.environ.get('KAGGLE_API_TOKEN'))
+                stage='/kernel', token=os.environ.get('KAGGLE_API_TOKEN'),
+                allow_trusted_ephemeral_admin=os.environ.get('GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN') == 'true')
     except BaseException:
         pass
     print(json.dumps({'state': 'uncertain'}, separators=(',', ':')))

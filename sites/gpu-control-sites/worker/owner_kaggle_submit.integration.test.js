@@ -521,6 +521,30 @@ test('owner Kaggle submission reserves CPU budget once and forwards only the app
   } finally {f.close();}
 });
 
+test('Kaggle broad temporary role requires explicit matching isolation evidence', async()=>{
+  for (const mode of ['allowed', 'site-disabled', 'unverified', 'wrong-mode']) {
+    const f=await fixture(), calls=[];
+    try {
+      f.env.OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED = mode === 'site-disabled' ? 'false' : 'true';
+      Object.assign(f.readiness, {personal_dataset_scopes_verified:false, personal_kernel_scopes_verified:false,
+        credential_mode:mode === 'wrong-mode' ? 'other' : 'trusted_ephemeral_admin',
+        trusted_ephemeral_admin_verified:mode !== 'unverified'});
+      const result=await submitTrainingPlan(f.env,f.owner,args(f),async (_env,_owner,tool)=>{
+        calls.push(tool);
+        return tool === 'experiment_capabilities' ? {machine_state:{owner_kaggle_stage:f.readiness}} : {state:'staging'};
+      },()=>true,async()=>null);
+      if (mode === 'allowed') {
+        assert.equal(result.machine_state.state,'staging');
+        assert.deepEqual(calls,['experiment_capabilities','training_submit']);
+      } else {
+        assert.equal(result.blocking_reason,'OWNER_KAGGLE_READINESS_UNAVAILABLE',mode);
+        assert.deepEqual(calls,['experiment_capabilities']);
+        assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+      }
+    } finally { f.close(); }
+  }
+});
+
 test('prepared Kaggle plan can reach one bound staging dispatch after preflight', async()=>{
   const f=await fixture(), calls=[];
   try {

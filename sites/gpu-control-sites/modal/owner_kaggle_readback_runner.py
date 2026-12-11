@@ -220,6 +220,8 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                      '--offset', str(offset), '--max-bytes', str(max_bytes)]
     env = {'PATH': '/usr/local/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8', 'TZ': 'UTC', 'PYTHONDONTWRITEBYTECODE': '1',
            'KAGGLE_API_TOKEN': token}
+    if os.environ.get('GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN') == 'true':
+        env['GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN'] = 'true'
     with tempfile.TemporaryDirectory(prefix='gpu-control-readback-', dir=trusted_root) as temporary:
         env['HOME'] = env['TMPDIR'] = temporary
         # File-backed stdout avoids a deadlocked pipe. The outer filesystem
@@ -277,17 +279,26 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                 except (ValueError, UnicodeDecodeError):
                     return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
                 if operation == 'quota':
-                    if (not isinstance(value, dict) or set(value) != {'state', 'remaining_seconds', 'personal_namespace_verified', 'personal_dataset_scopes_verified'} or
+                    expected = {'state', 'remaining_seconds', 'personal_namespace_verified', 'personal_dataset_scopes_verified'}
+                    if (not isinstance(value, dict) or set(value) not in (expected, expected | {'trusted_ephemeral_admin_verified'}) or
                             value['state'] != 'ok' or type(value['remaining_seconds']) is not int or
                             type(value['personal_namespace_verified']) is not bool or
                             type(value['personal_dataset_scopes_verified']) is not bool or
+                            ('trusted_ephemeral_admin_verified' in value and
+                             (os.environ.get('GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN') != 'true' or
+                              type(value['trusted_ephemeral_admin_verified']) is not bool or
+                              value['trusted_ephemeral_admin_verified'] and not value['personal_namespace_verified'])) or
                             (value['personal_dataset_scopes_verified'] and not value['personal_namespace_verified']) or
                             not 0 <= value['remaining_seconds'] <= 315360000):
                         return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
                     return value
                 if operation == 'kernel_token':
-                    if (not isinstance(value, dict) or set(value) != {'state', 'personal_kernel_scopes_verified'} or
-                            value['state'] != 'ok' or type(value['personal_kernel_scopes_verified']) is not bool):
+                    expected = {'state', 'personal_kernel_scopes_verified'}
+                    if (not isinstance(value, dict) or set(value) not in (expected, expected | {'trusted_ephemeral_admin_verified'}) or
+                            value['state'] != 'ok' or type(value['personal_kernel_scopes_verified']) is not bool or
+                            ('trusted_ephemeral_admin_verified' in value and
+                             (os.environ.get('GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN') != 'true' or
+                              type(value['trusted_ephemeral_admin_verified']) is not bool))):
                         return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
                     return value
                 if operation == 'status':

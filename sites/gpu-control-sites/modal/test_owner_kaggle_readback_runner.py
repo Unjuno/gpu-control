@@ -32,6 +32,19 @@ def test_kernel_token_worker_accepts_only_bounded_boolean_result(tmp_path, monke
         assert (result == value) is valid
 
 
+def test_ephemeral_readiness_is_only_accepted_for_opted_in_worker(tmp_path, monkeypatch):
+    entrypoint=tmp_path/'scope.py'
+    value={'state':'ok','personal_kernel_scopes_verified':False,'trusted_ephemeral_admin_verified':True}
+    entrypoint.write_text(f'import json\nprint(json.dumps({value!r}))\n')
+    monkeypatch.setenv('KAGGLE_API_TOKEN','fixture-token')
+    monkeypatch.setattr('owner_kaggle_readback_runner._ENTRYPOINT',entrypoint)
+    monkeypatch.delenv('GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN',raising=False)
+    result=readback_owner_kaggle(operation='kernel_token',owner='example',trusted_root=tmp_path,timeout_seconds=12)
+    assert result['reason']=='PROVIDER_READBACK_FAILED'
+    monkeypatch.setenv('GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN','true')
+    assert readback_owner_kaggle(operation='kernel_token',owner='example',trusted_root=tmp_path,timeout_seconds=12)==value
+
+
 def test_only_kaggle_token_is_inherited_and_temp_is_removed(tmp_path, monkeypatch):
     entrypoint = tmp_path / 'entry.py'
     result = {'state': 'submitted', 'kernel_id': 'example/gc-run-' + RUN, 'version': 1,

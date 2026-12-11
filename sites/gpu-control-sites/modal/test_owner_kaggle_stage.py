@@ -362,9 +362,15 @@ def test_upload_sandbox_uses_fixed_budget_read_only_input_and_only_dedicated_sec
     assert opts['timeout'] == 60 and opts['cpu'] == (1, 1) and opts['memory'] == (1024, 1024)
     assert opts['volumes']['/dataset'] == {'sub_path': f'/{run}-kaggle/dataset', 'read_only': True}
     assert opts['secrets'] == ['dedicated-secret']
-    assert opts['outbound_domain_allowlist'] == ['api.kaggle.com', 'storage.googleapis.com']
+    assert opts['outbound_domain_allowlist'] == ['api.kaggle.com', 'storage.googleapis.com', 'www.googleapis.com']
     assert opts['env']['GPU_CONTROL_DATASET_MAX_BYTES'] == str(64 * 1024**2)
     assert not any('TOKEN' in key for key in opts['env'])
+    assert 'GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN' not in opts['env']
+    create_owner_kaggle_upload_sandbox(plan, ticket, app='app', image='fixed-image', source_volume=Volume(),
+        create=lambda *args, **kwargs: calls.append((args, kwargs)), kaggle_secret='temporary-secret',
+        ephemeral_admin=True)
+    assert calls[-1][1]['secrets'] == ['temporary-secret']
+    assert calls[-1][1]['env']['GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN'] == 'true'
     create_owner_kaggle_upload_sandbox({**plan, 'dataset_source_wheel_bytes_limit': 1024**3}, ticket,
         app='app', image='fixed-image', source_volume=Volume(),
         create=lambda *args, **kwargs: calls.append((args, kwargs)), kaggle_secret='dedicated-secret')
@@ -408,3 +414,8 @@ def test_kernel_sandbox_is_fixed_isolated_and_scoped_to_run():
     assert opts['volumes']['/kernel']=={'sub_path':f'/{run}-kaggle/kernel','read_only':True}
     assert opts['secrets']==['dedicated'] and opts['outbound_domain_allowlist']==['api.kaggle.com']
     assert not any('TOKEN' in key for key in opts['env'])
+    assert 'GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN' not in opts['env']
+    create_owner_kaggle_kernel_sandbox(plan,ticket,app='app',image='fixed',source_volume=Volume(),
+        create=lambda *args,**kw: calls.append((args,kw)),kaggle_secret='temporary',ephemeral_admin=True)
+    assert calls[-1][1]['secrets'] == ['temporary']
+    assert calls[-1][1]['env']['GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN'] == 'true'

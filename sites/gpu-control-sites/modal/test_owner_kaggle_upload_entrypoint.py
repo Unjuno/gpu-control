@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 import requests
 
-from owner_kaggle_upload_entrypoint import main, submit_once
+from owner_kaggle_upload_entrypoint import main, submit_once, _safe_upload_url
 from owner_kaggle_token_guard import DATASET_WRITE_SCOPES
 
 
@@ -73,6 +73,7 @@ def test_one_shot_private_upload_never_forwards_token_to_blob(tmp_path):
         session_factory=lambda: FakeUploadSession(calls, 200))
     assert result == {'state': 'uncertain'}
     assert len([x for x in calls if x[0] == 'blob']) == 2
+    assert {x[1] for x in calls if x[0] == 'blob'} == {'source.gcbundle','pkg-1-py3-none-any.whl'}
     assert len([x for x in calls if x[0] == 'put']) == 2
     assert [x for x in calls if x[0] == 'create'] == [('create','owner','gc-source-' + 'a' * 32,True,2)]
     for call in (x for x in calls if x[0] == 'put'):
@@ -80,6 +81,32 @@ def test_one_shot_private_upload_never_forwards_token_to_blob(tmp_path):
         assert 'Authorization' not in call[5] and 'test-private-token' not in repr(call)
     for call in (x for x in calls if x[0] == 'api'):
         assert call[3]['allow_redirects'] is False and call[3]['proxies'] == {} and 'timeout' in call[3]
+
+
+@pytest.mark.parametrize('allowed', [False, True])
+def test_temporary_admin_role_is_used_only_by_opted_in_control_sender(tmp_path, allowed):
+    root, source, wheel = setup_stage(tmp_path)
+    calls = []
+    class AdminClient(FakeClient):
+        def __init__(self):
+            super().__init__(calls, 'https://storage.googleapis.com/bucket/object?sig=fixture')
+            def introspect(_request):
+                self.http._session.send(requests.Request('POST',
+                    'https://api.kaggle.com/v1/security.OAuthService/IntrospectToken').prepare())
+                return SimpleNamespace(active=True, username='owner', exp=int(time.time())+60,
+                                       scope='resources.admin:*')
+            self.security = SimpleNamespace(oauth_client=SimpleNamespace(introspect_token=introspect))
+    arguments=dict(owner='owner', run_id='a'*32, source_sha256=source, wheelhouse_sha256=wheel,
+        dataset_root=root, token='child-fixture', client_factory=lambda _: AdminClient(),
+        session_factory=lambda: FakeUploadSession(calls, 200), allow_trusted_ephemeral_admin=allowed)
+    if allowed:
+        assert submit_once(**arguments) == {'state':'uncertain'}
+        assert len([x for x in calls if x[0] == 'create']) == 1
+        assert all('child-fixture' not in repr(call) for call in calls if call[0] == 'put')
+    else:
+        with pytest.raises(ValueError, match='kaggle_write_identity_unverified'):
+            submit_once(**arguments)
+        assert not any(x[0] in {'blob','create','put'} for x in calls)
 
 
 def test_plan_byte_limit_is_checked_before_any_provider_call(tmp_path):
@@ -106,6 +133,19 @@ def test_uploads_source_only_for_provider_runtime_packages(tmp_path):
         session_factory=lambda: FakeUploadSession(calls, 200))
     assert result == {'state': 'uncertain'}
     assert [x for x in calls if x[0] == 'create'] == [('create', 'owner', 'gc-source-' + 'a' * 32, True, 1)]
+
+
+def test_google_resumable_upload_url_requires_exact_storage_endpoint():
+    base='https://www.googleapis.com/upload/storage/v1/b/kaggle-fixture/o'
+    assert _safe_upload_url(base+'?uploadType=resumable&upload_id=fixture')
+    assert _safe_upload_url('https://storage.googleapis.com/bucket/object?signature=fixture')
+    for url in (base,base+'?upload_id=',base+'?upload_id=one&upload_id=two',
+                'https://www.googleapis.com/calendar/v3/calendars?upload_id=fixture',
+                'https://www.googleapis.com/upload/storage/v1/b/kaggle-fixture/../other/o?upload_id=fixture',
+                'https://www.googleapis.com.evil.example/upload/storage/v1/b/kaggle-fixture/o?upload_id=fixture',
+                'http://www.googleapis.com/upload/storage/v1/b/kaggle-fixture/o?upload_id=fixture',
+                base+'?upload_id=fixture#fragment'):
+        assert not _safe_upload_url(url)
 
 
 @pytest.mark.parametrize('url,status', [('https://other.example/upload', 200), ('https://storage.googleapis.com/b/o', 503)])

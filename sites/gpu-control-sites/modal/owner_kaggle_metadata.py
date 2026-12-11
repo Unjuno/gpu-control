@@ -7,6 +7,10 @@ import re
 
 # Shared upload eligibility and read-only recovery transfer ceiling.
 OWNER_KAGGLE_RECOVERY_MAX_BYTES = 64 * 1024 * 1024
+# Kaggle expands uploaded .zip files when creating a Dataset. Keep the exact
+# archive bytes under a non-archive extension for new provider uploads.
+OWNER_KAGGLE_SOURCE_BUNDLE = 'source.gcbundle'
+OWNER_KAGGLE_LEGACY_SOURCE_BUNDLE = 'source.zip'
 
 
 def _validate_identity(owner, run_id):

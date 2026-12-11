@@ -132,6 +132,17 @@ def test_reads_exact_mounted_archive_only_if_digest_matches(tmp_path):
         read_mounted_source_bundle(tmp_path, '0' * 64)
 
 
+def test_reads_new_provider_bundle_and_rejects_ambiguous_legacy_copy(tmp_path):
+    data=b'private-snapshot'
+    (tmp_path/'source.gcbundle').write_bytes(data)
+    assert read_mounted_source_bundle(tmp_path,hashlib.sha256(data).hexdigest())==data
+    (tmp_path/'source.zip').write_bytes(data)
+    with pytest.raises(ValueError,match='invalid_source_bundle'):
+        read_mounted_source_bundle(tmp_path,hashlib.sha256(data).hexdigest())
+    with pytest.raises(ValueError,match='invalid_wheelhouse'):
+        copy_mounted_wheelhouse(tmp_path,hashlib.sha256(b'').hexdigest(),tmp_path/'wheels')
+
+
 def test_refuses_symlink_and_nonregular_input(tmp_path):
     (tmp_path / 'other').write_bytes(b'private')
     (tmp_path / 'source.zip').symlink_to('other')

@@ -37,6 +37,27 @@ def test_real_sdk_kernel_push_is_single_private_bounded_and_no_redirect(tmp_path
     assert all(kwargs['allow_redirects'] is False and kwargs['proxies'] == {} for _, kwargs in calls)
 
 
+@pytest.mark.parametrize('allowed', [False, True])
+def test_temporary_admin_role_requires_explicit_isolated_sender_mode(tmp_path, monkeypatch, allowed):
+    calls=[]
+    def send(session, request, **_kwargs):
+        calls.append(request.url)
+        response=requests.Response(); response.status_code=200; response.request=request
+        response._content_consumed=True; response.headers['Content-Type']='application/json'
+        response._content=(json.dumps({'active':True,'username':'example','exp':int(time.time())+60,
+                                       'scope':'resources.admin:*'}).encode()
+                           if request.url.endswith('/IntrospectToken') else b'{}')
+        return response
+    monkeypatch.setattr(requests.Session,'send',send)
+    if allowed:
+        assert push_once(**inputs(tmp_path), allow_trusted_ephemeral_admin=True) == {'state':'uncertain'}
+        assert calls[-1].endswith('/SaveKernel')
+    else:
+        with pytest.raises(ValueError, match='kaggle_write_identity_unverified'):
+            push_once(**inputs(tmp_path))
+        assert len(calls) == 1 and calls[0].endswith('/IntrospectToken')
+
+
 def test_existing_slug_or_http_failure_never_pushes_or_retries(tmp_path, monkeypatch):
     for status, existing in [(200, True), (503, False)]:
         folder = tmp_path / str(status); folder.mkdir()

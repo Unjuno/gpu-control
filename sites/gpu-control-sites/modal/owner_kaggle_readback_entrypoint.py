@@ -8,6 +8,7 @@ import argparse
 import contextlib
 from datetime import timedelta
 import json
+import os
 import re
 import resource
 import signal
@@ -24,7 +25,31 @@ from owner_kaggle_live_readback import _DiscardOutput, download_exact_dataset, o
 from owner_kaggle_metadata import make_owner_dataset_metadata, make_owner_kaggle_metadata
 from owner_kaggle_output_readback import read_owner_kaggle_output_streamed
 from owner_kaggle_provider import verify_private_dataset
-from owner_kaggle_token_guard import DATASET_WRITE_SCOPES, KERNEL_WRITE_SCOPES, active_personal_token
+from owner_kaggle_token_guard import (DATASET_WRITE_SCOPES, KERNEL_WRITE_SCOPES, active_personal_token,
+                                     is_trusted_ephemeral_admin)
+
+
+def _personal_ephemeral_admin(api, owner):
+    """Recognize the broad temporary role only inside a fixed trusted worker."""
+    try:
+        from kagglesdk.security.types.oauth_service import IntrospectTokenRequest
+        config = api.config_values
+        if (api._authenticated is not True or config.get('auth_method') != 'ACCESS_TOKEN' or
+                config.get('username') != owner or not isinstance(config.get('token'), str)):
+            return False
+        request = IntrospectTokenRequest()
+        request.token = config['token']
+        with api.build_kaggle_client() as client:
+            response = client.security.oauth_client.introspect_token(request)
+        return is_trusted_ephemeral_admin(response, owner)
+    except Exception:
+        return False
+
+
+def _authorized_readback_token(api, owner):
+    return (_read_only_personal_scopes(api, owner) or
+            os.environ.get('GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN') == 'true' and
+            _personal_ephemeral_admin(api, owner))
 
 
 def _authorized_personal_scopes(api, owner, required=DATASET_WRITE_SCOPES):
@@ -110,8 +135,11 @@ def validate_readback_args(args):
 def run_readback(api, args):
     validate_readback_args(args)
     if args.operation == 'kernel_token':
-        return {'state': 'ok', 'personal_kernel_scopes_verified':
-                _authorized_personal_scopes(api, args.owner, KERNEL_WRITE_SCOPES)}
+        result = {'state': 'ok', 'personal_kernel_scopes_verified':
+                  _authorized_personal_scopes(api, args.owner, KERNEL_WRITE_SCOPES)}
+        if os.environ.get('GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN') == 'true':
+            result['trusted_ephemeral_admin_verified'] = _personal_ephemeral_admin(api, args.owner)
+        return result
     if args.operation == 'quota':
         # The official SDK reports the authenticated user's GPU allowance,
         # which is not a guarantee of notebook capacity or organization access.
@@ -129,9 +157,12 @@ def run_readback(api, args):
         personal_match = (getattr(api, '_authenticated', False) is True and isinstance(config, dict) and
             config.get('auth_method') == 'ACCESS_TOKEN' and
             isinstance(config.get('username'), str) and config['username'] == args.owner)
-        return {'state': 'ok', 'remaining_seconds': max(0, int(total_seconds - used_seconds)),
+        result = {'state': 'ok', 'remaining_seconds': max(0, int(total_seconds - used_seconds)),
                 'personal_namespace_verified': personal_match,
                 'personal_dataset_scopes_verified': bool(personal_match and _authorized_personal_scopes(api, args.owner))}
+        if os.environ.get('GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN') == 'true':
+            result['trusted_ephemeral_admin_verified'] = bool(personal_match and _personal_ephemeral_admin(api, args.owner))
+        return result
     with tempfile.TemporaryDirectory(prefix='gpu-control-kaggle-readback-') as directory:
         if args.operation in {'dataset', 'dataset_discover'}:
             if args.operation == 'dataset_discover':
@@ -262,7 +293,7 @@ def main(argv=None, *, api_factory=None, apply_limits=None):
         else:
             api = api_factory()
         with contextlib.redirect_stdout(_DiscardOutput()), contextlib.redirect_stderr(_DiscardOutput()):
-            if args.operation not in {'quota', 'kernel_token'} and not _read_only_personal_scopes(api, args.owner):
+            if args.operation not in {'quota', 'kernel_token'} and not _authorized_readback_token(api, args.owner):
                 raise ValueError('read_only_scope_unverified')
             result = run_readback(api, args)
         output = json.dumps(result, sort_keys=True, separators=(',', ':'), allow_nan=False)

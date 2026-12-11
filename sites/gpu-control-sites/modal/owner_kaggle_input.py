@@ -21,7 +21,8 @@ from custom_training_dependencies import (MAX_PACKAGES, MAX_WHEELHOUSE_BYTES, va
 from custom_training_job import (artifacts_manifest, checkpoint_manifest,
                                  install_locked_dependencies, metrics_manifest)
 from custom_training_plan import validate_custom_command, validate_output_paths
-from owner_kaggle_metadata import make_owner_dataset_metadata
+from owner_kaggle_metadata import (make_owner_dataset_metadata, OWNER_KAGGLE_SOURCE_BUNDLE,
+                                   OWNER_KAGGLE_LEGACY_SOURCE_BUNDLE)
 
 
 def _normalize_declared_checkpoint(output_dir, outputs):
@@ -167,7 +168,10 @@ def read_mounted_source_bundle(dataset_root, expected_sha256, *, deadline=None):
     check_deadline(deadline)
     if not isinstance(expected_sha256, str) or re.fullmatch(r'[a-f0-9]{64}', expected_sha256) is None:
         raise ValueError('invalid_source_digest')
-    path = Path(dataset_root) / 'source.zip'
+    names = set(os.listdir(dataset_root)) & {OWNER_KAGGLE_SOURCE_BUNDLE, OWNER_KAGGLE_LEGACY_SOURCE_BUNDLE}
+    if len(names) != 1:
+        raise ValueError('invalid_source_bundle')
+    path = Path(dataset_root) / names.pop()
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, 'rb') as stream:
         info = os.fstat(stream.fileno())
@@ -205,7 +209,11 @@ def copy_mounted_wheelhouse(dataset_root, expected_sha256, destination, *, deadl
     created = completed = False
     try:
         names = sorted(os.listdir(root_fd))
-        wheels = [name for name in names if name not in {'source.zip', 'dataset-metadata.json'}]
+        sources = set(names) & {OWNER_KAGGLE_SOURCE_BUNDLE, OWNER_KAGGLE_LEGACY_SOURCE_BUNDLE}
+        if len(sources) > 1:
+            raise ValueError('invalid_wheelhouse')
+        wheels = [name for name in names if name not in {
+            OWNER_KAGGLE_SOURCE_BUNDLE, OWNER_KAGGLE_LEGACY_SOURCE_BUNDLE, 'dataset-metadata.json'}]
         if not 0 <= len(wheels) <= MAX_PACKAGES:
             raise ValueError('invalid_wheelhouse')
         target.mkdir(mode=0o700, parents=False, exist_ok=False)

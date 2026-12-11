@@ -7,13 +7,14 @@ this process never retries or claims that a dataset is ready or private.
 import contextlib
 import json
 import os
+import re
 import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from owner_kaggle_input import copy_mounted_wheelhouse, read_mounted_source_bundle
-from owner_kaggle_metadata import OWNER_KAGGLE_RECOVERY_MAX_BYTES, make_owner_dataset_metadata
+from owner_kaggle_metadata import OWNER_KAGGLE_RECOVERY_MAX_BYTES, OWNER_KAGGLE_SOURCE_BUNDLE, make_owner_dataset_metadata
 from owner_kaggle_output_readback import _safe_download_url
 from owner_kaggle_live_readback import _DiscardOutput
 from owner_kaggle_token_guard import DATASET_WRITE_SCOPES, require_owner_kaggle_write_token
@@ -31,8 +32,27 @@ def _safe_api_url(url):
         return False
 
 
+def _safe_upload_url(url):
+    """Accept the provider's fixed Google Storage upload endpoints only."""
+    if _safe_download_url(url):
+        return True
+    if not isinstance(url, str) or len(url) > 8192 or any(ch.isspace() for ch in url):
+        return False
+    try:
+        parsed = urlsplit(url)
+        query = parse_qs(parsed.query, keep_blank_values=True)
+        upload_ids = query.get('upload_id', [])
+        return (parsed.scheme == 'https' and parsed.hostname == 'www.googleapis.com' and
+            parsed.port in (None, 443) and not parsed.username and not parsed.password and not parsed.fragment and
+            re.fullmatch(r'/upload/storage/v1/b/[a-z0-9][a-z0-9._-]{1,221}/o', parsed.path) is not None and
+            len(upload_ids) == 1 and bool(upload_ids[0]))
+    except (TypeError, ValueError):
+        return False
+
+
 def submit_once(*, owner, run_id, source_sha256, wheelhouse_sha256, dataset_root, token,
-                client_factory=None, session_factory=None, deadline=None, max_dataset_bytes=None, runtime_seconds=60):
+                client_factory=None, session_factory=None, deadline=None, max_dataset_bytes=None, runtime_seconds=60,
+                allow_trusted_ephemeral_admin=False):
     """Upload verified staged bytes once; any exception means unknown outcome."""
     import requests
     from kagglesdk.blobs.types.blob_api_service import ApiBlobType, ApiStartBlobUploadRequest
@@ -66,7 +86,7 @@ def submit_once(*, owner, run_id, source_sha256, wheelhouse_sha256, dataset_root
         paths = sorted(snapshot.iterdir())
         if len(source) + sum(p.stat().st_size for p in paths) > max_dataset_bytes:
             raise ValueError('dataset_recovery_limit_exceeded')
-        source_path = snapshot / 'source.zip'
+        source_path = snapshot / OWNER_KAGGLE_SOURCE_BUNDLE
         source_path.write_bytes(source)
         paths.append(source_path)
         factory = client_factory or (lambda secret: KaggleClient(env=KaggleEnv.PROD, api_token=secret, verbose=False))
@@ -87,7 +107,8 @@ def submit_once(*, owner, run_id, source_sha256, wheelhouse_sha256, dataset_root
                     raise ValueError('upload_failed')
                 return response
             session.send = guarded_send
-            require_owner_kaggle_write_token(client, owner, token, required_scopes=DATASET_WRITE_SCOPES)
+            require_owner_kaggle_write_token(client, owner, token, required_scopes=DATASET_WRITE_SCOPES,
+                allow_trusted_ephemeral_admin=allow_trusted_ephemeral_admin)
             upload_session = (session_factory or requests.Session)()
             upload_session.trust_env = False
             upload_session.auth = None
@@ -103,7 +124,7 @@ def submit_once(*, owner, run_id, source_sha256, wheelhouse_sha256, dataset_root
                     request.content_length = path.stat().st_size
                     request.last_modified_epoch_seconds = int(path.stat().st_mtime)
                     blob = client.blobs.blob_api_client.start_blob_upload(request)
-                    if not isinstance(blob.token, str) or not blob.token or len(blob.token) > 8192 or not _safe_download_url(blob.create_url):
+                    if not isinstance(blob.token, str) or not blob.token or len(blob.token) > 8192 or not _safe_upload_url(blob.create_url):
                         raise ValueError('invalid_blob_response')
                     with path.open('rb') as stream:
                         response = upload_session.put(blob.create_url, data=stream,
@@ -135,7 +156,8 @@ def main():
                 source_sha256=os.environ.get('GPU_CONTROL_SOURCE_SHA256'), wheelhouse_sha256=os.environ.get('GPU_CONTROL_WHEELHOUSE_SHA256'),
                 dataset_root='/dataset', token=os.environ.get('KAGGLE_API_TOKEN'),
                 max_dataset_bytes=int(os.environ.get('GPU_CONTROL_DATASET_MAX_BYTES', str(OWNER_KAGGLE_RECOVERY_MAX_BYTES))),
-                runtime_seconds=int(os.environ.get('GPU_CONTROL_UPLOAD_RUNTIME_SECONDS', '60')))
+                runtime_seconds=int(os.environ.get('GPU_CONTROL_UPLOAD_RUNTIME_SECONDS', '60')),
+                allow_trusted_ephemeral_admin=os.environ.get('GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN') == 'true')
     except BaseException:
         pass
     print(json.dumps({'state': 'uncertain'}, separators=(',', ':')))

@@ -942,21 +942,24 @@ owner_kaggle_readback_worker = None
 owner_kaggle_quota_worker = None
 owner_kaggle_kernel_scope_worker = None
 if os.environ.get('OWNER_KAGGLE_ISOLATED_READBACK_ENABLED') == 'true':
+    _readback_ephemeral_admin = os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true'
+    def _readback_secrets(name):
+        return [] if _readback_ephemeral_admin else [modal.Secret.from_name(name, required_keys=['KAGGLE_API_TOKEN'])]
     owner_kaggle_readback_worker = app.function(
         image=adapter_image,
-        secrets=[modal.Secret.from_name('gpu-control-kaggle-read-only', required_keys=['KAGGLE_API_TOKEN'])],
+        secrets=_readback_secrets('gpu-control-kaggle-read-only'),
         timeout=20, cpu=1, memory=1024, max_containers=2, retries=0,
         single_use_containers=True, restrict_modal_access=True,
     )(_run_owner_kaggle_read_only_worker)
     owner_kaggle_quota_worker = app.function(
         image=adapter_image,
-        secrets=[modal.Secret.from_name('gpu-control-kaggle-dataset-only', required_keys=['KAGGLE_API_TOKEN'])],
+        secrets=_readback_secrets('gpu-control-kaggle-dataset-only'),
         timeout=20, cpu=1, memory=1024, max_containers=2, retries=0,
         single_use_containers=True, restrict_modal_access=True,
     )(_run_owner_kaggle_quota_worker)
     owner_kaggle_kernel_scope_worker = app.function(
         image=adapter_image,
-        secrets=[modal.Secret.from_name('gpu-control-kaggle-kernel-only', required_keys=['KAGGLE_API_TOKEN'])],
+        secrets=_readback_secrets('gpu-control-kaggle-kernel-only'),
         timeout=20, cpu=1, memory=1024, max_containers=2, retries=0,
         single_use_containers=True, restrict_modal_access=True,
     )(_run_owner_kaggle_kernel_scope_worker)
@@ -968,6 +971,11 @@ def _isolated_owner_kaggle_readback(**options):
               owner_kaggle_readback_worker)
     if worker is None:
         raise RuntimeError('isolated_readback_unavailable')
+    if os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true':
+        # with_options replaces the function's secrets. The root credential and
+        # other provider keys do not enter the single-use readback container.
+        secret = _owner_kaggle_control_secret('gpu-control-kaggle-read-only', 180)
+        worker = worker.with_options(secrets=[secret], env={'GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN':'true'})
     return worker.remote(**options)
 
 
@@ -1100,10 +1108,14 @@ def _dispatch_owner_kaggle_dataset_ticket(owner, arguments):
     ready = (_owner_kaggle_upload_worker_ready() and re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) is not None
              and plan.get('image_digest') == image_id)
     image = secret = None
+    ephemeral_admin = os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true'
     if ready:
         try:
             image = modal.Image.from_id(image_id)
-            secret = modal.Secret.from_name('gpu-control-kaggle-dataset-only', required_keys=['KAGGLE_API_TOKEN'])
+            upload_seconds = plan.get('dataset_upload_runtime_seconds')
+            if type(upload_seconds) is not int or upload_seconds not in (60, 300):
+                raise ValueError('invalid_upload_runtime')
+            secret = _owner_kaggle_control_secret('gpu-control-kaggle-dataset-only', upload_seconds + 120)
             ready = image is not None and secret is not None
         except Exception:
             ready = False
@@ -1112,10 +1124,11 @@ def _dispatch_owner_kaggle_dataset_ticket(owner, arguments):
     if blocked is not None:
         return blocked
     from custom_training_sandbox import create_owner_kaggle_upload_sandbox
-    # This Secret is a separate operator-provisioned credential; the multi-
-    # provider worker Secret and adapter authentication key never enter it.
+    # Only a dedicated scoped credential or an ephemeral control credential
+    # enters this fixed worker; the root and other provider secrets stay out.
     sandbox = create_owner_kaggle_upload_sandbox(plan, ticket, app=app, image=image,
-        source_volume=custom_source_volume, create=modal.Sandbox.create, kaggle_secret=secret)
+        source_volume=custom_source_volume, create=modal.Sandbox.create, kaggle_secret=secret,
+        ephemeral_admin=ephemeral_admin)
     sandbox_id = getattr(sandbox, 'object_id', None)
     # Creating a sandbox is not evidence of upload or cleanup.
     return {'state': 'uncertain', **({'sandbox_id': sandbox_id} if isinstance(sandbox_id, str) and
@@ -1160,10 +1173,14 @@ def _dispatch_owner_kaggle_verify_ticket(owner, arguments):
     ready = (_owner_kaggle_sender_configured('OWNER_KAGGLE_VERIFY_SENDER_ENABLED') and
              re.fullmatch(r'im-[A-Za-z0-9]{8,128}',image_id) is not None and plan.get('image_digest') == image_id)
     image = secret = None
+    ephemeral_admin = os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true'
     if ready:
         try:
             image = modal.Image.from_id(image_id)
-            secret = modal.Secret.from_name('gpu-control-kaggle-read-only',required_keys=['KAGGLE_API_TOKEN'])
+            seconds = plan.get('dataset_verification_runtime_seconds')
+            if type(seconds) is not int or not 30 <= seconds <= 600:
+                raise ValueError('invalid_verify_runtime')
+            secret = _owner_kaggle_control_secret('gpu-control-kaggle-read-only', max(60, seconds + 120))
             ready = image is not None and secret is not None
         except Exception:
             ready = False
@@ -1178,7 +1195,7 @@ def _dispatch_owner_kaggle_verify_ticket(owner, arguments):
                 'fingerprint':t['fingerprint'],'operation':'kaggle_dataset_verify','binding_sha256':t['binding_sha256']}
     from custom_training_sandbox import create_owner_kaggle_verify_sandbox
     sandbox = create_owner_kaggle_verify_sandbox(plan,t,app=app,image=image,create=modal.Sandbox.create,
-                                                   kaggle_read_secret=secret)
+                                                   kaggle_read_secret=secret,ephemeral_admin=ephemeral_admin)
     sandbox_id = getattr(sandbox,'object_id',None)
     return {'state':'uncertain', **({'sandbox_id':sandbox_id} if isinstance(sandbox_id,str) and
         re.fullmatch(r'sb-[A-Za-z0-9]{8,128}',sandbox_id) else {})}
@@ -1287,10 +1304,11 @@ def _dispatch_owner_kaggle_kernel_ticket(owner, arguments):
     ready = (_owner_kaggle_kernel_worker_ready() and re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) is not None
              and plan.get('image_digest') == image_id)
     image = secret = None
+    ephemeral_admin = os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true'
     if ready:
         try:
             image = modal.Image.from_id(image_id)
-            secret = modal.Secret.from_name('gpu-control-kaggle-kernel-only', required_keys=['KAGGLE_API_TOKEN'])
+            secret = _owner_kaggle_control_secret('gpu-control-kaggle-kernel-only', 180)
             ready = image is not None and secret is not None
         except Exception:
             ready = False
@@ -1299,10 +1317,24 @@ def _dispatch_owner_kaggle_kernel_ticket(owner, arguments):
         return blocked
     from custom_training_sandbox import create_owner_kaggle_kernel_sandbox
     sandbox = create_owner_kaggle_kernel_sandbox(plan, t, app=app, image=image,
-        source_volume=custom_source_volume, create=modal.Sandbox.create, kaggle_secret=secret)
+        source_volume=custom_source_volume, create=modal.Sandbox.create, kaggle_secret=secret,
+        ephemeral_admin=ephemeral_admin)
     sandbox_id = getattr(sandbox, 'object_id', None)
     return {'state': 'uncertain', **({'sandbox_id': sandbox_id} if isinstance(sandbox_id, str) and
         re.fullmatch(r'sb-[A-Za-z0-9]{8,128}', sandbox_id) else {})}
+
+
+def _owner_kaggle_control_secret(named_secret, ttl_seconds):
+    """Create a short-lived, broad role only for fixed control-plane workers.
+
+    This role is not resource-scoped and must never be provided to a Kaggle
+    notebook or owner code. The normal path retains separately scoped secrets.
+    """
+    if os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') != 'true':
+        return modal.Secret.from_name(named_secret, required_keys=['KAGGLE_API_TOKEN'])
+    from owner_kaggle_token_guard import mint_trusted_ephemeral_admin
+    child = mint_trusted_ephemeral_admin(os.environ.get('KAGGLE_API_TOKEN', ''), KAGGLE_ACCOUNT, ttl_seconds)
+    return modal.Secret.from_dict({'KAGGLE_API_TOKEN': child})
 
 
 def _owner_kaggle_kernel_worker_ready():
@@ -1331,6 +1363,10 @@ def _owner_kaggle_verifier_worker_ready():
     # assert the required key exists, without reading or exposing its value.
     if not _owner_kaggle_sender_configured('OWNER_KAGGLE_VERIFY_SENDER_ENABLED'):
         return False
+    if os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true':
+        # Configuration evidence only; the API process independently mints
+        # and verifies the role before any verifier Sandbox is created.
+        return callable(getattr(modal.Secret, 'from_dict', None))
     try:
         secret = modal.Secret.from_name('gpu-control-kaggle-read-only',required_keys=['KAGGLE_API_TOKEN'])
         secret.hydrate()
@@ -1347,6 +1383,7 @@ def _dispatch_owner_kaggle_readiness(arguments):
             not 1 <= arguments['owner_kaggle_readiness']['runtime_seconds'] <= 3000):
         raise ValueError('invalid_kaggle_readiness')
     remaining, personal_namespace_verified, personal_dataset_scopes_verified, personal_kernel_scopes_verified = None, False, False, False
+    trusted_ephemeral_admin_verified = False
     dataset_ready = _owner_kaggle_upload_worker_ready()
     kernel_ready = _owner_kaggle_kernel_worker_ready()
     output_ready = (os.environ.get('OWNER_KAGGLE_OUTPUT_READ_ENABLED') == 'true'
@@ -1367,17 +1404,23 @@ def _dispatch_owner_kaggle_readiness(arguments):
                 personal_dataset_scopes_verified = personal_namespace_verified and quota.get('personal_dataset_scopes_verified') is True
                 personal_kernel_scopes_verified = (kernel.get('state') == 'ok' and
                     kernel.get('personal_kernel_scopes_verified') is True)
+                trusted_ephemeral_admin_verified = (os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true' and
+                    personal_namespace_verified and quota.get('trusted_ephemeral_admin_verified') is True and
+                    kernel.get('state') == 'ok' and kernel.get('trusted_ephemeral_admin_verified') is True)
         except Exception:
             pass
     return {'schema_version': 2, 'status': 'ok', 'human_summary': 'Kaggle GPU利用枠の確認結果です。' if remaining is not None else 'Kaggle GPU利用枠を確認できません。',
         'machine_state': {'owner_kaggle_stage': {
             'admission_enabled': os.environ.get('OWNER_KAGGLE_ADMISSION_ENABLED') == 'true',
             'account': KAGGLE_ACCOUNT,
-            # Only explicit wildcard permissions and an exact personal
-            # username match are accepted; organizations remain unsupported.
+            # The personal namespace must match even when an explicitly
+            # configured ephemeral control credential is used.
             'personal_namespace_verified': personal_namespace_verified,
             'personal_dataset_scopes_verified': personal_dataset_scopes_verified,
             'personal_kernel_scopes_verified': personal_kernel_scopes_verified,
+            'trusted_ephemeral_admin_verified': trusted_ephemeral_admin_verified,
+            'credential_mode': ('trusted_ephemeral_admin' if
+                os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true' else 'separate_scopes'),
             # Configuration/readiness evidence only, not proof of live provider access.
             'dataset_sender_ready': dataset_ready,
             'kernel_sender_ready': kernel_ready,
@@ -1556,6 +1599,7 @@ def _training_environment():
         "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
         "OWNER_TRAINING_MONTHLY_MICROUSD",
         "OWNER_TRAINING_ADMISSION_ENABLED", "OWNER_KAGGLE_ADMISSION_ENABLED", "OWNER_KAGGLE_ISOLATED_READBACK_ENABLED",
+        "OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED",
         "OWNER_KAGGLE_SENDER_RELEASE_ENABLED", "OWNER_KAGGLE_VERIFY_SENDER_ENABLED",
         "OWNER_KAGGLE_DATASET_SENDER_ENABLED", "OWNER_KAGGLE_KERNEL_SENDER_ENABLED",
         "OWNER_KAGGLE_PAGE_READ_ENABLED",

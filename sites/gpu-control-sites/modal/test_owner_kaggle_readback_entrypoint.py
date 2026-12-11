@@ -36,6 +36,28 @@ def test_read_only_token_rejects_write_scope_and_wrong_identity():
     assert _read_only_personal_scopes(api, 'example') is False
 
 
+def test_readback_accepts_broad_temporary_token_only_when_worker_is_opted_in(monkeypatch):
+    import time
+    from owner_kaggle_readback_entrypoint import _authorized_readback_token, _read_only_personal_scopes
+    response=SimpleNamespace(active=True,username='example',exp=int(time.time())+60,scope='resources.admin:*')
+    client=SimpleNamespace(security=SimpleNamespace(oauth_client=SimpleNamespace(introspect_token=lambda _:response)))
+    class Context:
+        def __enter__(self): return client
+        def __exit__(self,*_): pass
+    api=SimpleNamespace(_authenticated=True,
+        config_values={'auth_method':'ACCESS_TOKEN','username':'example','token':'child-fixture'},
+        build_kaggle_client=Context)
+    monkeypatch.delenv('GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN',raising=False)
+    assert not _authorized_readback_token(api,'example')
+    monkeypatch.setenv('GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN','true')
+    assert _authorized_readback_token(api,'example')
+    assert not _read_only_personal_scopes(api,'example')
+    for scope,exp in [('resources.admin:123',int(time.time())+60),('resources.admin:*',int(time.time())+1000),
+                      ('resources.admin:*',int(time.time())-1)]:
+        response.scope,response.exp=scope,exp
+        assert not _authorized_readback_token(api,'example')
+
+
 def test_active_scoped_personal_token_without_expiration_is_accepted():
     import time
     from contextlib import nullcontext
