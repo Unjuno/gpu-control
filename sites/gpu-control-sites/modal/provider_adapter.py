@@ -24,7 +24,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from canonical_json import canonical_json_bytes
 from custom_training_tool_args import uses_custom_training_lane
-from owner_kaggle_adapter_readback import bounded_chunk_scratch, validate_kaggle_chunk_request, validate_kaggle_status_request, validate_kaggle_dataset_recovery_request
+from owner_kaggle_adapter_readback import bounded_chunk_scratch, validate_kaggle_chunk_request, validate_kaggle_status_request, validate_kaggle_output_request, validate_kaggle_dataset_recovery_request
 from owner_kaggle_readback_runner import readback_owner_kaggle
 from provider_image_manifest import ignore_provider_image_path, provider_source_root
 
@@ -941,6 +941,16 @@ def _dispatch_owner_kaggle_status(owner, arguments):
     return result
 
 
+def _dispatch_owner_kaggle_output(owner, arguments):
+    options = validate_kaggle_output_request(owner, arguments, account=KAGGLE_ACCOUNT)
+    if os.environ.get('OWNER_KAGGLE_OUTPUT_READ_ENABLED') != 'true':
+        raise RuntimeError('output_read_disabled')
+    result = _isolated_owner_kaggle_readback(**options)
+    if result.get('state') not in {'completed_gpu_unverified', 'failed'}:
+        raise RuntimeError('owner_kaggle_readback_failed')
+    return result
+
+
 def _dispatch_owner_kaggle_dataset_recovery(owner, arguments):
     options = validate_kaggle_dataset_recovery_request(owner, arguments, account=KAGGLE_ACCOUNT)
     result = _isolated_owner_kaggle_readback(**options)
@@ -1171,6 +1181,9 @@ async def invoke(tool: str, request: Request):
             elif (verified_tool == 'training_status' and isinstance(approved_plan, dict) and
                     approved_plan.get('provider') == 'kaggle' and 'kaggle_status_receipt' in arguments):
                 result = await asyncio.to_thread(_dispatch_owner_kaggle_status, owner, arguments)
+            elif (verified_tool == 'training_status' and isinstance(approved_plan, dict) and
+                    approved_plan.get('provider') == 'kaggle' and 'kaggle_output_receipt' in arguments):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_output, owner, arguments)
             elif (verified_tool in {'training_checkpoint', 'training_artifact'} and
                     isinstance(approved_plan, dict) and approved_plan.get('provider') == 'kaggle'):
                 result = await asyncio.to_thread(_dispatch_owner_kaggle_chunk, owner, verified_tool, arguments)
@@ -1248,6 +1261,7 @@ def _training_environment():
         "OWNER_TRAINING_MONTHLY_MICROUSD",
         "OWNER_TRAINING_ADMISSION_ENABLED", "OWNER_KAGGLE_ADMISSION_ENABLED", "OWNER_KAGGLE_ISOLATED_READBACK_ENABLED",
         "OWNER_KAGGLE_PAGE_READ_ENABLED",
+        "OWNER_KAGGLE_OUTPUT_READ_ENABLED",
     ) if key in os.environ}
 
 

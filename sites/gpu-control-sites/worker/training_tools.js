@@ -8,7 +8,7 @@ import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, 
   resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";
 import { inspectTrainingSource } from "./training_inspection.js";
 import { recordCancelledStageAdmission } from "./cancelled_stage_proof.js";
-import { readOwnerKaggleChunk, readOwnerKaggleStatus, reserveOwnerKaggleStatus } from "./owner_kaggle_receipt.js";
+import { readOwnerKaggleChunk, readOwnerKaggleStatus, readOwnerKaggleOutput, reserveOwnerKaggleStatus } from "./owner_kaggle_receipt.js";
 import { recordOwnerKaggleStageRejection } from "./owner_kaggle_rejection.js";
 import { restoreOwnerProviderOperation, reconcileOwnerProviderOperation, dispatchOwnerProviderOperation, ownerProviderBindingDigest } from "./owner_provider_dispatch.js";
 import { recordOwnerKaggleSandboxIntent, recordOwnerKaggleSandboxObservation } from "./owner_provider_claims.js";
@@ -179,6 +179,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     let stageObservation = false;
     let datasetObservation = false;
     let kagglePhaseDetermined = false;
+    let kaggleOutputAttempted = false;
     if (approvedPlan.provider === 'kaggle' && approvedPlan.execution_kind === 'owner_selected_python') {
       try {
         const now = Math.floor(Date.now() / 1000);
@@ -189,9 +190,17 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           .bind(args.run_id, owner, local.machine_state.plan_fingerprint).first();
         kagglePhaseDetermined = true;
         if (kernel) {
-          remote = await readOwnerKaggleStatus(env.DB, owner, args.run_id, now,
-            (receipt) => delegate(env, owner, 'training_status', { run_id: args.run_id,
-              plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan, kaggle_status_receipt: receipt }));
+          if (kernel.state === 'completed' && local.machine_state.state === 'cleanup_pending' &&
+              env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true') {
+            kaggleOutputAttempted = true;
+            remote = await readOwnerKaggleOutput(env.DB, owner, args.run_id, now,
+              (receipt) => delegate(env, owner, 'training_status', { run_id: args.run_id,
+                plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan, kaggle_output_receipt: receipt }));
+          } else {
+            remote = await readOwnerKaggleStatus(env.DB, owner, args.run_id, now,
+              (receipt) => delegate(env, owner, 'training_status', { run_id: args.run_id,
+                plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan, kaggle_status_receipt: receipt }));
+          }
           if (kernel.state === 'sending') {
             const saved = await restoreOwnerProviderOperation(env.DB, owner, args.run_id,
               local.machine_state.plan_fingerprint, 'kaggle_kernel_push', now);
@@ -335,6 +344,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           human_summary: '保存済みの状態です。投入段階を確認できず、今回は更新していません。',
           machine_state: { ...local.machine_state, cleanup_state: 'unknown' },
           next_allowed_actions: ['training_status'], blocking_reason: 'SUBMISSION_OUTCOME_UNCONFIRMED' };
+        if (kaggleOutputAttempted) return { ...local,
+          human_summary: 'Kaggleの終了は確認しましたが、結果を取得できません。現在の結果読取は合計64 MiB・読取12秒が上限です。同じrunを再確認できます。',
+          machine_state: { ...local.machine_state, cleanup_state:'unknown' },
+          next_allowed_actions:['training_status'], blocking_reason:'PROVIDER_RESULT_UNAVAILABLE' };
         remote = { state: 'uncertain' };
       }
     } else {
@@ -353,6 +366,14 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         next_allowed_actions: ["training_status"],
         blocking_reason: adapterOutcomeUnknown ? "SUBMISSION_OUTCOME_UNCONFIRMED" : null };
     }
+    if ((adapterOutcomeUnknown || ["staging", "running", "cleanup_pending"].includes(remote?.state)) &&
+        local.machine_state.state === "failed" && approvedPlan.provider === 'kaggle' &&
+        approvedPlan.execution_kind === 'owner_selected_python') {
+      return { ...local, human_summary: '実験は失敗しました。cleanupの確認を続けます。',
+        machine_state: { ...local.machine_state, cleanup_state:'unknown' },
+        next_allowed_actions:['training_status'],
+        blocking_reason: adapterOutcomeUnknown ? 'SUBMISSION_OUTCOME_UNCONFIRMED' : null };
+    }
     let state = adapterOutcomeUnknown ? (knownTerminal ? local.machine_state.state
       : local.machine_state.cancel_requested_at !== null && approvedPlan.provider !== 'kaggle'
         ? "cancel_requested" : "uncertain") : remote?.state;
@@ -365,7 +386,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
     }
     const observedAt = Math.floor(Date.now() / 1000);
-    if (!await persistTrainingProviderObservation(env.DB, owner, args.run_id,
+    // The terminal result is the durable authority for an output read. Keep
+    // the previous cleanup_pending observation until that result is saved;
+    // otherwise a failed result write can strand the run in a terminal state.
+    if (!kaggleOutputAttempted && !await persistTrainingProviderObservation(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint, { state, observed_at: observedAt },
       { requireNoKaggleKernelClaim: stageObservation, requireNoKaggleKernelOnly: datasetObservation })) {
       if (stageObservation || datasetObservation) {
@@ -408,7 +432,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       cleanup: cleanupConfirmed ? "confirmed" : "unknown" } : null;
     if (persistedResult && !await persistTrainingTerminalResult(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint, persistedResult, observedAt) &&
-        (cleanupConfirmed || state === "completed_gpu_unverified")) {
+        (cleanupConfirmed || state === "completed_gpu_unverified" || kaggleOutputAttempted)) {
       throw new Error("TRAINING_CLEANUP_PERSIST_FAILED");
     }
     const { legacy_cleanup_evidence: _internalEvidence, cancelled_stage_attestation: _stageAttestation,

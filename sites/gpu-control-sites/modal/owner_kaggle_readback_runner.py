@@ -130,7 +130,7 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                           source_sha256=None, wheelhouse_sha256=None,
                           runner_sha256=None, accelerator=None, artifact_paths=None,
                           descriptor=None, offset=None, max_bytes=None, timeout_seconds=None):
-    if timeout_seconds is not None and (operation not in ('chunk', 'page', 'status', 'quota', 'dataset_discover') or type(timeout_seconds) is not int or
+    if timeout_seconds is not None and (operation not in ('chunk', 'page', 'output', 'status', 'quota', 'dataset_discover') or type(timeout_seconds) is not int or
                                         not 1 <= timeout_seconds <= 15):
         raise ValueError('invalid_readback')
     timeout = _TIMEOUT if timeout_seconds is None else timeout_seconds

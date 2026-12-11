@@ -102,6 +102,24 @@ def validate_kaggle_status_request(owner, args, *, account):
             'runner_sha256': receipt['runner_sha256'], 'accelerator': receipt['accelerator']}
 
 
+def validate_kaggle_output_request(owner, args, *, account):
+    if (not isinstance(args, dict) or set(args) != {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_output_receipt'} or
+            not isinstance(args['kaggle_output_receipt'], dict)):
+        raise ValueError('invalid_kaggle_receipt')
+    receipt = args['kaggle_output_receipt']
+    if set(receipt) != {'owner', 'run_id', 'fingerprint', 'commit', 'account', 'version', 'accelerator',
+                       'runner_sha256', 'artifact_paths'}:
+        raise ValueError('invalid_kaggle_receipt')
+    status_receipt = {key:value for key,value in receipt.items() if key != 'artifact_paths'}
+    status_args = {key:value for key,value in args.items() if key != 'kaggle_output_receipt'}
+    status_args['kaggle_status_receipt'] = status_receipt
+    options = validate_kaggle_status_request(owner, status_args, account=account)
+    manifest = args['approved_plan'].get('manifest')
+    if not isinstance(manifest, dict) or receipt['artifact_paths'] != validate_output_paths(manifest.get('outputs')):
+        raise ValueError('invalid_kaggle_receipt')
+    return {**options, 'operation': 'output', 'artifact_paths': receipt['artifact_paths']}
+
+
 def validate_kaggle_dataset_recovery_request(owner, args, *, account):
     if not isinstance(args, dict) or set(args) != {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_dataset_receipt'}:
         raise ValueError('invalid_kaggle_receipt')

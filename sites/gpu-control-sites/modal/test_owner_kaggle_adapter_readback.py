@@ -86,6 +86,47 @@ def test_status_receipt_is_bound_to_owner_plan_account_and_version():
         validate_kaggle_status_request('owner', args, account='UnjunoOrg')
 
 
+def test_output_receipt_is_bound_and_disabled_by_default(monkeypatch):
+    from owner_kaggle_adapter_readback import validate_kaggle_output_request
+    args = request_args()
+    receipt = {key:value for key,value in args['kaggle_receipt'].items() if key != 'descriptor'}
+    args = {key:value for key,value in args.items() if key not in ('kaggle_receipt','offset','max_bytes')}
+    args['kaggle_output_receipt'] = receipt
+    assert validate_kaggle_output_request('owner', args, account='UnjunoOrg')['operation'] == 'output'
+    with pytest.raises(ValueError):
+        validate_kaggle_output_request('other', args, account='UnjunoOrg')
+    receipt['artifact_paths'] = ['artifacts/other.txt']
+    with pytest.raises(ValueError):
+        validate_kaggle_output_request('owner', args, account='UnjunoOrg')
+    receipt['artifact_paths'] = ['artifacts/report.txt']
+    monkeypatch.delenv('OWNER_KAGGLE_OUTPUT_READ_ENABLED', raising=False)
+    monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', lambda **_: pytest.fail('must not read'))
+    with pytest.raises(RuntimeError, match='output_read_disabled'):
+        adapter._dispatch_owner_kaggle_output('owner', args)
+
+
+def test_signed_output_request_reaches_only_bound_read_only_worker(monkeypatch):
+    args = request_args()
+    receipt = {key:value for key,value in args['kaggle_receipt'].items() if key != 'descriptor'}
+    args = {key:value for key,value in args.items() if key not in ('kaggle_receipt','offset','max_bytes')}
+    args['kaggle_output_receipt'] = receipt
+    key, now = b'x' * 32, int(time.time())
+    raw = canonical_json_bytes({'version':1,'key_id':'test-key','owner':'owner','tool':'training_status',
+        'arguments':args,'nonce':'9'*32,'issued_at':now,'expires_at':now+60})
+    monkeypatch.setattr(adapter, '_auth_key', lambda:('test-key',key))
+    monkeypatch.setattr(adapter, 'nonce_store', type('Store',(),{'put':lambda *a,**kw:True})())
+    monkeypatch.setenv('OWNER_KAGGLE_OUTPUT_READ_ENABLED','true')
+    seen=[]
+    monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', lambda **kw:seen.append(kw) or {'state':'completed_gpu_unverified'})
+    async def receive(): return {'type':'http.request','body':raw,'more_body':False}
+    signature=hmac.new(key,raw,hashlib.sha256).hexdigest()
+    request=Request({'type':'http','method':'POST','path':'/internal/sites/v1/tools/training_status',
+        'headers':[(b'x-gpu-control-sites-signature',signature.encode())]},receive)
+    assert asyncio.run(adapter.invoke('training_status',request))['state'] == 'completed_gpu_unverified'
+    assert seen[0]['operation'] == 'output' and seen[0]['run_id'] == args['run_id']
+    assert seen[0]['artifact_paths'] == ['artifacts/report.txt']
+
+
 @pytest.mark.parametrize('part,field,value', [
     ('receipt', 'run_id', 'f' * 32), ('receipt', 'fingerprint', 'f' * 64),
     ('receipt', 'commit', 'f' * 40), ('receipt', 'account', 'other'),

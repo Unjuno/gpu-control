@@ -20,14 +20,15 @@ _MAX_TOTAL = 1024**3 + 512 * 1024**2 + 65536 + 8192
 
 
 def read_owner_kaggle_output_streamed(api, *, owner, run_id, version, artifact_paths, destination,
-                                      observe_exact, fetch=None):
+                                      observe_exact, fetch=None, max_total_bytes=_MAX_TOTAL):
     """Verify output hashes in one pass while keeping only small JSON on disk.
 
     Caller still enforces a hard wall deadline and resource isolation. Output
     hashes verify bytes read here; they do not establish GPU usage or cleanup.
     """
     ref = make_owner_kaggle_metadata(owner, run_id, 'NvidiaTeslaT4')['id']
-    if type(version) is not int or version != 1 or not isinstance(artifact_paths, list):
+    if (type(version) is not int or version != 1 or not isinstance(artifact_paths, list) or
+            type(max_total_bytes) is not int or not 1 <= max_total_bytes <= _MAX_TOTAL):
         raise ValueError('invalid_output_binding')
     validate_output_paths(['metrics.json', 'checkpoint/checkpoint.pt', *artifact_paths])
     root = Path(destination)
@@ -61,7 +62,7 @@ def read_owner_kaggle_output_streamed(api, *, owner, run_id, version, artifact_p
                 raise ValueError('output_download_failed')
             declared = response.headers.get('Content-Length')
             if declared is not None and (not declared.isascii() or not declared.isdecimal() or
-                    int(declared) > allowed[name]):
+                    int(declared) > allowed[name] or total + int(declared) > max_total_bytes):
                 raise ValueError('output_size_invalid')
             digest, size, data = hashlib.sha256(), 0, bytearray()
             for chunk in response.iter_content(chunk_size=1024 * 1024):
@@ -69,7 +70,7 @@ def read_owner_kaggle_output_streamed(api, *, owner, run_id, version, artifact_p
                     raise ValueError('output_download_failed')
                 size += len(chunk)
                 total += len(chunk)
-                if size > allowed[name] or total > _MAX_TOTAL:
+                if size > allowed[name] or total > max_total_bytes:
                     raise ValueError('output_size_invalid')
                 digest.update(chunk)
                 if retain:

@@ -80,7 +80,7 @@ def test_output_observation_is_run_bound_and_never_claims_gpu(tmp_path, monkeypa
     entrypoint.write_text(f'import json\nprint(json.dumps({result!r}))\n')
     monkeypatch.setenv('KAGGLE_API_TOKEN', 'fixture-token')
     monkeypatch.setattr('owner_kaggle_readback_runner._ENTRYPOINT', entrypoint)
-    args = {**inputs(tmp_path), 'operation': 'output', 'artifact_paths': []}
+    args = {**inputs(tmp_path), 'operation': 'output', 'artifact_paths': [], 'timeout_seconds': 12}
     assert readback_owner_kaggle(**args) == result
     entrypoint.write_text(f'import json\nprint(json.dumps({{**{result!r}, "gpu_used": True}}))\n')
     assert readback_owner_kaggle(**args)['reason'] == 'PROVIDER_READBACK_FAILED'

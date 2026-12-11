@@ -101,6 +101,72 @@ export async function readOwnerKaggleStatus(db, owner, runId, now, delegate) {
   return { state: value.state, provider_state: value.provider_state };
 }
 
+/** Read bounded, fully hashed output only for the saved terminal Kaggle run. */
+export async function readOwnerKaggleOutput(db, owner, runId, now, delegate) {
+  if (typeof delegate !== 'function') throw new Error('INVALID_ARGUMENTS');
+  const context = await loadOwnerKaggleStatusContext(db, owner, runId, now);
+  const row = await db.prepare(`SELECT plan_json, provider_observation_json FROM training_plans
+    WHERE id=? AND owner_id=? AND fingerprint=?`).bind(runId, owner, context.fingerprint).first();
+  let plan, observation;
+  try { plan = JSON.parse(row.plan_json); observation = JSON.parse(row.provider_observation_json); }
+  catch { throw new Error('RESULT_NOT_READY'); }
+  const outputs = plan?.manifest?.outputs;
+  if (observation?.state !== 'cleanup_pending' || !Array.isArray(outputs) || outputs.length > 16 ||
+      new Set(outputs).size !== outputs.length || !outputs.includes('metrics.json') ||
+      !outputs.some(validCheckpointPath) || outputs.some((path) => path !== 'metrics.json' &&
+        !validCheckpointPath(path) && !validPath(path))) throw new Error('RESULT_NOT_READY');
+  const kernel = await restoreOwnerProviderOperation(db, owner, runId, context.fingerprint, 'kaggle_kernel_push', now);
+  if (!kernel || kernel.state !== 'completed' || kernel.provider_version !== 1) throw new Error('PROVIDER_BINDING_UNAVAILABLE');
+  const paths = outputs.filter((path) => path.startsWith('artifacts/'));
+  await reserveOwnerKaggleStatus(db, now);
+  let value;
+  try { value = await delegate({ ...context, artifact_paths: paths }); }
+  catch { throw new Error('PROVIDER_READBACK_UNAVAILABLE'); }
+  const keys = ['state','gpu_used','exit_code','checkpoint','metrics','artifacts','output','output_truncated',
+    'kernel_id','version','runner_sha256','binding_verified','private'];
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      Object.keys(value).some((key) => !keys.includes(key) && key !== 'failure_code') ||
+      keys.some((key) => !Object.hasOwn(value, key)) || !['completed_gpu_unverified','failed'].includes(value.state) ||
+      value.gpu_used !== null || value.kernel_id !== `${context.account}/gc-run-${runId}` ||
+      value.version !== 1 || value.runner_sha256 !== context.runner_sha256 ||
+      value.private !== true || value.binding_verified !== true ||
+      !(value.exit_code === null || Number.isSafeInteger(value.exit_code) && value.exit_code >= 0 && value.exit_code <= 255) ||
+      typeof value.output !== 'string' || new TextEncoder().encode(value.output).length > 8192 ||
+      typeof value.output_truncated !== 'boolean' ||
+      (value.failure_code !== undefined && (typeof value.failure_code !== 'string' || !/^[A-Z][A-Z0-9_]{0,127}$/.test(value.failure_code))))
+    throw new Error('PROVIDER_RESULT_INVALID');
+  if (value.checkpoint !== null && (!checkpointDescriptor(value.checkpoint) ||
+      Object.keys(value.checkpoint).sort().join(',') !== 'filename,sha256,size_bytes')) throw new Error('PROVIDER_RESULT_INVALID');
+  const metrics = value.metrics;
+  if (metrics !== null && (!metrics || typeof metrics !== 'object' || Array.isArray(metrics) ||
+      Object.keys(metrics).sort().join(',') !== 'filename,sha256,size_bytes,values' || metrics.filename !== 'metrics.json' ||
+      !Number.isSafeInteger(metrics.size_bytes) || metrics.size_bytes < 1 || metrics.size_bytes > 8192 ||
+      typeof metrics.sha256 !== 'string' || !HEX64.test(metrics.sha256) || !metrics.values ||
+      typeof metrics.values !== 'object' || Array.isArray(metrics.values) ||
+      Object.keys(metrics.values).length < 1 || Object.keys(metrics.values).length > 64 ||
+      Object.entries(metrics.values).some(([key, item]) => !/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(key) ||
+        !(typeof item === 'boolean' || typeof item === 'number' && Number.isFinite(item) ||
+          typeof item === 'string' && new TextEncoder().encode(item).length <= 256)))) throw new Error('PROVIDER_RESULT_INVALID');
+  if (!Array.isArray(value.artifacts) || value.artifacts.length > paths.length) throw new Error('PROVIDER_RESULT_INVALID');
+  const seen = new Set();
+  for (const item of value.artifacts) {
+    if (!item || typeof item !== 'object' || Array.isArray(item) ||
+        Object.keys(item).sort().join(',') !== 'artifact_id,path,sha256,size_bytes' || !paths.includes(item.path) ||
+        seen.has(item.path) || item.artifact_id !== await sha256Hex(item.path) || typeof item.sha256 !== 'string' ||
+        !HEX64.test(item.sha256) || !Number.isSafeInteger(item.size_bytes) || item.size_bytes < 1 || item.size_bytes > 256 * 1024 ** 2)
+      throw new Error('PROVIDER_RESULT_INVALID');
+    seen.add(item.path);
+  }
+  if (value.state === 'completed_gpu_unverified' && (value.exit_code !== 0 || !value.checkpoint || !metrics ||
+      seen.size !== paths.length || value.failure_code !== undefined) ||
+      value.state === 'failed' && value.exit_code === 0 && value.failure_code === undefined)
+    throw new Error('PROVIDER_RESULT_INVALID');
+  return { state:value.state, ...(value.state === 'completed_gpu_unverified' ? { gpu_used:null } : {}),
+    exit_code:value.exit_code, checkpoint:value.checkpoint, metrics,
+    artifacts:value.artifacts, output:value.output, output_truncated:value.output_truncated,
+    ...(value.failure_code ? { failure_code:value.failure_code } : {}), cleanup:'unknown' };
+}
+
 export async function loadOwnerKaggleChunkContext(db, owner, runId, selection, now) {
   if (typeof owner !== 'string' || owner.length < 1 || owner.length > 256 ||
       typeof runId !== 'string' || !HEX32.test(runId) ||

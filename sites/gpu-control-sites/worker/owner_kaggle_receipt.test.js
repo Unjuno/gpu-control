@@ -12,6 +12,7 @@ import { reserveVerifiedKaggleCache } from '../prototypes/kaggle_cache_reservati
 import * as cacheReservationModule from '../prototypes/kaggle_cache_reservation.js';
 import { cacheVerifiedKagglePage, cleanupVerifiedKaggleCache, verifyCachedKaggleArtifact } from '../prototypes/kaggle_cache_lifecycle.js';
 import { createHash } from 'node:crypto';
+import { dispatchMcpTool } from './mcp_tool_dispatch.js';
 
 function installTestDigestStream() {
   const original = crypto.DigestStream;
@@ -101,6 +102,50 @@ test('resolves only recorded owner checkpoint and declared artifact against exac
     assert.deepEqual(artifact.descriptor, f.artifact);
     await assert.rejects(loadOwnerKaggleChunkContext(f.db, 'other', f.runId, 'checkpoint', 200), /RUN_NOT_FOUND/);
     await assert.rejects(loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, '0'.repeat(64), 200), /ARTIFACT_NOT_AVAILABLE/);
+  } finally { f.sqlite.close(); }
+});
+
+test('terminal Kaggle output is bound to the same owned run and never claims GPU or cleanup', async () => {
+  const f = await setup();
+  try {
+    const { readOwnerKaggleOutput } = await import('./owner_kaggle_receipt.js');
+    assert.equal(typeof readOwnerKaggleOutput, 'function');
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL,provider_observation_json=?')
+      .run(JSON.stringify({state:'cleanup_pending',observed_at:190}));
+    const output = { state:'completed_gpu_unverified', gpu_used:null, exit_code:0, checkpoint:f.checkpoint,
+      metrics:{filename:'metrics.json',size_bytes:10,sha256:'a'.repeat(64),values:{loss:0.5}},
+      artifacts:[f.artifact], output:'ok', output_truncated:false, kernel_id:`example/gc-run-${f.runId}`,
+      version:1, runner_sha256:'2'.repeat(64), binding_verified:true, private:true };
+    const value = await readOwnerKaggleOutput(f.db, f.owner, f.runId, 200, async (receipt) => {
+      assert.equal(receipt.owner, f.owner); assert.equal(receipt.run_id, f.runId);
+      assert.deepEqual(receipt.artifact_paths, ['artifacts/report.txt']); return output;
+    });
+    assert.equal(value.state, 'completed_gpu_unverified');
+    assert.equal(value.gpu_used, null); assert.equal(value.cleanup, 'unknown');
+    assert.equal(value.metrics.values.loss, 0.5);
+    await assert.rejects(readOwnerKaggleOutput(f.db, 'other', f.runId, 205, async () => assert.fail()), /RUN_NOT_FOUND/);
+    await assert.rejects(readOwnerKaggleOutput(f.db, f.owner, f.runId, 205, async () => ({...output, gpu_used:true})), /PROVIDER_RESULT_INVALID/);
+  } finally { f.sqlite.close(); }
+});
+
+test('Kaggle output rejects nonterminal observations and malformed result evidence', async () => {
+  const f = await setup();
+  try {
+    const { readOwnerKaggleOutput } = await import('./owner_kaggle_receipt.js');
+    f.sqlite.prepare('UPDATE training_plans SET provider_observation_json=?').run(JSON.stringify({state:'running',observed_at:190}));
+    await assert.rejects(readOwnerKaggleOutput(f.db, f.owner, f.runId, 200, async () => assert.fail('nonterminal')),
+      /RESULT_NOT_READY/);
+    f.sqlite.prepare('UPDATE training_plans SET provider_observation_json=?').run(JSON.stringify({state:'cleanup_pending',observed_at:190}));
+    const output = { state:'completed_gpu_unverified', gpu_used:null, exit_code:0, checkpoint:f.checkpoint,
+      metrics:{filename:'metrics.json',size_bytes:10,sha256:'a'.repeat(64),values:{loss:0.5}},
+      artifacts:[f.artifact], output:'ok', output_truncated:false, kernel_id:`example/gc-run-${f.runId}`,
+      version:1, runner_sha256:'2'.repeat(64), binding_verified:true, private:true };
+    for (const invalid of [{...output, kernel_id:'other/gc-run-' + f.runId},
+      {...output, metrics:{...output.metrics,values:{loss:Infinity}}}, {...output, artifacts:[]},
+      {...output, cleanup:'confirmed'}]) {
+      f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+      await assert.rejects(readOwnerKaggleOutput(f.db, f.owner, f.runId, 200, async () => invalid), /PROVIDER_RESULT_INVALID/);
+    }
   } finally { f.sqlite.close(); }
 });
 
@@ -597,6 +642,114 @@ test('status uses only the exact saved owner and provider version without a seco
     assert.equal(completed.machine_state.cleanup_state, 'unknown');
     assert.deepEqual(completed.next_allowed_actions, ['training_status']);
     assert.equal(calls, 2);
+  } finally { f.sqlite.close(); }
+});
+
+test('terminal status retrieves and saves the same Kaggle output without claiming cleanup', async () => {
+  const f = await setup();
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL,provider_observation_json=?')
+      .run(JSON.stringify({state:'cleanup_pending',observed_at:190}));
+    const calls = [];
+    const output = { state:'completed_gpu_unverified', gpu_used:null, exit_code:0, checkpoint:f.checkpoint,
+      metrics:{filename:'metrics.json',size_bytes:10,sha256:'a'.repeat(64),values:{loss:0.5}},
+      artifacts:[f.artifact], output:'ok', output_truncated:false, kernel_id:`example/gc-run-${f.runId}`,
+      version:1, runner_sha256:'2'.repeat(64), binding_verified:true, private:true };
+    const status = await handleTrainingTool('training_status', { run_id:f.runId }, {
+      env:{DB:f.db,OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true'}, owner:f.owner, isConfigured:()=>true,
+      delegate:async (_env, owner, tool, args)=>{ calls.push(tool); assert.equal(owner,f.owner);
+        assert.equal(args.kaggle_output_receipt.run_id,f.runId); return output; },
+    });
+    assert.deepEqual(calls,['training_status']);
+    assert.equal(status.machine_state.state,'completed_gpu_unverified');
+    assert.equal(status.machine_state.gpu_used,null);
+    assert.equal(status.machine_state.cleanup_state,'unknown');
+    assert.equal(status.machine_state.metrics.values.loss,0.5);
+    assert.deepEqual(status.next_allowed_actions,['training_status']);
+    const row=f.sqlite.prepare('SELECT provider_result_json,cleanup_confirmed_at FROM training_plans').get();
+    assert.equal(JSON.parse(row.provider_result_json).state,'completed_gpu_unverified');
+    assert.equal(row.cleanup_confirmed_at,null);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    const chatResult=await dispatchMcpTool('experiment_result',{run_id:f.runId},new Request('https://site.invalid/mcp'),
+      {DB:f.db,OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true'},{},{owner_id:f.owner},{
+        trainingAdapterConfigured:()=>true,
+        trainingDelegate:async (_env,_owner,tool,args)=>{assert.equal(tool,'training_status');assert.ok(args.kaggle_status_receipt);
+          return {state:'cleanup_pending',provider_state:'complete',kernel_id:`example/gc-run-${f.runId}`,
+            version:1,runner_sha256:'2'.repeat(64),binding_verified:true,private:true};},
+      });
+    assert.equal(chatResult.machine_state.state,'completed_gpu_unverified');
+    assert.equal(chatResult.machine_state.metrics.values.loss,0.5);
+    assert.equal(chatResult.machine_state.cleanup_state,'unknown');
+  } finally { f.sqlite.close(); }
+});
+
+test('unavailable terminal output retains the known run without submitting again', async () => {
+  const f = await setup();
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL,provider_observation_json=?')
+      .run(JSON.stringify({state:'cleanup_pending',observed_at:190}));
+    const calls=[];
+    const status=await handleTrainingTool('training_status',{run_id:f.runId},{
+      env:{DB:f.db,OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true'},owner:f.owner,isConfigured:()=>true,
+      delegate:async (_env,_owner,tool,args)=>{calls.push(tool);assert.ok(args.kaggle_output_receipt);throw new Error('unavailable');},
+    });
+    assert.deepEqual(calls,['training_status']);
+    assert.equal(status.machine_state.state,'cleanup_pending');
+    assert.equal(status.machine_state.cleanup_state,'unknown');
+    assert.equal(status.blocking_reason,'PROVIDER_RESULT_UNAVAILABLE');
+    assert.equal(f.sqlite.prepare('SELECT provider_result_json FROM training_plans').get().provider_result_json,null);
+  } finally { f.sqlite.close(); }
+});
+
+test('failed terminal result persistence leaves the same run recoverable', async () => {
+  const f=await setup();
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL,provider_observation_json=?')
+      .run(JSON.stringify({state:'cleanup_pending',observed_at:190}));
+    const output={state:'completed_gpu_unverified',gpu_used:null,exit_code:0,checkpoint:f.checkpoint,
+      metrics:{filename:'metrics.json',size_bytes:10,sha256:'a'.repeat(64),values:{loss:0.5}},
+      artifacts:[f.artifact],output:'ok',output_truncated:false,kernel_id:`example/gc-run-${f.runId}`,
+      version:1,runner_sha256:'2'.repeat(64),binding_verified:true,private:true};
+    let failOnce=true;
+    const db={...f.db,prepare(sql){const statement=f.db.prepare(sql);return {bind(...args){const bound=statement.bind(...args);
+      if(!sql.includes('provider_result_json=COALESCE') || !failOnce) return bound;
+      return {...bound,async run(){failOnce=false;return {meta:{changes:0}};}};
+    }};}};
+    const services={env:{DB:db,OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true'},owner:f.owner,isConfigured:()=>true,
+      delegate:async (_env,_owner,tool,args)=>{assert.equal(tool,'training_status');assert.ok(args.kaggle_output_receipt);return output;}};
+    await assert.rejects(handleTrainingTool('training_status',{run_id:f.runId},services),/TRAINING_CLEANUP_PERSIST_FAILED/);
+    const row=f.sqlite.prepare('SELECT provider_observation_json,provider_result_json FROM training_plans').get();
+    assert.equal(JSON.parse(row.provider_observation_json).state,'cleanup_pending');
+    assert.equal(row.provider_result_json,null);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    const recovered=await handleTrainingTool('training_status',{run_id:f.runId},services);
+    assert.equal(recovered.machine_state.state,'completed_gpu_unverified');
+    assert.equal(recovered.machine_state.cleanup_state,'unknown');
+  } finally { f.sqlite.close(); }
+});
+
+test('a saved Kaggle failure remains a failure while cleanup is rechecked', async () => {
+  const f=await setup();
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL,provider_observation_json=?')
+      .run(JSON.stringify({state:'cleanup_pending',observed_at:190}));
+    const calls=[];
+    const services={env:{DB:f.db,OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true'},owner:f.owner,isConfigured:()=>true,
+      delegate:async (_env,_owner,tool,args)=>{
+        calls.push(tool);
+        if(args.kaggle_output_receipt) return {state:'failed',gpu_used:null,exit_code:1,checkpoint:null,metrics:null,
+          artifacts:[],output:'failed',output_truncated:false,kernel_id:`example/gc-run-${f.runId}`,
+          version:1,runner_sha256:'2'.repeat(64),binding_verified:true,private:true};
+        return {state:'cleanup_pending',provider_state:'error',kernel_id:`example/gc-run-${f.runId}`,
+          version:1,runner_sha256:'2'.repeat(64),binding_verified:true,private:true};
+      }};
+    const first=await handleTrainingTool('training_status',{run_id:f.runId},services);
+    assert.equal(first.machine_state.state,'failed');
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    const second=await handleTrainingTool('training_status',{run_id:f.runId},services);
+    assert.equal(second.machine_state.state,'failed');
+    assert.equal(second.machine_state.cleanup_state,'unknown');
+    assert.deepEqual(calls,['training_status','training_status']);
   } finally { f.sqlite.close(); }
 });
 

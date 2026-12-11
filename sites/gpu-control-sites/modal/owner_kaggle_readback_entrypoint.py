@@ -206,7 +206,8 @@ def run_readback(api, args):
                     'version': args.version, 'runner_sha256': args.runner_sha256,
                     'binding_verified': True, 'private': True}
         result = read_owner_kaggle_output_streamed(api, owner=args.owner, run_id=args.run_id, version=args.version,
-            artifact_paths=args.artifact_paths, destination=output_dir, observe_exact=observe_identity)
+            artifact_paths=args.artifact_paths, destination=output_dir, observe_exact=observe_identity,
+            max_total_bytes=64 * 1024**2)
         return {**result, 'kernel_id': expected_kernel, 'version': args.version,
                 'runner_sha256': args.runner_sha256, 'binding_verified': True, 'private': True}
 
