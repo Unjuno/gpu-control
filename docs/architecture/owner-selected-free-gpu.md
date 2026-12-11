@@ -21,7 +21,11 @@ does not verify the package binary, its transitive dependencies, or the runtime
 image hash. Other packages already installed in that image are also visible to
 the workload. These facts are returned in the candidate plan and run status.
 Downloaded packages still require an exact version and wheel SHA-256 in the
-lock, and must not duplicate a declared runtime package. If no extra wheels are
+lock. An explicitly declared runtime package may also remain in that lock when
+the versions match exactly; staging omits only its wheel and the GPU worker
+checks the installed version before running code. The original lock remains
+unchanged and bound to the source commit. This version check does not verify
+the runtime package's binary against the lock's wheel hashes. If no extra wheels are
 needed, the required lock file can contain only a comment. This option is not
 accepted for Modal or Hugging Face execution. Kaggle admission remains closed
 until the complete route and actual provider runtime are independently tested.

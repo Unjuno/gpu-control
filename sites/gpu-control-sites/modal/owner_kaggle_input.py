@@ -16,7 +16,7 @@ from pathlib import Path
 
 from owner_source_bundle import MAX_ARCHIVE_BYTES, extract_owner_source_bundle, check_deadline
 from owner_source_runner import run_owner_source
-from custom_training_dependencies import (MAX_PACKAGES, MAX_WHEELHOUSE_BYTES, validate_hashed_lock,
+from custom_training_dependencies import (MAX_PACKAGES, MAX_WHEELHOUSE_BYTES, validate_hashed_lock, split_kaggle_runtime_lock,
                                           validate_kaggle_runtime_packages)
 from custom_training_job import (artifacts_manifest, checkpoint_manifest,
                                  install_locked_dependencies, metrics_manifest)
@@ -217,9 +217,9 @@ def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manif
         runtime_packages = manifest.get('kaggle_runtime_packages')
         if runtime_packages is not None:
             runtime_packages = validate_kaggle_runtime_packages(runtime_packages)
-        locked = validate_hashed_lock(lock, allow_empty=runtime_packages is not None)
-        if runtime_packages and set(locked) & set(runtime_packages):
-            raise ValueError('training_duplicate_runtime_package')
+        validate_hashed_lock(lock, allow_empty=runtime_packages is not None)
+        if runtime_packages:
+            split_kaggle_runtime_lock(lock, runtime_packages)
         wheels = root / 'wheels'
         copy_mounted_wheelhouse(dataset_root, wheelhouse_sha256, wheels, deadline=deadline)
         remaining = int(deadline - time.monotonic())

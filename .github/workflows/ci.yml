@@ -84,7 +84,8 @@ jobs:
         working-directory: sites/gpu-control-sites/modal
         run: >-
           uv run --no-project --python 3.12 --with-requirements requirements-provider-test.txt
-          python -m pytest -q -rs test_custom_training_dependencies.py test_owner_kaggle*.py test_owner_hf*.py
+          python -m pytest -q -rs test_custom_training_dependencies.py test_custom_training_stage.py
+          test_custom_training_job.py test_owner_kaggle*.py test_owner_hf*.py
 
   sites-worker:
     name: Sites Worker and D1 contract

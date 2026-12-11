@@ -288,3 +288,36 @@ def test_provider_runtime_package_is_version_checked_before_owner_code(tmp_path,
     with pytest.raises(ValueError, match='kaggle_runtime_package_version_mismatch'):
         run()
     assert not list((tmp_path / 'output-1').iterdir())
+
+
+def test_matching_runtime_package_can_remain_in_original_lock_with_extra_wheel(tmp_path):
+    import ensurepip
+    repo, _, git = repository_with_commit(tmp_path)
+    dataset = tmp_path / 'dataset'; dataset.mkdir()
+    wheel = dataset / 'fixture-1.0-py3-none-any.whl'
+    with zipfile.ZipFile(wheel, 'w') as z:
+        z.writestr('fixture/__init__.py', 'VALUE = 42\n')
+        z.writestr('fixture-1.0.dist-info/METADATA', 'Metadata-Version: 2.1\nName: fixture\nVersion: 1.0\n')
+        z.writestr('fixture-1.0.dist-info/WHEEL', 'Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n')
+        z.writestr('fixture-1.0.dist-info/RECORD', '')
+    wheel_sha = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    lock = (f'pip=={ensurepip.version()} --hash=sha256:{"a" * 64}\n'
+            f'fixture==1.0 --hash=sha256:{wheel_sha}\n').encode()
+    manifest = {'schema_version':1, 'task':'train', 'entrypoint':'train.py',
+        'python_version':f'{sys.version_info.major}.{sys.version_info.minor}',
+        'dependencies_lock':'requirements.lock', 'gpu_profiles':['T4'],
+        'outputs':['metrics.json','checkpoints'], 'kaggle_runtime_packages':{'pip':ensurepip.version()}}
+    (repo / '.gpu-control').mkdir(); (repo / 'requirements.lock').write_bytes(lock)
+    (repo / 'train.py').write_text('import os,pathlib,fixture; p=pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"]); '
+        '(p / "checkpoint.pt").write_bytes(b"ok"); (p / "metrics.json").write_text(\'{"score":42}\')\n')
+    raw = json.dumps(manifest).encode(); (repo / '.gpu-control/experiment.json').write_bytes(raw)
+    git('add','train.py','requirements.lock','.gpu-control'); git('commit','-qm','runtime package')
+    bundle = build_owner_source_bundle(repo, git('rev-parse','HEAD'))
+    (dataset / 'source.zip').write_bytes(bundle['archive'])
+    output = tmp_path / 'output'; output.mkdir()
+    result = run_mounted_owner_source(dataset, bundle['sha256'], 'train.py',
+        manifest_sha256=hashlib.sha256(raw).hexdigest(), lock_sha256=hashlib.sha256(lock).hexdigest(),
+        wheelhouse_sha256=hashlib.sha256(wheel_sha.encode()).hexdigest(), work_root=tmp_path,
+        checkpoint_dir=output, runtime_seconds=60)
+    assert result['state'] == 'succeeded' and result['metrics']['values'] == {'score':42}
+    assert (repo / 'requirements.lock').read_bytes() == lock

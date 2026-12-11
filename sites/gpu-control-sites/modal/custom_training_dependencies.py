@@ -26,7 +26,7 @@ HASH = re.compile(r"^--hash=sha256:([0-9a-f]{64})$")
 
 def validate_kaggle_runtime_packages(value):
     """Exact provider-package versions, not hashes or a pinned runtime image."""
-    if (not isinstance(value, dict) or not 1 <= len(value) <= 16 or any(
+    if (not isinstance(value, dict) or not 1 <= len(value) <= 32 or any(
             not isinstance(name, str) or len(name) > 128 or
             re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', name) is None or
             not isinstance(version, str) or
@@ -68,6 +68,23 @@ def validate_hashed_lock(path, *, allow_empty=False):
     return packages
 
 
+def split_kaggle_runtime_lock(path, runtime_packages):
+    """Keep the source lock intact while excluding explicitly matching runtime packages."""
+    runtime_packages = validate_kaggle_runtime_packages(runtime_packages)
+    packages = validate_hashed_lock(path, allow_empty=True)
+    for name, version in runtime_packages.items():
+        if name in packages and packages[name]['version'] != version:
+            raise ValueError('kaggle_runtime_lock_version_mismatch')
+    lines = []
+    for raw in Path(path).read_text(encoding='utf-8').splitlines():
+        fields = raw.strip().split()
+        match = PACKAGE.fullmatch(fields[0]) if fields and not fields[0].startswith('#') else None
+        name = re.sub(r'[-_.]+', '-', match.group(1)).lower() if match else None
+        if name not in runtime_packages:
+            lines.append(raw)
+    return '\n'.join(lines) + '\n'
+
+
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *_args, **_kwargs):
         return None
@@ -102,7 +119,7 @@ def _supports_entire_python_minor(requirement, python_version):
 
 
 def download_locked_wheels(lock_path, destination, *, python_version, timeout=220, open_url=None,
-                           max_total_bytes=None, allow_empty=False):
+                           max_total_bytes=None, allow_empty=False, kaggle_runtime_packages=None):
     """Stream locked PyPI wheels under a process-wide hard deadline.
 
     The dedicated trusted staging process is single-threaded and owns SIGALRM.
@@ -123,17 +140,21 @@ def download_locked_wheels(lock_path, destination, *, python_version, timeout=22
         signal.setitimer(signal.ITIMER_REAL, timeout)
         return _download_locked_wheels(lock_path, destination, python_version=python_version,
                                        timeout=timeout, open_url=open_url, max_total_bytes=max_total_bytes,
-                                       allow_empty=allow_empty)
+                                       allow_empty=allow_empty, kaggle_runtime_packages=kaggle_runtime_packages)
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous)
 
 
-def _download_locked_wheels(lock_path, destination, *, python_version, timeout, open_url, max_total_bytes, allow_empty):
+def _download_locked_wheels(lock_path, destination, *, python_version, timeout, open_url, max_total_bytes, allow_empty,
+                            kaggle_runtime_packages):
     if python_version not in {"3.11", "3.12", "3.13"}:
         raise ValueError("training_python_version_invalid")
     lock_path = Path(lock_path)
     expected = validate_hashed_lock(lock_path, allow_empty=allow_empty)
+    if kaggle_runtime_packages is not None:
+        split_kaggle_runtime_lock(lock_path, kaggle_runtime_packages)
+        expected = {name: value for name, value in expected.items() if name not in kaggle_runtime_packages}
     destination = Path(destination)
     destination.mkdir(mode=0o700, parents=False, exist_ok=False)
     opener = open_url or build_opener(_NoRedirect()).open

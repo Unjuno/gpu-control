@@ -101,6 +101,25 @@ def test_empty_wheel_lock_requires_explicit_provider_runtime_mode(tmp_path):
             deps.validate_kaggle_runtime_packages(invalid)
 
 
+def test_matching_provider_package_is_removed_only_from_derived_lock_and_download(tmp_path):
+    runtime, extra = b'provider package', b'extra wheel'
+    lock = tmp_path / 'requirements.lock'
+    lock_for(lock, {'torch': runtime, 'extra': extra})
+    original = lock.read_bytes()
+    selected = deps.split_kaggle_runtime_lock(lock, {'torch': '1.0'})
+    assert 'torch==' not in selected and 'extra==1.0' in selected
+    assert lock.read_bytes() == original
+    item = wheel('extra', extra); calls = []
+    result = deps.download_locked_wheels(lock, tmp_path / 'wheels', python_version='3.12',
+        kaggle_runtime_packages={'torch': '1.0'}, allow_empty=True,
+        open_url=fake_opener([item], {item['filename']: extra}, calls))
+    assert result['packages'] == 1 and result['bytes'] == len(extra)
+    assert len(calls) == 2 and all('/torch/' not in url for url in calls)
+    with pytest.raises(ValueError, match='kaggle_runtime_lock_version_mismatch'):
+        deps.split_kaggle_runtime_lock(lock, {'torch': '2.0'})
+    assert lock.read_bytes() == original
+
+
 def test_chooses_matching_python_abi(tmp_path):
     data = b"same locked content"
     lock = tmp_path / "requirements.lock"

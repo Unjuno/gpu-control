@@ -111,8 +111,9 @@ test('provider-managed packages cannot silently enter the Modal runtime', async 
   assert.ok(modal.readiness.missing.includes('provider_runtime_packages_unsupported'));
 });
 
-test('provider-managed package declarations are bounded and cannot overlap the wheel lock', async () => {
-  for (const packages of [{}, { Torch: '2.0' }, { torch: '>=2.0' }, { torch: '2.0;marker' }]) {
+test('provider-managed package declarations are bounded and overlaps must match exactly', async () => {
+  for (const packages of [{}, { Torch: '2.0' }, { torch: '>=2.0' }, { torch: '2.0;marker' },
+    Object.fromEntries(Array.from({length:33}, (_, i) => [`package-${i}`, '1.0']))]) {
     const invalid = { ...manifest, kaggle_runtime_packages: packages };
     await assert.rejects(readTrainingSourceContract(repository, commit,
       async () => responseFor(invalid)), { message: 'TRAINING_EXPERIMENT_MANIFEST_INVALID' });
@@ -121,8 +122,13 @@ test('provider-managed package declarations are bounded and cannot overlap the w
   const result = await readTrainingSourceContract(repository, commit, async (url) =>
     new URL(url).pathname.endsWith('requirements.lock')
       ? fileResponse('requirements.lock', lockBytes) : responseFor(overlap));
-  assert.equal(result.source_readiness.ready, false);
-  assert.ok(result.source_readiness.missing.includes('dependency_lock_has_exact_versions_and_hashes'));
+  assert.equal(result.source_readiness.ready, true);
+  const mismatch = { ...manifest, kaggle_runtime_packages: { torch: '2.0.1' } };
+  const invalid = await readTrainingSourceContract(repository, commit, async (url) =>
+    new URL(url).pathname.endsWith('requirements.lock')
+      ? fileResponse('requirements.lock', lockBytes) : responseFor(mismatch));
+  assert.equal(invalid.source_readiness.ready, false);
+  assert.ok(invalid.source_readiness.missing.includes('dependency_lock_has_exact_versions_and_hashes'));
 });
 
 test("uses a short-lived GitHub installation token only for the selected repository reads", async () => {
