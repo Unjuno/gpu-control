@@ -5,12 +5,21 @@ import { ownerTrainingAdmissionEnabled, ownerTrainingExecutionConfig } from "./t
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { previewTrainingPlan } from "./training_preview.js";
 import { sha256Hex } from "./sha256.js";
+import { buildOwnerKagglePlan } from "./owner_kaggle_plan.js";
+import { getOwnedTrainingSource } from "./training_source.js";
 
 /** Persist the exact preview plan under the owner's idempotency key. */
 export async function prepareTrainingPlan(env, owner, args, getSourceToken = async () => null, isConfigured = () => true) {
   const mapConfig = mapTrainingConfiguration(env);
   const { idempotency_key: key, ...inputs } = args;
-  const preview = await previewTrainingPlan(env, owner, inputs, getSourceToken);
+  let preview = await previewTrainingPlan(env, owner, inputs, getSourceToken);
+  if (inputs.provider === 'kaggle' && preview.blocking_reason === 'OWNER_SELECTED_PROVIDER_NOT_READY' &&
+      preview.machine_state?.registration_id) {
+    const source = await getOwnedTrainingSource(env.DB, owner, preview.machine_state.registration_id);
+    const draft = source.execution_kind === 'owner_selected_python'
+      ? await buildOwnerKagglePlan(env, preview, Math.floor(Date.now() / 1000)) : null;
+    if (draft) preview = { ...preview, status: 'ok', blocking_reason: null, machine_state: draft };
+  }
   if (preview.status !== "ok") return preview;
 
   const { executable, ...plan } = preview.machine_state;
@@ -35,8 +44,9 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
     authorization?.consumed_at === null;
   const mcpSubmitAuthorization = supportsMcpTrainingSubmit(plan);
   const ownerSelected = plan.execution_kind === "owner_selected_python";
+  const kaggleDraft = ownerSelected && plan.provider === 'kaggle';
   const ownerConfig = ownerTrainingExecutionConfig(env);
-  const admission = ownerSelected
+  const admission = kaggleDraft ? false : ownerSelected
     ? ownerTrainingAdmissionEnabled(env) &&
       ownerConfig.max_runtime_seconds >= plan.runtime_seconds
     : mapConfig.admission_enabled &&
@@ -53,7 +63,9 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
     (authorized || mcpSubmitAuthorization);
   if (executableNow) actions.unshift("training_submit");
   return { ...preview, approved_plan: plan, next_allowed_actions: actions,
-    human_summary: !admission
+    human_summary: kaggleDraft
+      ? "Kaggle計画を保存しました。GPU quota、アカウント権限と実行経路の確認が必要なため、まだ送信できません。準備処理には別料金が生じ得ます。"
+      : !admission
       ? "学習計画は保存しましたが、現在この条件の実行受付は停止中です。"
       : !gpuBudgetReady
       ? "Modal GPUの共通受付またはアカウント予算ポリシーを確認できないため、送信できません。"

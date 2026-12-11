@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { submitTrainingPlan } from './training_submit.js';
+import { prepareTrainingPlan } from './training_prepare.js';
+import { trainingPlanState } from './training_plan_state.js';
 import { handleTrainingTool } from './training_tools.js';
 import { sha256Hex } from './sha256.js';
 
@@ -10,8 +12,9 @@ async function fixture() {
   const sql = new DatabaseSync(':memory:');
   sql.exec(`CREATE TABLE training_registrations(id TEXT PRIMARY KEY,owner_id TEXT,repository TEXT,source_sha TEXT,execution_kind TEXT);
     CREATE TABLE training_plans(id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,plan_json TEXT,expires_at INTEGER,
+      registration_id TEXT,idempotency_key TEXT,created_at INTEGER,
       cancelled_at INTEGER,dispatch_claimed_at INTEGER,dispatch_rejection TEXT,cleanup_confirmed_at INTEGER,
-      cancel_requested_at INTEGER,provider_result_json TEXT,provider_observation_json TEXT);
+      cancel_requested_at INTEGER,provider_result_json TEXT,provider_observation_json TEXT,UNIQUE(owner_id,idempotency_key));
     CREATE TABLE training_authorizations(plan_id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,control_plane_sha TEXT,
       challenge_hash TEXT,expires_at INTEGER,authorized_at INTEGER,authorization_id TEXT,authorization_source TEXT,
       authorization_reference TEXT,decision_record_id TEXT,authorized_by TEXT,target_repository TEXT,target_sha TEXT,
@@ -63,7 +66,8 @@ async function fixture() {
   sql.prepare('INSERT INTO training_plans(id,owner_id,fingerprint,plan_json,expires_at) VALUES(?,?,?,?,?)').run(runId,owner,fingerprint,text,expires);
   const env={DB:db,OWNER_KAGGLE_ADMISSION_ENABLED:'true',OWNER_KAGGLE_STAGE_IMAGE_ID:stageImage,
     OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'360000',OWNER_TRAINING_QUOTE_EXPIRES_AT:String(expires),
-    OWNER_TRAINING_MONTHLY_MICROUSD:'30000000',MAP_TRAINING_CONTROL_PLANE_SHA:control};
+    OWNER_TRAINING_MONTHLY_MICROUSD:'30000000',MAP_TRAINING_CONTROL_PLANE_SHA:control,
+    OWNER_TRAINING_MAX_COST_MICROUSD:'100000',OWNER_KAGGLE_ACCOUNT:'example'};
   const oldFetch=globalThis.fetch;
   globalThis.fetch=async (url)=>{ const path=new URL(url).pathname.endsWith('requirements.lock')?'requirements.lock':'.gpu-control/experiment.json';
     const bytes=path==='requirements.lock'?lockBytes:manifestBytes;
@@ -72,6 +76,43 @@ async function fixture() {
   return {sql,db,env,owner,runId,fingerprint,plan,readiness,close(){globalThis.fetch=oldFetch;sql.close();}};
 }
 const args=(f)=>({run_id:f.runId,plan_fingerprint:f.fingerprint,approved_plan:f.plan});
+
+test('Kaggle prepare saves an owner-bound fixed plan without enabling execution', async()=>{
+  const f=await fixture();
+  try {
+    const input={provider:'kaggle',registration_id:f.plan.registration_id,idempotency_key:'draft-one'};
+    const result=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(result.machine_state.state,'prepared');
+    assert.equal(result.machine_state.executable,false);
+    assert.ok(!result.next_allowed_actions.includes('training_submit'));
+    assert.equal(result.approved_plan.commit,f.plan.commit);
+    assert.equal(result.approved_plan.provider_max_cost_microusd,0);
+    assert.equal(result.approved_plan.paid_fallback_allowed,false);
+    assert.equal(result.approved_plan.staging_max_cost_microusd,100000);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    const repeated=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(repeated.machine_state.run_id,result.machine_state.run_id);
+    const status=await trainingPlanState(f.env,f.owner,result.machine_state.run_id,false,()=>true);
+    assert.equal(status.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+    assert.ok(!status.next_allowed_actions.includes('training_submit'));
+    await assert.rejects(prepareTrainingPlan(f.env,'other',input,async()=>null,()=>true),/TRAINING_REGISTRATION_NOT_FOUND/);
+  } finally { f.close(); }
+});
+
+test('Kaggle prepare fails closed when staging quote or free policy is unavailable', async()=>{
+  for (const missing of ['quote','free']) {
+    const f=await fixture();
+    try {
+      if(missing==='quote') delete f.env.OWNER_KAGGLE_STAGE_IMAGE_ID;
+      else f.sql.prepare("UPDATE provider_free_policies SET paid_fallback_allowed=1 WHERE provider='kaggle'").run();
+      const result=await prepareTrainingPlan(f.env,f.owner,{provider:'kaggle',registration_id:f.plan.registration_id,
+        idempotency_key:'draft-fail'},async()=>null,()=>true);
+      assert.equal(result.status,'blocked');
+      assert.equal(result.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+      assert.equal(f.sql.prepare('SELECT count(*) n FROM training_plans WHERE idempotency_key=?').get('draft-fail').n,0);
+    } finally { f.close(); }
+  }
+});
 
 test('owner Kaggle submission reserves CPU budget once and forwards only the approved source', async()=>{
   const f=await fixture(), calls=[];
