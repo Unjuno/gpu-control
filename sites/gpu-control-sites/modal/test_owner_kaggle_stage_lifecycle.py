@@ -120,6 +120,7 @@ def test_adapter_dispatch_reaches_owner_stage_with_default_admission_closed(monk
     monkeypatch.setattr(adapter, 'submission_store', store)
     monkeypatch.setattr(adapter, 'KAGGLE_ACCOUNT', 'example')
     monkeypatch.setattr(adapter, '_owner_kaggle_stage_backend', lambda: backend)
+    monkeypatch.setenv('MODAL_IMAGE_ID', 'im-12345678')
     monkeypatch.delenv('OWNER_KAGGLE_ADMISSION_ENABLED', raising=False)
     result = adapter._dispatch_custom_training(OWNER, 'training_submit', args, holder_id='fc-12345678')
     assert result == {'state': 'blocked', 'reason': 'TRAINING_ADMISSION_DISABLED'}
@@ -133,3 +134,56 @@ def test_adapter_dispatch_reaches_owner_stage_with_default_admission_closed(monk
     status = {'run_id': RUN, 'plan_fingerprint': FP, 'approved_plan': args['plan']}
     assert adapter._dispatch_custom_training(OWNER, 'training_status', status,
         holder_id='fc-12345678') == {'state': 'staging', 'phase': 'source_ready'}
+
+
+def test_stage_rejects_different_runtime_image_before_creating_or_claiming(monkeypatch):
+    import provider_adapter as adapter
+    args = inputs()
+    store, backend = Store(), Backend()
+    monkeypatch.setattr(adapter, 'submission_store', store)
+    monkeypatch.setattr(adapter, 'KAGGLE_ACCOUNT', 'example')
+    monkeypatch.setattr(adapter, '_owner_kaggle_stage_backend', lambda: backend)
+    monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
+    monkeypatch.setenv('MODAL_IMAGE_ID', 'im-OtherImage12345')
+    assert adapter._dispatch_custom_training(OWNER, 'training_submit', args, holder_id='fc-12345678') == {
+        'state': 'blocked', 'reason': 'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH'}
+    assert not backend.creates
+    assert store['owner-kaggle-stage:' + RUN]['stage_rejection'] == 'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH'
+    status = {'run_id': RUN, 'plan_fingerprint': FP, 'approved_plan': args['plan']}
+    assert adapter._dispatch_custom_training(OWNER, 'training_status', status, holder_id='fc-12345678') == {
+        'state': 'blocked', 'reason': 'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH'}
+    # Once fenced, no later worker may create a Sandbox for this run.
+    monkeypatch.setenv('MODAL_IMAGE_ID', 'im-12345678')
+    monkeypatch.setattr('owner_kaggle_stage_lifecycle.time.time', lambda: NOW)
+    with pytest.raises(ValueError, match='identity_mismatch'):
+        adapter._dispatch_custom_training(OWNER, 'training_submit', args, holder_id='fc-12345678')
+    assert not backend.creates
+
+
+def test_stage_backend_loads_the_exact_running_modal_image(monkeypatch):
+    import provider_adapter as adapter
+    image = object()
+    called = []
+    monkeypatch.setenv('MODAL_IMAGE_ID', 'im-Running12345')
+    monkeypatch.setattr(adapter.modal.Image, 'from_id', lambda value: called.append(value) or image)
+    backend = adapter._owner_kaggle_stage_backend()
+    assert called == ['im-Running12345'] and backend.image is image
+    monkeypatch.delenv('MODAL_IMAGE_ID')
+    assert adapter._owner_kaggle_stage_backend().image is None
+    assert called == ['im-Running12345']
+
+
+def test_image_rejection_cannot_overwrite_an_existing_stage_claim(monkeypatch):
+    import provider_adapter as adapter
+    args = inputs()
+    identity = {'owner': OWNER, 'fingerprint': FP, 'plan': args['plan']}
+    store, backend = Store({'owner-kaggle-stage:' + RUN: identity}), Backend()
+    monkeypatch.setattr(adapter, 'submission_store', store)
+    monkeypatch.setattr(adapter, 'KAGGLE_ACCOUNT', 'example')
+    monkeypatch.setattr(adapter, '_owner_kaggle_stage_backend', lambda: backend)
+    monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
+    monkeypatch.setenv('MODAL_IMAGE_ID', 'im-OtherImage12345')
+    assert adapter._dispatch_custom_training(OWNER, 'training_submit', args,
+        holder_id='fc-12345678') == {'state': 'uncertain'}
+    assert store['owner-kaggle-stage:' + RUN] == identity
+    assert not backend.creates

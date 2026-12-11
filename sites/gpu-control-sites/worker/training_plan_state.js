@@ -81,7 +81,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     machine_state: { run_id: runId, state, execution_kind: plan.execution_kind || "map_training",
       plan_fingerprint: row.fingerprint,
       expires_at: row.expires_at, cancelled_at: row.cancelled_at, cancel_requested_at: row.cancel_requested_at ?? null,
-      cleanup_state: row.dispatch_claimed_at === null ? "not_required"
+      cleanup_state: row.dispatch_claimed_at === null || row.dispatch_rejection ? "not_required"
         : row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
       ...(providerResult || providerObservation || {}),
       state,

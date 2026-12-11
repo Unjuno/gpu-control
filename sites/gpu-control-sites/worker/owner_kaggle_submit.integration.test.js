@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { submitTrainingPlan } from './training_submit.js';
+import { handleTrainingTool } from './training_tools.js';
 import { sha256Hex } from './sha256.js';
 
 async function fixture() {
@@ -26,7 +27,8 @@ async function fixture() {
     INSERT INTO modal_gpu_admission_policy VALUES('workspace',0);
     CREATE TABLE modal_compute_budget_reservations(run_id TEXT PRIMARY KEY,source TEXT,plan_fingerprint TEXT,
       period_key TEXT,reserved_microusd INTEGER,created_at INTEGER);
-    CREATE TABLE owner_kaggle_status_limits(scope TEXT PRIMARY KEY,window_started_at INTEGER,last_checked_at INTEGER,call_count INTEGER);`);
+    CREATE TABLE owner_kaggle_status_limits(scope TEXT PRIMARY KEY,window_started_at INTEGER,last_checked_at INTEGER,call_count INTEGER);
+    CREATE TABLE owner_provider_operation_claims(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,state TEXT);`);
   const db = { prepare(query) { return { bind(...params) { return { query, params,
     async first() { return sql.prepare(query).get(...params) || null; },
     async all() { return { results: sql.prepare(query).all(...params) }; },
@@ -47,7 +49,7 @@ async function fixture() {
   const manifestBytes=Buffer.from(JSON.stringify(manifest)), lockBytes=Buffer.from(`torch==2.0.0 --hash=sha256:${'d'.repeat(64)}\n`);
   const manifestSha=createHash('sha256').update(manifestBytes).digest('hex'), lockSha=createHash('sha256').update(lockBytes).digest('hex');
   const spec=(await sha256Hex(`${registration}:${manifestSha}:${lockSha}`)).slice(0,32);
-  const stageImage='sha256:'+'f'.repeat(64), control='e'.repeat(40), expires=now+500;
+  const stageImage='im-StageImage12345', control='e'.repeat(40), expires=now+500;
   const plan={execution_kind:'owner_selected_python',provider:'kaggle',registration_id:registration,execution_spec_id:spec,
     repository:'owner/project',commit,control_plane_sha:control,manifest,manifest_sha256:manifestSha,lock_sha256:lockSha,
     dependencies_lock:'requirements.lock',command:['python','train.py'],image_digest:stageImage,
@@ -59,7 +61,7 @@ async function fixture() {
   const text=JSON.stringify(plan), fingerprint=await sha256Hex(JSON.stringify([owner,text]));
   sql.prepare('INSERT INTO training_registrations VALUES(?,?,?,?,?)').run(registration,owner,plan.repository,commit,plan.execution_kind);
   sql.prepare('INSERT INTO training_plans(id,owner_id,fingerprint,plan_json,expires_at) VALUES(?,?,?,?,?)').run(runId,owner,fingerprint,text,expires);
-  const env={DB:db,OWNER_KAGGLE_ADMISSION_ENABLED:'true',OWNER_KAGGLE_STAGE_IMAGE_DIGEST:stageImage,
+  const env={DB:db,OWNER_KAGGLE_ADMISSION_ENABLED:'true',OWNER_KAGGLE_STAGE_IMAGE_ID:stageImage,
     OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'360000',OWNER_TRAINING_QUOTE_EXPIRES_AT:String(expires),
     OWNER_TRAINING_MONTHLY_MICROUSD:'30000000',MAP_TRAINING_CONTROL_PLANE_SHA:control};
   const oldFetch=globalThis.fetch;
@@ -117,7 +119,7 @@ test('ambiguous stage dispatch retains its budget and does not launch a second s
 });
 
 test('modified source, stage image, paid fallback or low budget cannot reserve resources', async()=>{
-  for(const [key,value] of [['commit','9'.repeat(40)],['image_digest','sha256:'+'9'.repeat(64)],
+  for(const [key,value] of [['commit','9'.repeat(40)],['image_digest','im-OtherImage12345'],
     ['paid_fallback_allowed',true],['max_cost_microusd',1],['command',['python','other.py']]]) {
     const f=await fixture(), sent=[];
     try {
@@ -171,4 +173,53 @@ test('user GPU quota does not prove organization access or stage image identity'
       assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
     } finally {f.close();}
   }
+});
+
+
+test('pre-create image rejection closes the run and releases its staging reservation', async()=>{
+  const f=await fixture(), sent=[];
+  try {
+    const delegate=async (_env,_owner,tool)=>{sent.push(tool);return tool==='experiment_capabilities'
+      ? {machine_state:{owner_kaggle_stage:f.readiness}} : {state:'blocked',reason:'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH'};};
+    const result=await submitTrainingPlan(f.env,f.owner,args(f),delegate,()=>true,async()=>null);
+    assert.equal(result.blocking_reason,'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH');
+    assert.equal(f.sql.prepare('SELECT dispatch_rejection FROM training_plans WHERE id=?').get(f.runId).dispatch_rejection,
+      'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    assert.deepEqual(sent,['experiment_capabilities','training_submit']);
+  } finally {f.close();}
+});
+
+
+test('image rejection cannot release a reservation after a provider claim', async()=>{
+  const f=await fixture();
+  try {
+    const delegate=async (_env,_owner,tool)=>{
+      if(tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:f.readiness}};
+      f.sql.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?)')
+        .run(f.runId,f.owner,f.fingerprint,'kaggle_dataset_create','sending');
+      return {state:'blocked',reason:'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH'};
+    };
+    const result=await submitTrainingPlan(f.env,f.owner,args(f),delegate,()=>true,async()=>null);
+    assert.equal(result.machine_state.state,'uncertain');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,1);
+    assert.equal(f.sql.prepare('SELECT dispatch_rejection FROM training_plans WHERE id=?').get(f.runId).dispatch_rejection,null);
+  } finally {f.close();}
+});
+
+test('status recovers a lost pre-create image rejection and releases the reservation', async()=>{
+  const f=await fixture();
+  try {
+    const submit=async (_env,_owner,tool)=>{
+      if(tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:f.readiness}};
+      throw new Error('lost response');
+    };
+    assert.equal((await submitTrainingPlan(f.env,f.owner,args(f),submit,()=>true,async()=>null)).machine_state.state,'uncertain');
+    f.sql.prepare('UPDATE owner_kaggle_status_limits SET last_checked_at=last_checked_at-10').run();
+    const result=await handleTrainingTool('training_status',{run_id:f.runId},{env:f.env,owner:f.owner,isConfigured:()=>true,
+      delegate:async()=>({state:'blocked',reason:'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH'})});
+    assert.equal(result.machine_state.state,'blocked');
+    assert.equal(result.machine_state.cleanup_state,'not_required');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+  } finally {f.close();}
 });

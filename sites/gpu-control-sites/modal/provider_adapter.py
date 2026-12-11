@@ -258,7 +258,11 @@ def _owner_kaggle_stage_backend():
         except modal.exception.NotFoundError:
             return None
 
-    return OwnerKaggleStageBackend(app=app, image=adapter_image,
+    # The stage runs the identical, already-built image of this worker. The
+    # runtime-provided ID is compared with the signed plan before creation.
+    image_id = os.environ.get("MODAL_IMAGE_ID", "")
+    image = modal.Image.from_id(image_id) if re.fullmatch(r"im-[A-Za-z0-9]{8,128}", image_id) else None
+    return OwnerKaggleStageBackend(app=app, image=image,
         source_volume=custom_source_volume, checkpoint_volume=custom_checkpoint_volume,
         create=modal.Sandbox.create, lookup=lookup,
         reload_source=custom_source_volume.reload, reload_output=custom_checkpoint_volume.reload)
@@ -320,6 +324,12 @@ def _dispatch_custom_training(owner, tool, arguments, *, holder_id):
     if not isinstance(plan, dict):
         raise ValueError("custom_training_plan_missing")
     if plan.get("provider") == "kaggle":
+        if tool == "training_submit":
+            image_id = os.environ.get("MODAL_IMAGE_ID", "")
+            if (re.fullmatch(r"im-[A-Za-z0-9]{8,128}", image_id) is None or
+                    plan.get("image_digest") != image_id):
+                from owner_kaggle_stage_lifecycle import reject_owner_kaggle_stage_image
+                return reject_owner_kaggle_stage_image(submission_store, owner, arguments, account=KAGGLE_ACCOUNT)
         from owner_kaggle_stage_lifecycle import dispatch_owner_kaggle_stage
         return dispatch_owner_kaggle_stage(submission_store, _owner_kaggle_stage_backend(),
             owner, tool, arguments, account=KAGGLE_ACCOUNT,
@@ -866,9 +876,10 @@ def _dispatch_owner_kaggle_readiness(arguments):
             'account_authorized': False,
             'quota_scope': 'authenticated_user', 'quota_remaining_seconds': remaining,
             'free_quota_available': remaining is not None and remaining >= arguments['owner_kaggle_readiness']['runtime_seconds'],
-            # The runtime stage image has not yet been tied to an independently
-            # verified immutable digest. Never echo a configured value as proof.
-            'stage_image_digest': None,
+            # Modal injects this reserved variable for the running container.
+            # The stage worker must independently match it before sandbox creation.
+            'stage_image_digest': (os.environ.get('MODAL_IMAGE_ID')
+                if re.fullmatch(r'im-[A-Za-z0-9]{8,128}', os.environ.get('MODAL_IMAGE_ID', '')) else None),
             'control_plane_sha': os.environ.get('MAP_TRAINING_CONTROL_PLANE_SHA'),
         }}, 'next_allowed_actions': [], 'blocking_reason': None}
 

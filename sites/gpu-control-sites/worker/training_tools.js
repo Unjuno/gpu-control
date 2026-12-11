@@ -9,6 +9,7 @@ import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, 
 import { inspectTrainingSource } from "./training_inspection.js";
 import { recordCancelledStageAdmission } from "./cancelled_stage_proof.js";
 import { readOwnerKaggleChunk, readOwnerKaggleStatus, reserveOwnerKaggleStatus } from "./owner_kaggle_receipt.js";
+import { recordOwnerKaggleStageRejection } from "./owner_kaggle_rejection.js";
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -126,6 +127,12 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           stageObservation = true;
           remote = await delegate(env, owner, 'training_status', { run_id: args.run_id,
             plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan });
+          if (remote?.state === 'blocked' && remote.reason === 'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH' &&
+              Object.keys(remote).sort().join(',') === 'reason,state' &&
+              await recordOwnerKaggleStageRejection(env.DB, owner, args.run_id,
+                local.machine_state.plan_fingerprint, remote.reason)) {
+            return trainingPlanState(env, owner, args.run_id, false, isConfigured);
+          }
           if (!remote || Object.keys(remote).some((key) => !['state', 'phase'].includes(key)) ||
               !(remote.state === 'staging' && (remote.phase === undefined || remote.phase === 'source_ready') ||
                 remote.state === 'uncertain' && (remote.phase === undefined || remote.phase === 'source_failed'))) {

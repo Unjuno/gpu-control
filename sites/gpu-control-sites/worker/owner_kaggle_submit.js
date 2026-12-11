@@ -6,6 +6,7 @@ import { ownerTrainingExecutionConfig } from './training_runtime_profile.js';
 import { previewTrainingPlan } from './training_preview.js';
 import { canonicalJson } from './canonical_json.js';
 import { reserveOwnerKaggleStatus } from './owner_kaggle_receipt.js';
+import { recordOwnerKaggleStageRejection } from './owner_kaggle_rejection.js';
 
 const blocked = (runId, reason, summary) => ({ schema_version: 2, status: 'blocked',
   human_summary: summary, machine_state: { run_id: runId }, next_allowed_actions: ['training_status'], blocking_reason: reason });
@@ -19,12 +20,12 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
   const config = ownerTrainingExecutionConfig(env);
   if (env.OWNER_KAGGLE_ADMISSION_ENABLED !== 'true' || !isConfigured(env))
     return blocked(runId, 'OWNER_KAGGLE_ADMISSION_DISABLED', 'Kaggle実験の受付はまだ有効ではありません。');
-  const stageImage = env.OWNER_KAGGLE_STAGE_IMAGE_DIGEST;
+  const stageImage = env.OWNER_KAGGLE_STAGE_IMAGE_ID;
   const budget = plan.max_cost_microusd;
   const expectedEstimate = Math.ceil(config.staging_hourly_microusd * 600 / 3240);
   if (plan.execution_kind !== 'owner_selected_python' || plan.provider !== 'kaggle' ||
       plan.control_plane_sha !== controlPlaneSha || plan.provider_resource_id !== 'gpu-control-provider-adapter/owner_kaggle_stage' ||
-      typeof stageImage !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(stageImage) || plan.image_digest !== stageImage ||
+      typeof stageImage !== 'string' || !/^im-[A-Za-z0-9]{8,128}$/.test(stageImage) || plan.image_digest !== stageImage ||
       !/^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$/.test(plan.kaggle_owner || '') ||
       !Number.isSafeInteger(plan.provider_max_cost_microusd) || plan.provider_max_cost_microusd !== 0 ||
       plan.paid_fallback_allowed !== false || plan.gpu_count !== 1 ||
@@ -102,6 +103,10 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
       plan: { ...plan, run_id: runId }, authorization, authorization_expires_at: auth.expires_at,
       ...(token ? { source_token: token } : {}) });
     if (value?.state === 'staging') state = 'staging';
+    else if (value?.state === 'blocked' && value.reason === 'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH' &&
+        await recordOwnerKaggleStageRejection(env.DB, owner, runId, fingerprint, value.reason)) {
+      return blocked(runId, value.reason, '準備環境が計画と一致しないため、実験を開始せず予算枠を戻しました。');
+    }
   } catch { /* Stage creation may have succeeded; recover the same run. */ }
   return { schema_version: 2, status: 'pending', human_summary: 'ソース準備の状態を確認します。',
     machine_state: { run_id: runId, state }, next_allowed_actions: ['training_status'], blocking_reason: null };

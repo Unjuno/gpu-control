@@ -219,6 +219,7 @@ def test_signed_readiness_reads_user_quota_but_does_not_claim_org_or_image_verif
     monkeypatch.setattr(adapter, '_linux_readback_ready', lambda: True)
     monkeypatch.setattr(adapter, 'bounded_chunk_scratch', lambda: str(tmp_path))
     monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
+    monkeypatch.delenv('MODAL_IMAGE_ID', raising=False)
     calls = []
     monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **kw: calls.append(kw) or
                         {'state': 'ok', 'remaining_seconds': 320})
@@ -260,3 +261,13 @@ def test_unsigned_readiness_never_invokes_quota(monkeypatch):
     request = Request({'type': 'http', 'method': 'POST', 'path': '/internal/sites/v1/tools/experiment_capabilities',
         'headers': [(b'x-gpu-control-sites-signature', ('0' * 64).encode())]}, receive)
     assert asyncio.run(adapter.invoke('experiment_capabilities', request)).status_code == 401
+
+
+def test_readiness_reports_only_valid_modal_runtime_image_id(monkeypatch):
+    monkeypatch.delenv('OWNER_KAGGLE_ADMISSION_ENABLED', raising=False)
+    monkeypatch.setenv('MODAL_IMAGE_ID', 'im-Running12345')
+    result = adapter._dispatch_owner_kaggle_readiness({'owner_kaggle_readiness': {'runtime_seconds': 300}})
+    assert result['machine_state']['owner_kaggle_stage']['stage_image_digest'] == 'im-Running12345'
+    monkeypatch.setenv('MODAL_IMAGE_ID', 'malformed')
+    result = adapter._dispatch_owner_kaggle_readiness({'owner_kaggle_readiness': {'runtime_seconds': 300}})
+    assert result['machine_state']['owner_kaggle_stage']['stage_image_digest'] is None

@@ -50,6 +50,19 @@ def _valid_authorization(auth, owner, run_id, fingerprint, plan, now):
             type(auth.get('expires_at')) is int and now < auth['expires_at'] <= now + 900)
 
 
+def reject_owner_kaggle_stage_image(store, owner, args, *, account):
+    """Fence this exact run before reporting that image validation rejected it."""
+    run_id, fingerprint, plan = args.get('run_id'), args.get('plan_fingerprint'), args.get('plan')
+    _validate_identity(owner, run_id, fingerprint, plan, account)
+    key = 'owner-kaggle-stage:' + run_id
+    rejected = {'owner': owner, 'fingerprint': fingerprint, 'plan': plan,
+                'stage_rejection': 'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH'}
+    if store.put(key, rejected, skip_if_exists=True) is True or store.get(key) == rejected:
+        return {'state': 'blocked', 'reason': rejected['stage_rejection']}
+    # A stage may already have been claimed. Never certify no allocation.
+    return {'state': 'uncertain'}
+
+
 def dispatch_owner_kaggle_stage(store, backend, owner, tool, args, *, account, admission_enabled, now=None):
     if tool not in {'training_submit', 'training_status'} or not isinstance(args, dict):
         raise ValueError('invalid_kaggle_stage_action')
@@ -78,6 +91,9 @@ def dispatch_owner_kaggle_stage(store, backend, owner, tool, args, *, account, a
             raise ValueError('kaggle_stage_identity_mismatch')
         return result
     existing = store.get(key)
+    rejected = {**identity, 'stage_rejection': 'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH'}
+    if existing == rejected:
+        return {'state': 'blocked', 'reason': rejected['stage_rejection']}
     if existing is not None and existing != identity:
         raise ValueError('kaggle_stage_identity_mismatch')
     # A signed, D1-derived status request can recover an expired adapter
