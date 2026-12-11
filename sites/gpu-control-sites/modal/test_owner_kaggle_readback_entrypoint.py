@@ -127,3 +127,28 @@ def test_invalid_chunk_binding_never_contacts_provider(monkeypatch):
                         lambda **_: pytest.fail('provider must not be contacted'))
     with pytest.raises(ValueError):
         run_readback(object(), args)
+
+
+def test_quota_uses_authenticated_user_gpu_allowance_and_rounds_down(capsys):
+    from datetime import timedelta
+    quota = SimpleNamespace(gpu_quota=SimpleNamespace(total_time_allowed=timedelta(seconds=3600),
+                                                      time_used=timedelta(seconds=30, microseconds=250000)))
+    api = SimpleNamespace(quota_view=lambda: quota)
+    assert main(['quota'], api_factory=lambda: api, apply_limits=lambda: None) == 0
+    assert json.loads(capsys.readouterr().out) == {'state': 'ok', 'remaining_seconds': 3569}
+
+
+def test_quota_missing_or_invalid_is_not_reported_available(capsys):
+    from datetime import timedelta
+    for quota in (None, SimpleNamespace(total_time_allowed='3600', time_used=timedelta()),
+                  SimpleNamespace(total_time_allowed=timedelta(days=-1), time_used=timedelta())):
+        api = SimpleNamespace(quota_view=lambda: SimpleNamespace(gpu_quota=quota))
+        assert main(['quota'], api_factory=lambda: api, apply_limits=lambda: None) == 1
+        assert json.loads(capsys.readouterr().out)['reason'] == 'PROVIDER_READBACK_FAILED'
+
+
+def test_quota_rejects_run_or_account_arguments(capsys):
+    calls = []
+    assert main(['quota', '--owner', 'example'], api_factory=lambda: calls.append(True), apply_limits=lambda: None) == 1
+    assert calls == []
+    assert json.loads(capsys.readouterr().out)['reason'] == 'PROVIDER_READBACK_FAILED'

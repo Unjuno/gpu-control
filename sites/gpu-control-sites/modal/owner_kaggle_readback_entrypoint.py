@@ -6,6 +6,7 @@ stderr. This process never submits, modifies or executes provider resources.
 """
 import argparse
 import contextlib
+from datetime import timedelta
 import json
 import re
 import resource
@@ -25,7 +26,11 @@ from owner_kaggle_provider import verify_private_dataset
 
 
 def validate_readback_args(args):
-    if args.operation == 'dataset':
+    if args.operation == 'quota':
+        if args.owner is not None or args.run_id is not None or args.version is not None:
+            raise ValueError('invalid_readback')
+        values = ()
+    elif args.operation == 'dataset':
         make_owner_dataset_metadata(args.owner, args.run_id)
         values = (args.source_sha256, args.wheelhouse_sha256)
         if type(args.version) is not int or args.version < 1:
@@ -50,6 +55,17 @@ def validate_readback_args(args):
 
 def run_readback(api, args):
     validate_readback_args(args)
+    if args.operation == 'quota':
+        # The official SDK reports the authenticated user's GPU allowance,
+        # which is not a guarantee of notebook capacity or organization access.
+        quota = getattr(api.quota_view(), 'gpu_quota', None)
+        total, used = getattr(quota, 'total_time_allowed', None), getattr(quota, 'time_used', None)
+        if not isinstance(total, timedelta) or not isinstance(used, timedelta):
+            raise ValueError('quota_unavailable')
+        total_seconds, used_seconds = total.total_seconds(), used.total_seconds()
+        if not 0 <= total_seconds <= 315360000 or not 0 <= used_seconds <= 315360000:
+            raise ValueError('quota_unavailable')
+        return {'state': 'ok', 'remaining_seconds': max(0, int(total_seconds - used_seconds))}
     with tempfile.TemporaryDirectory(prefix='gpu-control-kaggle-readback-') as directory:
         if args.operation == 'dataset':
             def identity(owner, run_id):
@@ -126,7 +142,7 @@ def run_readback(api, args):
 def _apply_limits(operation):
     # A parent watchdog is still required: cooperative deadlines and signal
     # handling cannot guarantee interruption of every native I/O operation.
-    small = operation in {'chunk', 'status'}
+    small = operation in {'chunk', 'status', 'quota'}
     timeout = 15 if small else 180
     file_limit = 3 * 1024**2 if small else MAX_DATASET_ZIP_BYTES
     memory_limit = 512 * 1024**2 if small else 2 * 1024**3
@@ -138,10 +154,10 @@ def _apply_limits(operation):
 
 def main(argv=None, *, api_factory=None, apply_limits=None):
     parser = argparse.ArgumentParser(allow_abbrev=False)
-    parser.add_argument('operation', choices=('dataset', 'kernel', 'status', 'output', 'chunk'))
-    parser.add_argument('--owner', required=True)
-    parser.add_argument('--run-id', required=True)
-    parser.add_argument('--version', type=int, required=True)
+    parser.add_argument('operation', choices=('dataset', 'kernel', 'status', 'output', 'chunk', 'quota'))
+    parser.add_argument('--owner')
+    parser.add_argument('--run-id')
+    parser.add_argument('--version', type=int)
     parser.add_argument('--source-sha256')
     parser.add_argument('--wheelhouse-sha256')
     parser.add_argument('--runner-sha256')

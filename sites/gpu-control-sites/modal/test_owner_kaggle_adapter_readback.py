@@ -204,3 +204,59 @@ def test_dispatch_requires_bounded_scratch_and_uses_fixed_deadline(monkeypatch, 
     with pytest.raises(RuntimeError, match='scratch_unavailable'):
         adapter._dispatch_owner_kaggle_chunk('owner', 'training_checkpoint', args)
     assert len(seen) == 1
+
+
+def test_signed_readiness_reads_user_quota_but_does_not_claim_org_or_image_verified(monkeypatch, tmp_path):
+    args = {'owner_kaggle_readiness': {'runtime_seconds': 300}}
+    key, now = b'x' * 32, int(time.time())
+    raw = canonical_json_bytes({'version': 1, 'key_id': 'test-key', 'owner': 'owner',
+        'tool': 'experiment_capabilities', 'arguments': args, 'nonce': '5' * 32,
+        'issued_at': now, 'expires_at': now + 60})
+    signature = hmac.new(key, raw, hashlib.sha256).hexdigest()
+    monkeypatch.setattr(adapter, '_auth_key', lambda: ('test-key', key))
+    monkeypatch.setattr(adapter, 'nonce_store', type('Store', (), {'put': lambda *a, **kw: True})())
+    monkeypatch.setattr(adapter, 'data_volume', type('Volume', (), {'commit': lambda *_: None})())
+    monkeypatch.setattr(adapter, '_linux_readback_ready', lambda: True)
+    monkeypatch.setattr(adapter, 'bounded_chunk_scratch', lambda: str(tmp_path))
+    monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
+    calls = []
+    monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **kw: calls.append(kw) or
+                        {'state': 'ok', 'remaining_seconds': 320})
+    async def receive():
+        return {'type': 'http.request', 'body': raw, 'more_body': False}
+    request = Request({'type': 'http', 'method': 'POST', 'path': '/internal/sites/v1/tools/experiment_capabilities',
+        'headers': [(b'x-gpu-control-sites-signature', signature.encode())]}, receive)
+    result = asyncio.run(adapter.invoke('experiment_capabilities', request))
+    readiness = result['machine_state']['owner_kaggle_stage']
+    assert calls == [{'operation': 'quota', 'trusted_root': str(tmp_path), 'timeout_seconds': 12}]
+    assert readiness['free_quota_available'] is True and readiness['quota_scope'] == 'authenticated_user'
+    assert readiness['account_authorized'] is False and readiness['stage_image_digest'] is None
+    assert 'token' not in json.dumps(result)
+
+
+def test_readiness_handles_unknown_quota_and_rejects_invalid_request(monkeypatch, tmp_path):
+    monkeypatch.setattr(adapter, '_linux_readback_ready', lambda: True)
+    monkeypatch.setattr(adapter, 'bounded_chunk_scratch', lambda: str(tmp_path))
+    monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
+    monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **_: {'state': 'error'})
+    result = adapter._dispatch_owner_kaggle_readiness({'owner_kaggle_readiness': {'runtime_seconds': 300}})
+    assert result['machine_state']['owner_kaggle_stage']['quota_remaining_seconds'] is None
+    assert result['machine_state']['owner_kaggle_stage']['free_quota_available'] is False
+    assert '確認できません' in result['human_summary']
+    for value in (True, 0, 3001, '300'):
+        with pytest.raises(ValueError):
+            adapter._dispatch_owner_kaggle_readiness({'owner_kaggle_readiness': {'runtime_seconds': value}})
+
+
+def test_unsigned_readiness_never_invokes_quota(monkeypatch):
+    now = int(time.time())
+    raw = canonical_json_bytes({'version': 1, 'key_id': 'test-key', 'owner': 'owner',
+        'tool': 'experiment_capabilities', 'arguments': {'owner_kaggle_readiness': {'runtime_seconds': 300}},
+        'nonce': '6' * 32, 'issued_at': now, 'expires_at': now + 60})
+    monkeypatch.setattr(adapter, '_auth_key', lambda: ('test-key', b'x' * 32))
+    monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **_: pytest.fail('must not invoke quota'))
+    async def receive():
+        return {'type': 'http.request', 'body': raw, 'more_body': False}
+    request = Request({'type': 'http', 'method': 'POST', 'path': '/internal/sites/v1/tools/experiment_capabilities',
+        'headers': [(b'x-gpu-control-sites-signature', ('0' * 64).encode())]}, receive)
+    assert asyncio.run(adapter.invoke('experiment_capabilities', request)).status_code == 401

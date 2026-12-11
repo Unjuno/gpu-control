@@ -840,6 +840,39 @@ def _dispatch_owner_kaggle_status(owner, arguments):
     return result
 
 
+def _dispatch_owner_kaggle_readiness(arguments):
+    if (not isinstance(arguments, dict) or set(arguments) != {'owner_kaggle_readiness'} or
+            not isinstance(arguments['owner_kaggle_readiness'], dict) or
+            set(arguments['owner_kaggle_readiness']) != {'runtime_seconds'} or
+            type(arguments['owner_kaggle_readiness']['runtime_seconds']) is not int or
+            not 1 <= arguments['owner_kaggle_readiness']['runtime_seconds'] <= 3000):
+        raise ValueError('invalid_kaggle_readiness')
+    scratch = bounded_chunk_scratch()
+    remaining = None
+    if os.environ.get('OWNER_KAGGLE_ADMISSION_ENABLED') == 'true' and _linux_readback_ready() and scratch:
+        try:
+            quota = readback_owner_kaggle(operation='quota', trusted_root=scratch, timeout_seconds=12)
+            if (quota.get('state') == 'ok' and type(quota.get('remaining_seconds')) is int and
+                    0 <= quota['remaining_seconds'] <= 315360000):
+                remaining = quota['remaining_seconds']
+        except Exception:
+            pass
+    return {'schema_version': 2, 'status': 'ok', 'human_summary': 'Kaggle GPU利用枠の確認結果です。' if remaining is not None else 'Kaggle GPU利用枠を確認できません。',
+        'machine_state': {'owner_kaggle_stage': {
+            'admission_enabled': os.environ.get('OWNER_KAGGLE_ADMISSION_ENABLED') == 'true',
+            'account': KAGGLE_ACCOUNT,
+            # Quota belongs to the token user; it does not prove that user may
+            # create private resources under the configured organization.
+            'account_authorized': False,
+            'quota_scope': 'authenticated_user', 'quota_remaining_seconds': remaining,
+            'free_quota_available': remaining is not None and remaining >= arguments['owner_kaggle_readiness']['runtime_seconds'],
+            # The runtime stage image has not yet been tied to an independently
+            # verified immutable digest. Never echo a configured value as proof.
+            'stage_image_digest': None,
+            'control_plane_sha': os.environ.get('MAP_TRAINING_CONTROL_PLANE_SHA'),
+        }}, 'next_allowed_actions': [], 'blocking_reason': None}
+
+
 @api.post("/internal/sites/v1/tools/{tool}")
 async def invoke(tool: str, request: Request):
     content_length = request.headers.get("content-length")
@@ -851,6 +884,8 @@ async def invoke(tool: str, request: Request):
             raw, request.headers.get("x-gpu-control-sites-signature"), tool)
         if verified_tool == "runpod_queue_request":
             result = _runpod_relay(owner, arguments)
+        elif verified_tool == "experiment_capabilities" and arguments:
+            result = await asyncio.to_thread(_dispatch_owner_kaggle_readiness, arguments)
         elif verified_tool in {"training_submit", "training_status", "training_cancel", "training_checkpoint", "training_artifact"}:
             if "/root/site-modal" not in sys.path:
                 sys.path.insert(0, "/root/site-modal")

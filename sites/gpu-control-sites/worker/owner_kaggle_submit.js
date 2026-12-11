@@ -59,7 +59,8 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
     // Cap control-function calls even when readiness remains unavailable. The
     // call-count guard is not a dollar-denominated billing ceiling.
     await reserveOwnerKaggleStatus(env.DB, now);
-    readiness = (await delegate(env, owner, 'experiment_capabilities', {}))?.machine_state?.owner_kaggle_stage;
+    readiness = (await delegate(env, owner, 'experiment_capabilities',
+      { owner_kaggle_readiness: { runtime_seconds: plan.runtime_seconds } }))?.machine_state?.owner_kaggle_stage;
   } catch { return blocked(runId, 'OWNER_KAGGLE_READINESS_UNAVAILABLE', 'ソースまたはKaggleの利用条件を確認できません。'); }
   const candidate = preview?.machine_state?.candidate_plan;
   if (preview?.blocking_reason !== 'OWNER_SELECTED_PROVIDER_NOT_READY' || !candidate ||
@@ -70,7 +71,8 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
     return blocked(runId, 'TRAINING_PLAN_EXPIRED', '固定commitの実験条件が計画と一致しません。');
   }
   if (readiness?.admission_enabled !== true || readiness?.free_quota_available !== true ||
-      readiness?.account !== plan.kaggle_owner || readiness?.stage_image_digest !== stageImage ||
+      readiness?.account !== plan.kaggle_owner || readiness?.account_authorized !== true ||
+      readiness?.stage_image_digest !== stageImage ||
       readiness?.control_plane_sha !== controlPlaneSha) {
     return blocked(runId, 'OWNER_KAGGLE_READINESS_UNAVAILABLE', 'Kaggle無料枠または準備環境を現在確認できません。');
   }

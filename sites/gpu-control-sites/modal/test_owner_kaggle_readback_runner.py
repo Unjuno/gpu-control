@@ -152,3 +152,19 @@ def test_normal_exit_terminates_remaining_process_group(tmp_path, monkeypatch):
     assert readback_owner_kaggle(**inputs(tmp_path)) == result
     time.sleep(1)
     assert not marker.exists()
+
+
+def test_quota_worker_accepts_only_bounded_integer_and_cleans_temp(tmp_path, monkeypatch):
+    entrypoint = tmp_path / 'quota.py'
+    monkeypatch.setenv('KAGGLE_API_TOKEN', 'fixture-token')
+    monkeypatch.setattr('owner_kaggle_readback_runner._ENTRYPOINT', entrypoint)
+    for value, valid in [({'state': 'ok', 'remaining_seconds': 150}, True),
+                         ({'state': 'ok', 'remaining_seconds': True}, False),
+                         ({'state': 'ok', 'remaining_seconds': -1}, False),
+                         ({'state': 'ok', 'remaining_seconds': 150, 'token': 'private'}, False)]:
+        entrypoint.write_text(f'import json\nprint(json.dumps({value!r}))\n')
+        result = readback_owner_kaggle(operation='quota', trusted_root=tmp_path, timeout_seconds=2)
+        assert (result.get('state') == 'ok') is valid
+        assert 'token' not in result
+    with pytest.raises(ValueError):
+        readback_owner_kaggle(operation='quota', owner='example', trusted_root=tmp_path, timeout_seconds=2)

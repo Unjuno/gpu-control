@@ -125,15 +125,19 @@ def _stop_group(process):
         return False
 
 
-def readback_owner_kaggle(*, operation, owner, run_id, version, trusted_root,
+def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, version=None,
                           source_sha256=None, wheelhouse_sha256=None,
                           runner_sha256=None, accelerator=None, artifact_paths=None,
                           descriptor=None, offset=None, max_bytes=None, timeout_seconds=None):
-    if timeout_seconds is not None and (operation not in ('chunk', 'status') or type(timeout_seconds) is not int or
+    if timeout_seconds is not None and (operation not in ('chunk', 'status', 'quota') or type(timeout_seconds) is not int or
                                         not 1 <= timeout_seconds <= 15):
         raise ValueError('invalid_readback')
     timeout = _TIMEOUT if timeout_seconds is None else timeout_seconds
-    if operation == 'dataset':
+    if operation == 'quota':
+        if owner is not None or run_id is not None or version is not None:
+            raise ValueError('invalid_readback')
+        hashes = ()
+    elif operation == 'dataset':
         make_owner_dataset_metadata(owner, run_id)
         hashes = (source_sha256, wheelhouse_sha256)
         if type(version) is not int or version < 1:
@@ -157,9 +161,12 @@ def readback_owner_kaggle(*, operation, owner, run_id, version, trusted_root,
     token = os.environ.get('KAGGLE_API_TOKEN', '')
     if not token or token != token.strip() or any(ch.isspace() for ch in token):
         raise ValueError('kaggle_token_unavailable')
-    args = [sys.executable, str(_ENTRYPOINT), operation, '--owner', owner, '--run-id', run_id,
-            '--version', str(version)]
-    if operation == 'dataset':
+    args = [sys.executable, str(_ENTRYPOINT), operation]
+    if operation != 'quota':
+        args += ['--owner', owner, '--run-id', run_id, '--version', str(version)]
+    if operation == 'quota':
+        pass
+    elif operation == 'dataset':
         args += ['--source-sha256', source_sha256, '--wheelhouse-sha256', wheelhouse_sha256]
     else:
         args += ['--runner-sha256', runner_sha256, '--accelerator', accelerator]
@@ -226,6 +233,12 @@ def readback_owner_kaggle(*, operation, owner, run_id, version, trusted_root,
                     value = json.loads(raw)
                 except (ValueError, UnicodeDecodeError):
                     return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
+                if operation == 'quota':
+                    if (not isinstance(value, dict) or set(value) != {'state', 'remaining_seconds'} or
+                            value['state'] != 'ok' or type(value['remaining_seconds']) is not int or
+                            not 0 <= value['remaining_seconds'] <= 315360000):
+                        return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
+                    return value
                 if operation == 'status':
                     valid = (isinstance(value, dict) and set(value) == {'state', 'provider_state', 'kernel_id',
                         'version', 'runner_sha256', 'binding_verified', 'private'} and
