@@ -37,6 +37,7 @@ def workload(tmp_path, monkeypatch):
     (source / "train.py").write_text("print('fixture')\n")
     (source / LOCK).write_text(LOCK_TEXT)
     (wheels / "example-1.0-py3-none-any.whl").write_bytes(b"fixture")
+    monkeypatch.setattr(runner, "_BOOTSTRAP", _MODULE.with_name("owner_bootstrap.py"))
     original = Path.lstat
 
     def device_lstat(path):
@@ -119,6 +120,7 @@ def test_missing_gpu_is_not_reported_as_gpu_execution(tmp_path, monkeypatch):
     (source / "train.py").write_text("pass\n")
     (source / LOCK).write_text(LOCK_TEXT)
     (wheels / "example-1.0-py3-none-any.whl").write_bytes(b"fixture")
+    monkeypatch.setattr(runner, "_BOOTSTRAP", _MODULE.with_name("owner_bootstrap.py"))
     original = Path.lstat
 
     def no_devices(path):

@@ -85,11 +85,25 @@ jobs:
           fi
           device0_created=0
           devicectl_created=0
+          bootstrap_created=0
+          bootstrap_dir_created=0
           cleanup_fake_devices() {
             if [[ "$device0_created" == 1 ]]; then sudo rm -f /dev/nvidia0; fi
             if [[ "$devicectl_created" == 1 ]]; then sudo rm -f /dev/nvidiactl; fi
+            if [[ "$bootstrap_created" == 1 ]]; then sudo rm -f /opt/gpu-control/owner_bootstrap.py; fi
+            if [[ "$bootstrap_dir_created" == 1 ]]; then sudo rmdir /opt/gpu-control; fi
           }
           trap cleanup_fake_devices EXIT
+          if [[ -e /opt/gpu-control/owner_bootstrap.py ]]; then
+            echo 'Expected no existing RunPod bootstrap on the disposable runner.' >&2
+            exit 1
+          fi
+          if [[ ! -d /opt/gpu-control ]]; then
+            sudo mkdir -m 755 /opt/gpu-control
+            bootstrap_dir_created=1
+          fi
+          sudo install -m 444 "$GITHUB_WORKSPACE/workloads/runpod-owner/owner_bootstrap.py" /opt/gpu-control/owner_bootstrap.py
+          bootstrap_created=1
           sudo mknod -m 666 /dev/nvidia0 c 1 3
           device0_created=1
           sudo mknod -m 666 /dev/nvidiactl c 1 3

@@ -23,6 +23,7 @@ from pathlib import Path
 
 _BWRAP = "/usr/bin/bwrap"
 _PYTHON = "/usr/bin/python3"
+_BOOTSTRAP = Path("/opt/gpu-control/owner_bootstrap.py")
 _UID = 10001
 _GPU_DEVICE_NAMES = ("nvidiactl", "nvidia-uvm", "nvidia-uvm-tools", "nvidia0")
 _PATH_PART = re.compile(r"[A-Za-z0-9_.-]+\Z")
@@ -108,9 +109,14 @@ def build_sandbox_command(source_dir: str | os.PathLike, output_dir: str | os.Pa
             raise ValueError("invalid_wheelhouse")
     except OSError as exc:
         raise ValueError("invalid_wheelhouse") from exc
-    bootstrap = Path(__file__).with_name("owner_bootstrap.py")
-    if bootstrap.is_symlink() or not bootstrap.is_file():
-        raise ValueError("trusted_bootstrap_unavailable")
+    bootstrap = _BOOTSTRAP
+    try:
+        info = bootstrap.lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or
+                stat.S_IMODE(info.st_mode) & 0o022):
+            raise ValueError("trusted_bootstrap_unavailable")
+    except OSError as exc:
+        raise ValueError("trusted_bootstrap_unavailable") from exc
 
     command = [_BWRAP, "--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
                "--uid", str(_UID), "--gid", str(_UID), "--clearenv",

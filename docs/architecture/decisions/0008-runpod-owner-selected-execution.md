@@ -71,8 +71,10 @@ maximum across initialization, execution, idle and all retry attempts.
 - The fixed canary must not be toggled into an owner-code worker. The separate
   `workloads/runpod-owner/isolated_runner.py` primitive constructs a fail-closed
   Bubblewrap namespace for staged code, restricts access to one GPU device,
-  strips the ambient environment, and stops the local process group on exit,
-  cancellation, or timeout. It does not create a RunPod job or prove that the
+  strips the ambient environment, installs only hash-locked local wheels inside
+  the namespace, and stops the local process group on exit, cancellation, or
+  timeout. The current primitive supports a Python 3.12 runtime. It does not
+  create a RunPod job or prove that the
   provider permits the necessary namespaces, that the GPU is usable inside
   them, or that provider resources were released. Its admission remains closed.
 - The RunPod Python SDK documents a startup `refresh_worker` option that asks
