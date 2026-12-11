@@ -1113,6 +1113,132 @@ def _dispatch_owner_kaggle_dataset_ticket(owner, arguments):
         re.fullmatch(r'sb-[A-Za-z0-9]{8,128}', sandbox_id) else {})}
 
 
+def _validate_owner_kaggle_verify_ticket(owner, arguments):
+    """Bind a signed verifier request to the original Dataset create claim."""
+    if (not isinstance(arguments, dict) or set(arguments) !=
+            {'run_id','plan_fingerprint','approved_plan','kaggle_verify_ticket'}):
+        raise ValueError('invalid_verify_ticket')
+    t, plan = arguments['kaggle_verify_ticket'], arguments['approved_plan']
+    if not isinstance(t, dict) or set(t) != {'owner','run_id','fingerprint','binding_sha256',
+            'dataset_id','dataset_version','source_sha256','wheelhouse_sha256','issued_at','expires_at'}:
+        raise ValueError('invalid_verify_ticket')
+    from owner_kaggle_adapter_readback import validate_kaggle_dataset_recovery_request
+    validate_kaggle_dataset_recovery_request(owner, {'run_id':arguments['run_id'],
+        'plan_fingerprint':arguments['plan_fingerprint'], 'approved_plan':plan, 'kaggle_dataset_receipt':{
+            'owner':t['owner'],'run_id':t['run_id'],'fingerprint':t['fingerprint'],
+            'commit':plan.get('commit') if isinstance(plan,dict) else None,'account':KAGGLE_ACCOUNT,
+            'dataset_id':t['dataset_id'],'source_sha256':t['source_sha256'],'wheelhouse_sha256':t['wheelhouse_sha256']}},
+        account=KAGGLE_ACCOUNT)
+    now = int(time.time())
+    if (type(t['dataset_version']) is not int or t['dataset_version'] != 1 or
+            type(t['issued_at']) is not int or type(t['expires_at']) is not int or
+            t['issued_at'] > now + 5 or t['issued_at'] < now - 30 or
+            not now <= t['expires_at'] <= t['issued_at'] + 30 or t['expires_at'] <= t['issued_at']):
+        raise ValueError('invalid_verify_ticket')
+    descriptor = {'resource':t['dataset_id'],'source_sha256':t['source_sha256'],'wheelhouse_sha256':t['wheelhouse_sha256']}
+    expected = {'owner':owner,'run_id':t['run_id'],'fingerprint':t['fingerprint'],
+        'operation':'kaggle_dataset_create','dataset_version':None,'descriptor':descriptor}
+    digest = hashlib.sha256(canonical_json_bytes(expected)).hexdigest()
+    if not isinstance(t['binding_sha256'],str) or not hmac.compare_digest(t['binding_sha256'],digest):
+        raise ValueError('invalid_verify_ticket')
+    return plan,t
+
+
+def _dispatch_owner_kaggle_verify_ticket(owner, arguments):
+    """Consume a single verifier ticket; a lost response never retries."""
+    plan,t = _validate_owner_kaggle_verify_ticket(owner,arguments)
+    image_id = os.environ.get('MODAL_IMAGE_ID','')
+    ready = (_owner_kaggle_sender_configured('OWNER_KAGGLE_VERIFY_SENDER_ENABLED') and
+             re.fullmatch(r'im-[A-Za-z0-9]{8,128}',image_id) is not None and plan.get('image_digest') == image_id)
+    image = secret = None
+    if ready:
+        try:
+            image = modal.Image.from_id(image_id)
+            secret = modal.Secret.from_name('gpu-control-kaggle-read-only',required_keys=['KAGGLE_API_TOKEN'])
+            ready = image is not None and secret is not None
+        except Exception:
+            ready = False
+    key = 'owner-kaggle-verify-ticket:' + t['run_id']
+    marker = {'owner':owner,'fingerprint':t['fingerprint'],'binding_sha256':t['binding_sha256'],
+              'state':'claimed' if ready else 'precreate_blocked'}
+    inserted = submission_store.put(key,marker,skip_if_exists=True) is True
+    if not inserted and (ready or submission_store.get(key) != marker):
+        raise ValueError('kaggle_ticket_already_consumed')
+    if not ready:
+        return {'state':'precreate_blocked','owner':owner,'run_id':t['run_id'],
+                'fingerprint':t['fingerprint'],'operation':'kaggle_dataset_verify','binding_sha256':t['binding_sha256']}
+    from custom_training_sandbox import create_owner_kaggle_verify_sandbox
+    sandbox = create_owner_kaggle_verify_sandbox(plan,t,app=app,image=image,create=modal.Sandbox.create,
+                                                   kaggle_read_secret=secret)
+    sandbox_id = getattr(sandbox,'object_id',None)
+    return {'state':'uncertain', **({'sandbox_id':sandbox_id} if isinstance(sandbox_id,str) and
+        re.fullmatch(r'sb-[A-Za-z0-9]{8,128}',sandbox_id) else {})}
+
+
+def _inspect_owner_kaggle_verify_sandbox(owner, arguments):
+    """Inspect the exact named verifier; never create or restart it."""
+    if (not isinstance(arguments,dict) or set(arguments) !=
+            {'run_id','plan_fingerprint','approved_plan','kaggle_verify_receipt'} or
+            not isinstance(arguments['kaggle_verify_receipt'],dict)):
+        raise ValueError('invalid_verify_receipt')
+    receipt = arguments['kaggle_verify_receipt']
+    if set(receipt) != {'owner','run_id','fingerprint','binding_sha256','dataset_id','dataset_version',
+                        'source_sha256','wheelhouse_sha256'}:
+        raise ValueError('invalid_verify_receipt')
+    # Status uses the durable receipt rather than the expired send ticket.
+    now = int(time.time())
+    _,t = _validate_owner_kaggle_verify_ticket(owner, {'run_id':arguments['run_id'],
+        'plan_fingerprint':arguments['plan_fingerprint'],'approved_plan':arguments['approved_plan'],
+        'kaggle_verify_ticket':{**receipt,'issued_at':now,'expires_at':now+30}})
+    key = 'owner-kaggle-verify-ticket:' + t['run_id']
+    claimed = {'owner':owner,'fingerprint':t['fingerprint'],'binding_sha256':t['binding_sha256'],'state':'claimed'}
+    recorded = submission_store.get(key)
+    if recorded == {**claimed,'state':'precreate_blocked'}:
+        return {'state':'precreate_blocked','owner':owner,'run_id':t['run_id'],
+                'fingerprint':t['fingerprint'],'operation':'kaggle_dataset_verify','binding_sha256':t['binding_sha256']}
+    # A signed, D1-derived receipt can recover an expired adapter marker,
+    # but may only inspect the deterministic tagged Sandbox, never create it.
+    if recorded is not None and recorded != claimed:
+        return {'state':'unknown'}
+    try:
+        sandbox = modal.Sandbox.from_name(APP_NAME,'owner-kaggle-verify-'+t['run_id'],
+                                           environment_name='main',include_terminated=True)
+        tags=sandbox.get_tags()
+        if (not isinstance(tags,dict) or tags.get('gpu-control-run') != t['run_id'] or
+                tags.get('gpu-control-operation') != 'kaggle_dataset_verify' or
+                tags.get('gpu-control-binding') != t['binding_sha256']):
+            return {'state':'unknown'}
+        sandbox_id,code=sandbox.object_id,sandbox.poll()
+        if not isinstance(sandbox_id,str) or re.fullmatch(r'sb-[A-Za-z0-9]{8,128}',sandbox_id) is None:
+            return {'state':'unknown'}
+        if code is None:
+            return {'state':'running','sandbox_id':sandbox_id}
+        if type(code) is not int:
+            return {'state':'unknown'}
+        output=bytearray()
+        for chunk in sandbox.stdout:
+            raw=chunk.encode('utf-8') if isinstance(chunk,str) else bytes(chunk)
+            if len(output)+len(raw)>8192:
+                return {'state':'unknown','sandbox_id':sandbox_id}
+            output.extend(raw)
+        try:
+            result=json.loads(bytes(output).decode('utf-8'))
+        except (ValueError,UnicodeError):
+            return {'state':'unknown','sandbox_id':sandbox_id}
+        expected={'state':'verified','run_id':t['run_id'],'dataset_id':t['dataset_id'],'version':1,
+            'source_sha256':t['source_sha256'],'wheelhouse_sha256':t['wheelhouse_sha256'],
+            'binding_sha256':t['binding_sha256']}
+        if code != 0 or not isinstance(result,dict) or type(result.get('version')) is not int or result != expected:
+            return {'state':'unknown','sandbox_id':sandbox_id}
+        # Process termination and complete run cleanup are different facts.
+        return {'state':'verified','sandbox_state':'stopped','sandbox_id':sandbox_id,
+                'dataset_id':t['dataset_id'],'dataset_version':1,'source_sha256':t['source_sha256'],
+                'wheelhouse_sha256':t['wheelhouse_sha256'],'binding_sha256':t['binding_sha256'],
+                'cleanup':'unknown'}
+    except Exception:
+        return {'state':'unknown'}
+
+
 def _dispatch_owner_kaggle_kernel_ticket(owner, arguments):
     """Consume a signed Sites/D1 kernel claim; readiness stays disabled."""
     if (not isinstance(arguments, dict) or set(arguments) !=
@@ -1274,6 +1400,10 @@ async def invoke(tool: str, request: Request):
                 result = await asyncio.to_thread(_dispatch_owner_kaggle_kernel_ticket, owner, arguments)
             elif (verified_tool == 'training_submit' and 'kaggle_dataset_send_ticket' in arguments):
                 result = await asyncio.to_thread(_dispatch_owner_kaggle_dataset_ticket, owner, arguments)
+            elif (verified_tool == 'training_submit' and 'kaggle_verify_ticket' in arguments):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_verify_ticket, owner, arguments)
+            elif (verified_tool == 'training_status' and 'kaggle_verify_receipt' in arguments):
+                result = await asyncio.to_thread(_inspect_owner_kaggle_verify_sandbox, owner, arguments)
             elif (verified_tool == 'training_status' and isinstance(approved_plan, dict) and
                     approved_plan.get('provider') == 'kaggle' and 'kaggle_dataset_receipt' in arguments):
                 result = await asyncio.to_thread(_dispatch_owner_kaggle_dataset_recovery, owner, arguments)
@@ -1359,6 +1489,7 @@ def _training_environment():
         "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
         "OWNER_TRAINING_MONTHLY_MICROUSD",
         "OWNER_TRAINING_ADMISSION_ENABLED", "OWNER_KAGGLE_ADMISSION_ENABLED", "OWNER_KAGGLE_ISOLATED_READBACK_ENABLED",
+        "OWNER_KAGGLE_SENDER_RELEASE_ENABLED", "OWNER_KAGGLE_VERIFY_SENDER_ENABLED",
         "OWNER_KAGGLE_PAGE_READ_ENABLED",
         "OWNER_KAGGLE_OUTPUT_READ_ENABLED",
     ) if key in os.environ}

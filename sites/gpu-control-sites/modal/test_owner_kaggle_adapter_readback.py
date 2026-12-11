@@ -603,6 +603,87 @@ def test_ticket_launch_path_uses_only_dedicated_secret_and_exact_image(monkeypat
     assert 'adapter_auth_secret' not in seen[1] and 'provider_secret' not in seen[1]
 
 
+def test_verify_ticket_is_owner_bound_one_shot_and_uses_read_only_secret(monkeypatch):
+    import custom_training_sandbox
+    args0=request_args()
+    run,fp,plan=args0['run_id'],args0['plan_fingerprint'],args0['approved_plan']
+    plan.update(image_digest='im-12345678',dataset_verification_runtime_seconds=300,
+        dataset_source_wheel_bytes_limit=1024**3,staging_runtime_seconds=600,
+        dataset_upload_runtime_seconds=60,kernel_push_runtime_seconds=60,staging_hourly_microusd=100,
+        estimated_total_sandbox_cost_microusd=32,max_cost_microusd=100,staging_max_cost_microusd=100,
+        paid_fallback_allowed=False,provider_max_cost_microusd=0)
+    desc={'resource':'UnjunoOrg/gc-source-'+run,'source_sha256':'d'*64,'wheelhouse_sha256':'e'*64}
+    digest=hashlib.sha256(canonical_json_bytes({'owner':'owner','run_id':run,'fingerprint':fp,
+        'operation':'kaggle_dataset_create','dataset_version':None,'descriptor':desc})).hexdigest()
+    now=int(time.time())
+    ticket={'owner':'owner','run_id':run,'fingerprint':fp,'binding_sha256':digest,
+        'dataset_id':desc['resource'],'dataset_version':1,'source_sha256':desc['source_sha256'],
+        'wheelhouse_sha256':desc['wheelhouse_sha256'],'issued_at':now,'expires_at':now+30}
+    args={'run_id':run,'plan_fingerprint':fp,'approved_plan':plan,'kaggle_verify_ticket':ticket}
+    records={};seen=[]
+    class Store:
+        def put(self,key,value,skip_if_exists):
+            if key in records:return False
+            records[key]=value;return True
+        def get(self,key):return records.get(key)
+    monkeypatch.setattr(adapter,'submission_store',Store())
+    monkeypatch.setattr(adapter,'_owner_kaggle_sender_configured',lambda flag: flag=='OWNER_KAGGLE_VERIFY_SENDER_ENABLED')
+    monkeypatch.setenv('MODAL_IMAGE_ID','im-12345678')
+    monkeypatch.setattr(adapter.modal.Image,'from_id',lambda image_id:image_id)
+    monkeypatch.setattr(adapter.modal.Secret,'from_name',lambda name,**kwargs:seen.append((name,kwargs)) or 'read-secret')
+    monkeypatch.setattr(custom_training_sandbox,'create_owner_kaggle_verify_sandbox',
+        lambda *a,**kwargs:seen.append(kwargs) or SimpleNamespace(object_id='sb-12345678'))
+    with pytest.raises(ValueError):adapter._dispatch_owner_kaggle_verify_ticket('other',args)
+    with pytest.raises(ValueError):adapter._dispatch_owner_kaggle_verify_ticket('owner',
+        {**args,'kaggle_verify_ticket':{**ticket,'source_sha256':'f'*64}})
+    assert records == {}
+    assert adapter._dispatch_owner_kaggle_verify_ticket('owner',args) == {'state':'uncertain','sandbox_id':'sb-12345678'}
+    assert seen[0] == ('gpu-control-kaggle-read-only',{'required_keys':['KAGGLE_API_TOKEN']})
+    assert seen[1]['kaggle_read_secret'] == 'read-secret' and seen[1]['image'] == plan['image_digest']
+    with pytest.raises(ValueError,match='kaggle_ticket_already_consumed'):
+        adapter._dispatch_owner_kaggle_verify_ticket('owner',args)
+    assert len([item for item in seen if isinstance(item,dict)]) == 1
+    receipt={key:value for key,value in ticket.items() if key not in {'issued_at','expires_at'}}
+    status_args={'run_id':run,'plan_fingerprint':fp,'approved_plan':plan,'kaggle_verify_receipt':receipt}
+    result={'state':'verified','run_id':run,'dataset_id':desc['resource'],'version':1,
+        'source_sha256':desc['source_sha256'],'wheelhouse_sha256':desc['wheelhouse_sha256'],'binding_sha256':digest}
+    tags={'gpu-control-run':run,'gpu-control-operation':'kaggle_dataset_verify','gpu-control-binding':digest}
+    sandbox=SimpleNamespace(object_id='sb-12345678',get_tags=lambda:tags,poll=lambda:0,
+                            stdout=[json.dumps(result)])
+    monkeypatch.setattr(adapter.modal.Sandbox,'from_name',lambda *a,**kw:sandbox)
+    observed=adapter._inspect_owner_kaggle_verify_sandbox('owner',status_args)
+    assert observed['state']=='verified' and observed['sandbox_state']=='stopped'
+    assert observed['cleanup']=='unknown'
+    records.clear()  # Expired adapter state permits only read-only recovery.
+    assert adapter._inspect_owner_kaggle_verify_sandbox('owner',status_args)['state']=='verified'
+    records['owner-kaggle-verify-ticket:'+run]={'owner':'owner','fingerprint':fp,'binding_sha256':digest,'state':'precreate_blocked'}
+    blocked=adapter._inspect_owner_kaggle_verify_sandbox('owner',status_args)
+    assert blocked['state']=='precreate_blocked' and blocked['operation']=='kaggle_dataset_verify'
+    records.clear()
+    sandbox.stdout=[json.dumps({**result,'version':True})]
+    assert adapter._inspect_owner_kaggle_verify_sandbox('owner',status_args)['state']=='unknown'
+    sandbox.stdout=[json.dumps({**result,'source_sha256':'f'*64})]
+    assert adapter._inspect_owner_kaggle_verify_sandbox('owner',status_args)['state']=='unknown'
+    sandbox.poll=lambda:None
+    assert adapter._inspect_owner_kaggle_verify_sandbox('owner',status_args)['state']=='running'
+    tags['gpu-control-binding']='f'*64
+    assert adapter._inspect_owner_kaggle_verify_sandbox('owner',status_args)['state']=='unknown'
+    with pytest.raises(ValueError):adapter._inspect_owner_kaggle_verify_sandbox('other',status_args)
+
+
+def test_training_environment_passes_explicit_sender_flags_without_credentials(monkeypatch):
+    flags=('OWNER_KAGGLE_SENDER_RELEASE_ENABLED','OWNER_KAGGLE_DATASET_SENDER_ENABLED',
+           'OWNER_KAGGLE_KERNEL_SENDER_ENABLED','OWNER_KAGGLE_VERIFY_SENDER_ENABLED')
+    for flag in flags:monkeypatch.setenv(flag,'true')
+    monkeypatch.setenv('KAGGLE_API_TOKEN','sensitive-fixture')
+    result=adapter._training_environment()
+    assert result['OWNER_KAGGLE_SENDER_RELEASE_ENABLED']=='true'
+    assert result['OWNER_KAGGLE_VERIFY_SENDER_ENABLED']=='true'
+    assert 'OWNER_KAGGLE_DATASET_SENDER_ENABLED' not in result
+    assert 'OWNER_KAGGLE_KERNEL_SENDER_ENABLED' not in result
+    assert 'KAGGLE_API_TOKEN' not in result
+
+
 def test_kernel_ticket_binding_is_single_use_and_cannot_launch_when_not_ready(monkeypatch):
     args = request_args()
     run, fp, plan = args['run_id'], args['plan_fingerprint'], args['approved_plan']
