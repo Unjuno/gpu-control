@@ -360,6 +360,45 @@ test('HF evaluation resolves only the exact completed owner export without claim
   } finally {f.sqlite.close();}
 });
 
+test('HF adapter input resolves owner-bound exported checkpoint entirely from saved state', async () => {
+  const {loadOwnerHfKaggleExportContext}=await import('../prototypes/owner_hf_checkpoint_context.js');
+  const f=await exportClaimFixture();
+  try {
+    const claim=await claimOwnerKaggleCheckpointExport(f.env,f.owner,f.runId);
+    const artifact={service:'huggingface_hub',repo_id:'example/private',repo_type:'model',
+      path_in_repo:`runs/${f.runId}/checkpoint.pt`,revision:'a'.repeat(40),sha256:'b'.repeat(64),
+      size_bytes:70000000,run_id:f.runId,source_sha:f.plan.commit,private:true};
+    await beginOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,claim.binding_sha256);
+    await recordOwnerKaggleExportSender(f.db,f.owner,f.runId,claim.binding_sha256,'sb-Abcdefgh1234');
+    await recordOwnerKaggleExportStopped(f.db,f.owner,f.runId,claim.binding_sha256,'sb-Abcdefgh1234');
+    await completeOwnerKaggleCheckpointExport(f.db,f.owner,f.runId,claim.binding_sha256,artifact);
+    const evalRun='c'.repeat(32),evalPlan={provider:'huggingface_space',execution_kind:'owner_selected_python',
+      manifest:{task:'evaluate'},paid_fallback_allowed:false,provider_max_cost_microusd:0,repository:'owner/project',
+      commit:'d'.repeat(40),control_plane_sha:'e'.repeat(40),image_digest:'reviewed-image',provider_resource_id:'private-space',
+      gpu_count:1,runtime_seconds:60,max_cost_microusd:100000,
+      checkpoint_source:{run_id:f.runId,provider:'kaggle',plan_fingerprint:f.fingerprint,source_commit:f.plan.commit,
+        size_bytes:artifact.size_bytes,sha256:artifact.sha256}};
+    const json=JSON.stringify(evalPlan),fp=await sha256Hex(JSON.stringify([f.owner,json]));
+    f.sqlite.prepare(`INSERT INTO training_plans(id,owner_id,fingerprint,plan_json,expires_at,dispatch_claimed_at)
+      VALUES(?,?,?,?,?,?)`).run(evalRun,f.owner,fp,json,300,200);
+    f.sqlite.prepare(`INSERT INTO training_authorizations(plan_id,owner_id,fingerprint,authorization_id,authorization_source,
+      authorization_reference,decision_record_id,authorized_by,control_plane_sha,target_repository,target_sha,image_digest,
+      provider,provider_resource_id,gpu_count,runtime_seconds,max_cost_microusd,authorized_at,expires_at,consumed_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(evalRun,f.owner,fp,'f'.repeat(32),'chatgpt_mcp_write_confirmation',
+        '9'.repeat(64),`training-plan:${evalRun}:${fp}`,f.owner,evalPlan.control_plane_sha,evalPlan.repository,evalPlan.commit,
+        evalPlan.image_digest,evalPlan.provider,evalPlan.provider_resource_id,1,60,100000,100,250,200);
+    const context=await loadOwnerHfKaggleExportContext(f.db,f.owner,evalRun,fp,200);
+    assert.deepEqual(context.export_receipt,artifact);
+    assert.equal(context.source_plan.run_id,f.runId);
+    assert.equal(context.kaggle_receipt.owner,f.owner);
+    assert.equal(context.kaggle_receipt.runner_sha256,'2'.repeat(64));
+    assert.deepEqual(context.kaggle_receipt.artifact_paths,['artifacts/report.txt']);
+    await assert.rejects(loadOwnerHfKaggleExportContext(f.db,'other',evalRun,fp,200),/RUN_NOT_FOUND/);
+    f.sqlite.prepare('UPDATE owner_kaggle_checkpoint_exports SET receipt_json=?').run(JSON.stringify({...artifact,sha256:'0'.repeat(64)}));
+    await assert.rejects(loadOwnerHfKaggleExportContext(f.db,f.owner,evalRun,fp,200),/HF_CHECKPOINT_BINDING_INVALID/);
+  } finally {f.sqlite.close();}
+});
+
 test('lost checkpoint export response requires stop evidence for the exact recorded sender', async () => {
   const f=await exportClaimFixture();
   try {

@@ -110,6 +110,10 @@ as a checkpoint source for a saved Hugging Face evaluation plan, without
 claiming that GPU execution or whole-run cleanup succeeded. The flag is off by
 default, its export migrations are not applied to production by this change,
 and evaluation submission and live export transport remain disconnected.
+An unrouted context builder also reconstructs the evaluation authorization,
+source plan, Kaggle runner receipt and immutable Hub reference from owned
+saved rows. It rejects mismatched owners, fingerprints, commits and hashes.
+It cannot submit a provider request or replace the missing isolated executor.
 On 2026-12-11, the streaming primitive also downloaded a 540,217-byte public
 Hugging Face test file from the provider CDN and verified its full SHA-256
 against its immutable Hub metadata. This does not verify private credentials,

@@ -31,6 +31,16 @@ function checkpointDescriptor(value) {
   return { filename: 'checkpoint.pt', size_bytes: value.size_bytes, sha256: value.sha256 };
 }
 
+export function ownerKaggleCheckpointArtifactPaths(plan) {
+  const outputs=plan?.manifest?.outputs;
+  if (!['train','evaluate'].includes(plan?.manifest?.task) || !Array.isArray(outputs) || outputs.length>16 ||
+      new Set(outputs).size!==outputs.length || !outputs.includes('metrics.json') ||
+      !outputs.some(validCheckpointPath) ||
+      outputs.some((path)=>path!=='metrics.json' && !validCheckpointPath(path) && !validPath(path)))
+    throw new Error('TRAINING_PLAN_INVALID');
+  return outputs.filter((path)=>path.startsWith('artifacts/'));
+}
+
 /** Resolve status only from the saved plan and completed provider claims. */
 export async function loadOwnerKaggleStatusContext(db, owner, runId, now) {
   if (typeof owner !== 'string' || owner.length < 1 || owner.length > 256 ||
@@ -83,16 +93,12 @@ export async function loadOwnerKagglePartialCheckpointContext(db, owner, runId, 
       observation.checkpoint_reported_size_bytes < 1 || observation.checkpoint_reported_size_bytes > 1024 ** 3 ||
       typeof observation.checkpoint_reported_sha256 !== 'string' || !HEX64.test(observation.checkpoint_reported_sha256))
     throw new Error('RESULT_NOT_READY');
-  const outputs = plan?.manifest?.outputs;
-  if (!Array.isArray(outputs) || outputs.length > 16 || new Set(outputs).size !== outputs.length ||
-      !outputs.includes('metrics.json') || !outputs.some(validCheckpointPath) ||
-      outputs.some((path) => path !== 'metrics.json' && !validCheckpointPath(path) && !validPath(path)))
-    throw new Error('TRAINING_PLAN_INVALID');
+  const artifactPaths=ownerKaggleCheckpointArtifactPaths(plan);
   const kernel = await restoreOwnerProviderOperation(db, owner, runId, context.fingerprint, 'kaggle_kernel_push', now);
   if (!kernel || kernel.state !== 'completed' || kernel.provider_version !== 1)
     throw new Error('PROVIDER_BINDING_UNAVAILABLE');
   return { ...context, descriptor: { filename: 'checkpoint.pt', size_bytes: observation.checkpoint_reported_size_bytes,
-    sha256: observation.checkpoint_reported_sha256 }, artifact_paths: outputs.filter((path) => path.startsWith('artifacts/')),
+    sha256: observation.checkpoint_reported_sha256 }, artifact_paths: artifactPaths,
     integrity: 'unverified_provider_report' };
 }
 
