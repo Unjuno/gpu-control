@@ -2105,6 +2105,14 @@ test('large-input run recovers one verifier and advances the same dataset before
     env.OWNER_KAGGLE_VERIFY_SENDER_ENABLED='false';
     assert.equal((await status()).machine_state.phase,'dataset_ready');
     assert.equal(verifySends,1); assert.equal(inspections,1); assert.equal(kernelSends,0);
+    f.sqlite.prepare("UPDATE owner_provider_operation_claims SET provider_version=2 WHERE plan_id=? AND operation='kaggle_dataset_create'").run(f.runId);
+    const conflict=await status();
+    assert.equal(conflict.blocking_reason,'KAGGLE_DATASET_VERSION_CONFLICT');
+    assert.equal(conflict.machine_state.phase,'dataset_version_conflict');
+    assert.equal(conflict.machine_state.verified_dataset_version,2);
+    assert.equal(conflict.machine_state.cleanup_state,'unknown');
+    assert.equal(kernelSends,0);
+    f.sqlite.prepare("UPDATE owner_provider_operation_claims SET provider_version=1 WHERE plan_id=? AND operation='kaggle_dataset_create'").run(f.runId);
     f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
     const third=await status();
     assert.equal(third.machine_state.state,'uncertain');
