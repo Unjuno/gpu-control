@@ -45,6 +45,18 @@ def test_provider_settings_redacts_and_separates_secrets() -> None:
         settings.validate()
 
 
+def test_artifact_read_token_is_distinct_and_requires_an_allowlist() -> None:
+    for settings in (
+        ProviderSettings(hf_artifact_read_token='same',hf_artifact_write_token='same',
+            hf_artifact_repositories=('owner/private',)),
+        ProviderSettings(hf_artifact_read_token='same',hf_space_read_token='same',
+            hf_artifact_repositories=('owner/private',)),
+        ProviderSettings(hf_artifact_read_token='read-only'),
+    ):
+        with pytest.raises(ValueError): settings.validate()
+        assert 'read-only' not in repr(settings)
+
+
 @pytest.mark.parametrize("change", [
     {"kaggle_staging_root": "relative"},
     {"kaggle_api_token": "token with spaces"},

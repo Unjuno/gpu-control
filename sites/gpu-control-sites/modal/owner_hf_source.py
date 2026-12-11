@@ -8,15 +8,17 @@ import hashlib
 import io
 import json
 import os
+from pathlib import Path
 import re
 import stat
 import tempfile
+import time
 import zipfile
 
 from custom_training_backend import CustomTrainingBackend
 from custom_training_dependencies import MAX_PACKAGES, MAX_WHEELHOUSE_BYTES
 from custom_training_plan import validate_custom_command, validate_output_paths
-from owner_source_bundle import build_owner_source_bundle
+from owner_source_bundle import build_owner_source_bundle, check_deadline
 from owner_hf_checkpoint import owned_kaggle_checkpoint, owned_kaggle_hub_checkpoint, owned_modal_checkpoint
 
 
@@ -39,21 +41,29 @@ def assemble_owner_hf_inputs_from_kaggle(*, owner, objects, wheelhouse, plan, st
             consume_page_budget=consume_page_budget, temporary_parent=temporary_parent,
             deadline=deadline) as (checkpoint, descriptor):
         return assemble_owner_hf_inputs(objects=objects, wheelhouse=wheelhouse, plan=plan,
-            stage_binding=stage_binding, checkpoint_stream=checkpoint, checkpoint_descriptor=descriptor)
+            stage_binding=stage_binding, checkpoint_stream=checkpoint, checkpoint_descriptor=descriptor,
+            temporary_parent=temporary_parent,deadline=deadline)
 
 
 def assemble_owner_hf_inputs_from_kaggle_export(*, owner, objects, wheelhouse, plan, stage_binding,
                                                 source_plan, source_receipt, account, export_receipt,
-                                                artifact_store):
+                                                artifact_store, temporary_parent, deadline):
     """Package a previously verified private Hub export of an owned Kaggle run."""
+    if (temporary_parent is None or Path(temporary_parent).is_symlink() or not Path(temporary_parent).is_dir() or
+            not isinstance(deadline,(int,float)) or isinstance(deadline,bool) or
+            not time.monotonic() < deadline <= time.monotonic()+3600):
+        raise ValueError('invalid_hf_work_limits')
+    check_deadline(deadline)
     with owned_kaggle_hub_checkpoint(owner=owner,evaluation_plan=plan,source_plan=source_plan,
             source_receipt=source_receipt,account=account,export_receipt=export_receipt,
             artifact_store=artifact_store) as (checkpoint,descriptor):
         return assemble_owner_hf_inputs(objects=objects,wheelhouse=wheelhouse,plan=plan,
-            stage_binding=stage_binding,checkpoint_stream=checkpoint,checkpoint_descriptor=descriptor)
+            stage_binding=stage_binding,checkpoint_stream=checkpoint,checkpoint_descriptor=descriptor,
+            temporary_parent=temporary_parent,deadline=deadline)
 
 
-def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding, checkpoint_stream=None, checkpoint_descriptor=None):
+def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding, checkpoint_stream=None,
+                             checkpoint_descriptor=None, temporary_parent=None, deadline=None):
     """Return private inputs; caller binds any checkpoint to an owned run.
 
     The optional checkpoint digest is checked against streamed bytes here. It
@@ -61,6 +71,7 @@ def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding, checkp
     The trusted caller must supply a run-bound descriptor, private scratch with
     a size quota, and a hard deadline before using this helper in a provider.
     """
+    check_deadline(deadline)
     if (not isinstance(plan, dict) or plan.get('provider') != 'huggingface_space' or
             plan.get('execution_kind') != 'owner_selected_python' or
             not isinstance(plan.get('run_id'), str) or re.fullmatch(r'[a-f0-9]{32}', plan['run_id']) is None or
@@ -116,7 +127,7 @@ def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding, checkp
             raise ValueError('invalid_wheelhouse')
         # TemporaryFile is private and unlinked; no shared output path can be
         # swapped during writing or cleanup. It can hold large wheels on disk.
-        stream = tempfile.TemporaryFile(mode='w+b')
+        stream = tempfile.TemporaryFile(mode='w+b',dir=temporary_parent)
         hashes, total = [], 0
         with zipfile.ZipFile(stream, 'w', compression=zipfile.ZIP_STORED, allowZip64=True) as output:
             output.writestr('source.zip', bundle['archive'])
@@ -124,6 +135,7 @@ def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding, checkp
                 digest, checkpoint_size = hashlib.sha256(), 0
                 with output.open('checkpoint.pt', 'w', force_zip64=True) as destination:
                     while chunk := checkpoint_stream.read(1024 * 1024):
+                        check_deadline(deadline)
                         if not isinstance(chunk, bytes) or len(chunk) > 1024 * 1024:
                             raise ValueError('invalid_hf_checkpoint')
                         checkpoint_size += len(chunk)
@@ -142,6 +154,7 @@ def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding, checkp
                     digest, size = hashlib.sha256(), 0
                     with output.open('wheels/' + name, 'w', force_zip64=True) as destination:
                         while chunk := source.read(1024 * 1024):
+                            check_deadline(deadline)
                             size += len(chunk)
                             total += len(chunk)
                             if size > info.st_size or total > MAX_WHEELHOUSE_BYTES:
@@ -152,6 +165,7 @@ def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding, checkp
                         raise ValueError('wheelhouse_changed')
                     hashes.append(digest.hexdigest())
         actual = hashlib.sha256('\n'.join(sorted(hashes)).encode('ascii')).hexdigest()
+        check_deadline(deadline)
         if (actual != stage_binding['wheelhouse_sha256'] or total != stage_binding['wheelhouse_bytes'] or
                 len(names) != stage_binding['wheelhouse_packages']):
             raise ValueError('training_source_binding_mismatch')

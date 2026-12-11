@@ -139,13 +139,14 @@ def test_private_hub_export_is_bound_to_kaggle_owner_and_evaluation(tmp_path):
         'sha256':reference['sha256'],'size_bytes':len(data),'run_id':reference['run_id'],
         'source_sha':reference['source_commit'],'private':True}
     seen=[]
-    api=SimpleNamespace(repo_info=lambda **kw: SimpleNamespace(private=True,sha=revision))
+    api=SimpleNamespace(repo_info=lambda **kw: (seen.append(('info',kw['token'])) or
+        SimpleNamespace(private=True,sha=revision)))
     def download(**kwargs):
-        seen.append((kwargs['repo_id'],kwargs['filename'],kwargs['revision']))
+        seen.append((kwargs['repo_id'],kwargs['filename'],kwargs['revision'],kwargs['token']))
         return str(path)
-    store=HuggingFaceArtifactStore(ProviderSettings(hf_artifact_write_token='test',
+    store=HuggingFaceArtifactStore(ProviderSettings(hf_artifact_write_token='write',hf_artifact_read_token='read',
         hf_artifact_repositories=('example/private',)),api=api,downloader=download)
-    for key in ('read_page','consume_page_budget','temporary_parent','deadline'):
+    for key in ('read_page','consume_page_budget'):
         args.pop(key)
     args.update(export_receipt=export,artifact_store=store)
     stream,descriptor=assemble_owner_hf_inputs_from_kaggle_export(**args)
@@ -153,13 +154,20 @@ def test_private_hub_export_is_bound_to_kaggle_owner_and_evaluation(tmp_path):
         with verified_owner_hf_input(stream,descriptor,temporary_parent=tmp_path) as root:
             assert (root/'checkpoint.pt').read_bytes()==data
     finally: stream.close()
-    assert seen==[('example/private',export['path_in_repo'],revision)]
+    assert seen==[('info','read'),('example/private',export['path_in_repo'],revision,'read'),('info','read')]
+    for read_token in ('','write'):
+        restricted=HuggingFaceArtifactStore(ProviderSettings(hf_artifact_write_token='write',
+            hf_artifact_read_token=read_token,hf_artifact_repositories=('example/private',)),api=api,downloader=download)
+        with pytest.raises(ValueError,match='invalid_checkpoint_reference'):
+            assemble_owner_hf_inputs_from_kaggle_export(**{**args,'artifact_store':restricted})
     for field,value in [('run_id','0'*32),('source_sha','0'*40),('sha256','0'*64),
                         ('repo_id','other/private'),('path_in_repo','other/checkpoint.pt'),('private',False)]:
         with pytest.raises((ValueError,RuntimeError)):
             assemble_owner_hf_inputs_from_kaggle_export(**{**args,'export_receipt':{**export,field:value}})
     with pytest.raises(ValueError,match='invalid_checkpoint_binding'):
         assemble_owner_hf_inputs_from_kaggle_export(**{**args,'owner':'other'})
+    with pytest.raises(ValueError,match='invalid_hf_work_limits'):
+        assemble_owner_hf_inputs_from_kaggle_export(**{**args,'deadline':time.monotonic()-1})
     store.api.repo_info=lambda **kw: SimpleNamespace(private=False,sha=revision)
     with pytest.raises(RuntimeError,match='revision is not exact and private'):
         assemble_owner_hf_inputs_from_kaggle_export(**args)

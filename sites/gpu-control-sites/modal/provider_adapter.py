@@ -155,18 +155,20 @@ def _service():
     kaggle_token = os.environ.get("KAGGLE_API_TOKEN", "")
     hf_write = os.environ.get("HF_ARTIFACT_WRITE_TOKEN", "")
     hf_read = os.environ.get("HF_SPACE_READ_TOKEN", "")
+    hf_artifact_read = os.environ.get("HF_ARTIFACT_READ_TOKEN", "")
     settings = ProviderSettings(
         enable_kaggle=bool(kaggle_token), kaggle_api_token=kaggle_token,
         kaggle_username=KAGGLE_ACCOUNT, kaggle_staging_root="/data/kaggle-stage",
         kaggle_source_cache_root="/opt/orbitune-cache",
         enable_huggingface_space=bool(hf_read), hf_space_read_token=hf_read,
         hf_artifact_write_token=hf_write,
+        hf_artifact_read_token=hf_artifact_read,
         hf_artifact_repositories=(WORKLOADS["huggingface_evaluation"]["artifact_repository"],),
         hf_space_allowlist=(WORKLOADS["huggingface_evaluation"]["adapter_manifest"]["provider_resource_id"],),
         max_output_bytes=65536,
     )
     settings.validate()
-    artifact_store = HuggingFaceArtifactStore(settings) if hf_write else None
+    artifact_store = HuggingFaceArtifactStore(settings) if hf_write or hf_artifact_read else None
     kaggle = KaggleBackend(settings, artifact_store=artifact_store) if kaggle_token else None
     huggingface = HuggingFaceSpaceBackend(settings) if hf_read else None
     owner_training_config = owner_training_profile_settings(os.environ)

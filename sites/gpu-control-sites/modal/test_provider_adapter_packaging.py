@@ -239,6 +239,17 @@ def test_provider_adapter_imports_with_no_local_credentials(tmp_path: Path) -> N
                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=True)
 
 
+def test_adapter_loads_dedicated_artifact_read_token_without_write_token(monkeypatch) -> None:
+    import provider_adapter
+    monkeypatch.setenv('HF_ARTIFACT_READ_TOKEN','test-read-only')
+    for name in ('HF_ARTIFACT_WRITE_TOKEN','HF_SPACE_READ_TOKEN','KAGGLE_API_TOKEN'):
+        monkeypatch.delenv(name,raising=False)
+    service=provider_adapter._service()
+    assert service.artifact_store.settings.hf_artifact_read_token=='test-read-only'
+    assert service.artifact_store.settings.hf_artifact_write_token==''
+    assert 'test-read-only' not in repr(service.artifact_store.settings)
+
+
 def test_modal_import_cycle_check_reports_the_dependency_path() -> None:
     with pytest.raises(AssertionError, match=r"a -> b -> a"):
         _assert_acyclic({"a": {"b"}, "b": {"a"}})
