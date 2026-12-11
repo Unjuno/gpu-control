@@ -9,6 +9,7 @@ import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { inspectOwnerFreePlan } from "./free_owner_training_plan.js";
 import { resolveOwnerEvaluationCheckpoint } from "./owner_evaluation_checkpoint.js";
+import { buildOwnerKagglePlan } from "./owner_kaggle_plan.js";
 
 /** Resolve an owner source and build the currently supported exact plan. */
 export async function previewTrainingPlan(env, owner, args, getSourceToken = async () => null) {
@@ -23,6 +24,19 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
           {allowKaggleEarlyRead:env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true'});
         preview.machine_state.candidate_plan.checkpoint_source = checkpoint.reference;
         preview.machine_state.candidate_plan.checkpoint_source_cleanup = checkpoint.cleanup_state;
+      }
+      // Preview can be blocked for execution while an exact plan can still be
+      // prepared. Tell agents about that read/prepare step without claiming
+      // that provider quota, admission or the execution route is available.
+      if (source.execution_kind === 'owner_selected_python' &&
+          preview.blocking_reason === 'OWNER_SELECTED_PROVIDER_NOT_READY' && preview.machine_state?.candidate_plan) {
+        const preparable = args.provider === 'huggingface_space' ||
+          Boolean(await buildOwnerKagglePlan(env, preview, Math.floor(Date.now() / 1000)));
+        if (preparable) {
+          preview.machine_state.plan_prepare_available = true;
+          preview.next_allowed_actions = ['training_prepare'];
+          preview.human_summary += ' 実行せずに正確な計画を準備できます。';
+        }
       }
       return preview;
     }

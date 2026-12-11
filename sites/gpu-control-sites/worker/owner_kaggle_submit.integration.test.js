@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { submitTrainingPlan } from './training_submit.js';
 import { prepareTrainingPlan } from './training_prepare.js';
+import { previewTrainingPlan } from './training_preview.js';
 import { trainingPlanState, persistTrainingTerminalResult } from './training_plan_state.js';
 import { handleTrainingTool } from './training_tools.js';
 import { sha256Hex } from './sha256.js';
@@ -84,6 +85,26 @@ async function fixture({ task = 'train' } = {}) {
   return {sql,db,env,owner,runId,fingerprint,plan,readiness,close(){globalThis.fetch=oldFetch;sql.close();}};
 }
 const args=(f)=>({run_id:f.runId,plan_fingerprint:f.fingerprint,approved_plan:f.plan});
+
+test('preview distinguishes preparing an exact candidate from provider execution readiness', async()=>{
+  const f=await fixture({task:'evaluate'});
+  try {
+    const input={provider:'kaggle',registration_id:f.plan.registration_id};
+    const ready=await previewTrainingPlan(f.env,f.owner,input,async()=>null);
+    assert.equal(ready.status,'blocked');
+    assert.equal(ready.machine_state.execution_available,false);
+    assert.equal(ready.machine_state.plan_prepare_available,true);
+    assert.deepEqual(ready.next_allowed_actions,['training_prepare']);
+    const noImage=await previewTrainingPlan({...f.env,OWNER_KAGGLE_STAGE_IMAGE_ID:undefined},f.owner,input,async()=>null);
+    assert.equal(noImage.machine_state.plan_prepare_available,undefined);
+    assert.deepEqual(noImage.next_allowed_actions,[]);
+    const hf=await previewTrainingPlan(f.env,f.owner,{...input,provider:'huggingface_space'},async()=>null);
+    assert.equal(hf.machine_state.plan_prepare_available,true);
+    assert.equal(hf.machine_state.execution_available,false);
+    assert.deepEqual(hf.next_allowed_actions,['training_prepare']);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+  } finally {f.close();}
+});
 
 test('owner ZeroGPU evaluation plan is saved and cannot trigger another provider', async()=>{
   const f=await fixture({task:'evaluate'}), calls=[];
