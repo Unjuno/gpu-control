@@ -108,7 +108,7 @@ def create_owner_kaggle_upload_sandbox(plan, ticket, *, app, image, source_volum
 
     Caller must establish immutable image identity, D1 reservation/one-shot
     claim and a credential dedicated to this worker. No user code is executed.
-    The worker entrypoint is not present yet: keep admission closed.
+    The worker is not live verified: keep admission closed.
     """
     if (not isinstance(plan, dict) or not isinstance(ticket, dict) or
             not isinstance(plan.get('run_id'), str) or re.fullmatch(r'[a-f0-9]{32}', plan['run_id']) is None or
@@ -124,7 +124,7 @@ def create_owner_kaggle_upload_sandbox(plan, ticket, *, app, image, source_volum
     return create('python', '/root/site-modal/owner_kaggle_upload_entrypoint.py',
         app=app, image=image, name=f'owner-kaggle-upload-{run}', runtime='gvisor',
         cpu=(1, 1), memory=(1024, 1024), timeout=60,
-        outbound_domain_allowlist=['www.kaggle.com', 'storage.googleapis.com'],
+        outbound_domain_allowlist=['api.kaggle.com', 'storage.googleapis.com'],
         volumes={'/dataset': source_volume.with_mount_options(sub_path=f'/{run}-kaggle/dataset', read_only=True)},
         secrets=[kaggle_secret], env={'GPU_CONTROL_RUN_ID': run,
             'GPU_CONTROL_KAGGLE_ACCOUNT': plan['kaggle_owner'],

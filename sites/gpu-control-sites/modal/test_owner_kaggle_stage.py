@@ -177,7 +177,7 @@ def test_upload_sandbox_uses_fixed_budget_read_only_input_and_only_dedicated_sec
     assert opts['timeout'] == 60 and opts['cpu'] == (1, 1) and opts['memory'] == (1024, 1024)
     assert opts['volumes']['/dataset'] == {'sub_path': f'/{run}-kaggle/dataset', 'read_only': True}
     assert opts['secrets'] == ['dedicated-secret']
-    assert opts['outbound_domain_allowlist'] == ['www.kaggle.com', 'storage.googleapis.com']
+    assert opts['outbound_domain_allowlist'] == ['api.kaggle.com', 'storage.googleapis.com']
     assert not any('TOKEN' in key for key in opts['env'])
     with pytest.raises(ValueError):
         create_owner_kaggle_upload_sandbox({**plan, 'dataset_upload_runtime_seconds': 61}, ticket,
