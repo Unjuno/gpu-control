@@ -135,6 +135,16 @@ def test_invalid_output_observation_never_crosses_boundary(change):
                                 runner_sha256=SHA, artifact_paths=[]) is False
 
 
+def test_checkpoint_free_output_requires_explicit_evaluation_binding():
+    result = {'state':'completed_gpu_unverified','gpu_used':None,'exit_code':0,'checkpoint':None,
+        'metrics':{'filename':'metrics.json','size_bytes':3,'sha256':SHA,'values':{'score':0.5}},
+        'artifacts':[],'output':'ok','output_truncated':False,'kernel_id':'example/gc-run-'+RUN,
+        'version':1,'runner_sha256':SHA,'binding_verified':True,'private':True}
+    common = dict(owner='example',run_id=RUN,version=1,runner_sha256=SHA,artifact_paths=[])
+    assert _valid_output_result(result, **common) is False
+    assert _valid_output_result(result, **common, require_checkpoint=False) is True
+
+
 def test_bound_checkpoint_chunk_crosses_worker_boundary(tmp_path, monkeypatch):
     entrypoint = tmp_path / 'chunk.py'
     descriptor = {'filename': 'checkpoint.pt', 'size_bytes': 3, 'sha256': 'c' * 64}

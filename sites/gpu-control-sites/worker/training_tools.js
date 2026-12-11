@@ -415,9 +415,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       (approvedPlan.provider === 'kaggle' ? ["training_status"] : ["training_status", "training_cancel"])
       : state === "cleanup_pending" ? ["training_status"]
       : ["cancel_requested", "uncertain"].includes(state) ? ["training_status"]
-      : ["succeeded", "completed_gpu_unverified"].includes(state) || (local.machine_state.execution_kind === "owner_selected_python"
+      : (["succeeded", "completed_gpu_unverified"].includes(state) || (local.machine_state.execution_kind === "owner_selected_python"
         ? RECOVERABLE_CHECKPOINT_FAILURES.has(remote.failure_code)
-        : remote.failure_code === "TRAINING_RUNTIME_LIMIT") ? ["training_checkpoint"] : [];
+        : remote.failure_code === "TRAINING_RUNTIME_LIMIT")) &&
+        !(approvedPlan.provider === 'kaggle' && approvedPlan.manifest?.task === 'evaluate' && !remote.checkpoint)
+        ? ["training_checkpoint"] : [];
     if (["succeeded", "completed_gpu_unverified"].includes(state) && Array.isArray(remote.artifacts) && remote.artifacts.length > 0) {
       nextActions.push("training_artifact");
     }

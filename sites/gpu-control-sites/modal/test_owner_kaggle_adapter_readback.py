@@ -17,7 +17,7 @@ def request_args():
     run, fingerprint = 'a' * 32, 'b' * 64
     plan = {'run_id': run, 'provider': 'kaggle', 'execution_kind': 'owner_selected_python',
         'kaggle_owner': 'UnjunoOrg', 'accelerator': 'NvidiaTeslaT4', 'commit': 'c' * 40,
-        'manifest': {'outputs': ['metrics.json', 'checkpoint/checkpoint.pt', 'artifacts/report.txt']}}
+        'manifest': {'task': 'train', 'outputs': ['metrics.json', 'checkpoint/checkpoint.pt', 'artifacts/report.txt']}}
     descriptor = {'filename': 'checkpoint.pt', 'size_bytes': 3, 'sha256': 'd' * 64}
     receipt = {'owner': 'owner', 'run_id': run, 'fingerprint': fingerprint, 'commit': plan['commit'],
         'account': 'UnjunoOrg', 'version': 1, 'accelerator': plan['accelerator'],
@@ -103,6 +103,19 @@ def test_output_receipt_is_bound_and_disabled_by_default(monkeypatch):
     monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', lambda **_: pytest.fail('must not read'))
     with pytest.raises(RuntimeError, match='output_read_disabled'):
         adapter._dispatch_owner_kaggle_output('owner', args)
+
+
+def test_output_checkpoint_requirement_is_derived_from_bound_manifest():
+    from owner_kaggle_adapter_readback import validate_kaggle_output_request
+    args = request_args()
+    receipt = {key:value for key,value in args['kaggle_receipt'].items() if key != 'descriptor'}
+    args = {key:value for key,value in args.items() if key not in ('kaggle_receipt','offset','max_bytes')}
+    args['kaggle_output_receipt'] = receipt
+    args['approved_plan']['manifest'] = {'task':'evaluate','outputs':['metrics.json','artifacts/report.txt']}
+    assert validate_kaggle_output_request('owner', args, account='UnjunoOrg')['require_checkpoint'] is False
+    args['approved_plan']['manifest']['task'] = 'train'
+    with pytest.raises(ValueError):
+        validate_kaggle_output_request('owner', args, account='UnjunoOrg')
 
 
 def test_signed_output_request_reaches_only_bound_read_only_worker(monkeypatch):

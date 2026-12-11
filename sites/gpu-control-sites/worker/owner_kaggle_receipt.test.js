@@ -6,7 +6,7 @@ import { sha256Hex } from './sha256.js';
 import { dispatchOwnerProviderOperation, ownerProviderBindingDigest } from './owner_provider_dispatch.js';
 import { loadOwnerKaggleChunkContext, loadOwnerKaggleStatusContext, readOwnerKaggleChunk, readOwnerKaggleStatus } from './owner_kaggle_receipt.js';
 import { handleTrainingTool } from './training_tools.js';
-import { persistTrainingTerminalResult } from './training_plan_state.js';
+import { persistTrainingTerminalResult, trainingPlanState } from './training_plan_state.js';
 import { recordOwnerKaggleStageReceipt } from './owner_kaggle_stage_receipt.js';
 import { reserveVerifiedKaggleCache } from '../prototypes/kaggle_cache_reservation.js';
 import * as cacheReservationModule from '../prototypes/kaggle_cache_reservation.js';
@@ -27,7 +27,7 @@ function installTestDigestStream() {
   return () => { crypto.DigestStream = original; };
 }
 
-async function setup(checkpointPath = 'checkpoint/checkpoint.pt') {
+async function setup(checkpointPath = 'checkpoint/checkpoint.pt', task = 'train') {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(`CREATE TABLE training_plans (id TEXT PRIMARY KEY, owner_id TEXT, fingerprint TEXT,
     plan_json TEXT, dispatch_claimed_at INTEGER, dispatch_rejection TEXT, cancelled_at INTEGER,
@@ -50,7 +50,7 @@ async function setup(checkpointPath = 'checkpoint/checkpoint.pt') {
     command: ['python', 'train.py'], runtime_seconds: 300, provider_max_cost_microusd:0,
     paid_fallback_allowed:false, staging_max_cost_microusd:100, max_cost_microusd:100,
     staging_runtime_seconds:600,staging_cpu_cores:1,staging_memory_mib:1024,staging_hourly_microusd:100,dataset_upload_runtime_seconds:60,kernel_push_runtime_seconds:60,estimated_total_sandbox_cost_microusd:23,
-    manifest: { outputs: ['metrics.json', checkpointPath, 'artifacts/report.txt'] } };
+    manifest: { task, outputs: ['metrics.json', ...(checkpointPath ? [checkpointPath] : []), 'artifacts/report.txt'] } };
   const planJson = JSON.stringify(plan), fingerprint = await sha256Hex(JSON.stringify([owner, planJson]));
   const checkpoint = { filename: 'checkpoint.pt', size_bytes: 3, sha256: 'd'.repeat(64) };
   const artifact = { path: 'artifacts/report.txt', artifact_id: await sha256Hex('artifacts/report.txt'),
@@ -126,6 +126,47 @@ test('terminal Kaggle output is bound to the same owned run and never claims GPU
     await assert.rejects(readOwnerKaggleOutput(f.db, 'other', f.runId, 205, async () => assert.fail()), /RUN_NOT_FOUND/);
     await assert.rejects(readOwnerKaggleOutput(f.db, f.owner, f.runId, 205, async () => ({...output, gpu_used:true})), /PROVIDER_RESULT_INVALID/);
   } finally { f.sqlite.close(); }
+});
+
+test('evaluation result without checkpoint is saved without inventing a checkpoint action', async () => {
+  const f = await setup(null, 'evaluate');
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL,provider_observation_json=?')
+      .run(JSON.stringify({state:'cleanup_pending', observed_at:190}));
+    const output = {state:'completed_gpu_unverified',gpu_used:null,exit_code:0,checkpoint:null,
+      metrics:{filename:'metrics.json',size_bytes:10,sha256:'a'.repeat(64),values:{score:0.5}},
+      artifacts:[f.artifact],output:'ok',output_truncated:false,kernel_id:`example/gc-run-${f.runId}`,
+      version:1,runner_sha256:'2'.repeat(64),binding_verified:true,private:true};
+    const services = {env:{DB:f.db,OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true'},owner:f.owner,isConfigured:()=>true,
+      delegate:async (_env,_owner,tool,args)=>{assert.equal(tool,'training_status');assert.equal(args.approved_plan.manifest.task,'evaluate');return output;}};
+    const status = await handleTrainingTool('training_status',{run_id:f.runId},services);
+    assert.equal(status.machine_state.state,'completed_gpu_unverified');
+    assert.equal(status.machine_state.checkpoint,null);
+    assert.equal(status.machine_state.cleanup_state,'unknown');
+    assert.ok(!status.next_allowed_actions.includes('training_checkpoint'));
+    assert.ok(status.next_allowed_actions.includes('training_artifact'));
+    const saved = await trainingPlanState(services.env,f.owner,f.runId);
+    assert.equal(saved.machine_state.metrics.values.score,0.5);
+    assert.ok(!saved.next_allowed_actions.includes('training_checkpoint'));
+    await assert.rejects(loadOwnerKaggleChunkContext(f.db,f.owner,f.runId,'checkpoint',200,true),/RESULT_NOT_READY/);
+    assert.equal((await loadOwnerKaggleChunkContext(f.db,f.owner,f.runId,f.artifact.artifact_id,200,true)).descriptor.path,
+      'artifacts/report.txt');
+  } finally { f.sqlite.close(); }
+});
+
+test('failed checkpoint-free evaluation does not suggest checkpoint recovery', async () => {
+  const f = await setup(null, 'evaluate');
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL,provider_observation_json=?')
+      .run(JSON.stringify({state:'cleanup_pending',observed_at:190}));
+    const failed={state:'failed',gpu_used:null,exit_code:null,checkpoint:null,metrics:null,artifacts:[],
+      output:'',output_truncated:false,failure_code:'TRAINING_RUNTIME_LIMIT',kernel_id:`example/gc-run-${f.runId}`,
+      version:1,runner_sha256:'2'.repeat(64),binding_verified:true,private:true};
+    const status=await handleTrainingTool('training_status',{run_id:f.runId},{env:{DB:f.db,OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true'},
+      owner:f.owner,isConfigured:()=>true,delegate:async()=>failed});
+    assert.equal(status.machine_state.state,'failed');
+    assert.ok(!status.next_allowed_actions.includes('training_checkpoint'));
+  } finally {f.sqlite.close();}
 });
 
 test('Kaggle output rejects nonterminal observations and malformed result evidence', async () => {

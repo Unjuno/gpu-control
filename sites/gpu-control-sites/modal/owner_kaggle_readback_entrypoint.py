@@ -77,6 +77,8 @@ def _read_only_personal_scopes(api, owner):
 
 
 def validate_readback_args(args):
+    if getattr(args, 'evaluation_without_checkpoint', False) and args.operation != 'output':
+        raise ValueError('invalid_readback')
     if args.operation in {'quota', 'kernel_token'}:
         if (not isinstance(args.owner, str) or re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,49}', args.owner) is None or
                 args.run_id is not None or args.version is not None):
@@ -209,7 +211,8 @@ def run_readback(api, args):
                     'binding_verified': True, 'private': True}
         result = read_owner_kaggle_output_streamed(api, owner=args.owner, run_id=args.run_id, version=args.version,
             artifact_paths=args.artifact_paths, destination=output_dir, observe_exact=observe_identity,
-            max_total_bytes=64 * 1024**2)
+            max_total_bytes=64 * 1024**2,
+            require_checkpoint=not getattr(args, 'evaluation_without_checkpoint', False))
         return {**result, 'kernel_id': expected_kernel, 'version': args.version,
                 'runner_sha256': args.runner_sha256, 'binding_verified': True, 'private': True}
 
@@ -241,6 +244,7 @@ def main(argv=None, *, api_factory=None, apply_limits=None):
     parser.add_argument('--descriptor')
     parser.add_argument('--offset', type=int)
     parser.add_argument('--max-bytes', type=int)
+    parser.add_argument('--evaluation-without-checkpoint', action='store_true')
     args = parser.parse_args(argv)
     try:
         if args.operation in {'chunk', 'page'}:

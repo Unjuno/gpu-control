@@ -25,9 +25,9 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
   }
   const { bytes: _lockBytes, ...dependencyLock } = contract.dependency_lock;
   const missing = contract.source_readiness.missing.filter((key) =>
-    !(provider === 'huggingface_space' && contract.manifest.task === 'evaluate' && key === 'checkpoint_output'));
+    !(contract.manifest.task === 'evaluate' && key === 'checkpoint_output'));
   const sourceReadiness = { ...contract.source_readiness, missing, ready: missing.length === 0,
-    checkpoint_output_required: !(provider === 'huggingface_space' && contract.manifest.task === 'evaluate') };
+    checkpoint_output_required: contract.manifest.task !== 'evaluate' };
   const common = { provider, repository: source.repository, commit: source.commit,
     registration_id: source.registration_id, manifest: contract.manifest,
     manifest_sha256: contract.manifest_sha256, dependency_lock: dependencyLock,

@@ -20,7 +20,7 @@ _MAX_TOTAL = 1024**3 + 512 * 1024**2 + 65536 + 8192
 
 
 def read_owner_kaggle_output_streamed(api, *, owner, run_id, version, artifact_paths, destination,
-                                      observe_exact, fetch=None, max_total_bytes=_MAX_TOTAL):
+                                      observe_exact, fetch=None, max_total_bytes=_MAX_TOTAL, require_checkpoint=True):
     """Verify output hashes in one pass while keeping only small JSON on disk.
 
     Caller still enforces a hard wall deadline and resource isolation. Output
@@ -28,7 +28,8 @@ def read_owner_kaggle_output_streamed(api, *, owner, run_id, version, artifact_p
     """
     ref = make_owner_kaggle_metadata(owner, run_id, 'NvidiaTeslaT4')['id']
     if (type(version) is not int or version != 1 or not isinstance(artifact_paths, list) or
-            type(max_total_bytes) is not int or not 1 <= max_total_bytes <= _MAX_TOTAL):
+            type(max_total_bytes) is not int or not 1 <= max_total_bytes <= _MAX_TOTAL or
+            type(require_checkpoint) is not bool):
         raise ValueError('invalid_output_binding')
     validate_output_paths(['metrics.json', 'checkpoint/checkpoint.pt', *artifact_paths])
     root = Path(destination)
@@ -109,7 +110,7 @@ def read_owner_kaggle_output_streamed(api, *, owner, run_id, version, artifact_p
                 artifacts.append({'artifact_id': hashlib.sha256(path.encode('utf-8')).hexdigest(),
                                   'path': path, 'size_bytes': size, 'sha256': digest})
         verified = verify_owner_kaggle_report(value, artifact_paths=artifact_paths,
-            checkpoint=checkpoint, metrics=metrics, artifacts=artifacts)
+            checkpoint=checkpoint, metrics=metrics, artifacts=artifacts, require_checkpoint=require_checkpoint)
         if (_terminal_status(observe_exact, owner, run_id, version, ref) != observed_status or
                 verified['state'] == 'completed_gpu_unverified' and observed_status != 'complete'):
             raise ValueError('output_identity_unverified')

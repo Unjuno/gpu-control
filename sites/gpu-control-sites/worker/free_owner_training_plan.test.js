@@ -96,6 +96,18 @@ test('ZeroGPU candidate permits evaluation without a checkpoint output and rejec
     .blocking_reason, 'ZERO_GPU_EVALUATION_ONLY');
 });
 
+test('Kaggle evaluation may return metrics without producing a checkpoint', async () => {
+  const evaluation = { ...manifest, task:'evaluate', outputs:['metrics.json'] };
+  const fetcher = async (url) => new URL(url).pathname.endsWith('requirements.lock')
+    ? file('requirements.lock', Buffer.from(`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`))
+    : file('.gpu-control/experiment.json', Buffer.from(JSON.stringify(evaluation)));
+  const result = await inspectOwnerKagglePlan(source, {provider:'kaggle'}, async()=>null, fetcher);
+  assert.equal(result.blocking_reason, 'OWNER_SELECTED_PROVIDER_NOT_READY');
+  assert.equal(result.machine_state.source_readiness.ready, true);
+  assert.equal(result.machine_state.source_readiness.checkpoint_output_required, false);
+  assert.equal(result.machine_state.candidate_plan.task, 'evaluate');
+});
+
 test('ZeroGPU rejects evaluations longer than its currently supported 60 second route', async () => {
   const evaluate = { ...manifest, task: 'evaluate', outputs: ['metrics.json'] };
   const fetcher = async (url) => new URL(url).pathname.endsWith('requirements.lock')

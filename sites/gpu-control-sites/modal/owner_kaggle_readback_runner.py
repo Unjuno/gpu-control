@@ -57,7 +57,7 @@ def _valid_chunk_result(value, *, owner, run_id, version, runner_sha256, descrip
         return False
 
 
-def _valid_output_result(value, *, owner, run_id, version, runner_sha256, artifact_paths):
+def _valid_output_result(value, *, owner, run_id, version, runner_sha256, artifact_paths, require_checkpoint=True):
     required = {'state', 'gpu_used', 'exit_code', 'checkpoint', 'metrics', 'artifacts', 'output',
                 'output_truncated', 'kernel_id', 'version', 'runner_sha256', 'binding_verified', 'private'}
     if (not isinstance(value, dict) or set(value) not in (required, required | {'failure_code'}) or
@@ -106,7 +106,8 @@ def _valid_output_result(value, *, owner, run_id, version, runner_sha256, artifa
             return False
         seen.add(item['path'])
     if value['state'] == 'completed_gpu_unverified':
-        return (value['exit_code'] == 0 and checkpoint is not None and metrics is not None and
+        return (type(require_checkpoint) is bool and value['exit_code'] == 0 and
+                (checkpoint is not None or not require_checkpoint) and metrics is not None and
                 seen == set(artifact_paths) and 'failure_code' not in value)
     return value['exit_code'] != 0 or 'failure_code' in value
 
@@ -129,7 +130,9 @@ def _stop_group(process):
 def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, version=None,
                           source_sha256=None, wheelhouse_sha256=None,
                           runner_sha256=None, accelerator=None, artifact_paths=None,
-                          descriptor=None, offset=None, max_bytes=None, timeout_seconds=None):
+                          descriptor=None, offset=None, max_bytes=None, timeout_seconds=None, require_checkpoint=True):
+    if type(require_checkpoint) is not bool or (operation != 'output' and not require_checkpoint):
+        raise ValueError('invalid_readback')
     if timeout_seconds is not None and (operation not in ('chunk', 'page', 'output', 'status', 'quota', 'kernel_token', 'dataset_discover') or type(timeout_seconds) is not int or
                                         not 1 <= timeout_seconds <= 15):
         raise ValueError('invalid_readback')
@@ -180,6 +183,8 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
         if operation in ('output', 'chunk', 'page'):
             for path in artifact_paths:
                 args += ['--artifact-path', path]
+        if operation == 'output' and not require_checkpoint:
+            args += ['--evaluation-without-checkpoint']
         if operation in ('chunk', 'page'):
             args += ['--descriptor', json.dumps(descriptor, sort_keys=True, separators=(',', ':')),
                      '--offset', str(offset), '--max-bytes', str(max_bytes)]
@@ -275,7 +280,7 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                 if operation == 'output':
                     try:
                         valid = _valid_output_result(value, owner=owner, run_id=run_id, version=version,
-                            runner_sha256=runner_sha256, artifact_paths=artifact_paths)
+                            runner_sha256=runner_sha256, artifact_paths=artifact_paths, require_checkpoint=require_checkpoint)
                     except (ValueError, UnicodeError, TypeError, KeyError, OverflowError):
                         valid = False
                     return value if valid else {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}

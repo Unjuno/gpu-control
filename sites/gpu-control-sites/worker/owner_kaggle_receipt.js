@@ -111,9 +111,10 @@ export async function readOwnerKaggleOutput(db, owner, runId, now, delegate) {
   try { plan = JSON.parse(row.plan_json); observation = JSON.parse(row.provider_observation_json); }
   catch { throw new Error('RESULT_NOT_READY'); }
   const outputs = plan?.manifest?.outputs;
+  const requiresCheckpoint = plan?.manifest?.task !== 'evaluate';
   if (observation?.state !== 'cleanup_pending' || !Array.isArray(outputs) || outputs.length > 16 ||
       new Set(outputs).size !== outputs.length || !outputs.includes('metrics.json') ||
-      !outputs.some(validCheckpointPath) || outputs.some((path) => path !== 'metrics.json' &&
+      requiresCheckpoint && !outputs.some(validCheckpointPath) || outputs.some((path) => path !== 'metrics.json' &&
         !validCheckpointPath(path) && !validPath(path))) throw new Error('RESULT_NOT_READY');
   const kernel = await restoreOwnerProviderOperation(db, owner, runId, context.fingerprint, 'kaggle_kernel_push', now);
   if (!kernel || kernel.state !== 'completed' || kernel.provider_version !== 1) throw new Error('PROVIDER_BINDING_UNAVAILABLE');
@@ -157,7 +158,7 @@ export async function readOwnerKaggleOutput(db, owner, runId, now, delegate) {
       throw new Error('PROVIDER_RESULT_INVALID');
     seen.add(item.path);
   }
-  if (value.state === 'completed_gpu_unverified' && (value.exit_code !== 0 || !value.checkpoint || !metrics ||
+  if (value.state === 'completed_gpu_unverified' && (value.exit_code !== 0 || requiresCheckpoint && !value.checkpoint || !metrics ||
       seen.size !== paths.length || value.failure_code !== undefined) ||
       value.state === 'failed' && value.exit_code === 0 && value.failure_code === undefined)
     throw new Error('PROVIDER_RESULT_INVALID');
@@ -197,9 +198,10 @@ export async function loadOwnerKaggleChunkContext(db, owner, runId, selection, n
     throw new Error('TRAINING_PLAN_INVALID');
   }
   const outputs = plan.manifest.outputs;
+  const requiresCheckpoint = plan.manifest.task !== 'evaluate';
   if (outputs.length > 16 || outputs.some((path) => typeof path !== 'string') ||
       new Set(outputs).size !== outputs.length || !outputs.includes('metrics.json') ||
-      !outputs.some(validCheckpointPath) ||
+      requiresCheckpoint && !outputs.some(validCheckpointPath) ||
       outputs.some((path) => path !== 'metrics.json' && !validCheckpointPath(path) && !validPath(path))) {
     throw new Error('TRAINING_PLAN_INVALID');
   }
@@ -210,7 +212,8 @@ export async function loadOwnerKaggleChunkContext(db, owner, runId, selection, n
   const recoverable = result?.state === 'failed' && RECOVERABLE_CHECKPOINT_FAILURES.has(result.failure_code);
   if (!cleanupConfirmed && !(result?.state === 'completed_gpu_unverified' && result.gpu_used === null && result.exit_code === 0))
     throw new Error('RESULT_NOT_READY');
-  if ((!successful && !recoverable) || !savedCheckpoint) throw new Error('RESULT_NOT_READY');
+  if ((!successful && !recoverable) || !savedCheckpoint && (requiresCheckpoint || selection === 'checkpoint'))
+    throw new Error('RESULT_NOT_READY');
   let selected = savedCheckpoint;
   if (selection !== 'checkpoint') {
     if (!successful || !Array.isArray(result.artifacts) || result.artifacts.length > 14)

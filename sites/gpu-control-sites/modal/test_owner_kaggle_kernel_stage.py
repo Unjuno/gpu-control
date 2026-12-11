@@ -46,7 +46,8 @@ def test_invalid_plan_does_not_create_staging(tmp_path, change):
 
 
 @pytest.mark.parametrize('layout', ['{slug}', '{owner}/{slug}', 'datasets/{owner}/{slug}'])
-def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path, layout):
+@pytest.mark.parametrize('task', ['train', 'evaluate'])
+def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path, layout, task):
     repo, _, git = repository_with_commit(tmp_path)
     input_root = tmp_path / 'input'
     dataset = input_root / layout.format(owner='example', slug='gc-source-' + 'a' * 32)
@@ -61,15 +62,15 @@ def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path
     lock = f'fixture==1.0 --hash=sha256:{wheel_sha}\n'.encode()
     (repo / 'requirements.lock').write_bytes(lock)
     (repo / '.gpu-control').mkdir()
-    manifest = {'schema_version': 1, 'task': 'train', 'entrypoint': 'train.py',
+    manifest = {'schema_version': 1, 'task': task, 'entrypoint': 'train.py',
                 'python_version': f'{sys.version_info.major}.{sys.version_info.minor}',
                 'dependencies_lock': 'requirements.lock', 'gpu_profiles': ['T4'],
-                'outputs': ['metrics.json', 'checkpoint/checkpoint.pt']}
+                'outputs': ['metrics.json'] + (['checkpoint/checkpoint.pt'] if task == 'train' else [])}
     manifest_bytes = json.dumps(manifest).encode()
     (repo / '.gpu-control' / 'experiment.json').write_bytes(manifest_bytes)
     (repo / 'train.py').write_text('import os, pathlib, fixture; '
-        'p=pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"]); '
-        '(p / "checkpoint.pt").write_text(str(fixture.VALUE)); '
+        'p=pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"]); ' +
+        ('(p / "checkpoint.pt").write_text(str(fixture.VALUE)); ' if task == 'train' else '') +
         '(p / "metrics.json").write_text("{\\"loss\\": 0.5}")\n')
     git('add', 'train.py', 'requirements.lock', '.gpu-control')
     git('commit', '-qm', 'output')
@@ -78,7 +79,7 @@ def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path
     args = {**plan(), 'source_sha256': bundle['sha256'],
             'manifest_sha256': hashlib.sha256(manifest_bytes).hexdigest(),
             'lock_sha256': hashlib.sha256(lock).hexdigest(),
-            'wheelhouse_sha256': hashlib.sha256(wheel_sha.encode()).hexdigest()}
+            'wheelhouse_sha256': hashlib.sha256(wheel_sha.encode()).hexdigest(), 'task': task}
     stage_owner_kernel(tmp_path / 'kernel', **args)
     output = tmp_path / 'output'
     output.mkdir()
@@ -93,13 +94,13 @@ def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path
                    capture_output=True, timeout=90)
     result = json.loads((output / 'gpu-control-result.json').read_text())
     assert result['state'] == 'succeeded'
-    assert result['checkpoint']['sha256'] == hashlib.sha256(b'42').hexdigest()
+    assert (result['checkpoint']['sha256'] == hashlib.sha256(b'42').hexdigest()) if task == 'train' else result['checkpoint'] is None
     assert result['metrics']['values'] == {'loss': 0.5}
     assert result['gpu_usage_evidence'] == 'unverified'
-    assert (output / 'checkpoint' / 'checkpoint.pt').read_bytes() == b'42'
-    verified = verify_owner_kaggle_output(output, artifact_paths=[])
+    if task == 'train': assert (output / 'checkpoint' / 'checkpoint.pt').read_bytes() == b'42'
+    verified = verify_owner_kaggle_output(output, artifact_paths=[], require_checkpoint=task == 'train')
     assert verified['state'] == 'completed_gpu_unverified'
-    assert verified['checkpoint']['sha256'] == hashlib.sha256(b'42').hexdigest()
+    assert (verified['checkpoint']['sha256'] == hashlib.sha256(b'42').hexdigest()) if task == 'train' else verified['checkpoint'] is None
     # A mutable dataset reference must never permit changed source to run.
     (dataset / 'source.zip').write_bytes(b'changed')
     second_output = tmp_path / 'second-output'

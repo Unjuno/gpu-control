@@ -60,9 +60,9 @@ def validate_kaggle_chunk_request(owner, tool, args, *, account):
             re.fullmatch(r'[a-f0-9]{64}', receipt['runner_sha256']) is None):
         raise ValueError('invalid_kaggle_receipt')
     manifest = plan.get('manifest')
-    if not isinstance(manifest, dict):
+    if not isinstance(manifest, dict) or manifest.get('task') not in ('train', 'evaluate'):
         raise ValueError('invalid_kaggle_receipt')
-    artifacts = validate_output_paths(manifest.get('outputs'))
+    artifacts = validate_output_paths(manifest.get('outputs'), require_checkpoint=manifest['task'] != 'evaluate')
     if receipt.get('artifact_paths') != artifacts:
         raise ValueError('invalid_kaggle_receipt')
     descriptor = receipt.get('descriptor')
@@ -115,9 +115,13 @@ def validate_kaggle_output_request(owner, args, *, account):
     status_args['kaggle_status_receipt'] = status_receipt
     options = validate_kaggle_status_request(owner, status_args, account=account)
     manifest = args['approved_plan'].get('manifest')
-    if not isinstance(manifest, dict) or receipt['artifact_paths'] != validate_output_paths(manifest.get('outputs')):
+    if not isinstance(manifest, dict) or manifest.get('task') not in ('train', 'evaluate'):
         raise ValueError('invalid_kaggle_receipt')
-    return {**options, 'operation': 'output', 'artifact_paths': receipt['artifact_paths']}
+    require_checkpoint = manifest['task'] != 'evaluate'
+    if receipt['artifact_paths'] != validate_output_paths(manifest.get('outputs'), require_checkpoint=require_checkpoint):
+        raise ValueError('invalid_kaggle_receipt')
+    return {**options, 'operation': 'output', 'artifact_paths': receipt['artifact_paths'],
+            'require_checkpoint': require_checkpoint}
 
 
 def validate_kaggle_dataset_recovery_request(owner, args, *, account):

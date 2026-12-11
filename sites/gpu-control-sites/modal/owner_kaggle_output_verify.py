@@ -49,14 +49,16 @@ def parse_owner_kaggle_report(raw):
     return value
 
 
-def verify_owner_kaggle_report(value, *, artifact_paths, checkpoint, metrics, artifacts):
+def verify_owner_kaggle_report(value, *, artifact_paths, checkpoint, metrics, artifacts, require_checkpoint=True):
     if not isinstance(artifact_paths, list) or any(not isinstance(path, str) for path in artifact_paths):
         raise ValueError('invalid_output_snapshot')
     validate_output_paths(['metrics.json', 'checkpoint/checkpoint.pt', *artifact_paths])
     if (checkpoint != value['checkpoint'] or metrics != value['metrics'] or artifacts != value['artifacts']):
         raise ValueError('output_digest_mismatch')
+    if type(require_checkpoint) is not bool:
+        raise ValueError('invalid_output_snapshot')
     if value['state'] == 'succeeded':
-        if (value['exit_code'] != 0 or checkpoint is None or metrics is None or
+        if (value['exit_code'] != 0 or require_checkpoint and checkpoint is None or metrics is None or
                 len(artifacts) != len(artifact_paths) or 'failure_code' in value):
             raise ValueError('invalid_output_snapshot')
         state = 'completed_gpu_unverified'
@@ -70,7 +72,7 @@ def verify_owner_kaggle_report(value, *, artifact_paths, checkpoint, metrics, ar
             **({'failure_code': value['failure_code']} if 'failure_code' in value else {})}
 
 
-def verify_owner_kaggle_output(root, *, artifact_paths):
+def verify_owner_kaggle_output(root, *, artifact_paths, require_checkpoint=True):
     root = Path(root)
     try:
         if not stat.S_ISDIR(root.lstat().st_mode):
@@ -86,4 +88,5 @@ def verify_owner_kaggle_output(root, *, artifact_paths):
     metrics = metrics_manifest(output) if value['metrics'] is not None else None
     artifacts = artifacts_manifest(output, artifact_paths) if value['artifacts'] else []
     return verify_owner_kaggle_report(value, artifact_paths=artifact_paths,
-                                      checkpoint=checkpoint, metrics=metrics, artifacts=artifacts)
+                                      checkpoint=checkpoint, metrics=metrics, artifacts=artifacts,
+                                      require_checkpoint=require_checkpoint)

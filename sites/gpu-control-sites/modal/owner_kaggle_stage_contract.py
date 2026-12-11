@@ -24,4 +24,7 @@ def validate_stage_inputs(plan, account, accelerator, source_token):
             source_token is not None and not valid_source_token(source_token)):
         raise ValueError('invalid_kaggle_stage')
     validate_custom_command(plan.get('command'))
+    manifest = plan.get('manifest', {})
+    if not isinstance(manifest, dict) or manifest.get('task', 'train') not in ('train', 'evaluate'):
+        raise ValueError('invalid_kaggle_stage')
     make_owner_kaggle_metadata(account, run_id, accelerator)

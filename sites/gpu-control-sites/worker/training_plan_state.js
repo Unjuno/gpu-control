@@ -62,10 +62,10 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     : !providerConfigured ? "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED" : null;
   const nextAllowedActions = providerResult?.state === "completed_gpu_unverified" && row.cleanup_confirmed_at === null
     ? kaggleDraft && env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true'
-      ? ["training_status", "training_checkpoint", ...(Array.isArray(providerResult.artifacts) && providerResult.artifacts.length ? ["training_artifact"] : [])]
+      ? ["training_status", ...(providerResult.checkpoint ? ["training_checkpoint"] : []), ...(Array.isArray(providerResult.artifacts) && providerResult.artifacts.length ? ["training_artifact"] : [])]
       : ["training_status"]
     : providerResult
-    ? [...(["succeeded", "completed_gpu_unverified"].includes(providerResult.state) ? ["training_checkpoint",
+    ? [...(["succeeded", "completed_gpu_unverified"].includes(providerResult.state) ? [...(kaggleDraft && plan.manifest?.task === 'evaluate' && !providerResult.checkpoint ? [] : ["training_checkpoint"]),
       ...(Array.isArray(providerResult.artifacts) && providerResult.artifacts.length ? ["training_artifact"] : [])]
       : (ownerSelected
         ? RECOVERABLE_CHECKPOINT_FAILURES.has(providerResult.failure_code) && validCheckpoint(providerResult.checkpoint)
@@ -245,7 +245,7 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
           result.metrics !== undefined || (result.artifacts !== undefined && !await validArtifacts(result.artifacts)))
         : (result.exit_code !== 0 || !validCheckpoint(result.checkpoint) || !validMetrics(result.metrics) ||
           !await validArtifacts(result.artifacts))))) return false;
-  if (gpuUnverified && (result.exit_code !== 0 || !validCheckpoint(result.checkpoint) ||
+  if (gpuUnverified && (result.exit_code !== 0 || result.checkpoint != null && !validCheckpoint(result.checkpoint) ||
       !validMetrics(result.metrics) || !await validArtifacts(result.artifacts))) return false;
   const bounded = Object.fromEntries(PERSISTED_PROVIDER_RESULT_FIELDS
     .filter((key) => Object.hasOwn(result, key)).map((key) => [key, result[key]]));
@@ -267,7 +267,8 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
       cleanup_confirmed_at=COALESCE(cleanup_confirmed_at, ?)
     WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
       AND (provider_result_json IS NULL OR provider_result_json=?)
-      ${gpuUnverified ? "AND json_valid(plan_json) AND json_extract(plan_json, '$.provider')='kaggle' AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'" : ""}`)
+      ${gpuUnverified ? "AND json_valid(plan_json) AND json_extract(plan_json, '$.provider')='kaggle' AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'" : ""}
+      ${gpuUnverified && result.checkpoint == null ? "AND json_extract(plan_json, '$.manifest.task')='evaluate'" : ""}`)
     .bind(json, result.cleanup === "confirmed" ? now : null, owner, runId, fingerprint, json).run();
   return (saved?.meta?.changes ?? saved?.changes ?? 0) > 0;
 }

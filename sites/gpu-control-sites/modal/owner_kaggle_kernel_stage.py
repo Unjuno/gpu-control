@@ -24,7 +24,7 @@ MODULES = (
 
 def stage_owner_kernel(destination, *, owner, run_id, accelerator, source_sha256,
                        manifest_sha256, lock_sha256, wheelhouse_sha256, entrypoint,
-                       runtime_seconds):
+                       runtime_seconds, task='train'):
     metadata = make_owner_kaggle_metadata(owner, run_id, accelerator)
     for digest in (source_sha256, manifest_sha256, lock_sha256, wheelhouse_sha256):
         if not isinstance(digest, str) or re.fullmatch(r'[a-f0-9]{64}', digest) is None:
@@ -32,10 +32,12 @@ def stage_owner_kernel(destination, *, owner, run_id, accelerator, source_sha256
     validate_custom_command(['python', entrypoint])
     if type(runtime_seconds) is not int or not 1 <= runtime_seconds <= 3600:
         raise ValueError('invalid_runtime')
+    if task not in ('train', 'evaluate'):
+        raise ValueError('invalid_task')
     config = {'input_root': '/kaggle/input', 'owner': owner, 'run_id': run_id,
               'source_sha256': source_sha256, 'manifest_sha256': manifest_sha256,
               'lock_sha256': lock_sha256, 'wheelhouse_sha256': wheelhouse_sha256,
-              'entrypoint': entrypoint, 'runtime_seconds': runtime_seconds}
+              'entrypoint': entrypoint, 'runtime_seconds': runtime_seconds, 'task': task}
     bundle = io.BytesIO()
     root = Path(__file__).resolve().parent
     with zipfile.ZipFile(bundle, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
@@ -66,7 +68,8 @@ def stage_owner_kernel(destination, *, owner, run_id, accelerator, source_sha256
               '    result = run_mounted_owner_source(dataset, config["source_sha256"],\n'
               '        config["entrypoint"], manifest_sha256=config["manifest_sha256"],\n'
               '        lock_sha256=config["lock_sha256"], wheelhouse_sha256=config["wheelhouse_sha256"],\n'
-              '        work_root=tmp, checkpoint_dir=checkpoint, runtime_seconds=config["runtime_seconds"])\n'
+              '        work_root=tmp, checkpoint_dir=checkpoint, runtime_seconds=config["runtime_seconds"],\n'
+              '        allow_evaluation_without_checkpoint=config["task"] == "evaluate")\n'
               '    result["gpu_usage_evidence"] = "unverified"\n'
               '    (output / "gpu-control-result.json").write_text(json.dumps(result), encoding="utf-8")\n'
               '    if result.get("state") != "succeeded":\n'

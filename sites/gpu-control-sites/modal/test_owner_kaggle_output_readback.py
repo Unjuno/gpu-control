@@ -88,6 +88,31 @@ def test_streamed_output_rejects_changed_checkpoint_bytes(tmp_path):
     assert list(dest.iterdir()) == []
 
 
+def test_streamed_evaluation_accepts_metrics_without_checkpoint_only_when_bound(tmp_path):
+    import json
+    source = tmp_path / 'source'; source.mkdir()
+    (source / 'metrics.json').write_text('{"score":0.5}')
+    report = collect_owner_outputs({'state':'succeeded','exit_code':0,'output':'','output_truncated':False,
+        'gpu_activity_seen':False}, source, [], require_checkpoint=False)
+    report['gpu_usage_evidence'] = 'unverified'
+    bodies = {'gpu-control-result.json':json.dumps(report).encode(), 'checkpoint/metrics.json':b'{"score":0.5}'}
+    client = SimpleNamespace(kernels=SimpleNamespace(kernels_api_client=SimpleNamespace(
+        list_kernel_session_output=lambda _:SimpleNamespace(next_page_token='',files=[
+            SimpleNamespace(file_name=name,url='https://storage.googleapis.com/example/'+name) for name in bodies]))))
+    api = SimpleNamespace(build_kaggle_client=lambda:nullcontext(client))
+    observe = lambda owner, run_id, version:{'kernel_id':f'{owner}/gc-run-{run_id}',
+        'private':True,'versionNumber':version,'status':'complete'}
+    fetch = lambda url, **_:Response(bodies[url.split('/example/',1)[1]])
+    dest = tmp_path / 'out'; dest.mkdir()
+    result=read_owner_kaggle_output_streamed(api,owner='example',run_id=RUN,version=1,artifact_paths=[],
+        destination=dest,observe_exact=observe,fetch=fetch,require_checkpoint=False)
+    assert result['state']=='completed_gpu_unverified' and result['checkpoint'] is None
+    assert result['gpu_used'] is None and result['metrics']['values']['score']==0.5
+    with pytest.raises(ValueError):
+        read_owner_kaggle_output_streamed(api,owner='example',run_id=RUN,version=1,artifact_paths=[],
+            destination=dest,observe_exact=observe,fetch=fetch)
+
+
 def test_streamed_output_rejects_declared_download_over_control_transfer_limit(tmp_path):
     import json
     source = tmp_path / 'source'; source.mkdir()

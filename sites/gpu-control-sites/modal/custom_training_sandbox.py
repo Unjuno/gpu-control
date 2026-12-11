@@ -93,7 +93,8 @@ def create_owner_kaggle_stage_sandbox(plan, *, account, accelerator, app, image,
            'GPU_CONTROL_RUN_ID': plan['run_id'], 'GPU_CONTROL_MANIFEST_SHA256': plan['manifest_sha256'],
            'GPU_CONTROL_LOCK_SHA256': plan['lock_sha256'], 'GPU_CONTROL_DEPENDENCIES_LOCK': plan['dependencies_lock'],
            'GPU_CONTROL_ENTRYPOINT': plan['command'][1], 'GPU_CONTROL_RUNTIME_SECONDS': str(plan['runtime_seconds']),
-           'GPU_CONTROL_KAGGLE_ACCOUNT': account, 'GPU_CONTROL_KAGGLE_ACCELERATOR': accelerator}
+           'GPU_CONTROL_KAGGLE_ACCOUNT': account, 'GPU_CONTROL_KAGGLE_ACCELERATOR': accelerator,
+           'GPU_CONTROL_TASK': plan.get('manifest', {}).get('task', 'train')}
     if source_token is not None:
         env['GPU_CONTROL_SOURCE_TOKEN'] = source_token
     return create('python', '/root/site-modal/owner_kaggle_stage_entrypoint.py',

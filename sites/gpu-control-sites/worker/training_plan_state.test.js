@@ -115,3 +115,23 @@ test("only an owner-bound Kaggle plan can persist completed output with GPU usag
     assert.equal(saved.cleanup_confirmed_at, 11);
   } finally { db.close(); }
 });
+
+test("checkpoint-free completion persists only for an owner-bound Kaggle evaluation", async () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE training_plans (owner_id TEXT NOT NULL, id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL,
+      plan_json TEXT NOT NULL, dispatch_claimed_at INTEGER, cleanup_confirmed_at INTEGER, provider_result_json TEXT)`);
+    const fingerprint='b'.repeat(64), insert=db.prepare(`INSERT INTO training_plans
+      (owner_id,id,fingerprint,plan_json,dispatch_claimed_at) VALUES (?,?,?,?,1)`);
+    for (const [id,task] of [['a'.repeat(32),'evaluate'],['c'.repeat(32),'train']])
+      insert.run('owner',id,fingerprint,JSON.stringify({provider:'kaggle',execution_kind:'owner_selected_python',manifest:{task}}));
+    const result={execution_kind:'owner_selected_python',state:'completed_gpu_unverified',cleanup:'unknown',
+      gpu_used:null,exit_code:0,checkpoint:null,metrics:{filename:'metrics.json',size_bytes:2,sha256:'e'.repeat(64),
+        values:{score:0.5}},artifacts:[]};
+    const DB=dbBinding(db);
+    assert.equal(await persistTrainingTerminalResult(DB,'owner','c'.repeat(32),fingerprint,result,10),false);
+    assert.equal(await persistTrainingTerminalResult(DB,'other','a'.repeat(32),fingerprint,result,10),false);
+    assert.equal(await persistTrainingTerminalResult(DB,'owner','a'.repeat(32),fingerprint,result,10),true);
+    assert.equal(db.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get('a'.repeat(32)).cleanup_confirmed_at,null);
+  } finally {db.close();}
+});
