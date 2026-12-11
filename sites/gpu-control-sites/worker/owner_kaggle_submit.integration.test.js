@@ -695,6 +695,20 @@ test('Kaggle plan includes upload Sandbox estimate and rejects inadequate combin
   } finally { f.close(); }
 });
 
+test('verification-inclusive plans cannot start before the verification pipeline is connected', async()=>{
+  const f=await fixture();
+  try {
+    const extended={...f.plan,dataset_verification_runtime_seconds:300,
+      estimated_total_sandbox_cost_microusd:Math.ceil(360000*1020/3240)};
+    const json=JSON.stringify(extended), fingerprint=await sha256Hex(JSON.stringify([f.owner,json]));
+    f.sql.prepare('UPDATE training_plans SET plan_json=?,fingerprint=? WHERE id=?').run(json,fingerprint,f.runId);
+    const result=await submitTrainingPlan(f.env,f.owner,{run_id:f.runId,plan_fingerprint:fingerprint,approved_plan:extended},
+      async()=>assert.fail('provider must not be called'),()=>true,async()=>assert.fail('token must not be read'));
+    assert.equal(result.blocking_reason,'OWNER_KAGGLE_VERIFIER_NOT_READY');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+  } finally {f.close();}
+});
+
 test('old Kaggle plan remains readable but cannot start under new budget conditions', async()=>{
   const f=await fixture();
   try {

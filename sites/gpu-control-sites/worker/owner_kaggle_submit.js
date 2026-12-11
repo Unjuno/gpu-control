@@ -23,6 +23,10 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
     return blocked(runId, 'OWNER_KAGGLE_ADMISSION_DISABLED', 'Kaggle実験の受付はまだ有効ではありません。');
   if (!ownerKaggleAdmissionConfigured(env))
     return blocked(runId, 'OWNER_KAGGLE_PIPELINE_NOT_READY', 'Kaggleの送信または結果取得が未準備のため、ソース準備も開始しません。');
+  // A longer verification plan must not start until its complete orchestration
+  // and cleanup path is connected; legacy plans keep their existing behavior.
+  if (Object.hasOwn(plan, 'dataset_verification_runtime_seconds'))
+    return blocked(runId, 'OWNER_KAGGLE_VERIFIER_NOT_READY', '大きなDatasetの照合経路はまだ準備中です。実験は開始していません。');
   const stageImage = env.OWNER_KAGGLE_STAGE_IMAGE_ID;
   const budget = plan.max_cost_microusd;
   const estimates = ownerKaggleSandboxEstimates(config.staging_hourly_microusd);

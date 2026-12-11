@@ -45,7 +45,11 @@ export async function claimOwnerProviderOperation(db, identity, descriptorJson =
       AND json_type(plan_json, '$.staging_hourly_microusd')='integer'
       AND json_extract(plan_json, '$.staging_hourly_microusd') BETWEEN 1 AND 1000000000
       AND json_type(plan_json, '$.estimated_total_sandbox_cost_microusd')='integer'
-      AND json_extract(plan_json, '$.estimated_total_sandbox_cost_microusd')=(json_extract(plan_json, '$.staging_hourly_microusd')*720+3239)/3240
+      AND (json_type(plan_json, '$.dataset_verification_runtime_seconds') IS NULL OR
+        (json_type(plan_json, '$.dataset_verification_runtime_seconds')='integer' AND
+         json_extract(plan_json, '$.dataset_verification_runtime_seconds') BETWEEN 30 AND 600))
+      AND json_extract(plan_json, '$.estimated_total_sandbox_cost_microusd')=(json_extract(plan_json, '$.staging_hourly_microusd')*
+        (720+COALESCE(json_extract(plan_json, '$.dataset_verification_runtime_seconds'),0))+3239)/3240
       AND json_extract(plan_json, '$.estimated_total_sandbox_cost_microusd')<=json_extract(plan_json, '$.max_cost_microusd')
       AND EXISTS (SELECT 1 FROM provider_free_policies f WHERE f.provider='kaggle'
         AND f.max_cost_microusd=0 AND f.paid_fallback_allowed=0)
@@ -120,7 +124,11 @@ export async function advanceOwnerProviderOperation(db, identity, nextState, pro
           AND json_type(p.plan_json,'$.staging_hourly_microusd')='integer'
           AND json_extract(p.plan_json,'$.staging_hourly_microusd') BETWEEN 1 AND 1000000000
           AND json_type(p.plan_json,'$.estimated_total_sandbox_cost_microusd')='integer'
-          AND json_extract(p.plan_json,'$.estimated_total_sandbox_cost_microusd')=(json_extract(p.plan_json,'$.staging_hourly_microusd')*720+3239)/3240
+          AND (json_type(p.plan_json,'$.dataset_verification_runtime_seconds') IS NULL OR
+            (json_type(p.plan_json,'$.dataset_verification_runtime_seconds')='integer' AND
+             json_extract(p.plan_json,'$.dataset_verification_runtime_seconds') BETWEEN 30 AND 600))
+          AND json_extract(p.plan_json,'$.estimated_total_sandbox_cost_microusd')=(json_extract(p.plan_json,'$.staging_hourly_microusd')*
+            (720+COALESCE(json_extract(p.plan_json,'$.dataset_verification_runtime_seconds'),0))+3239)/3240
           AND json_extract(p.plan_json,'$.estimated_total_sandbox_cost_microusd')<=json_extract(p.plan_json,'$.max_cost_microusd')
           AND EXISTS (SELECT 1 FROM provider_free_policies f WHERE f.provider='kaggle'
             AND f.max_cost_microusd=0 AND f.paid_fallback_allowed=0)

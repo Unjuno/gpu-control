@@ -20,13 +20,16 @@ export function ownerKaggleDatasetLimit() {
     readback_timeout_seconds: 10, readback_completion_guaranteed: false };
 }
 
-// The same 1 CPU / 1 GiB configured hourly rate is reserved for all three fixed
-// Sandboxes. This is a quoted estimate with 10% headroom, not a provider cap.
+// The same 1 CPU / 1 GiB rate is used for source, upload, kernel sender and
+// optional Dataset verification. This estimate includes 10% headroom; it is
+// not a provider cap and excludes other provider, storage and network fees.
 export const OWNER_KAGGLE_STAGE_SECONDS = 600;
 export const OWNER_KAGGLE_UPLOAD_SECONDS = 60;
 export const OWNER_KAGGLE_KERNEL_PUSH_SECONDS = 60;
-export function ownerKaggleSandboxEstimates(hourlyMicrousd) {
-  if (!Number.isSafeInteger(hourlyMicrousd) || hourlyMicrousd < 1 || hourlyMicrousd > 1_000_000_000) return null;
+export function ownerKaggleSandboxEstimates(hourlyMicrousd, verificationSeconds = 0) {
+  if (!Number.isSafeInteger(hourlyMicrousd) || hourlyMicrousd < 1 || hourlyMicrousd > 1_000_000_000 ||
+      !Number.isSafeInteger(verificationSeconds) || verificationSeconds !== 0 &&
+        (verificationSeconds < 30 || verificationSeconds > 600)) return null;
   return { staging: Math.ceil(hourlyMicrousd * OWNER_KAGGLE_STAGE_SECONDS / 3240),
-    total: Math.ceil(hourlyMicrousd * (OWNER_KAGGLE_STAGE_SECONDS + OWNER_KAGGLE_UPLOAD_SECONDS + OWNER_KAGGLE_KERNEL_PUSH_SECONDS) / 3240) };
+    total: Math.ceil(hourlyMicrousd * (OWNER_KAGGLE_STAGE_SECONDS + OWNER_KAGGLE_UPLOAD_SECONDS + OWNER_KAGGLE_KERNEL_PUSH_SECONDS + verificationSeconds) / 3240) };
 }

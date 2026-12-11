@@ -65,7 +65,7 @@ function verificationEligibilitySql() {
       AND json_extract(p.plan_json,'$.provider_max_cost_microusd')=0
       AND json_extract(p.plan_json,'$.kaggle_owner') || '/gc-source-' || p.id=c.dataset_id
       AND json_type(p.plan_json,'$.dataset_verification_runtime_seconds')='integer'
-      AND json_extract(p.plan_json,'$.dataset_verification_runtime_seconds') BETWEEN 1 AND 600
+      AND json_extract(p.plan_json,'$.dataset_verification_runtime_seconds') BETWEEN 30 AND 600
       AND json_type(p.plan_json,'$.staging_hourly_microusd')='integer'
       AND json_extract(p.plan_json,'$.staging_hourly_microusd') BETWEEN 1 AND 1000000000
       AND json_type(p.plan_json,'$.staging_runtime_seconds')='integer'

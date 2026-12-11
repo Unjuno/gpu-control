@@ -3,10 +3,17 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { advanceOwnerProviderOperation, claimOwnerProviderOperation } from './owner_provider_claims.js';
+import { ownerKaggleSandboxEstimates } from './training_policy.js';
 
 const plan = {provider:'kaggle',execution_kind:'owner_selected_python',kaggle_owner:'example',
   provider_max_cost_microusd:0,paid_fallback_allowed:false,staging_max_cost_microusd:100,max_cost_microusd:100,staging_runtime_seconds:600,staging_cpu_cores:1,staging_memory_mib:1024,staging_hourly_microusd:100,
   dataset_upload_runtime_seconds:60,kernel_push_runtime_seconds:60,estimated_total_sandbox_cost_microusd:23};
+
+test('sandbox estimate includes bounded verification time without changing legacy estimates', () => {
+  assert.equal(ownerKaggleSandboxEstimates(100).total,23);
+  assert.equal(ownerKaggleSandboxEstimates(100,300).total,32);
+  for (const invalid of [1,29,601,true,-1]) assert.equal(ownerKaggleSandboxEstimates(100,invalid),null);
+});
 function setup() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(`CREATE TABLE training_plans (id TEXT PRIMARY KEY, owner_id TEXT, fingerprint TEXT,
@@ -48,6 +55,19 @@ test('only one claimant may send and an ambiguous send cannot be retried', async
       Object.assign(Object.create(null), { state: 'completed', provider_version: 1 }));
     assert.equal(await advanceOwnerProviderOperation(db, identity, 'sending'), null);
   } finally { sqlite.close(); }
+});
+
+test('verification-inclusive plans bind their additional runtime into the same budget at claim and send', async () => {
+  const f=setup();
+  try {
+    const extended={...plan,dataset_verification_runtime_seconds:300,estimated_total_sandbox_cost_microusd:32};
+    f.sqlite.prepare('UPDATE training_plans SET plan_json=?').run(JSON.stringify(extended));
+    assert.equal((await claimOwnerProviderOperation(f.db,f.identity)).state,'claimed');
+    f.sqlite.prepare('UPDATE training_plans SET plan_json=?').run(JSON.stringify({...extended,estimated_total_sandbox_cost_microusd:23}));
+    assert.equal(await advanceOwnerProviderOperation(f.db,f.identity,'sending'),null);
+    f.sqlite.prepare('UPDATE training_plans SET plan_json=?').run(JSON.stringify(extended));
+    assert.equal((await advanceOwnerProviderOperation(f.db,f.identity,'sending')).state,'sending');
+  } finally { f.sqlite.close(); }
 });
 
 test('claim is owner/plan/binding scoped and kernel requires completed dataset', async () => {
