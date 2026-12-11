@@ -1393,6 +1393,37 @@ def _dispatch_owner_kaggle_readiness(arguments):
         }}, 'next_allowed_actions': [], 'blocking_reason': None}
 
 
+def _dispatch_owner_hf_readiness(arguments):
+    """Read-only quota observation; never authorizes or dispatches a job."""
+    import math
+    if (not isinstance(arguments, dict) or set(arguments) != {'owner_hf_readiness'} or
+            not isinstance(arguments['owner_hf_readiness'], dict) or
+            set(arguments['owner_hf_readiness']) != {'runtime_seconds'} or
+            type(arguments['owner_hf_readiness']['runtime_seconds']) is not int or
+            not 1 <= arguments['owner_hf_readiness']['runtime_seconds'] <= 60):
+        raise ValueError('invalid_hf_readiness')
+    state = 'unknown'
+    if os.environ.get('OWNER_HF_QUOTA_READ_ENABLED') == 'true':
+        try:
+            backend = _service().huggingface
+            quota = backend.quota_snapshot() if backend is not None else None
+            remaining = getattr(quota, 'remaining', None)
+            used = getattr(quota, 'overquota_used', None)
+            if (isinstance(remaining, (int, float)) and not isinstance(remaining, bool) and
+                    math.isfinite(remaining) and 0 <= remaining <= 315360000 and
+                    isinstance(used, (int, float)) and not isinstance(used, bool) and
+                    math.isfinite(used) and used >= 0):
+                state = ('unsafe' if used != 0 else 'sufficient' if
+                    remaining >= arguments['owner_hf_readiness']['runtime_seconds'] else 'insufficient')
+        except Exception:
+            pass  # No provider exception or credential is returned to the client.
+    return {'schema_version': 2, 'status': 'ok', 'human_summary': 'ZeroGPU利用枠の読み取り結果です。',
+        'machine_state': {'owner_hf_readiness': {'quota_state': state,
+            'quota_observation_only': True, 'provider_cost_cap_verified': False,
+            'isolation_verified': False, 'execution_available': False}},
+        'next_allowed_actions': [], 'blocking_reason': None}
+
+
 @api.post("/internal/sites/v1/tools/{tool}")
 async def invoke(tool: str, request: Request):
     content_length = request.headers.get("content-length")
@@ -1405,7 +1436,10 @@ async def invoke(tool: str, request: Request):
         if verified_tool == "runpod_queue_request":
             result = _runpod_relay(owner, arguments)
         elif verified_tool == "experiment_capabilities" and arguments:
-            result = await asyncio.to_thread(_dispatch_owner_kaggle_readiness, arguments)
+            if "owner_hf_readiness" in arguments:
+                result = await asyncio.to_thread(_dispatch_owner_hf_readiness, arguments)
+            else:
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_readiness, arguments)
         elif verified_tool in {"training_submit", "training_status", "training_cancel", "training_checkpoint", "training_artifact"}:
             if "/root/site-modal" not in sys.path:
                 sys.path.insert(0, "/root/site-modal")
