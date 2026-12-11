@@ -21,7 +21,9 @@ Supporting tools:
 - `experiment_reconcile`: an explicit owner-authenticated MCP call that
   advances one eligible Colab run, one delegated-provider run, and one RunPod
   run. It does not grant execution authority and is not an automatic
-  background schedule. Use `experiment_status` for a specific run.
+  background schedule. Because it can advance a legacy Colab run, do not use
+  it until the retired Colab path has a read-only compatibility release. Use
+  `experiment_status` for a specific non-Colab run.
 
 Always use the tool's current schema. Never copy an old plan, run ID, source
 SHA, artifact revision, price, authorization, or provider state from examples.

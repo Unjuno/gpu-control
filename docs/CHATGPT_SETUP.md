@@ -93,11 +93,9 @@ Use this prompt after all intended provider credentials have been connected:
 
 ```text
 GPU Controlのexperiment_capabilitiesを呼び出して、Modal、RunPod、Kaggle、
-Hugging Face、Google Colabについて、configured、enabled、blocker、予算・
-quotaの見える範囲、利用可能な登録済みworkloadを表にしてください。
-Google Colabについてはcolab_capabilitiesも呼び出して、接続状態、subscription
-tier、eligible GPU、実行lifecycleのready状態を区別してください。さらに
-owner_selected_trainingのready_to_prepareとblockerを報告してください。
+Hugging Faceについて、configured、enabled、blocker、予算・quotaの見える範囲、
+利用可能な登録済みworkloadを表にしてください。さらにowner_selected_trainingの
+ready_to_prepareとblockerを報告してください。
 ソース実装の有無と現在のMCP release/admission状態を混同しないでください。
 
 まだ実験は開始しないでください。秘密値を表示せず、各ルートの最新応答だけを
@@ -105,15 +103,21 @@ owner_selected_trainingのready_to_prepareとblockerを報告してください�
 推測で追加しないでください。
 ```
 
-Before asking ChatGPT to start a run, require the live
-`experiment_capabilities` response to show that exact provider and workload as
-enabled and unblocked. For owner-selected source training, require
-`owner_selected_training.ready_to_prepare=true` and a successful
-`training_preview` or `training_prepare` for the requested source. A registered
-source with `executable=false`, `pending_review`, closed admission, or a missing
-execution profile cannot be run. Do not substitute a fixed demo workload or a
-different provider. A user request can authorize one exact plan's submit, but
-cannot override authentication, budget, admission, or release gates.
+For a registered workload, use current capabilities for that exact provider
+and workload. For a GitHub source, use the provider-specific response from
+`training_preview` or `training_prepare`; the general
+`owner_selected_training` capability describes the Modal lane and does not
+prove that an owner-selected Kaggle or Hugging Face lane is executable.
+
+For an owner-selected Kaggle plan, `executable=false` means the provider has
+not yet been checked; it does not by itself forbid the submit preflight. When
+the current owner requested the run, `submission_preflight_available=true`,
+`training_submit` is listed, and no blocker is present, submit the exact plan.
+Submit rechecks free quota, account permissions, admission and budget before
+starting work; it may still refuse the run. If the action is absent or a
+blocker is present, do not submit. For other lanes, follow their own live plan
+and action list. Never treat preparation as a completed GPU run, silently
+substitute a fixed workload, or fall back to a paid provider.
 
 ### Quick start from an ordinary ChatGPT conversation
 
@@ -137,11 +141,11 @@ remain server-side. The current candidate still needs its protected release
 gates and live identity-isolation verification before owner-selected training
 can be described as available.
 
-For a real run, name a registered workload or, when the current capabilities
-advertise `owner_selected_training.ready_to_prepare=true`, give ChatGPT the
-GitHub repository to use. The agent should keep registration/run IDs and retry
+For a real run, name a registered workload or give ChatGPT the GitHub
+repository and intended provider. The agent checks the corresponding live
+plan and its allowed actions before submitting. It keeps registration/run IDs and retry
 keys internally. See the client-neutral [conversation prompt and connection
-guide](MCP_CLIENTS.md#use-it-from-a-conversation) for a copyable repository
+guide](../sites/gpu-control-sites/MCP_CLIENTS.md#use-it-from-a-conversation) for a copyable repository
 request that also works in another authenticated compatible MCP client.
 
 When the instruction already requests execution, it covers one complete
