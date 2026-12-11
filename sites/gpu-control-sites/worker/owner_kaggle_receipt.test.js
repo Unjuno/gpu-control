@@ -2049,7 +2049,15 @@ test('failed kernel-claim lookup never replaces durable running status', async (
 function enabledKaggleEnv(db) {
   return {DB:db,OWNER_KAGGLE_RELEASE_ENABLED:'true',OWNER_KAGGLE_ADMISSION_ENABLED:'true',
     OWNER_KAGGLE_DATASET_ADMISSION_ENABLED:'true',OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED:'true',
-    OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true'};
+    OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true',OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'100',
+    OWNER_TRAINING_QUOTE_EXPIRES_AT:'2000000000'};
+}
+
+function installCurrentBudget(f) {
+  f.sqlite.exec(`ALTER TABLE modal_compute_budget_reservations ADD COLUMN period_key TEXT;
+    CREATE TABLE modal_compute_budget_policy(scope TEXT,per_run_limit_microusd INTEGER,monthly_limit_microusd INTEGER);
+    INSERT INTO modal_compute_budget_policy VALUES('workspace',1000000,30000000);`);
+  f.sqlite.prepare('UPDATE modal_compute_budget_reservations SET period_key=?').run(utcMonthKey(Math.floor(Date.now()/1000)));
 }
 
 test('large-input run recovers one verifier and advances the same dataset before kernel dispatch', async () => {
@@ -2186,6 +2194,7 @@ test('status resumes an unsent dataset claim once after fresh readiness and budg
     await handleTrainingTool('training_status',{run_id:f.runId},services);
     assert.equal(sends,0); // A changed price cannot use the old reservation.
     services.env.OWNER_TRAINING_STAGING_HOURLY_MICROUSD='100';
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
     await handleTrainingTool('training_status',{run_id:f.runId},services);
     assert.equal(sends,1);
     assert.equal(f.sqlite.prepare("SELECT state FROM owner_provider_operation_claims WHERE operation='kaggle_dataset_create'").get().state,'sending');
@@ -2198,6 +2207,7 @@ test('status resumes an unsent dataset claim once after fresh readiness and budg
 test('only a durable sending claim can produce the short-lived dataset grant', async () => {
   const f=await setup();
   try {
+    installCurrentBudget(f);
     f.sqlite.prepare('DELETE FROM owner_provider_operation_claims WHERE plan_id=?').run(f.runId);
     f.sqlite.prepare('DELETE FROM owner_kaggle_stage_receipts WHERE plan_id=?').run(f.runId);
     f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
@@ -2222,6 +2232,12 @@ test('only a durable sending claim can produce the short-lived dataset grant', a
     assert.equal(grants,0);
     assert.equal(f.sqlite.prepare("SELECT count(*) AS n FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_dataset_create'").get(f.runId).n,0);
     f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    f.sqlite.exec('UPDATE modal_compute_budget_policy SET monthly_limit_microusd=99');
+    await handleTrainingTool('training_status',{run_id:f.runId},{env:enabledKaggleEnv(f.db),owner:f.owner,isConfigured:()=>true,delegate});
+    assert.equal(grants,0); // A newly created claim cannot bypass the current limit.
+    assert.equal(f.sqlite.prepare("SELECT state FROM owner_provider_operation_claims WHERE operation='kaggle_dataset_create'").get().state,'claimed');
+    f.sqlite.exec('UPDATE modal_compute_budget_policy SET monthly_limit_microusd=30000000');
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
     const result=await handleTrainingTool('training_status',{run_id:f.runId},{env:enabledKaggleEnv(f.db),owner:f.owner,isConfigured:()=>true,delegate});
     assert.equal(grants,1); assert.equal(result.machine_state.state,'uncertain');
     assert.equal(f.sqlite.prepare("SELECT state FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_dataset_create'").get(f.runId).state,'sending');
@@ -2241,6 +2257,7 @@ test('only a durable sending claim can produce the short-lived dataset grant', a
 test('an immediate exact sender tombstone is reported without claiming run cleanup', async () => {
   const f=await setup();
   try {
+    installCurrentBudget(f);
     f.sqlite.prepare('DELETE FROM owner_provider_operation_claims WHERE plan_id=?').run(f.runId);
     f.sqlite.prepare('DELETE FROM owner_kaggle_stage_receipts WHERE plan_id=?').run(f.runId);
     f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
@@ -2378,6 +2395,7 @@ test('status resumes only an unsent kernel after fresh readiness and budget chec
 test('verified dataset alone can issue a single owner-bound kernel grant after readiness', async () => {
   const f=await setup();
   try {
+    installCurrentBudget(f);
     f.sqlite.prepare("DELETE FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").run(f.runId);
     f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
     const binding={commit:f.plan.commit,dataset_id:`example/gc-source-${f.runId}`,kernel_id:`example/gc-run-${f.runId}`,runner_sha256:'2'.repeat(64)};

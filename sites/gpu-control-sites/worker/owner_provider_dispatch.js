@@ -64,7 +64,7 @@ function visibleState(state) {
 }
 
 /** Reserve a send exactly once. An unknown outcome never triggers another send. */
-export async function dispatchOwnerProviderOperation(db, identity, descriptor, delegate) {
+export async function dispatchOwnerProviderOperation(db, identity, descriptor, delegate, {freshBudget = false} = {}) {
   await boundResource(identity, descriptor);
   const claim = await claimOwnerProviderOperation(db, identity, canonicalJson(descriptor));
   if (!claim) return { state: 'blocked' };
@@ -72,7 +72,7 @@ export async function dispatchOwnerProviderOperation(db, identity, descriptor, d
     ...(claim.provider_version !== null ? { version: claim.provider_version } : {}) };
   // Only a claim that has never entered sending may resume. Recheck current
   // month, workspace limits and quote atomically with that one-shot transition.
-  const fence = await advanceOwnerProviderOperation(db, identity, 'sending', null, {freshBudget:!claim.created});
+  const fence = await advanceOwnerProviderOperation(db, identity, 'sending', null, {freshBudget:freshBudget || !claim.created});
   if (!fence) return { state: 'blocked' };
   let response;
   try { response = await delegate(); } catch { return { state: 'uncertain' }; }

@@ -403,12 +403,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             // and the authenticated adapter advertises its configured sender.
             if (dataset.state === 'completed' && dataset.provider_version === 1 &&
                 ownerKaggleAdmissionConfigured(env)) {
-              if (kernel) {
-                const current=ownerTrainingExecutionConfig(env);
-                if (current.staging_hourly_microusd!==approvedPlan.staging_hourly_microusd ||
-                    current.quote_expires_at!==approvedPlan.quote_expires_at || current.quote_expires_at<=now)
-                  throw new Error('OWNER_KAGGLE_QUOTE_STALE');
-              }
+              const current=ownerTrainingExecutionConfig(env);
+              if (current.staging_hourly_microusd!==approvedPlan.staging_hourly_microusd ||
+                  current.quote_expires_at!==approvedPlan.quote_expires_at || current.quote_expires_at<=now)
+                throw new Error('OWNER_KAGGLE_QUOTE_STALE');
               await reserveOwnerKaggleStatus(env.DB, now);
               const readiness = await delegate(env, owner, 'training_status', { run_id: args.run_id,
                 plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
@@ -439,7 +437,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
                       issued_at: issuedAt, expires_at: issuedAt + 30 } });
                   if (sent?.sandbox_id) await recordOwnerKaggleSandboxObservation(env.DB, identity, sent.sandbox_id, false, issuedAt);
                   return sent;
-                });
+                }, {freshBudget:true});
                 if (result.reason === 'SENDER_NOT_CREATED') return { ...local, status:'blocked',
                   human_summary:'kernel送信用Sandboxは作成されませんでした。先行資源と予算の状態は未確認です。',
                   machine_state:{...local.machine_state,cleanup_state:'unknown',
@@ -449,12 +447,6 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
               }
             }
           } else {
-            if (datasetClaim) {
-              const current=ownerTrainingExecutionConfig(env);
-              if (current.staging_hourly_microusd!==approvedPlan.staging_hourly_microusd ||
-                  current.quote_expires_at!==approvedPlan.quote_expires_at || current.quote_expires_at<=now)
-                throw new Error('OWNER_KAGGLE_QUOTE_STALE');
-            }
             await reserveOwnerKaggleStatus(env.DB, now);
             stageObservation = true;
             remote = await delegate(env, owner, 'training_status', { run_id: args.run_id,
@@ -499,6 +491,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
               // and the signed adapter reports its sender configuration.
               if (ownerKaggleAdmissionConfigured(env) &&
                   uploadReady) {
+                const current=ownerTrainingExecutionConfig(env);
+                if (current.staging_hourly_microusd!==approvedPlan.staging_hourly_microusd ||
+                    current.quote_expires_at!==approvedPlan.quote_expires_at || current.quote_expires_at<=now)
+                  throw new Error('OWNER_KAGGLE_QUOTE_STALE');
                 {
                   const identity = { owner, runId: args.run_id, fingerprint: local.machine_state.plan_fingerprint,
                     operation: 'kaggle_dataset_create', datasetId: binding.dataset_id, datasetVersion: null,
@@ -516,7 +512,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
                         issued_at: issuedAt, expires_at: issuedAt + 30 } });
                     if (sent?.sandbox_id) await recordOwnerKaggleSandboxObservation(env.DB, identity, sent.sandbox_id, false, issuedAt);
                     return sent;
-                  });
+                  }, {freshBudget:true});
                   if (result.reason === 'SENDER_NOT_CREATED') return { ...local, status:'blocked',
                     human_summary:'dataset送信用Sandboxは作成されませんでした。先行資源と予算の状態は未確認です。',
                     machine_state:{...local.machine_state,cleanup_state:'unknown',
