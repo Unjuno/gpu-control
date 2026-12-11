@@ -17,7 +17,8 @@ import { cachePartialKaggleCheckpointPage } from '../prototypes/kaggle_partial_p
 import { KAGGLE_ARTIFACT_PAGE_BYTES } from '../prototypes/kaggle_artifact_cache.js';
 import { createHash } from 'node:crypto';
 import { dispatchMcpTool } from './mcp_tool_dispatch.js';
-import { claimOwnerKaggleCheckpointExport, beginOwnerKaggleCheckpointExport } from '../prototypes/owner_kaggle_export_claim.js';
+import { claimOwnerKaggleCheckpointExport, beginOwnerKaggleCheckpointExport,
+  completeOwnerKaggleCheckpointExport } from '../prototypes/owner_kaggle_export_claim.js';
 
 function installTestDigestStream() {
   const original = crypto.DigestStream;
@@ -261,6 +262,33 @@ test('checkpoint export reserves shared budget once and fences duplicate sends',
     assert.equal((await claimOwnerKaggleCheckpointExport(f.env,f.owner,f.runId)).state,'sending');
     await assert.rejects(claimOwnerKaggleCheckpointExport({...f.env,OWNER_KAGGLE_EXPORT_HF_REPO:'example/other'},f.owner,f.runId),/EXPORT_BINDING_INVALID/);
     await assert.rejects(claimOwnerKaggleCheckpointExport(f.env,'other',f.runId),/RUN_NOT_FOUND/);
+  } finally {f.sqlite.close();}
+});
+
+test('checkpoint export persists only the exact verified receipt and never overwrites it', async () => {
+  const f=await exportClaimFixture();
+  try {
+    const claim=await claimOwnerKaggleCheckpointExport(f.env,f.owner,f.runId);
+    const receipt={service:'huggingface_hub',repo_id:'example/private',repo_type:'model',
+      path_in_repo:`runs/${f.runId}/checkpoint.pt`,revision:'a'.repeat(40),sha256:'b'.repeat(64),
+      size_bytes:70000000,run_id:f.runId,source_sha:f.plan.commit,private:true};
+    assert.equal(await completeOwnerKaggleCheckpointExport(f.db,f.owner,f.runId,claim.binding_sha256,receipt),false);
+    assert.equal(await beginOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,claim.binding_sha256),true);
+    assert.equal(await completeOwnerKaggleCheckpointExport(f.db,'other',f.runId,claim.binding_sha256,receipt),false);
+    for (const change of [{sha256:'e'.repeat(64)},{size_bytes:1},{source_sha:'d'.repeat(40)},
+      {repo_id:'example/other'},{private:false},{path_in_repo:'unrelated'},{token:'must not persist'}]) {
+      try { assert.equal(await completeOwnerKaggleCheckpointExport(f.db,f.owner,f.runId,claim.binding_sha256,
+        {...receipt,...change}),false); } catch (error) { assert.match(error.message,/EXPORT_RECEIPT_INVALID/); }
+      assert.equal(f.sqlite.prepare('SELECT state FROM owner_kaggle_checkpoint_exports').get().state,'sending');
+    }
+    assert.equal(await completeOwnerKaggleCheckpointExport(f.db,f.owner,f.runId,claim.binding_sha256,receipt),true);
+    assert.equal(await completeOwnerKaggleCheckpointExport(f.db,f.owner,f.runId,claim.binding_sha256,receipt),true);
+    assert.equal(await completeOwnerKaggleCheckpointExport(f.db,f.owner,f.runId,claim.binding_sha256,
+      {...receipt,revision:'f'.repeat(40)}),false);
+    const saved=f.sqlite.prepare('SELECT state,receipt_json FROM owner_kaggle_checkpoint_exports').get();
+    assert.equal(saved.state,'completed'); assert.deepEqual(JSON.parse(saved.receipt_json),receipt);
+    assert.equal(await beginOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,claim.binding_sha256),false);
+    assert.equal(f.sqlite.prepare('SELECT SUM(reserved_microusd) n FROM modal_compute_budget_reservations').get().n,120000);
   } finally {f.sqlite.close();}
 });
 

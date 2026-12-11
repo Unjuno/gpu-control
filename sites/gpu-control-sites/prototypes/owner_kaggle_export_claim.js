@@ -140,3 +140,39 @@ export async function beginOwnerKaggleCheckpointExport(env, owner, runId, bindin
     RETURNING state`).bind(now,runId,owner,binding,repo,period,amount,period).first();
   return row?.state==='sending';
 }
+
+/** Persist only a verified receipt from the one trusted sender.
+ * A caller recovering after a lost response must first independently confirm
+ * that sender stopped; absence of a remote file is not stop evidence. */
+export async function completeOwnerKaggleCheckpointExport(db, owner, runId, binding, receipt) {
+  if (typeof owner!=='string' || !owner || !HEX32.test(runId || '') || !HEX64.test(binding || '') ||
+      typeof db?.prepare!=='function' || !receipt || typeof receipt!=='object' || Array.isArray(receipt) ||
+      Object.keys(receipt).sort().join(',')!==['path_in_repo','private','repo_id','repo_type','revision','run_id',
+        'service','sha256','size_bytes','source_sha'].sort().join(',') ||
+      receipt.service!=='huggingface_hub' || receipt.repo_type!=='model' || receipt.private!==true ||
+      receipt.run_id!==runId || receipt.path_in_repo!==`runs/${runId}/checkpoint.pt` ||
+      typeof receipt.repo_id!=='string' || !REPO.test(receipt.repo_id) ||
+      !HEX40.test(receipt.revision || '') || !HEX40.test(receipt.source_sha || '') ||
+      !HEX64.test(receipt.sha256 || '') || !Number.isSafeInteger(receipt.size_bytes) ||
+      receipt.size_bytes<1 || receipt.size_bytes>1024**3) throw new Error('EXPORT_RECEIPT_INVALID');
+  const json=canonicalJson(receipt);
+  if (new TextEncoder().encode(json).length>2048) throw new Error('EXPORT_RECEIPT_INVALID');
+  const now=Math.floor(Date.now()/1000);
+  const updated=await db.prepare(`UPDATE owner_kaggle_checkpoint_exports SET state='completed',receipt_json=?,updated_at=?
+    WHERE plan_id=? AND owner_id=? AND binding_sha256=? AND state='sending' AND repo_id=? AND source_sha=?
+      AND checkpoint_sha256=? AND checkpoint_size=?
+      AND EXISTS (SELECT 1 FROM training_plans p WHERE p.id=owner_kaggle_checkpoint_exports.plan_id
+        AND p.owner_id=owner_kaggle_checkpoint_exports.owner_id AND p.fingerprint=owner_kaggle_checkpoint_exports.fingerprint
+        AND p.dispatch_claimed_at IS NOT NULL AND json_valid(p.plan_json)
+        AND json_extract(p.plan_json,'$.provider')='kaggle'
+        AND json_extract(p.plan_json,'$.execution_kind')='owner_selected_python'
+        AND json_extract(p.plan_json,'$.commit')=owner_kaggle_checkpoint_exports.source_sha)
+      AND EXISTS (SELECT 1 FROM modal_compute_budget_reservations r
+        WHERE r.run_id=owner_kaggle_checkpoint_exports.reservation_id
+        AND r.source='owner_selected_training' AND r.plan_fingerprint=owner_kaggle_checkpoint_exports.fingerprint)
+    RETURNING receipt_json`).bind(json,now,runId,owner,binding,receipt.repo_id,receipt.source_sha,receipt.sha256,receipt.size_bytes).first();
+  if (updated?.receipt_json===json) return true;
+  const previous=await db.prepare(`SELECT receipt_json FROM owner_kaggle_checkpoint_exports
+    WHERE plan_id=? AND owner_id=? AND binding_sha256=? AND state='completed'`).bind(runId,owner,binding).first();
+  return previous?.receipt_json===json;
+}
