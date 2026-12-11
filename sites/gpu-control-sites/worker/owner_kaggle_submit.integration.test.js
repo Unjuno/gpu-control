@@ -342,7 +342,8 @@ test('Kaggle plan includes upload Sandbox estimate and rejects inadequate combin
     assert.equal(prepared.approved_plan.kernel_push_runtime_seconds,60);
     assert.equal(prepared.approved_plan.estimated_total_sandbox_cost_microusd,Math.ceil(360000*720/3240));
     assert.match(prepared.human_summary,/制御関数・通信・保存/);
-    f.env.OWNER_TRAINING_MAX_COST_MICROUSD='70000';
+    // 75k covers stage+dataset (73,334) but not all three Sandboxes (80,000).
+    f.env.OWNER_TRAINING_MAX_COST_MICROUSD='75000';
     const insufficient=await prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'too-low'},async()=>null,()=>true);
     assert.equal(insufficient.status,'blocked');
     assert.equal(f.sql.prepare('SELECT count(*) n FROM training_plans WHERE idempotency_key=?').get('too-low').n,0);

@@ -144,3 +144,31 @@ export async function advanceOwnerProviderOperation(db, identity, nextState, pro
     .bind(nextState, providerVersion, now, runId, owner, fingerprint, operation, bindingSha256, datasetId, datasetVersion, previous,
       nextState, owner, fingerprint).first();
 }
+
+// Written before the adapter request. A failed write leaves the existing
+// one-shot claim fenced and MUST NOT be followed by Sandbox creation.
+export async function recordOwnerKaggleSandboxIntent(db, identity) {
+  validate(identity);
+  const { owner, runId, fingerprint, operation, bindingSha256 } = identity;
+  const result = await db.prepare(`INSERT INTO owner_kaggle_sandboxes
+    (plan_id,owner_id,fingerprint,operation,binding_sha256)
+    SELECT plan_id,owner_id,fingerprint,operation,binding_sha256 FROM owner_provider_operation_claims
+    WHERE plan_id=? AND owner_id=? AND fingerprint=? AND operation=? AND binding_sha256=? AND state='sending'
+    ON CONFLICT(plan_id,operation) DO NOTHING RETURNING plan_id`)
+    .bind(runId,owner,fingerprint,operation,bindingSha256).first();
+  return Boolean(result);
+}
+
+export async function recordOwnerKaggleSandboxObservation(db, identity, sandboxId, stopped, now) {
+  validate(identity);
+  if (typeof sandboxId !== 'string' || !/^sb-[A-Za-z0-9]{8,128}$/.test(sandboxId) ||
+      typeof stopped !== 'boolean' || !Number.isSafeInteger(now) || now < 0) throw new Error('SANDBOX_OBSERVATION_INVALID');
+  const { owner,runId,fingerprint,operation,bindingSha256 }=identity;
+  const result=await db.prepare(`UPDATE owner_kaggle_sandboxes SET sandbox_id=COALESCE(sandbox_id,?),
+      stopped_at=CASE WHEN ? THEN COALESCE(stopped_at,?) ELSE stopped_at END
+    WHERE plan_id=? AND owner_id=? AND fingerprint=? AND operation=? AND binding_sha256=?
+      AND (sandbox_id IS NULL OR sandbox_id=?) AND (stopped_at IS NULL OR ?=1)
+    RETURNING sandbox_id,stopped_at`).bind(sandboxId,stopped ? 1 : 0,now,runId,owner,fingerprint,operation,
+      bindingSha256,sandboxId,stopped ? 1 : 0).first();
+  return Boolean(result);
+}

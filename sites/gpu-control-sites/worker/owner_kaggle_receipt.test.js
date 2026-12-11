@@ -23,7 +23,7 @@ async function setup(checkpointPath = 'checkpoint/checkpoint.pt') {
     CREATE TABLE provider_free_policies(provider TEXT,max_cost_microusd INTEGER,paid_fallback_allowed INTEGER);
     INSERT INTO provider_free_policies VALUES('kaggle',0,0);
     CREATE TABLE modal_compute_budget_reservations(run_id TEXT,source TEXT,plan_fingerprint TEXT,reserved_microusd INTEGER);`);
-  for (const file of ['0053_owner_provider_operation_claims.sql', '0054_owner_provider_descriptors.sql', '0055_owner_kaggle_status_limit.sql', '0056_owner_kaggle_stage_receipts.sql'])
+  for (const file of ['0053_owner_provider_operation_claims.sql', '0054_owner_provider_descriptors.sql', '0055_owner_kaggle_status_limit.sql', '0056_owner_kaggle_stage_receipts.sql', '0057_owner_kaggle_sandbox_tracking.sql'])
     sqlite.exec(readFileSync(new URL(`../drizzle/${file}`, import.meta.url), 'utf8'));
   const runId = 'a'.repeat(32), owner = 'owner';
   const plan = { provider: 'kaggle', execution_kind: 'owner_selected_python', kaggle_owner: 'example',
@@ -479,6 +479,9 @@ test('verified stage binds a one-shot dataset claim and status recovers a lost r
     assert.deepEqual(await dispatchOwnerProviderOperation(f.db,identity,descriptor,send),{state:'uncertain'});
     assert.deepEqual(await dispatchOwnerProviderOperation(f.db,identity,descriptor,send),{state:'uncertain'});
     assert.equal(sends,1);
+    f.sqlite.prepare(`INSERT INTO owner_kaggle_sandboxes(plan_id,owner_id,fingerprint,operation,binding_sha256,sandbox_id,stopped_at)
+      SELECT plan_id,owner_id,fingerprint,operation,binding_sha256,'sb-Abcdefgh1234',100 FROM owner_provider_operation_claims
+      WHERE plan_id=? AND operation='kaggle_dataset_create'`).run(f.runId);
     let reads=0;
     const status=await handleTrainingTool('training_status',{run_id:f.runId}, {env:{DB:f.db},owner:f.owner,
       isConfigured:()=>true,delegate:async (_env, owner, tool, args)=>{
@@ -691,6 +694,9 @@ test('ambiguous kernel push reconciles exact private runner without another subm
   try {
     f.sqlite.prepare("UPDATE owner_provider_operation_claims SET state='sending',provider_version=NULL WHERE plan_id=? AND operation='kaggle_kernel_push'").run(f.runId);
     f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    f.sqlite.prepare(`INSERT INTO owner_kaggle_sandboxes(plan_id,owner_id,fingerprint,operation,binding_sha256,sandbox_id,stopped_at)
+      SELECT plan_id,owner_id,fingerprint,operation,binding_sha256,'sb-Abcdefgh1234',100 FROM owner_provider_operation_claims
+      WHERE plan_id=? AND operation='kaggle_kernel_push'`).run(f.runId);
     const calls=[];
     const result=await handleTrainingTool('training_status',{run_id:f.runId},{env:{DB:f.db},owner:f.owner,isConfigured:()=>true,
       delegate:async (_env,_owner,tool,args)=>{calls.push(tool);assert.ok(args.kaggle_status_receipt);
@@ -727,5 +733,82 @@ test('verified dataset alone can issue a single owner-bound kernel grant after r
       }});
     assert.deepEqual(calls,['training_status','training_submit']);
     assert.equal(f.sqlite.prepare("SELECT state FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").get(f.runId).state,'sending');
+  } finally {f.sqlite.close();}
+});
+
+for (const state of ['running','stopped','unknown']) test(`control Sandbox ${state} is reconciled without implying provider cleanup`, async () => {
+  const f=await setup();
+  try {
+    f.sqlite.prepare("DELETE FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").run(f.runId);
+    f.sqlite.prepare("UPDATE owner_provider_operation_claims SET state='sending',provider_version=NULL WHERE plan_id=? AND operation='kaggle_dataset_create'").run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    f.sqlite.prepare(`INSERT INTO owner_kaggle_sandboxes(plan_id,owner_id,fingerprint,operation,binding_sha256)
+      SELECT plan_id,owner_id,fingerprint,operation,binding_sha256 FROM owner_provider_operation_claims
+      WHERE plan_id=? AND operation='kaggle_dataset_create'`).run(f.runId);
+    let calls=0;
+    const result=await handleTrainingTool('training_status',{run_id:f.runId},{env:{DB:f.db},owner:f.owner,isConfigured:()=>true,
+      delegate:async (_env,owner,tool,args)=>{calls++;assert.equal(owner,f.owner);assert.equal(tool,'training_status');
+        assert.equal(args.kaggle_sandbox_receipt.operation,'kaggle_dataset_create');
+        return state==='unknown'?{state:'unknown'}:{state,sandbox_id:'sb-Abcdefgh1234'};}});
+    assert.equal(calls,1); assert.equal(result.machine_state.control_sandbox.state,state);
+    assert.equal(result.machine_state.cleanup_state,'unknown');
+    const saved=f.sqlite.prepare('SELECT sandbox_id,stopped_at FROM owner_kaggle_sandboxes WHERE plan_id=?').get(f.runId);
+    assert.equal(saved.sandbox_id,state==='unknown'?null:'sb-Abcdefgh1234');
+    assert.equal(saved.stopped_at===null,state!=='stopped');
+    assert.equal(f.sqlite.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(f.runId).cleanup_confirmed_at,null);
+  } finally {f.sqlite.close();}
+});
+
+test('a different Sandbox ID cannot replace the recorded owner-bound resource', async () => {
+  const f=await setup();
+  try {
+    f.sqlite.prepare("DELETE FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    f.sqlite.prepare(`INSERT INTO owner_kaggle_sandboxes(plan_id,owner_id,fingerprint,operation,binding_sha256,sandbox_id)
+      SELECT plan_id,owner_id,fingerprint,operation,binding_sha256,'sb-Original123' FROM owner_provider_operation_claims
+      WHERE plan_id=? AND operation='kaggle_dataset_create'`).run(f.runId);
+    const result=await handleTrainingTool('training_status',{run_id:f.runId},{env:{DB:f.db},owner:f.owner,isConfigured:()=>true,
+      delegate:async()=>({state:'stopped',sandbox_id:'sb-Different123'})});
+    assert.equal(result.machine_state.control_sandbox.state,'unknown');
+    const row=f.sqlite.prepare('SELECT sandbox_id,stopped_at FROM owner_kaggle_sandboxes WHERE plan_id=?').get(f.runId);
+    assert.equal(row.sandbox_id,'sb-Original123'); assert.equal(row.stopped_at,null);
+    assert.equal(result.machine_state.cleanup_state,'unknown');
+  } finally {f.sqlite.close();}
+});
+
+test('Sandbox intent and ID are durable, owner-bound and cannot regress after stop', async () => {
+  const {recordOwnerKaggleSandboxIntent,recordOwnerKaggleSandboxObservation}=await import('./owner_provider_claims.js');
+  const {restoreOwnerProviderOperation}=await import('./owner_provider_dispatch.js');
+  const f=await setup();
+  try {
+    f.sqlite.prepare("UPDATE owner_provider_operation_claims SET state='sending',provider_version=NULL WHERE plan_id=? AND operation='kaggle_dataset_create'").run(f.runId);
+    const item=await restoreOwnerProviderOperation(f.db,f.owner,f.runId,f.fingerprint,'kaggle_dataset_create',200);
+    assert.equal(await recordOwnerKaggleSandboxIntent(f.db,item.identity),true);
+    assert.equal(await recordOwnerKaggleSandboxIntent(f.db,item.identity),false);
+    assert.equal(await recordOwnerKaggleSandboxObservation(f.db,item.identity,'sb-Abcdefgh1234',false,201),true);
+    assert.equal(await recordOwnerKaggleSandboxObservation(f.db,{...item.identity,owner:'other'},'sb-Abcdefgh1234',true,202),false);
+    assert.equal(await recordOwnerKaggleSandboxObservation(f.db,item.identity,'sb-OtherId1234',true,202),false);
+    assert.equal(await recordOwnerKaggleSandboxObservation(f.db,item.identity,'sb-Abcdefgh1234',true,203),true);
+    assert.equal(await recordOwnerKaggleSandboxObservation(f.db,item.identity,'sb-Abcdefgh1234',false,204),false);
+    const row=f.sqlite.prepare('SELECT sandbox_id,stopped_at FROM owner_kaggle_sandboxes WHERE plan_id=?').get(f.runId);
+    assert.equal(row.sandbox_id,'sb-Abcdefgh1234'); assert.equal(row.stopped_at,203);
+  } finally {f.sqlite.close();}
+});
+
+for (const operation of ['kaggle_dataset_create','kaggle_kernel_push']) test(`legacy ${operation} sending without intent remains explicitly untracked`, async () => {
+  const f=await setup();
+  try {
+    if(operation==='kaggle_dataset_create') f.sqlite.prepare("DELETE FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").run(f.runId);
+    f.sqlite.prepare('UPDATE owner_provider_operation_claims SET state=?,provider_version=NULL WHERE plan_id=? AND operation=?').run('sending',f.runId,operation);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    const before=f.sqlite.prepare('SELECT count(*) AS n FROM owner_provider_operation_claims WHERE plan_id=?').get(f.runId).n;
+    const result=await handleTrainingTool('training_status',{run_id:f.runId},{env:{DB:f.db},owner:f.owner,isConfigured:()=>true,
+      delegate:async()=>assert.fail('legacy untracked run must not allocate or call provider')});
+    assert.equal(result.machine_state.state,'uncertain');
+    assert.equal(result.machine_state.cleanup_state,'unknown');
+    assert.deepEqual(result.machine_state.control_sandbox,{operation,state:'unknown',tracking:'legacy_untracked'});
+    assert.equal(result.blocking_reason,'SANDBOX_LEGACY_TRACKING_UNCONFIRMED');
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_kaggle_sandboxes WHERE plan_id=?').get(f.runId).n,0);
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_provider_operation_claims WHERE plan_id=?').get(f.runId).n,before);
   } finally {f.sqlite.close();}
 });

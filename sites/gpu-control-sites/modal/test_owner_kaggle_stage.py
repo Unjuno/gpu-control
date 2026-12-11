@@ -166,7 +166,7 @@ def test_upload_sandbox_uses_fixed_budget_read_only_input_and_only_dedicated_sec
     plan = {'run_id': run, 'provider': 'kaggle', 'execution_kind': 'owner_selected_python',
         'dataset_upload_runtime_seconds': 60, 'provider_max_cost_microusd': 0,
         'paid_fallback_allowed': False, 'kaggle_owner': 'example'}
-    ticket = {'run_id': run, 'source_sha256': 'b' * 64, 'wheelhouse_sha256': 'c' * 64}
+    ticket = {'run_id': run, 'source_sha256': 'b' * 64, 'wheelhouse_sha256': 'c' * 64, 'binding_sha256': 'd' * 64}
     class Volume:
         def with_mount_options(self, **kwargs): return kwargs
     calls = []
@@ -191,7 +191,7 @@ def test_kernel_sandbox_is_fixed_isolated_and_scoped_to_run():
     plan = {'run_id':run, 'provider':'kaggle', 'execution_kind':'owner_selected_python',
         'kernel_push_runtime_seconds':60, 'provider_max_cost_microusd':0, 'paid_fallback_allowed':False,
         'kaggle_owner':'example', 'accelerator':'NvidiaTeslaT4', 'runtime_seconds':300}
-    ticket = {'run_id':run, 'runner_sha256':'b'*64, 'dataset_version':1}
+    ticket = {'run_id':run, 'runner_sha256':'b'*64, 'dataset_version':1, 'binding_sha256':'c'*64}
     class Volume:
         def with_mount_options(self, **kwargs): return kwargs
     calls=[]

@@ -413,3 +413,29 @@ def test_kernel_ticket_binding_is_single_use_and_cannot_launch_when_not_ready(mo
     assert adapter._dispatch_owner_kaggle_kernel_ticket('owner', args) == {
         'state': 'blocked', 'reason': 'OWNER_KAGGLE_KERNEL_WORKER_NOT_DEPLOYED'}
     with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_kernel_ticket('owner', args)
+
+
+def test_control_sandbox_lookup_checks_bound_tags_and_never_treats_missing_as_stopped(monkeypatch):
+    args0 = request_args()
+    run, fp, plan = args0['run_id'], args0['plan_fingerprint'], args0['approved_plan']
+    # The existing stage identity validator requires these owner-plan fields.
+    plan.update(provider_resource_id='gpu-control-provider-adapter/owner_kaggle_stage', gpu_count=1,
+        provider_max_cost_microusd=0, paid_fallback_allowed=False, staging_max_cost_microusd=100,
+        max_cost_microusd=100, repository='owner/repo', runtime_seconds=60,
+        manifest_sha256='f'*64, lock_sha256='e'*64, dependencies_lock='requirements.lock', command=['python','train.py'])
+    receipt={'owner':'owner','run_id':run,'fingerprint':fp,'operation':'kaggle_dataset_create','binding_sha256':'d'*64}
+    args={'run_id':run,'plan_fingerprint':fp,'approved_plan':plan,'kaggle_sandbox_receipt':receipt}
+    monkeypatch.setattr(adapter,'KAGGLE_ACCOUNT','UnjunoOrg')
+    class Sandbox:
+        object_id='sb-Abcdefgh1234'
+        def get_tags(self): return {'gpu-control-run':run,'gpu-control-operation':receipt['operation'],'gpu-control-binding':receipt['binding_sha256']}
+        def poll(self): return 0
+    calls=[]
+    monkeypatch.setattr(adapter.modal.Sandbox,'from_name',lambda app,name,**kwargs: calls.append((app,name,kwargs)) or Sandbox())
+    assert adapter._dispatch_owner_kaggle_sandbox_status('owner',args)=={'state':'stopped','sandbox_id':'sb-Abcdefgh1234'}
+    assert calls[0][1]=='owner-kaggle-upload-'+run and calls[0][2]['include_terminated'] is True
+    assert calls[0][2]['environment_name'] == 'main'
+    monkeypatch.setattr(Sandbox,'get_tags',lambda self: {})
+    assert adapter._dispatch_owner_kaggle_sandbox_status('owner',args)=={'state':'unknown'}
+    monkeypatch.setattr(adapter.modal.Sandbox,'from_name',lambda *a,**k: (_ for _ in ()).throw(RuntimeError('not found')))
+    assert adapter._dispatch_owner_kaggle_sandbox_status('owner',args)=={'state':'unknown'}

@@ -118,11 +118,13 @@ def create_owner_kaggle_upload_sandbox(plan, ticket, *, app, image, source_volum
             plan.get('paid_fallback_allowed') is not False or type(plan.get('provider_max_cost_microusd')) is not int or
             plan['provider_max_cost_microusd'] != 0 or
             any(not isinstance(ticket.get(key), str) or re.fullmatch(r'[a-f0-9]{64}', ticket[key]) is None
-                for key in ('source_sha256', 'wheelhouse_sha256')) or kaggle_secret is None or image is None):
+                for key in ('source_sha256', 'wheelhouse_sha256', 'binding_sha256')) or kaggle_secret is None or image is None):
         raise ValueError('invalid_kaggle_upload_sandbox')
     run = plan['run_id']
     return create('python', '/root/site-modal/owner_kaggle_upload_entrypoint.py',
         app=app, image=image, name=f'owner-kaggle-upload-{run}', runtime='gvisor',
+        tags={'gpu-control-run': run, 'gpu-control-operation': 'kaggle_dataset_create',
+              'gpu-control-binding': ticket['binding_sha256']},
         cpu=(1, 1), memory=(1024, 1024), timeout=60,
         outbound_domain_allowlist=['api.kaggle.com', 'storage.googleapis.com'],
         volumes={'/dataset': source_volume.with_mount_options(sub_path=f'/{run}-kaggle/dataset', read_only=True)},
@@ -142,11 +144,15 @@ def create_owner_kaggle_kernel_sandbox(plan, ticket, *, app, image, source_volum
             plan.get('paid_fallback_allowed') is not False or type(plan.get('provider_max_cost_microusd')) is not int or
             plan['provider_max_cost_microusd'] != 0 or type(ticket.get('dataset_version')) is not int or
             ticket['dataset_version'] != 1 or not isinstance(ticket.get('runner_sha256'), str) or
-            re.fullmatch(r'[a-f0-9]{64}', ticket['runner_sha256']) is None or image is None or kaggle_secret is None):
+            re.fullmatch(r'[a-f0-9]{64}', ticket['runner_sha256']) is None or
+            not isinstance(ticket.get('binding_sha256'), str) or re.fullmatch(r'[a-f0-9]{64}', ticket['binding_sha256']) is None or
+            image is None or kaggle_secret is None):
         raise ValueError('invalid_kaggle_kernel_sandbox')
     run = plan['run_id']
     return create('python', '/root/site-modal/owner_kaggle_kernel_entrypoint.py',
         app=app, image=image, name=f'owner-kaggle-kernel-{run}', runtime='gvisor',
+        tags={'gpu-control-run': run, 'gpu-control-operation': 'kaggle_kernel_push',
+              'gpu-control-binding': ticket['binding_sha256']},
         cpu=(1, 1), memory=(1024, 1024), timeout=60,
         outbound_domain_allowlist=['api.kaggle.com'],
         volumes={'/kernel': source_volume.with_mount_options(sub_path=f'/{run}-kaggle/kernel', read_only=True)},

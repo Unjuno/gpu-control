@@ -11,6 +11,7 @@ import { recordCancelledStageAdmission } from "./cancelled_stage_proof.js";
 import { readOwnerKaggleChunk, readOwnerKaggleStatus, reserveOwnerKaggleStatus } from "./owner_kaggle_receipt.js";
 import { recordOwnerKaggleStageRejection } from "./owner_kaggle_rejection.js";
 import { restoreOwnerProviderOperation, reconcileOwnerProviderOperation, dispatchOwnerProviderOperation, ownerProviderBindingDigest } from "./owner_provider_dispatch.js";
+import { recordOwnerKaggleSandboxIntent, recordOwnerKaggleSandboxObservation } from "./owner_provider_claims.js";
 import { recordOwnerKaggleStageReceipt } from "./owner_kaggle_stage_receipt.js";
 
 const trainingTools = new Set([
@@ -105,6 +106,72 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         (local.machine_state.state !== "dispatching" && local.machine_state.cleanup_state === "confirmed")) return local;
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint);
+    // A control Sandbox intent is persisted before each create call. Reconcile
+    // it by deterministic name before reporting or releasing any cleanup.
+    if (name === 'training_status' && approvedPlan.provider === 'kaggle' &&
+        approvedPlan.execution_kind === 'owner_selected_python') {
+      let sandboxRow = null, trackingTableAvailable = true;
+      try {
+        sandboxRow = await env.DB.prepare(`SELECT operation,binding_sha256,sandbox_id FROM owner_kaggle_sandboxes
+          WHERE plan_id=? AND owner_id=? AND fingerprint=? AND stopped_at IS NULL
+          ORDER BY CASE operation WHEN 'kaggle_dataset_create' THEN 0 ELSE 1 END LIMIT 1`)
+          .bind(args.run_id,owner,local.machine_state.plan_fingerprint).first();
+      } catch (error) {
+        // Schema-only migration is applied before this Worker is deployed.
+        // A missing legacy table cannot contain a tracked intent; any other
+        // database failure must not allow cleanup to be inferred.
+        if (!/no such table: (?:main\.)?owner_kaggle_sandboxes/i.test(String(error?.message || '')))
+          return { ...local, machine_state: { ...local.machine_state, cleanup_state:'unknown' },
+            next_allowed_actions:['training_status'], blocking_reason:'SANDBOX_STATE_UNCONFIRMED' };
+        trackingTableAvailable = false;
+      }
+      if (!sandboxRow) {
+        let legacy;
+        try {
+          const absence = trackingTableAvailable
+            ? `AND NOT EXISTS (SELECT 1 FROM owner_kaggle_sandboxes s WHERE s.plan_id=c.plan_id
+                 AND s.owner_id=c.owner_id AND s.fingerprint=c.fingerprint AND s.operation=c.operation)` : '';
+          legacy = await env.DB.prepare(`SELECT c.operation FROM owner_provider_operation_claims c
+            WHERE c.plan_id=? AND c.owner_id=? AND c.fingerprint=? AND c.state='sending' ${absence}
+            ORDER BY CASE c.operation WHEN 'kaggle_dataset_create' THEN 0 ELSE 1 END LIMIT 1`)
+            .bind(args.run_id,owner,local.machine_state.plan_fingerprint).first();
+        } catch {
+          return { ...local, machine_state: { ...local.machine_state, cleanup_state:'unknown' },
+            next_allowed_actions:['training_status'], blocking_reason:'SANDBOX_STATE_UNCONFIRMED' };
+        }
+        if (legacy) return { ...local,
+          human_summary:'旧runの送信Sandbox追跡記録がないため、停止とcleanupを確認できません。同じrunを調査する必要があります。',
+          machine_state:{...local.machine_state,state:'uncertain',cleanup_state:'unknown',
+            phase:legacy.operation === 'kaggle_dataset_create' ? 'dataset_unconfirmed' : 'kernel_unconfirmed',
+            control_sandbox:{operation:legacy.operation,state:'unknown',tracking:'legacy_untracked'}},
+          next_allowed_actions:['training_status'], blocking_reason:'SANDBOX_LEGACY_TRACKING_UNCONFIRMED' };
+      }
+      if (sandboxRow) {
+        let state = 'unknown', sandboxId = null;
+        try {
+          const saved = await restoreOwnerProviderOperation(env.DB,owner,args.run_id,local.machine_state.plan_fingerprint,
+            sandboxRow.operation,Math.floor(Date.now()/1000));
+          if (!saved || saved.identity.bindingSha256 !== sandboxRow.binding_sha256) throw new Error('SANDBOX_BINDING_INVALID');
+          await reserveOwnerKaggleStatus(env.DB,Math.floor(Date.now()/1000));
+          const observed = await delegate(env,owner,'training_status',{run_id:args.run_id,
+            plan_fingerprint:local.machine_state.plan_fingerprint,approved_plan:approvedPlan,
+            kaggle_sandbox_receipt:{owner,run_id:args.run_id,fingerprint:local.machine_state.plan_fingerprint,
+              operation:sandboxRow.operation,binding_sha256:sandboxRow.binding_sha256}});
+          if (observed && ['running','stopped'].includes(observed.state) &&
+              typeof observed.sandbox_id === 'string' && /^sb-[A-Za-z0-9]{8,128}$/.test(observed.sandbox_id) &&
+              (!sandboxRow.sandbox_id || sandboxRow.sandbox_id === observed.sandbox_id) &&
+              await recordOwnerKaggleSandboxObservation(env.DB,saved.identity,observed.sandbox_id,observed.state === 'stopped',Math.floor(Date.now()/1000))) {
+            state=observed.state; sandboxId=observed.sandbox_id;
+          }
+        } catch { /* Unknown is not proof of absence or cleanup. */ }
+        return { ...local, human_summary: state === 'stopped'
+          ? '送信用Sandboxの停止を確認しました。次の状態確認で実験本体を照合します。'
+          : '送信用Sandboxの状態を確認中です。停止を確認するまでcleanupは未確定です。',
+          machine_state: { ...local.machine_state, cleanup_state:'unknown',
+            control_sandbox: { operation:sandboxRow.operation, state, ...(sandboxId ? {sandbox_id:sandboxId} : {}) } },
+          next_allowed_actions:['training_status'], blocking_reason:state === 'unknown' ? 'SANDBOX_STATE_UNCONFIRMED' : null };
+      }
+    }
     // Refresh the provider cancellation intent even if its shorter-lived
     // journal expired. A later status must never advance a cancelled run.
     const delegateName = local.machine_state.cancel_requested_at !== null ? "training_cancel" : name;
@@ -190,12 +257,15 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
                 identity.bindingSha256 = await ownerProviderBindingDigest(identity, descriptor);
                 const result = await dispatchOwnerProviderOperation(env.DB, identity, descriptor, async () => {
                   const issuedAt = Math.floor(Date.now() / 1000);
-                  return delegate(env, owner, 'training_submit', { run_id: args.run_id, plan_fingerprint: identity.fingerprint,
+                  if (!await recordOwnerKaggleSandboxIntent(env.DB, identity)) throw new Error('SANDBOX_INTENT_UNAVAILABLE');
+                  const sent = await delegate(env, owner, 'training_submit', { run_id: args.run_id, plan_fingerprint: identity.fingerprint,
                     approved_plan: approvedPlan, kaggle_kernel_send_ticket: { owner, run_id: args.run_id,
                       fingerprint: identity.fingerprint, binding_sha256: identity.bindingSha256,
                       dataset_id: descriptor.dataset_id, dataset_version: descriptor.dataset_version,
                       kernel_id: descriptor.resource, runner_sha256: descriptor.runner_sha256,
                       issued_at: issuedAt, expires_at: issuedAt + 30 } });
+                  if (sent?.sandbox_id) await recordOwnerKaggleSandboxObservation(env.DB, identity, sent.sandbox_id, false, issuedAt);
+                  return sent;
                 });
                 remote = { state: 'uncertain', phase: result.state === 'completed' ? 'kernel_submitted' : 'kernel_unconfirmed' };
               }
@@ -235,12 +305,15 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
                     wheelhouse_sha256: binding.wheelhouse_sha256 };
                   const result = await dispatchOwnerProviderOperation(env.DB, identity, descriptor, async () => {
                     const issuedAt = Math.floor(Date.now() / 1000);
-                    return delegate(env, owner, 'training_submit', { run_id: args.run_id,
+                    if (!await recordOwnerKaggleSandboxIntent(env.DB, identity)) throw new Error('SANDBOX_INTENT_UNAVAILABLE');
+                    const sent = await delegate(env, owner, 'training_submit', { run_id: args.run_id,
                       plan_fingerprint: identity.fingerprint, approved_plan: approvedPlan,
                       kaggle_dataset_send_ticket: { owner, run_id: args.run_id, fingerprint: identity.fingerprint,
                         binding_sha256: identity.bindingSha256, dataset_id: descriptor.resource,
                         source_sha256: descriptor.source_sha256, wheelhouse_sha256: descriptor.wheelhouse_sha256,
                         issued_at: issuedAt, expires_at: issuedAt + 30 } });
+                    if (sent?.sandbox_id) await recordOwnerKaggleSandboxObservation(env.DB, identity, sent.sandbox_id, false, issuedAt);
+                    return sent;
                   });
                   // A missing worker, ambiguous response or rejection never
                   // triggers a second send; status must use read-only recovery.

@@ -910,6 +910,40 @@ def _dispatch_owner_kaggle_dataset_recovery(owner, arguments):
     return result
 
 
+def _dispatch_owner_kaggle_sandbox_status(owner, arguments):
+    """Read one deterministic control Sandbox; absence never proves cleanup."""
+    if not isinstance(arguments, dict) or set(arguments) != {
+            'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_sandbox_receipt'}:
+        raise ValueError('invalid_sandbox_receipt')
+    receipt = arguments['kaggle_sandbox_receipt']
+    if (not isinstance(receipt, dict) or set(receipt) != {'owner','run_id','fingerprint','operation','binding_sha256'} or
+            receipt['owner'] != owner or receipt['run_id'] != arguments['run_id'] or
+            receipt['fingerprint'] != arguments['plan_fingerprint'] or
+            receipt['operation'] not in {'kaggle_dataset_create','kaggle_kernel_push'} or
+            not isinstance(receipt['binding_sha256'], str) or re.fullmatch(r'[a-f0-9]{64}', receipt['binding_sha256']) is None):
+        raise ValueError('invalid_sandbox_receipt')
+    from owner_kaggle_stage_lifecycle import _validate_identity
+    _validate_identity(owner, arguments['run_id'], arguments['plan_fingerprint'], arguments['approved_plan'], KAGGLE_ACCOUNT)
+    prefix = 'owner-kaggle-upload-' if receipt['operation'] == 'kaggle_dataset_create' else 'owner-kaggle-kernel-'
+    try:
+        expected_tags = {'gpu-control-run': receipt['run_id'], 'gpu-control-operation': receipt['operation'],
+                         'gpu-control-binding': receipt['binding_sha256']}
+        sandbox = modal.Sandbox.from_name(APP_NAME, prefix + receipt['run_id'], environment_name='main', include_terminated=True)
+        tags = sandbox.get_tags()
+        if not isinstance(tags, dict) or any(tags.get(k) != v for k, v in expected_tags.items()):
+            return {'state': 'unknown'}
+        sandbox_id, code = sandbox.object_id, sandbox.poll()
+        if not isinstance(sandbox_id, str) or re.fullmatch(r'sb-[A-Za-z0-9]{8,128}', sandbox_id) is None:
+            return {'state': 'unknown'}
+        if code is None:
+            return {'state': 'running', 'sandbox_id': sandbox_id}
+        if type(code) is int:
+            return {'state': 'stopped', 'sandbox_id': sandbox_id}
+    except Exception:
+        pass
+    return {'state': 'unknown'}
+
+
 def _dispatch_owner_kaggle_dataset_ticket(owner, arguments):
     """Consume one short-lived Sites/D1 send grant; no Sandbox exists yet."""
     if (not isinstance(arguments, dict) or set(arguments) !=
@@ -958,10 +992,12 @@ def _dispatch_owner_kaggle_dataset_ticket(owner, arguments):
     # This Secret is a separate operator-provisioned credential; the multi-
     # provider worker Secret and adapter authentication key never enter it.
     secret = modal.Secret.from_name('gpu-control-kaggle-upload-only', required_keys=['KAGGLE_API_TOKEN'])
-    create_owner_kaggle_upload_sandbox(plan, ticket, app=app, image=modal.Image.from_id(image_id),
+    sandbox = create_owner_kaggle_upload_sandbox(plan, ticket, app=app, image=modal.Image.from_id(image_id),
         source_volume=custom_source_volume, create=modal.Sandbox.create, kaggle_secret=secret)
+    sandbox_id = getattr(sandbox, 'object_id', None)
     # Creating a sandbox is not evidence of upload or cleanup.
-    return {'state': 'uncertain'}
+    return {'state': 'uncertain', **({'sandbox_id': sandbox_id} if isinstance(sandbox_id, str) and
+        re.fullmatch(r'sb-[A-Za-z0-9]{8,128}', sandbox_id) else {})}
 
 
 def _dispatch_owner_kaggle_kernel_ticket(owner, arguments):
@@ -1005,9 +1041,11 @@ def _dispatch_owner_kaggle_kernel_ticket(owner, arguments):
         raise ValueError('kernel_image_mismatch')
     from custom_training_sandbox import create_owner_kaggle_kernel_sandbox
     secret = modal.Secret.from_name('gpu-control-kaggle-upload-only', required_keys=['KAGGLE_API_TOKEN'])
-    create_owner_kaggle_kernel_sandbox(plan, t, app=app, image=modal.Image.from_id(image_id),
+    sandbox = create_owner_kaggle_kernel_sandbox(plan, t, app=app, image=modal.Image.from_id(image_id),
         source_volume=custom_source_volume, create=modal.Sandbox.create, kaggle_secret=secret)
-    return {'state': 'uncertain'}
+    sandbox_id = getattr(sandbox, 'object_id', None)
+    return {'state': 'uncertain', **({'sandbox_id': sandbox_id} if isinstance(sandbox_id, str) and
+        re.fullmatch(r'sb-[A-Za-z0-9]{8,128}', sandbox_id) else {})}
 
 
 def _owner_kaggle_kernel_worker_ready():
@@ -1076,7 +1114,9 @@ async def invoke(tool: str, request: Request):
             if "/root/site-modal" not in sys.path:
                 sys.path.insert(0, "/root/site-modal")
             approved_plan = arguments.get('approved_plan')
-            if (verified_tool == 'training_status' and 'kaggle_kernel_readiness' in arguments):
+            if (verified_tool == 'training_status' and 'kaggle_sandbox_receipt' in arguments):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_sandbox_status, owner, arguments)
+            elif (verified_tool == 'training_status' and 'kaggle_kernel_readiness' in arguments):
                 if (set(arguments) != {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_kernel_readiness'} or
                         arguments['kaggle_kernel_readiness'] != {}):
                     raise ValueError('invalid_kernel_readiness')
