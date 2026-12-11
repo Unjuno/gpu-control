@@ -325,8 +325,11 @@ user can retrieve their contents. A draft range reader and isolated subprocess
 now implement bounded re-download against a previously verified descriptor;
 the caller must obtain that descriptor from the owner's immutable, cleanup-
 confirmed run record. The full assembled file must match the stored SHA-256.
-The draft Sites implementation now resolves its descriptor from D1 and routes
-the existing checkpoint and artifact tools through a bound delegate. This has
-only been tested with a fake delegate: the current provider adapter still routes
-these calls to Modal training and does not yet dispatch them to the Kaggle
-reader. Actual provider support for the required range response remains untested.
+The draft Sites implementation resolves its descriptor from D1 and routes
+the existing checkpoint and artifact tools through a bound delegate. The
+candidate provider adapter dispatches these calls to the Kaggle reader under
+default-off release gates; this has been tested offline, not deployed or
+verified against the live provider. Actual provider support for the required
+range response remains untested. Owner-selected Hugging Face artifact requests
+are explicitly rejected until their own bound reader exists; they never fall
+through to the Modal training reader.
