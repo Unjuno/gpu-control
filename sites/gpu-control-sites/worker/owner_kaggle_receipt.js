@@ -133,6 +133,36 @@ export async function readOwnerKaggleStatus(db, owner, runId, now, delegate) {
   return { state: value.state, provider_state: value.provider_state };
 }
 
+/** Persist verified readback against the completed immutable kernel claim.
+ * A terminal provider state is not cleanup or financial settlement. */
+export async function recordOwnerKaggleKernelObservation(db, owner, runId, fingerprint, value, now) {
+  if (typeof owner !== 'string' || !HEX32.test(runId) || !HEX64.test(fingerprint) ||
+      !Number.isSafeInteger(now) || now < 0 || !value ||
+      !(value.state === 'staging' && ['queued','pending'].includes(value.provider_state) ||
+        value.state === 'running' && value.provider_state === 'running' ||
+        value.state === 'cleanup_pending' && ['complete','error','cancelled'].includes(value.provider_state)))
+    throw new Error('PROVIDER_RESULT_INVALID');
+  await db.prepare(`INSERT INTO owner_kaggle_kernel_observations
+      (plan_id,owner_id,fingerprint,binding_sha256,provider_version,provider_state,observed_at)
+    SELECT c.plan_id,c.owner_id,c.fingerprint,c.binding_sha256,c.provider_version,?,?
+      FROM owner_provider_operation_claims c JOIN training_plans p
+        ON p.id=c.plan_id AND p.owner_id=c.owner_id AND p.fingerprint=c.fingerprint
+      WHERE c.plan_id=? AND c.owner_id=? AND c.fingerprint=? AND c.operation='kaggle_kernel_push'
+        AND c.state='completed' AND c.provider_version=1 AND p.dispatch_claimed_at IS NOT NULL
+        AND p.dispatch_rejection IS NULL AND json_extract(p.plan_json,'$.provider')='kaggle'
+        AND json_extract(p.plan_json,'$.execution_kind')='owner_selected_python'
+    ON CONFLICT(plan_id) DO UPDATE SET provider_state=excluded.provider_state,observed_at=excluded.observed_at
+      WHERE owner_kaggle_kernel_observations.owner_id=excluded.owner_id
+        AND owner_kaggle_kernel_observations.fingerprint=excluded.fingerprint
+        AND owner_kaggle_kernel_observations.binding_sha256=excluded.binding_sha256
+        AND owner_kaggle_kernel_observations.provider_version=excluded.provider_version
+        AND (owner_kaggle_kernel_observations.observed_at<excluded.observed_at OR
+          (owner_kaggle_kernel_observations.observed_at=excluded.observed_at AND
+           excluded.provider_state IN ('queued','pending','running') AND
+           owner_kaggle_kernel_observations.provider_state IN ('complete','error','cancelled')))`)
+    .bind(value.provider_state,now,runId,owner,fingerprint).run();
+}
+
 /** Read bounded, fully hashed output only for the saved terminal Kaggle run. */
 export async function readOwnerKaggleOutput(db, owner, runId, now, delegate) {
   if (typeof delegate !== 'function') throw new Error('INVALID_ARGUMENTS');

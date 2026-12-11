@@ -7,7 +7,7 @@ import { MAP_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
 // concurrent or duplicate dispatch claims.
 export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, monthlyLimit, authorization,
   maxMonthlyLimit = MAP_TRAINING_MAX_MONTHLY_MICROUSD, modalReservation = null) {
-  if (!Number.isSafeInteger(monthlyLimit) || monthlyLimit < 1 ||
+  if (!Number.isSafeInteger(now) || now < 0 || !Number.isSafeInteger(monthlyLimit) || monthlyLimit < 1 ||
       !Number.isSafeInteger(maxMonthlyLimit) || maxMonthlyLimit < 1 || monthlyLimit > maxMonthlyLimit) {
     throw new Error("TRAINING_BUDGET_NOT_CONFIGURED");
   }
@@ -47,7 +47,8 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
       AND p.provider_result_json IS NULL)` : "";
   // Only an identified stopped source stage and a fenced no-create sender can
   // stop holding the active-run lease. A completed dataset is allowed only if
-  // its sender has stopped and the kernel sender is fenced before creation.
+  // its sender has stopped and the kernel sender is either fenced before
+  // creation or stopped with a fresh authenticated terminal provider read.
   // Cost reservation, retained volumes/datasets and cleanup remain unchanged.
   const stoppedKaggleGate = modalReservation?.kaggleStoppedFenceReady === true ? `AND NOT EXISTS (
     SELECT 1 FROM owner_kaggle_stage_stops s
@@ -69,8 +70,15 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
                     AND t.operation=g.operation AND t.binding_sha256=g.binding_sha256
                 WHERE g.plan_id=c.plan_id AND g.owner_id=c.owner_id AND g.fingerprint=c.fingerprint
                   AND g.operation='kaggle_kernel_push' AND g.dataset_id=c.dataset_id
-                  AND g.dataset_version=c.provider_version AND g.state='preflight_blocked'
-                  AND t.sandbox_id IS NULL AND t.stopped_at IS NULL AND t.not_created_at IS NOT NULL)))))` : "";
+                  AND g.dataset_version=c.provider_version AND (
+                    (g.state='preflight_blocked' AND t.sandbox_id IS NULL AND t.stopped_at IS NULL AND t.not_created_at IS NOT NULL)
+                    OR (g.state='completed' AND g.provider_version=1 AND t.sandbox_id IS NOT NULL
+                      AND t.stopped_at IS NOT NULL AND t.not_created_at IS NULL AND EXISTS (
+                        SELECT 1 FROM owner_kaggle_kernel_observations h
+                        WHERE h.plan_id=g.plan_id AND h.owner_id=g.owner_id AND h.fingerprint=g.fingerprint
+                          AND h.binding_sha256=g.binding_sha256 AND h.provider_version=g.provider_version
+                          AND h.provider_state IN ('complete','error','cancelled')
+                          AND h.observed_at BETWEEN ${now - 60} AND ${now}))))))))` : "";
   const modalBudgetClaimGate = budgetReservation ? `
       ${kaggleStage ? `AND json_extract(plan_json, '$.provider')='kaggle'
         AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'

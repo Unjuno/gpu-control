@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { sha256Hex } from './sha256.js';
 import { dispatchOwnerProviderOperation, ownerProviderBindingDigest } from './owner_provider_dispatch.js';
-import { loadOwnerKaggleChunkContext, loadOwnerKagglePartialCheckpointContext, loadOwnerKaggleStatusContext, readOwnerKaggleChunk, readOwnerKaggleStatus } from './owner_kaggle_receipt.js';
+import { loadOwnerKaggleChunkContext, loadOwnerKagglePartialCheckpointContext, loadOwnerKaggleStatusContext, readOwnerKaggleChunk, readOwnerKaggleStatus, recordOwnerKaggleKernelObservation } from './owner_kaggle_receipt.js';
 import { handleTrainingTool } from './training_tools.js';
 import { persistTrainingProviderObservation, persistTrainingTerminalResult, trainingPlanState } from './training_plan_state.js';
 import { recordOwnerKaggleStageReceipt, recordOwnerKaggleStageStop } from './owner_kaggle_stage_receipt.js';
@@ -43,7 +43,7 @@ async function setup(checkpointPath = 'checkpoint/checkpoint.pt', task = 'train'
     CREATE TABLE provider_free_policies(provider TEXT,max_cost_microusd INTEGER,paid_fallback_allowed INTEGER);
     INSERT INTO provider_free_policies VALUES('kaggle',0,0);
     CREATE TABLE modal_compute_budget_reservations(run_id TEXT,source TEXT,plan_fingerprint TEXT,reserved_microusd INTEGER);`);
-  for (const file of ['0053_owner_provider_operation_claims.sql', '0054_owner_provider_descriptors.sql', '0055_owner_kaggle_status_limit.sql', '0056_owner_kaggle_stage_receipts.sql', '0057_owner_kaggle_sandbox_tracking.sql', '0059_kaggle_precreate_rejection.sql', '0060_kaggle_source_stage_stop.sql'])
+  for (const file of ['0053_owner_provider_operation_claims.sql', '0054_owner_provider_descriptors.sql', '0055_owner_kaggle_status_limit.sql', '0056_owner_kaggle_stage_receipts.sql', '0057_owner_kaggle_sandbox_tracking.sql', '0059_kaggle_precreate_rejection.sql', '0060_kaggle_source_stage_stop.sql', '0061_kaggle_kernel_observations.sql'])
     sqlite.exec(readFileSync(new URL(`../drizzle/${file}`, import.meta.url), 'utf8'));
   const runId = 'a'.repeat(32), owner = 'owner';
   const plan = { provider: 'kaggle', execution_kind: 'owner_selected_python', kaggle_owner: 'example',
@@ -804,6 +804,40 @@ test('status uses only the exact saved owner and provider version without a seco
     assert.equal(completed.machine_state.cleanup_state, 'unknown');
     assert.deepEqual(completed.next_allowed_actions, ['training_status']);
     assert.equal(calls, 2);
+  } finally { f.sqlite.close(); }
+});
+
+test('terminal kernel observations are bound, monotonic and revoked by newer running state', async () => {
+  const f=await setup();
+  try {
+    const record=(owner,value,now)=>recordOwnerKaggleKernelObservation(f.db,owner,f.runId,f.fingerprint,value,now);
+    await record('other',{state:'cleanup_pending',provider_state:'complete'},200);
+    assert.equal(f.sqlite.prepare('SELECT count(*) n FROM owner_kaggle_kernel_observations').get().n,0);
+    await assert.rejects(record(f.owner,{state:'running',provider_state:'complete'},200),/PROVIDER_RESULT_INVALID/);
+    await record(f.owner,{state:'cleanup_pending',provider_state:'complete'},200);
+    assert.equal(f.sqlite.prepare('SELECT provider_state FROM owner_kaggle_kernel_observations').get().provider_state,'complete');
+    await record(f.owner,{state:'running',provider_state:'running'},201);
+    await record(f.owner,{state:'cleanup_pending',provider_state:'complete'},200);
+    await record(f.owner,{state:'cleanup_pending',provider_state:'complete'},201);
+    const row=f.sqlite.prepare('SELECT provider_state,observed_at FROM owner_kaggle_kernel_observations').get();
+    assert.equal(row.provider_state,'running'); assert.equal(row.observed_at,201);
+    await record(f.owner,{state:'cleanup_pending',provider_state:'complete'},202);
+    await record(f.owner,{state:'running',provider_state:'running'},202);
+    assert.equal(f.sqlite.prepare('SELECT provider_state FROM owner_kaggle_kernel_observations').get().provider_state,'running');
+  } finally { f.sqlite.close(); }
+});
+
+test('status saves a verified terminal kernel observation only with the release flag', async () => {
+  const f=await setup();
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL').run();
+    const services={env:{DB:f.db,OWNER_KAGGLE_STOPPED_FENCE_ENABLED:'true'},owner:f.owner,isConfigured:()=>true,
+      delegate:async()=>({state:'cleanup_pending',provider_state:'complete',kernel_id:`example/gc-run-${f.runId}`,
+        version:1,runner_sha256:'2'.repeat(64),binding_verified:true,private:true})};
+    const result=await handleTrainingTool('training_status',{run_id:f.runId},services);
+    assert.equal(result.machine_state.cleanup_state,'unknown');
+    assert.equal(f.sqlite.prepare('SELECT provider_state FROM owner_kaggle_kernel_observations').get().provider_state,'complete');
+    assert.equal(f.sqlite.prepare('SELECT cleanup_confirmed_at FROM training_plans').get().cleanup_confirmed_at,null);
   } finally { f.sqlite.close(); }
 });
 
