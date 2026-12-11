@@ -71,3 +71,12 @@ app/environment with terminated Sandboxes included. A missing name, changed
 tags, ID mismatch or provider error remains uncertain. The installed Modal
 1.6.4 SDK exposes the required `from_name(..., include_terminated=True)` and
 `poll()` methods, but this has not been verified against a live Sandbox.
+
+An offline orchestration prototype now joins the claim, one-shot send,
+sender inspection and verified receipt persistence. A simulated lost response
+recovers the original sender without another send; saved receipts remain
+readable after the transient provider observation disappears. Adapter
+responses are checked against the owner, run, plan and export binding. This
+still has no production adapter, endpoint or live provider verification, and
+the authenticated adapter, isolated credentials and enforced resource limits
+above remain prerequisites.
