@@ -411,6 +411,93 @@ test('status before kernel submission inspects the same owner-bound source stage
   } finally { f.sqlite.close(); }
 });
 
+for (const datasetState of ['completed', 'sending', 'claimed']) test(`status restores ${datasetState} dataset without upload`, async () => {
+  const f = await setup();
+  try {
+    f.sqlite.prepare("DELETE FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").run(f.runId);
+    f.sqlite.prepare("UPDATE owner_provider_operation_claims SET state=?,provider_version=? WHERE plan_id=? AND operation='kaggle_dataset_create'")
+      .run(datasetState, datasetState === 'completed' ? 1 : null, f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL, cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    const result = await handleTrainingTool('training_status', { run_id: f.runId }, {
+      env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
+      delegate: async () => assert.fail('dataset recovery never creates or uploads'),
+    });
+    assert.equal(result.machine_state.state, datasetState === 'completed' ? 'staging' : 'uncertain');
+    assert.equal(result.machine_state.phase, datasetState === 'completed' ? 'dataset_ready' : 'dataset_unconfirmed');
+    assert.equal(result.machine_state.cleanup_state, 'unknown');
+  } finally { f.sqlite.close(); }
+});
+
+test('legacy dataset claim without descriptor never falls back to source stage', async () => {
+  const f = await setup();
+  try {
+    f.sqlite.prepare("DELETE FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").run(f.runId);
+    f.sqlite.prepare("UPDATE owner_provider_operation_claims SET descriptor_json=NULL WHERE plan_id=? AND operation='kaggle_dataset_create'").run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL, cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    const result = await handleTrainingTool('training_status', { run_id: f.runId }, {
+      env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
+      delegate: async () => assert.fail('legacy dataset claim must not trigger a stage or send'),
+    });
+    assert.equal(result.machine_state.state, 'uncertain');
+  } finally { f.sqlite.close(); }
+});
+
+test('late stage result cannot overwrite a newly claimed dataset', async () => {
+  const f = await setup();
+  try {
+    const dataset = f.sqlite.prepare("SELECT * FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_dataset_create'").get(f.runId);
+    f.sqlite.prepare('DELETE FROM owner_provider_operation_claims WHERE plan_id=?').run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    const result = await handleTrainingTool('training_status', { run_id: f.runId }, {
+      env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
+      delegate: async () => {
+        const names = Object.keys(dataset);
+        f.sqlite.prepare(`INSERT INTO owner_provider_operation_claims (${names.join(',')}) VALUES (${names.map(() => '?').join(',')})`)
+          .run(...names.map((name) => dataset[name]));
+        f.sqlite.prepare('UPDATE training_plans SET provider_observation_json=? WHERE id=?')
+          .run(JSON.stringify({state:'running',observed_at:100}),f.runId);
+        return {state:'staging',phase:'source_ready'};
+      },
+    });
+    assert.equal(result.machine_state.state,'running');
+  } finally { f.sqlite.close(); }
+});
+
+test('dataset recovery cannot overwrite a concurrently claimed kernel', async () => {
+  const f = await setup();
+  try {
+    const kernel = f.sqlite.prepare("SELECT * FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").get(f.runId);
+    f.sqlite.prepare("DELETE FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    let injected = false;
+    const db = { prepare(sql) {
+      const original = f.db.prepare(sql);
+      if (!sql.includes('UPDATE training_plans SET provider_observation_json')) return original;
+      return { bind(...params) {
+        const bound = original.bind(...params);
+        return { ...bound, async run() {
+          assert.equal(injected, false);
+          injected = true;
+          const names = Object.keys(kernel);
+          f.sqlite.prepare(`INSERT INTO owner_provider_operation_claims (${names.join(',')}) VALUES (${names.map(() => '?').join(',')})`)
+            .run(...names.map((name) => kernel[name]));
+          f.sqlite.prepare('UPDATE training_plans SET provider_observation_json=? WHERE id=?')
+            .run(JSON.stringify({state:'running',observed_at:100}),f.runId);
+          return bound.run();
+        } };
+      } };
+    } };
+    const result = await handleTrainingTool('training_status', { run_id: f.runId }, {
+      env: { DB: db }, owner: f.owner, isConfigured: () => true,
+      delegate: async () => assert.fail('dataset recovery must not call provider'),
+    });
+    assert.equal(injected, true);
+    assert.equal(result.machine_state.state, 'running');
+    assert.equal(JSON.parse(f.sqlite.prepare('SELECT provider_observation_json FROM training_plans WHERE id=?')
+      .get(f.runId).provider_observation_json).state, 'running');
+  } finally { f.sqlite.close(); }
+});
+
 test('uncertain kernel claim never falls back to source-stage status or re-submits', async () => {
   const f = await setup();
   try {
@@ -431,12 +518,17 @@ for (const fails of [false, true]) test(`late stage ${fails ? 'failure' : 'respo
   try {
     const claim = f.sqlite.prepare(`SELECT * FROM owner_provider_operation_claims
       WHERE plan_id=? AND operation='kaggle_kernel_push'`).get(f.runId);
+    const dataset = f.sqlite.prepare(`SELECT * FROM owner_provider_operation_claims
+      WHERE plan_id=? AND operation='kaggle_dataset_create'`).get(f.runId);
     f.sqlite.prepare(`DELETE FROM owner_provider_operation_claims
-      WHERE plan_id=? AND operation='kaggle_kernel_push'`).run(f.runId);
+      WHERE plan_id=?`).run(f.runId);
     f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL, cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
     const result = await handleTrainingTool('training_status', { run_id: f.runId }, {
       env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
       delegate: async () => {
+        const datasetNames = Object.keys(dataset);
+        f.sqlite.prepare(`INSERT INTO owner_provider_operation_claims (${datasetNames.join(',')})
+          VALUES (${datasetNames.map(() => '?').join(',')})`).run(...datasetNames.map((name) => dataset[name]));
         const names = Object.keys(claim);
         f.sqlite.prepare(`INSERT INTO owner_provider_operation_claims (${names.join(',')})
           VALUES (${names.map(() => '?').join(',')})`).run(...names.map((name) => claim[name]));

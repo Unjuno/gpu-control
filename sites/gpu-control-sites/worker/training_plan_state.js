@@ -119,7 +119,7 @@ function readProviderObservation(value) {
 }
 
 export async function persistTrainingProviderObservation(db, owner, runId, fingerprint, observation,
-  { requireNoKaggleKernelClaim = false } = {}) {
+  { requireNoKaggleKernelClaim = false, requireNoKaggleKernelOnly = false } = {}) {
   if (!observation || !["staging", "running", "cleanup_pending", "cancel_requested", "cancelled",
     "succeeded", "completed_gpu_unverified", "failed", "uncertain"].includes(observation.state) ||
       !Number.isInteger(observation.observed_at)) return false;
@@ -127,6 +127,9 @@ export async function persistTrainingProviderObservation(db, owner, runId, finge
   const saved = await db.prepare(`UPDATE training_plans SET provider_observation_json=?
     WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
       ${requireNoKaggleKernelClaim ? `AND NOT EXISTS (SELECT 1 FROM owner_provider_operation_claims c
+        WHERE c.plan_id=training_plans.id AND c.owner_id=training_plans.owner_id
+          AND c.fingerprint=training_plans.fingerprint AND c.operation IN ('kaggle_dataset_create','kaggle_kernel_push'))` : ""}
+      ${requireNoKaggleKernelOnly ? `AND NOT EXISTS (SELECT 1 FROM owner_provider_operation_claims c
         WHERE c.plan_id=training_plans.id AND c.owner_id=training_plans.owner_id
           AND c.fingerprint=training_plans.fingerprint AND c.operation='kaggle_kernel_push')` : ""}`)
     .bind(json, owner, runId, fingerprint).run();
