@@ -9,15 +9,25 @@ function setup() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(`CREATE TABLE training_plans (id TEXT PRIMARY KEY, owner_id TEXT, fingerprint TEXT,
     plan_json TEXT, dispatch_claimed_at INTEGER, dispatch_rejection TEXT, cancelled_at INTEGER,
-    cancel_requested_at INTEGER)`);
+    cancel_requested_at INTEGER, provider_result_json TEXT, cleanup_confirmed_at INTEGER)`);
   sqlite.exec(readFileSync(new URL('../drizzle/0053_owner_provider_operation_claims.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../drizzle/0054_owner_provider_descriptors.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../drizzle/0056_owner_kaggle_stage_receipts.sql', import.meta.url), 'utf8'));
+  sqlite.exec(`CREATE TABLE provider_free_policies(provider TEXT,max_cost_microusd INTEGER,paid_fallback_allowed INTEGER);
+    INSERT INTO provider_free_policies VALUES('kaggle',0,0);
+    CREATE TABLE modal_compute_budget_reservations(run_id TEXT,source TEXT,plan_fingerprint TEXT,reserved_microusd INTEGER);`);
   const identity = { owner: 'owner', runId: 'a'.repeat(32), fingerprint: 'b'.repeat(64),
     bindingSha256: 'c'.repeat(64), operation: 'kaggle_dataset_create', datasetVersion: null,
     datasetId: `example/gc-source-${'a'.repeat(32)}`, now: 100 };
-  sqlite.prepare('INSERT INTO training_plans VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL)')
+  sqlite.prepare('INSERT INTO training_plans VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL)')
     .run(identity.runId, identity.owner, identity.fingerprint,
-      JSON.stringify({ provider: 'kaggle', execution_kind: 'owner_selected_python' }), 99);
+      JSON.stringify({ provider: 'kaggle', execution_kind: 'owner_selected_python',kaggle_owner:'example',
+        provider_max_cost_microusd:0,paid_fallback_allowed:false,staging_max_cost_microusd:100,max_cost_microusd:100 }), 99);
+  sqlite.prepare('INSERT INTO owner_kaggle_stage_receipts VALUES(?,?,?,?,?,?)').run(identity.runId,identity.owner,
+    identity.fingerprint,identity.bindingSha256,JSON.stringify({dataset_id:identity.datasetId,
+      kernel_id:`example/gc-run-${identity.runId}`,runner_sha256:'f'.repeat(64)}),100);
+  sqlite.prepare('INSERT INTO modal_compute_budget_reservations VALUES(?,?,?,?)')
+    .run(identity.runId,'owner_selected_training',identity.fingerprint,100);
   const db = { prepare(sql) { return { bind(...args) { return { async first() {
     return sqlite.prepare(sql).get(...args) || null;
   } }; } }; } };
@@ -30,6 +40,7 @@ test('restart restores the exact owner-bound descriptor and rejects tampering', 
   const { sqlite, db, identity, descriptor } = setup();
   try {
     identity.bindingSha256 = await ownerProviderBindingDigest(identity, descriptor);
+    sqlite.prepare('UPDATE owner_kaggle_stage_receipts SET dataset_binding_sha256=? WHERE plan_id=?').run(identity.bindingSha256, identity.runId);
     await dispatchOwnerProviderOperation(db, identity, descriptor, async () => { throw new Error('lost'); });
     const restored = await restoreOwnerProviderOperation(db, identity.owner, identity.runId,
       identity.fingerprint, identity.operation, 200);
@@ -49,6 +60,7 @@ test('legacy claim without a descriptor cannot be upgraded into another send', a
   const { sqlite, db, identity, descriptor } = setup();
   try {
     identity.bindingSha256 = await ownerProviderBindingDigest(identity, descriptor);
+    sqlite.prepare('UPDATE owner_kaggle_stage_receipts SET dataset_binding_sha256=? WHERE plan_id=?').run(identity.bindingSha256, identity.runId);
     await claimOwnerProviderOperation(db, identity);
     assert.equal(await restoreOwnerProviderOperation(db, identity.owner, identity.runId,
       identity.fingerprint, identity.operation, 200), null);
@@ -64,6 +76,7 @@ test('lost response is observed and reconciled without a second send', async () 
   let calls = 0;
   try {
     identity.bindingSha256 = await ownerProviderBindingDigest(identity, descriptor);
+    sqlite.prepare('UPDATE owner_kaggle_stage_receipts SET dataset_binding_sha256=? WHERE plan_id=?').run(identity.bindingSha256, identity.runId);
     const send = async () => { calls++; throw new Error('connection lost'); };
     assert.deepEqual(await dispatchOwnerProviderOperation(db, identity, descriptor, send), { state: 'uncertain' });
     assert.deepEqual(await dispatchOwnerProviderOperation(db, identity, descriptor, send), { state: 'uncertain' });
@@ -81,6 +94,7 @@ test('reconcile is read-only on a missing claim and never prevents a later send'
   const { sqlite, db, identity, descriptor } = setup();
   try {
     identity.bindingSha256 = await ownerProviderBindingDigest(identity, descriptor);
+    sqlite.prepare('UPDATE owner_kaggle_stage_receipts SET dataset_binding_sha256=? WHERE plan_id=?').run(identity.bindingSha256, identity.runId);
     assert.deepEqual(await reconcileOwnerProviderOperation(db, identity, descriptor, async () => ({})), { state: 'blocked' });
     const send = async () => ({ state: 'verified', dataset_id: descriptor.resource, private: true,
       status: 'ready', version: 1, binding_verified: true, source_sha256: descriptor.source_sha256,
@@ -94,6 +108,7 @@ test('unverified or public provider evidence never completes a claim', async () 
   const { sqlite, db, identity, descriptor } = setup();
   try {
     identity.bindingSha256 = await ownerProviderBindingDigest(identity, descriptor);
+    sqlite.prepare('UPDATE owner_kaggle_stage_receipts SET dataset_binding_sha256=? WHERE plan_id=?').run(identity.bindingSha256, identity.runId);
     const send = async () => ({ state: 'verified', dataset_id: descriptor.resource, private: true, version: 1 });
     assert.deepEqual(await dispatchOwnerProviderOperation(db, identity, descriptor, send), { state: 'uncertain' });
     const observe = async () => ({ state: 'verified', dataset_id: descriptor.resource, private: false,
@@ -113,6 +128,7 @@ test('a changed resource or digest cannot use an existing binding', async () => 
   const { sqlite, db, identity, descriptor } = setup();
   try {
     identity.bindingSha256 = await ownerProviderBindingDigest(identity, descriptor);
+    sqlite.prepare('UPDATE owner_kaggle_stage_receipts SET dataset_binding_sha256=? WHERE plan_id=?').run(identity.bindingSha256, identity.runId);
     let called = false;
     await assert.rejects(dispatchOwnerProviderOperation(db, identity,
       { ...descriptor, source_sha256: 'f'.repeat(64) }, async () => { called = true; }), /OWNER_PROVIDER_BINDING_INVALID/);
@@ -126,6 +142,7 @@ test('kernel evidence must match the bound dataset and runner', async () => {
   const { sqlite, db, identity, descriptor } = setup();
   try {
     identity.bindingSha256 = await ownerProviderBindingDigest(identity, descriptor);
+    sqlite.prepare('UPDATE owner_kaggle_stage_receipts SET dataset_binding_sha256=? WHERE plan_id=?').run(identity.bindingSha256, identity.runId);
     await claimOwnerProviderOperation(db, identity);
     await advanceOwnerProviderOperation(db, identity, 'sending');
     await advanceOwnerProviderOperation(db, identity, 'completed', 1);

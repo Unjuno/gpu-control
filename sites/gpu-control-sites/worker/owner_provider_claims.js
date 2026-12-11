@@ -26,14 +26,41 @@ export async function claimOwnerProviderOperation(db, identity, descriptorJson =
     SELECT id, owner_id, fingerprint, ?, ?, ?, ?, 'claimed', ?, ?, ? FROM training_plans
     WHERE id=? AND owner_id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
       AND dispatch_rejection IS NULL AND cancelled_at IS NULL AND cancel_requested_at IS NULL
+      AND provider_result_json IS NULL AND cleanup_confirmed_at IS NULL
       AND json_extract(plan_json, '$.provider')='kaggle'
       AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'
+      AND json_type(plan_json, '$.provider_max_cost_microusd')='integer'
+      AND json_extract(plan_json, '$.provider_max_cost_microusd')=0
+      AND json_type(plan_json, '$.paid_fallback_allowed')='false'
+      AND json_type(plan_json, '$.staging_max_cost_microusd')='integer'
+      AND json_type(plan_json, '$.max_cost_microusd')='integer'
+      AND json_extract(plan_json, '$.staging_max_cost_microusd')>0
+      AND json_extract(plan_json, '$.staging_max_cost_microusd')=json_extract(plan_json, '$.max_cost_microusd')
+      AND EXISTS (SELECT 1 FROM provider_free_policies f WHERE f.provider='kaggle'
+        AND f.max_cost_microusd=0 AND f.paid_fallback_allowed=0)
+      AND EXISTS (SELECT 1 FROM modal_compute_budget_reservations b
+        WHERE b.run_id=training_plans.id AND b.source='owner_selected_training'
+          AND b.plan_fingerprint=training_plans.fingerprint
+          AND b.reserved_microusd=json_extract(training_plans.plan_json, '$.staging_max_cost_microusd'))
+      AND EXISTS (SELECT 1 FROM owner_kaggle_stage_receipts r
+        WHERE r.plan_id=training_plans.id AND r.owner_id=training_plans.owner_id
+          AND r.fingerprint=training_plans.fingerprint AND json_valid(r.binding_json)
+          AND json_extract(r.binding_json, '$.dataset_id')=?
+          AND json_extract(r.binding_json, '$.dataset_id')=json_extract(training_plans.plan_json, '$.kaggle_owner') || '/gc-source-' || training_plans.id
+          AND (? <> 'kaggle_dataset_create' OR r.dataset_binding_sha256=?)
+          AND (? <> 'kaggle_kernel_push' OR (json_valid(?)
+            AND json_extract(r.binding_json, '$.kernel_id')=json_extract(training_plans.plan_json, '$.kaggle_owner') || '/gc-run-' || training_plans.id
+            AND json_extract(?, '$.resource')=json_extract(r.binding_json, '$.kernel_id')
+            AND json_extract(?, '$.runner_sha256')=json_extract(r.binding_json, '$.runner_sha256')
+            AND json_extract(?, '$.dataset_id')=? AND json_extract(?, '$.dataset_version')=?)))
       AND (? <> 'kaggle_kernel_push' OR EXISTS (SELECT 1 FROM owner_provider_operation_claims d
         WHERE d.plan_id=training_plans.id AND d.owner_id=training_plans.owner_id
           AND d.fingerprint=training_plans.fingerprint AND d.operation='kaggle_dataset_create' AND d.state='completed'
           AND d.dataset_id=? AND d.provider_version=?))
     ON CONFLICT(plan_id, operation) DO NOTHING RETURNING state`)
-    .bind(operation, bindingSha256, datasetId, datasetVersion, now, now, descriptorJson, runId, owner, fingerprint, operation, datasetId, datasetVersion).first();
+    .bind(operation, bindingSha256, datasetId, datasetVersion, now, now, descriptorJson, runId, owner, fingerprint,
+      datasetId, operation, bindingSha256, operation, descriptorJson, descriptorJson, descriptorJson,
+      descriptorJson, datasetId, descriptorJson, datasetVersion, operation, datasetId, datasetVersion).first();
   if (inserted) return { created: true, state: 'claimed', provider_version: null };
   const existing = await getOwnerProviderOperation(db, identity);
   if (existing && descriptorJson !== null && existing.descriptor_json !== descriptorJson) {
@@ -63,7 +90,34 @@ export async function advanceOwnerProviderOperation(db, identity, nextState, pro
       AND (? <> 'sending' OR EXISTS (SELECT 1 FROM training_plans p
         WHERE p.id=owner_provider_operation_claims.plan_id AND p.owner_id=?
           AND p.fingerprint=? AND p.cancelled_at IS NULL AND p.cancel_requested_at IS NULL
-          AND p.dispatch_rejection IS NULL))
+          AND p.dispatch_rejection IS NULL AND p.provider_result_json IS NULL AND p.cleanup_confirmed_at IS NULL AND json_valid(p.plan_json)
+          AND json_extract(p.plan_json,'$.provider')='kaggle'
+          AND json_extract(p.plan_json,'$.execution_kind')='owner_selected_python'
+          AND json_type(p.plan_json,'$.paid_fallback_allowed')='false'
+          AND json_type(p.plan_json,'$.provider_max_cost_microusd')='integer'
+          AND json_extract(p.plan_json,'$.provider_max_cost_microusd')=0
+          AND json_type(p.plan_json,'$.staging_max_cost_microusd')='integer'
+          AND json_type(p.plan_json,'$.max_cost_microusd')='integer'
+          AND json_extract(p.plan_json,'$.staging_max_cost_microusd')>0
+          AND json_extract(p.plan_json,'$.staging_max_cost_microusd')=json_extract(p.plan_json,'$.max_cost_microusd')
+          AND EXISTS (SELECT 1 FROM provider_free_policies f WHERE f.provider='kaggle'
+            AND f.max_cost_microusd=0 AND f.paid_fallback_allowed=0)
+          AND EXISTS (SELECT 1 FROM modal_compute_budget_reservations b
+            WHERE b.run_id=p.id AND b.source='owner_selected_training' AND b.plan_fingerprint=p.fingerprint
+              AND b.reserved_microusd=json_extract(p.plan_json,'$.staging_max_cost_microusd'))
+          AND EXISTS (SELECT 1 FROM owner_kaggle_stage_receipts r
+            WHERE r.plan_id=p.id AND r.owner_id=p.owner_id AND r.fingerprint=p.fingerprint
+              AND json_valid(r.binding_json) AND json_extract(r.binding_json,'$.dataset_id')=owner_provider_operation_claims.dataset_id
+              AND json_extract(r.binding_json,'$.dataset_id')=json_extract(p.plan_json,'$.kaggle_owner') || '/gc-source-' || p.id
+              AND (owner_provider_operation_claims.operation<>'kaggle_dataset_create'
+                OR r.dataset_binding_sha256=owner_provider_operation_claims.binding_sha256)
+              AND (owner_provider_operation_claims.operation<>'kaggle_kernel_push'
+                OR (json_valid(owner_provider_operation_claims.descriptor_json)
+                  AND json_extract(r.binding_json,'$.kernel_id')=json_extract(p.plan_json,'$.kaggle_owner') || '/gc-run-' || p.id
+                  AND json_extract(owner_provider_operation_claims.descriptor_json,'$.resource')=json_extract(r.binding_json,'$.kernel_id')
+                  AND json_extract(owner_provider_operation_claims.descriptor_json,'$.runner_sha256')=json_extract(r.binding_json,'$.runner_sha256')
+                  AND json_extract(owner_provider_operation_claims.descriptor_json,'$.dataset_id')=owner_provider_operation_claims.dataset_id
+                  AND json_extract(owner_provider_operation_claims.descriptor_json,'$.dataset_version')=owner_provider_operation_claims.dataset_version)))))
     RETURNING state, provider_version`)
     .bind(nextState, providerVersion, now, runId, owner, fingerprint, operation, bindingSha256, datasetId, datasetVersion, previous,
       nextState, owner, fingerprint).first();

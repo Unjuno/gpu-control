@@ -19,14 +19,18 @@ async function setup(checkpointPath = 'checkpoint/checkpoint.pt') {
       authorization_id TEXT, authorization_source TEXT, authorization_reference TEXT, decision_record_id TEXT,
       authorized_by TEXT, control_plane_sha TEXT, target_repository TEXT, target_sha TEXT, image_digest TEXT,
       provider TEXT, provider_resource_id TEXT, gpu_count INTEGER, runtime_seconds INTEGER, max_cost_microusd INTEGER,
-      authorized_at INTEGER, expires_at INTEGER, consumed_at INTEGER);`);
+      authorized_at INTEGER, expires_at INTEGER, consumed_at INTEGER);
+    CREATE TABLE provider_free_policies(provider TEXT,max_cost_microusd INTEGER,paid_fallback_allowed INTEGER);
+    INSERT INTO provider_free_policies VALUES('kaggle',0,0);
+    CREATE TABLE modal_compute_budget_reservations(run_id TEXT,source TEXT,plan_fingerprint TEXT,reserved_microusd INTEGER);`);
   for (const file of ['0053_owner_provider_operation_claims.sql', '0054_owner_provider_descriptors.sql', '0055_owner_kaggle_status_limit.sql', '0056_owner_kaggle_stage_receipts.sql'])
     sqlite.exec(readFileSync(new URL(`../drizzle/${file}`, import.meta.url), 'utf8'));
   const runId = 'a'.repeat(32), owner = 'owner';
   const plan = { provider: 'kaggle', execution_kind: 'owner_selected_python', kaggle_owner: 'example',
     accelerator: 'NvidiaTeslaT4', commit: 'c'.repeat(40), repository: 'owner/private',
     manifest_sha256: '3'.repeat(64), lock_sha256: '4'.repeat(64), dependencies_lock: 'requirements.lock',
-    command: ['python', 'train.py'], runtime_seconds: 300,
+    command: ['python', 'train.py'], runtime_seconds: 300, provider_max_cost_microusd:0,
+    paid_fallback_allowed:false, staging_max_cost_microusd:100, max_cost_microusd:100,
     manifest: { outputs: ['metrics.json', checkpointPath, 'artifacts/report.txt'] } };
   const planJson = JSON.stringify(plan), fingerprint = await sha256Hex(JSON.stringify([owner, planJson]));
   const checkpoint = { filename: 'checkpoint.pt', size_bytes: 3, sha256: 'd'.repeat(64) };
@@ -35,7 +39,7 @@ async function setup(checkpointPath = 'checkpoint/checkpoint.pt') {
   const result = { state: 'succeeded', gpu_used: true, checkpoint, artifacts: [artifact] };
   sqlite.prepare(`INSERT INTO training_plans (id,owner_id,fingerprint,plan_json,dispatch_claimed_at,
     cleanup_confirmed_at,provider_result_json,expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(runId, owner, fingerprint, planJson, 1, 10, JSON.stringify(result), 2000000000);
+    .run(runId, owner, fingerprint, planJson, 1, null, null, 2000000000);
   const db = { prepare(sql) { return { bind(...args) { return {
     async first() { return sqlite.prepare(sql).get(...args) || null; },
     async run() { return { meta: { changes: Number(sqlite.prepare(sql).run(...args).changes) } }; },
@@ -44,6 +48,11 @@ async function setup(checkpointPath = 'checkpoint/checkpoint.pt') {
     datasetId: `example/gc-source-${runId}`, now: 100 };
   const source = { resource: dataset.datasetId, source_sha256: 'f'.repeat(64), wheelhouse_sha256: '1'.repeat(64) };
   dataset.bindingSha256 = await ownerProviderBindingDigest(dataset, source);
+  sqlite.prepare('INSERT INTO owner_kaggle_stage_receipts VALUES(?,?,?,?,?,?)').run(runId,owner,fingerprint,
+    dataset.bindingSha256,JSON.stringify({dataset_id:dataset.datasetId,
+      kernel_id:`example/gc-run-${runId}`,runner_sha256:'2'.repeat(64)}),100);
+  sqlite.prepare('INSERT INTO modal_compute_budget_reservations VALUES(?,?,?,?)')
+    .run(runId,'owner_selected_training',fingerprint,100);
   await dispatchOwnerProviderOperation(db, dataset, source, async () => ({ state: 'verified',
     dataset_id: source.resource, private: true, status: 'ready', version: 1, binding_verified: true,
     source_sha256: source.source_sha256, wheelhouse_sha256: source.wheelhouse_sha256 }));
@@ -54,6 +63,8 @@ async function setup(checkpointPath = 'checkpoint/checkpoint.pt') {
   await dispatchOwnerProviderOperation(db, kernel, descriptor, async () => ({ state: 'submitted',
     kernel_id: descriptor.resource, dataset_id: descriptor.dataset_id, runner_sha256: descriptor.runner_sha256,
     version: 1, private: true, binding_verified: true }));
+  sqlite.prepare('UPDATE training_plans SET cleanup_confirmed_at=?,provider_result_json=? WHERE id=?')
+    .run(10, JSON.stringify(result), runId);
   return { sqlite, db, owner, runId, fingerprint, checkpoint, artifact, plan, result };
 }
 
@@ -388,6 +399,7 @@ test('status before kernel submission inspects the same owner-bound source stage
   const f = await setup();
   try {
     f.sqlite.prepare('DELETE FROM owner_provider_operation_claims WHERE plan_id=?').run(f.runId);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_stage_receipts WHERE plan_id=?').run(f.runId);
     f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL, cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
     const calls = [];
     const result = await handleTrainingTool('training_status', { run_id: f.runId }, {
@@ -426,6 +438,7 @@ test('stage receipt is owner-bound, immutable and never creates a provider claim
   const f = await setup();
   try {
     f.sqlite.prepare('DELETE FROM owner_provider_operation_claims WHERE plan_id=?').run(f.runId);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_stage_receipts WHERE plan_id=?').run(f.runId);
     f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
     const binding={commit:f.plan.commit,repository:f.plan.repository,manifest_sha256:f.plan.manifest_sha256,
       lock_sha256:f.plan.lock_sha256,dependencies_lock:f.plan.dependencies_lock,entrypoint:f.plan.command[1],
@@ -442,6 +455,33 @@ test('stage receipt is owner-bound, immutable and never creates a provider claim
     f.sqlite.prepare('UPDATE training_plans SET cancel_requested_at=201 WHERE id=?').run(f.runId);
     await assert.rejects(record(f.owner,binding),/OWNER_PROVIDER_BINDING_INVALID/);
   } finally { f.sqlite.close(); }
+});
+
+test('verified stage binds a one-shot dataset claim and status recovers a lost response', async () => {
+  const f=await setup();
+  try {
+    f.sqlite.prepare('DELETE FROM owner_provider_operation_claims WHERE plan_id=?').run(f.runId);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_stage_receipts WHERE plan_id=?').run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    const binding={commit:f.plan.commit,repository:f.plan.repository,manifest_sha256:f.plan.manifest_sha256,
+      lock_sha256:f.plan.lock_sha256,dependencies_lock:f.plan.dependencies_lock,entrypoint:f.plan.command[1],
+      runtime_seconds:f.plan.runtime_seconds,source_sha256:'f'.repeat(64),wheelhouse_sha256:'1'.repeat(64),
+      runner_sha256:'2'.repeat(64),dataset_id:`example/gc-source-${f.runId}`,kernel_id:`example/gc-run-${f.runId}`};
+    const receipt=await recordOwnerKaggleStageReceipt(f.db,f.owner,f.runId,f.fingerprint,f.plan,binding,200);
+    const identity={owner:f.owner,runId:f.runId,fingerprint:f.fingerprint,operation:'kaggle_dataset_create',
+      datasetId:binding.dataset_id,datasetVersion:null,bindingSha256:receipt.dataset_binding_sha256,now:201};
+    const descriptor={resource:binding.dataset_id,source_sha256:binding.source_sha256,wheelhouse_sha256:binding.wheelhouse_sha256};
+    let sends=0;
+    const send=async()=>{sends++;throw new Error('response lost');};
+    assert.deepEqual(await dispatchOwnerProviderOperation(f.db,identity,descriptor,send),{state:'uncertain'});
+    assert.deepEqual(await dispatchOwnerProviderOperation(f.db,identity,descriptor,send),{state:'uncertain'});
+    assert.equal(sends,1);
+    const status=await handleTrainingTool('training_status',{run_id:f.runId}, {env:{DB:f.db},owner:f.owner,
+      isConfigured:()=>true,delegate:async()=>assert.fail('no second provider send')});
+    assert.equal(status.machine_state.state,'uncertain');
+    assert.equal(status.machine_state.phase,'dataset_unconfirmed');
+    assert.equal(status.machine_state.cleanup_state,'unknown');
+  } finally {f.sqlite.close();}
 });
 
 for (const datasetState of ['completed', 'sending', 'claimed']) test(`status restores ${datasetState} dataset without upload`, async () => {
