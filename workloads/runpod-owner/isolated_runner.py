@@ -10,6 +10,8 @@ Never pass a provider credential or a GitHub credential to this process.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import itertools
 import os
 import re
 import signal
@@ -60,7 +62,8 @@ def _private_directory(value: str | os.PathLike) -> Path:
 
 
 def build_sandbox_command(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
-                          entrypoint: str, arguments: list[str]) -> list[str]:
+                          wheelhouse_dir: str | os.PathLike, entrypoint: str, arguments: list[str],
+                          lock_path: str, lock_sha256: str) -> list[str]:
     """Build a fixed, credential-free launcher; never accept a shell or image.
 
     All isolation flags are mandatory: if user, PID, IPC or network namespaces
@@ -69,8 +72,11 @@ def build_sandbox_command(source_dir: str | os.PathLike, output_dir: str | os.Pa
     and ensures no concurrent writer can alter source. It is mounted read-only
     inside the workload namespace.
     """
-    source, output = _private_directory(source_dir), _private_directory(output_dir)
-    if source == output or source.is_relative_to(output) or output.is_relative_to(source):
+    source, output, wheels = (_private_directory(source_dir), _private_directory(output_dir),
+                              _private_directory(wheelhouse_dir))
+    directories = (source, output, wheels)
+    if any(a == b or a.is_relative_to(b) or b.is_relative_to(a)
+           for index, a in enumerate(directories) for b in directories[index + 1:]):
         raise ValueError("invalid_workload_directory")
     name, args = _entrypoint(entrypoint), _arguments(arguments)
     script = source.joinpath(*name.split("/"))
@@ -81,6 +87,30 @@ def build_sandbox_command(source_dir: str | os.PathLike, output_dir: str | os.Pa
             raise ValueError("invalid_entrypoint")
     except OSError as exc:
         raise ValueError("invalid_entrypoint") from exc
+    if (not isinstance(lock_path, str) or not lock_path.endswith(".lock") or len(lock_path) > 240 or
+            lock_path.startswith("/") or any(part in ("", ".", "..") or not _PATH_PART.fullmatch(part)
+                                             for part in lock_path.split("/")) or
+            not isinstance(lock_sha256, str) or re.fullmatch(r"[a-f0-9]{64}", lock_sha256) is None):
+        raise ValueError("invalid_dependency_lock")
+    lock = source.joinpath(*lock_path.split("/"))
+    try:
+        if (lock.resolve(strict=True) != lock or not stat.S_ISREG(lock.lstat().st_mode) or
+                not 1 <= lock.stat().st_size <= 65536 or hashlib.sha256(lock.read_bytes()).hexdigest() != lock_sha256):
+            raise ValueError("invalid_dependency_lock")
+    except OSError as exc:
+        raise ValueError("invalid_dependency_lock") from exc
+    try:
+        entries = list(itertools.islice(wheels.iterdir(), 129))
+        if (not 1 <= len(entries) <= 128 or any(item.is_symlink() or not item.is_file() or
+                not item.name.endswith(".whl") or len(item.name) > 255 or
+                re.fullmatch(r"[A-Za-z0-9_.+-]+", item.name) is None or item.stat().st_size < 1
+                for item in entries) or sum(item.stat().st_size for item in entries) > 4 * 1024**3):
+            raise ValueError("invalid_wheelhouse")
+    except OSError as exc:
+        raise ValueError("invalid_wheelhouse") from exc
+    bootstrap = Path(__file__).with_name("owner_bootstrap.py")
+    if bootstrap.is_symlink() or not bootstrap.is_file():
+        raise ValueError("trusted_bootstrap_unavailable")
 
     command = [_BWRAP, "--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
                "--uid", str(_UID), "--gid", str(_UID), "--clearenv",
@@ -91,8 +121,9 @@ def build_sandbox_command(source_dir: str | os.PathLike, output_dir: str | os.Pa
                "--ro-bind", "/usr", "/usr", "--ro-bind-try", "/bin", "/bin",
                "--ro-bind-try", "/lib", "/lib", "--ro-bind-try", "/lib64", "/lib64",
                "--dir", "/etc", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
-               "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
-               "--ro-bind", str(source), "/workspace", "--bind", str(output), "/output"]
+               "--dev", "/dev", "--proc", "/proc", "--perms", "1777", "--tmpfs", "/tmp",
+               "--ro-bind", str(source), "/workspace", "--ro-bind", str(wheels), "/wheelhouse",
+               "--ro-bind", str(bootstrap), "/bootstrap.py", "--bind", str(output), "/output"]
     devices = []
     for device in _GPU_DEVICE_NAMES:
         path = Path("/dev") / device
@@ -105,14 +136,15 @@ def build_sandbox_command(source_dir: str | os.PathLike, output_dir: str | os.Pa
         raise ValueError("gpu_devices_unavailable")
     for path in devices:
         command.extend(("--dev-bind", str(path), str(path)))
-    # Preserve ordinary imports from the selected repository. Environment
-    # isolation is enforced by --clearenv; -s excludes user site packages.
-    command.extend(("--chdir", "/workspace", "--", _PYTHON, "-s", f"/workspace/{name}", *args))
+    # The fixed bootstrap installs only hash-verified local wheels inside the
+    # isolated network namespace before starting the selected entrypoint.
+    command.extend(("--chdir", "/workspace", "--", _PYTHON, "-s", "/bootstrap.py", lock_path, name, "--", *args))
     return command
 
 
 def run_isolated(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
-                 entrypoint: str, arguments: list[str], runtime_seconds: int, *,
+                 wheelhouse_dir: str | os.PathLike, entrypoint: str, arguments: list[str],
+                 lock_path: str, lock_sha256: str, runtime_seconds: int, *,
                  cancelled=lambda: False, output_limit: int = 65536, poll_interval: float = 0.05) -> dict:
     """Run the fixed sandbox and kill its complete namespace on exit.
 
@@ -127,7 +159,7 @@ def run_isolated(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
         raise ValueError("invalid_runtime")
     if os.name != "posix" or not all(hasattr(os, item) for item in ("waitid", "P_PID", "WEXITED", "WNOHANG", "WNOWAIT")):
         raise RuntimeError("safe_process_observation_unavailable")
-    command = build_sandbox_command(source_dir, output_dir, entrypoint, arguments)
+    command = build_sandbox_command(source_dir, output_dir, wheelhouse_dir, entrypoint, arguments, lock_path, lock_sha256)
     # No environment variable from the RunPod worker is inherited, even by
     # bubblewrap itself. The sandbox applies its own fixed --clearenv list.
     environment = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
@@ -186,11 +218,12 @@ def run_isolated(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
 
 
 async def run_isolated_cancellable(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
-                                   entrypoint: str, arguments: list[str], runtime_seconds: int, **kwargs) -> dict:
+                                   wheelhouse_dir: str | os.PathLike, entrypoint: str, arguments: list[str],
+                                   lock_path: str, lock_sha256: str, runtime_seconds: int, **kwargs) -> dict:
     """Stop the isolated process group before propagating provider cancellation."""
     stopped = threading.Event()
-    task = asyncio.create_task(asyncio.to_thread(run_isolated, source_dir, output_dir, entrypoint, arguments,
-                                                  runtime_seconds, cancelled=stopped.is_set, **kwargs))
+    task = asyncio.create_task(asyncio.to_thread(run_isolated, source_dir, output_dir, wheelhouse_dir,
+        entrypoint, arguments, lock_path, lock_sha256, runtime_seconds, cancelled=stopped.is_set, **kwargs))
     try:
         return await asyncio.shield(task)
     except asyncio.CancelledError:

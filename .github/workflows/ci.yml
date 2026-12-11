@@ -78,7 +78,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq bubblewrap
+          sudo apt-get install -y -qq bubblewrap python3-pip
           if [[ -e /dev/nvidia0 || -e /dev/nvidiactl ]]; then
             echo 'Expected a disposable CPU-only runner without NVIDIA devices.' >&2
             exit 1

@@ -1,6 +1,7 @@
 """Contract tests for the not-yet-deployed RunPod owner runtime."""
 
 import asyncio
+import hashlib
 import importlib.util
 import os
 from pathlib import Path
@@ -15,16 +16,27 @@ _MODULE = Path(__file__).parents[1] / "workloads/runpod-owner/isolated_runner.py
 _SPEC = importlib.util.spec_from_file_location("runpod_owner_isolated_runner", _MODULE)
 runner = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(runner)
+_BOOTSTRAP_SPEC = importlib.util.spec_from_file_location(
+    "runpod_owner_bootstrap", _MODULE.with_name("owner_bootstrap.py"))
+bootstrap = importlib.util.module_from_spec(_BOOTSTRAP_SPEC)
+_BOOTSTRAP_SPEC.loader.exec_module(bootstrap)
+LOCK = "requirements.lock"
+LOCK_TEXT = "example==1.0 --hash=sha256:" + "a" * 64 + "\n"
+LOCK_SHA = hashlib.sha256(LOCK_TEXT.encode()).hexdigest()
 
 
 @pytest.fixture
 def workload(tmp_path, monkeypatch):
-    source, output = (tmp_path / "source").resolve(), (tmp_path / "output").resolve()
+    source, output, wheels = ((tmp_path / item).resolve() for item in ("source", "output", "wheelhouse"))
     source.mkdir()
     output.mkdir()
+    wheels.mkdir()
     source.chmod(0o700)
     output.chmod(0o700)
+    wheels.chmod(0o700)
     (source / "train.py").write_text("print('fixture')\n")
+    (source / LOCK).write_text(LOCK_TEXT)
+    (wheels / "example-1.0-py3-none-any.whl").write_bytes(b"fixture")
     original = Path.lstat
 
     def device_lstat(path):
@@ -35,18 +47,19 @@ def workload(tmp_path, monkeypatch):
         return original(path)
 
     monkeypatch.setattr(Path, "lstat", device_lstat)
-    return source, output
+    return source, output, wheels
 
 
 def test_fixed_command_requires_isolation_and_excludes_control_credentials(workload, monkeypatch):
     monkeypatch.setenv("RUNPOD_API_KEY", "must-not-enter-workload")
-    source, output = workload
-    command = runner.build_sandbox_command(source, output, "train.py", ["--steps", "2"])
+    source, output, wheels = workload
+    command = runner.build_sandbox_command(source, output, wheels, "train.py", ["--steps", "2"], LOCK, LOCK_SHA)
     for flag in ("--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "--clearenv"):
         assert flag in command
     assert command[command.index("--cap-drop") + 1] == "ALL"
     assert command[command.index("--ro-bind", command.index("--tmpfs")) + 1 :][:2] == [str(source), "/workspace"]
-    assert command[-5:] == ["/usr/bin/python3", "-s", "/workspace/train.py", "--steps", "2"]
+    assert command[-8:] == ["/usr/bin/python3", "-s", "/bootstrap.py", LOCK, "train.py", "--", "--steps", "2"]
+    assert "/wheelhouse" in command
     assert "must-not-enter-workload" not in repr(command)
     assert "/dev/nvidia0" in command and "/dev/nvidiactl" in command
     assert "/dev/nvidia1" not in command and "/dev/kvm" not in command
@@ -56,35 +69,56 @@ def test_fixed_command_requires_isolation_and_excludes_control_credentials(workl
 @pytest.mark.parametrize("entrypoint", ["../secret.py", "/tmp/file.py", "-m", "dir//file.py", "x.py\x00"])
 def test_entrypoint_cannot_escape_or_replace_interpreter(workload, entrypoint):
     with pytest.raises(ValueError, match="invalid_entrypoint"):
-        runner.build_sandbox_command(*workload, entrypoint, [])
+        runner.build_sandbox_command(*workload, entrypoint, [], LOCK, LOCK_SHA)
 
 
 def test_source_symlink_and_nested_output_are_rejected(workload, tmp_path):
-    source, output = workload
+    source, output, wheels = workload
     (source / "link.py").symlink_to(tmp_path / "secret.py")
     with pytest.raises(ValueError, match="invalid_entrypoint"):
-        runner.build_sandbox_command(source, output, "link.py", [])
+        runner.build_sandbox_command(source, output, wheels, "link.py", [], LOCK, LOCK_SHA)
     nested = source / "output"
     nested.mkdir()
     nested.chmod(0o700)
     with pytest.raises(ValueError, match="invalid_workload_directory"):
-        runner.build_sandbox_command(source, nested, "train.py", [])
+        runner.build_sandbox_command(source, nested, wheels, "train.py", [], LOCK, LOCK_SHA)
 
 
 def test_source_and_output_must_be_private_to_the_launcher(workload):
-    source, output = workload
+    source, output, wheels = workload
     source.chmod(0o755)
     with pytest.raises(ValueError, match="invalid_workload_directory"):
-        runner.build_sandbox_command(source, output, "train.py", [])
+        runner.build_sandbox_command(source, output, wheels, "train.py", [], LOCK, LOCK_SHA)
+
+
+def test_lock_and_wheelhouse_are_bound_before_launch(workload):
+    source, output, wheels = workload
+    with pytest.raises(ValueError, match="invalid_dependency_lock"):
+        runner.build_sandbox_command(source, output, wheels, "train.py", [], LOCK, "f" * 64)
+    (wheels / "unexpected.txt").write_text("invalid")
+    with pytest.raises(ValueError, match="invalid_wheelhouse"):
+        runner.build_sandbox_command(source, output, wheels, "train.py", [], LOCK, LOCK_SHA)
+
+
+def test_bootstrap_rejects_unlocked_or_external_dependency_instructions():
+    assert bootstrap.valid_lock(LOCK_TEXT) is True
+    assert bootstrap.valid_lock("example==1.0\n") is False
+    assert bootstrap.valid_lock("--index-url https://example.invalid\n" + LOCK_TEXT) is False
+    assert bootstrap.valid_lock(LOCK_TEXT + LOCK_TEXT) is False
+    assert bootstrap.valid_lock("# no wheels\n") is False
 
 
 def test_missing_gpu_is_not_reported_as_gpu_execution(tmp_path, monkeypatch):
-    source, output = (tmp_path / "source").resolve(), (tmp_path / "output").resolve()
+    source, output, wheels = ((tmp_path / item).resolve() for item in ("source", "output", "wheelhouse"))
     source.mkdir()
     output.mkdir()
+    wheels.mkdir()
     source.chmod(0o700)
     output.chmod(0o700)
+    wheels.chmod(0o700)
     (source / "train.py").write_text("pass\n")
+    (source / LOCK).write_text(LOCK_TEXT)
+    (wheels / "example-1.0-py3-none-any.whl").write_bytes(b"fixture")
     original = Path.lstat
 
     def no_devices(path):
@@ -94,7 +128,7 @@ def test_missing_gpu_is_not_reported_as_gpu_execution(tmp_path, monkeypatch):
 
     monkeypatch.setattr(Path, "lstat", no_devices)
     with pytest.raises(ValueError, match="gpu_devices_unavailable"):
-        runner.build_sandbox_command(source, output, "train.py", [])
+        runner.build_sandbox_command(source, output, wheels, "train.py", [], LOCK, LOCK_SHA)
 
 
 _WAITID_AVAILABLE = all(hasattr(os, name) for name in ("waitid", "P_PID", "WEXITED", "WNOHANG", "WNOWAIT"))
@@ -105,7 +139,7 @@ def test_output_is_bounded_and_parent_environment_is_not_inherited(workload, mon
     monkeypatch.setenv("RUNPOD_API_KEY", "must-not-enter-child")
     command = [sys.executable, "-c", "import os; print(os.getenv('RUNPOD_API_KEY', 'absent')); print('x'*500)"]
     monkeypatch.setattr(runner, "build_sandbox_command", lambda *_args: command)
-    result = runner.run_isolated(*workload, "train.py", [], 3, output_limit=32)
+    result = runner.run_isolated(*workload, "train.py", [], LOCK, LOCK_SHA, 3, output_limit=32)
     assert result["state"] == "succeeded"
     assert result["output"].startswith("absent\n")
     assert result["output_truncated"] is True
@@ -118,7 +152,7 @@ def test_timeout_kills_entire_process_group(workload, tmp_path, monkeypatch):
     child = f"import time,pathlib;time.sleep(2);pathlib.Path({str(marker)!r}).touch()"
     parent = f"import subprocess,sys,time;subprocess.Popen([sys.executable,'-c',{child!r}]);time.sleep(60)"
     monkeypatch.setattr(runner, "build_sandbox_command", lambda *_args: [sys.executable, "-c", parent])
-    result = runner.run_isolated(*workload, "train.py", [], 1)
+    result = runner.run_isolated(*workload, "train.py", [], LOCK, LOCK_SHA, 1)
     assert result["state"] == "timeout"
     time.sleep(1.2)
     assert not marker.exists()
@@ -130,7 +164,7 @@ def test_exited_leader_cannot_leave_a_child_running(workload, tmp_path, monkeypa
     child = f"import time,pathlib;time.sleep(1);pathlib.Path({str(marker)!r}).touch()"
     parent = f"import subprocess,sys,time;subprocess.Popen([sys.executable,'-c',{child!r}]);time.sleep(0.1)"
     monkeypatch.setattr(runner, "build_sandbox_command", lambda *_args: [sys.executable, "-c", parent])
-    result = runner.run_isolated(*workload, "train.py", [], 3)
+    result = runner.run_isolated(*workload, "train.py", [], LOCK, LOCK_SHA, 3)
     assert result["state"] == "succeeded"
     time.sleep(1.1)
     assert not marker.exists()
@@ -143,7 +177,7 @@ def test_cancellation_stops_child_before_propagating(workload, tmp_path, monkeyp
     monkeypatch.setattr(runner, "build_sandbox_command", lambda *_args: [sys.executable, "-c", child])
 
     async def exercise():
-        task = asyncio.create_task(runner.run_isolated_cancellable(*workload, "train.py", [], 3))
+        task = asyncio.create_task(runner.run_isolated_cancellable(*workload, "train.py", [], LOCK, LOCK_SHA, 3))
         await asyncio.sleep(0.2)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
