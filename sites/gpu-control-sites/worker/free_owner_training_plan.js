@@ -1,6 +1,7 @@
 import { readTrainingSourceContract } from './training_contract.js';
 import { ownerKaggleDatasetLimit } from './training_policy.js';
 import { sha256Hex } from './sha256.js';
+import { findTrainingBranchCandidates } from './training_branch_candidates.js';
 
 const PUBLIC_SOURCE_ERRORS = new Set(['TRAINING_SOURCE_INVALID', 'TRAINING_GITHUB_RATE_LIMITED',
   'TRAINING_EXPERIMENT_MANIFEST_NOT_FOUND', 'TRAINING_EXPERIMENT_MANIFEST_TOO_LARGE',
@@ -11,15 +12,21 @@ const PUBLIC_SOURCE_ERRORS = new Set(['TRAINING_SOURCE_INVALID', 'TRAINING_GITHU
 export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchImpl = fetch) {
   const provider = args.provider ?? 'kaggle';
   if (!['kaggle', 'huggingface_space'].includes(provider)) throw new Error('INVALID_ARGUMENTS');
-  let contract;
+  let contract, token;
   try {
-    const token = await getSourceToken(source.repository);
+    token = await getSourceToken(source.repository);
     contract = await readTrainingSourceContract(source.repository, source.commit, fetchImpl, token);
   } catch (error) {
+    const branches = error?.message === 'TRAINING_EXPERIMENT_MANIFEST_NOT_FOUND'
+      ? await findTrainingBranchCandidates(source, provider, token, fetchImpl) : null;
     return { schema_version: 2, status: 'blocked',
-      human_summary: '固定commitの実験manifestと依存lockを確認できません。実験は開始していません。',
+      human_summary: branches?.candidates.length
+        ? '指定commitに実験設定はありません。設定を持つ別ブランチ候補を確認しました。commitは変更しておらず、実験も開始していません。'
+        : '固定commitの実験manifestと依存lockを確認できません。実験は開始していません。',
       machine_state: { provider, repository: source.repository, commit: source.commit,
-        paid_fallback_allowed: false, execution_available: false }, next_allowed_actions: [],
+        paid_fallback_allowed: false, execution_available: false,
+        ...(branches ? {branch_search:branches.state,branch_candidates:branches.candidates} : {}) },
+      next_allowed_actions: branches?.candidates.length ? ['training_register'] : [],
       blocking_reason: PUBLIC_SOURCE_ERRORS.has(error?.message)
         ? error.message : 'TRAINING_GITHUB_LOOKUP_FAILED' };
   }

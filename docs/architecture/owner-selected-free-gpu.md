@@ -268,6 +268,12 @@ their fixed routes as `registered_workload_only`; specifying an unavailable
 free provider must not silently produce a Modal plan. Existing clients that
 omit the provider retain the current Modal behavior, so client instructions
 and independent ChatGPT acceptance must still verify correct selection.
+When the chosen commit lacks an experiment manifest, inspection and free-plan
+preview can list up to five other branch heads whose immutable commits contain
+valid source contracts. The selected commit is not changed, branch data is
+untrusted, and a compatible manifest is not proof that its code implements the
+user's requested experiment. Failed or truncated searches are marked limited;
+registering and validating the appropriate commit remains necessary.
 
 Before connecting a Kaggle worker, verify that the configured Kaggle account
 owns the run-specific private dataset, bind the approved expected digest to
