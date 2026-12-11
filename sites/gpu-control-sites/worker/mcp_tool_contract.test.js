@@ -39,6 +39,11 @@ test("advertises the bounded registered inference contract", async () => {
   assert.match(trainingRegister.description, /current default-branch commit is pinned/);
   assert.match(trainingRegister.description, /explicit branch to resolve and pin its current commit/);
   assert.match(trainingRegister.inputSchema.properties.branch.description, /immutable commit/);
+  assert.deepEqual(trainingRegister.inputSchema.properties.provider.enum, ["modal", "kaggle", "huggingface_space"]);
+  assert.equal(validToolArguments("training_register", {repository:"unjuno/model-as-a-paper", provider:"kaggle"}, {}), true);
+  assert.equal(validToolArguments("training_register", {repository:"unjuno/model-as-a-paper", provider:"runpod"}, {}), false);
+  assert.match(trainingRegister.description, /Explicit Kaggle or Hugging Face selection/);
+  assert.match(trainingRegister.description, /reuse a matching legacy source after verifying access/);
   assert.match(trainingRegister.description, /For a run request, continue directly to training_prepare/);
   assert.match(trainingRegister.description, /do not repeat these checks before prepare/);
   assert.match(trainingRegister.description, /Never ask the user to create or remember the internal ID/);
@@ -61,6 +66,7 @@ test("advertises the bounded registered inference contract", async () => {
   const trainingPrepare = tools.find((tool) => tool.name === "training_prepare");
   const trainingSubmit = tools.find((tool) => tool.name === "training_submit");
   assert.deepEqual(trainingPreview.inputSchema.required, []);
+  assert.match(trainingPreview.inputSchema.properties.provider.description, /Requested provider/);
   assert.deepEqual(trainingPrepare.inputSchema.required, []);
   assert.match(trainingPreview.description, /passing only registration_id/);
   assert.match(trainingPrepare.description, /generates an idempotency key/);
