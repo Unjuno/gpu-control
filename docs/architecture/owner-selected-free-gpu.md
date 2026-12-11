@@ -367,6 +367,12 @@ A CPU-only attempt in that Space to create a user and network namespace with
 `Operation not permitted` classification. This rules out
 that attempted mechanism in that observed runtime, not every possible
 isolation technique or future provider configuration.
+The CPU-only `examples/huggingface_zero_gpu_isolation_probe.py` can query
+whether the kernel exposes a Landlock ABI without loading private data or
+starting a GPU. A positive result is only feature availability: Landlock's
+filesystem and network restrictions vary by ABI and do not by themselves prove
+process, credential, file-descriptor or GPU isolation. It has not been run in
+the target Space. See the [Linux Landlock documentation](https://docs.kernel.org/userspace-api/landlock.html).
 Separate unauthenticated GETs to the Space's Hub landing page and app root
 returned 401 and 404 respectively. This does not establish authorization for
 every API, queue, websocket or replay path. Standard Spaces permit outbound
