@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { handleTrainingTool } from "./training_tools.js";
+import { dispatchMcpTool } from "./mcp_tool_dispatch.js";
 import { listTrainingSources } from "./training_source.js";
 
 for (const failureCode of ["TRAINING_RUNTIME_LIMIT", "TRAINING_OUTPUT_INVALID", "TRAINING_METRICS_MISSING", "TRAINING_PROCESS_SIGNALED"]) {
@@ -52,6 +53,15 @@ test(`owner training ${failureCode} recovers checkpoint only after cleanup and r
     const terminal = await handleTrainingTool("training_status", { run_id: runId }, services);
     assert.equal(terminal.machine_state.state, "failed");
     assert.equal(terminal.machine_state.cleanup_state, "confirmed");
+    if (failureCode === 'TRAINING_RUNTIME_LIMIT') {
+      const result = await dispatchMcpTool('experiment_artifact',
+        {run_id:runId,artifact_id:'checkpoint',offset:0,max_bytes:8}, new Request('https://site.invalid/mcp'),
+        {DB},{},{owner_id:'owner'},{trainingAdapterConfigured:()=>true,trainingDelegate:services.delegate});
+      assert.equal(result.machine_state.artifact_id,'checkpoint');
+      assert.equal(result.machine_state.checkpoint_completeness,'unknown');
+      assert.equal(result.machine_state.integrity,'unverified_until_full_file_sha256_matches');
+      assert.deepEqual(result.next_allowed_actions,['experiment_artifact']);
+    }
     const pieces = [];
     for (let offset = 0; offset < bytes.length;) {
       const response = await handleTrainingTool("training_checkpoint", { run_id: runId, offset, max_bytes: 8,

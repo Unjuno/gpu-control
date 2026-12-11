@@ -154,6 +154,20 @@ async function dispatchMcpToolCore(name, args, request, env, context, principal,
     maybeDelegateRunTool, synchronizeRunpod: synchronizeRunpodExperiment, googleColabRunTool,
   });
   if (name === "experiment_artifact") {
+    if (await isOwnedTrainingRun(env, owner, args.run_id)) {
+      const checkpoint = args.artifact_id === 'checkpoint';
+      if (!checkpoint && !/^[a-f0-9]{64}$/.test(args.artifact_id)) throw new Error('ARTIFACT_NOT_AVAILABLE');
+      const trainingName = checkpoint ? 'training_checkpoint' : 'training_artifact';
+      const trainingArgs = { run_id: args.run_id, offset: args.offset, max_bytes: args.max_bytes,
+        ...(!checkpoint ? { artifact_id: args.artifact_id } : {}) };
+      const result = await handleTrainingTool(trainingName, trainingArgs, { env, owner,
+        delegate: services.trainingDelegate || callProviderAdapterTool,
+        isConfigured: services.trainingAdapterConfigured || providerAdapterConfigured,
+        getSourceToken: async (repository) => (await createOwnedRepositoryReadToken(env, env.DB, owner, repository)).token });
+      return { ...result, machine_state: { ...result.machine_state, artifact_id: args.artifact_id },
+        next_allowed_actions: (result.next_allowed_actions || []).map((action) =>
+          action === trainingName ? 'experiment_artifact' : action) };
+    }
     const delegated = await maybeDelegateRunTool(env, owner, name, args);
     if (delegated) return delegated;
     return readRunResultArtifact(env, owner, args);

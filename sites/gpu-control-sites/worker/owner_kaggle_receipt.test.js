@@ -1217,6 +1217,28 @@ test('rejects provider data that does not match the saved chunk receipt', async 
   } finally { f.sqlite.close(); }
 });
 
+test('unified experiment artifact reads the owned Kaggle checkpoint through its saved receipt', async () => {
+  const f=await setup();
+  try {
+    const args={run_id:f.runId,artifact_id:'checkpoint',offset:0,max_bytes:2};
+    const services={trainingAdapterConfigured:()=>true,trainingDelegate:async (_env,owner,name,request)=>{
+      assert.equal(owner,f.owner);assert.equal(name,'training_checkpoint');
+      assert.deepEqual(request.kaggle_receipt.descriptor,f.checkpoint);
+      return {state:'succeeded',kernel_id:`example/gc-run-${f.runId}`,version:1,runner_sha256:'2'.repeat(64),
+        private:true,binding_verified:true,chunk:{offset:0,next_offset:2,eof:false,data:'YWI=',size_bytes:3,
+          sha256:f.checkpoint.sha256,integrity:'unverified_until_full_file_sha256_matches'}};
+    }};
+    const result=await dispatchMcpTool('experiment_artifact',args,new Request('https://site.invalid/mcp'),
+      {DB:f.db},{},{owner_id:f.owner},services);
+    assert.equal(result.machine_state.artifact_id,'checkpoint');
+    assert.equal(result.machine_state.data,'YWI=');
+    assert.equal(result.machine_state.integrity,'unverified_until_full_file_sha256_matches');
+    assert.deepEqual(result.next_allowed_actions,['experiment_artifact']);
+    await assert.rejects(dispatchMcpTool('experiment_artifact',{...args,artifact_id:'other'},
+      new Request('https://site.invalid/mcp'),{DB:f.db},{},{owner_id:f.owner},services),/ARTIFACT_NOT_AVAILABLE/);
+  } finally {f.sqlite.close();}
+});
+
 test('existing training checkpoint tool delegates only its saved Kaggle receipt', async () => {
   const f = await setup();
   try {
