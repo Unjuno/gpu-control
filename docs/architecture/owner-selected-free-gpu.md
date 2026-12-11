@@ -172,6 +172,15 @@ unknown, only after resolving its exact owner-bound Dataset and kernel claims;
 the plan explicitly records the cleanup state. A Kaggle result whose GPU
 use is unverified keeps that distinction. This is plan binding only: the
 checkpoint transfer and actual ZeroGPU execution remain unconnected.
+An owner-bound exact-plan submit can optionally query the adapter's signed,
+read-only quota observation when both Sites `OWNER_HF_QUOTA_PREFLIGHT_ENABLED`
+and adapter `OWNER_HF_QUOTA_READ_ENABLED` are explicitly enabled. Both default
+off. The read shares the existing provider-call cooldown; adapter control
+function charges can still apply. The result is only a point-in-time observation,
+not a provider cost cap, execution authorization, isolation proof, or guarantee
+against concurrent usage. A prepared HF draft still does not advertise submit,
+and no HF execution is enabled by these flags. A matching authenticated token
+with billing-read permission and a live verification remain necessary.
 An offline adapter helper can now read a Modal checkpoint from the fixed
 run-owned Volume path using a signed-channel caller's saved terminal receipt,
 then stream it into the evaluation input while checking the entire digest.

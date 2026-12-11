@@ -173,6 +173,28 @@ test('owner ZeroGPU evaluation plan is saved and cannot trigger another provider
   } finally {f.close();}
 });
 
+test('optional ZeroGPU quota preflight is bounded and never enables dispatch', async()=>{
+  const f=await fixture({task:'evaluate'}), calls=[];
+  try {
+    const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'huggingface_space',registration_id:f.plan.registration_id,
+      idempotency_key:'hf-quota-check'},async()=>null,()=>true);
+    f.env.OWNER_HF_QUOTA_PREFLIGHT_ENABLED='true';
+    const input={run_id:prepared.machine_state.run_id,plan_fingerprint:prepared.machine_state.plan_fingerprint,approved_plan:prepared.approved_plan};
+    const delegate=async (_env,owner,tool,args)=>{ calls.push({owner,tool,args}); return {machine_state:{owner_hf_readiness:{
+      quota_state:'sufficient',quota_observation_only:true,execution_available:false,
+      provider_cost_cap_verified:false,isolation_verified:false}}}; };
+    const result=await submitTrainingPlan(f.env,f.owner,input,delegate,()=>true);
+    assert.equal(result.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+    assert.equal(result.machine_state.quota_state,'sufficient');
+    assert.equal(result.machine_state.execution_available,false);
+    assert.deepEqual(calls,[{owner:f.owner,tool:'experiment_capabilities',args:{owner_hf_readiness:{runtime_seconds:60}}}]);
+    const retry=await submitTrainingPlan(f.env,f.owner,input,delegate,()=>true);
+    assert.equal(retry.machine_state.quota_state,'unknown');
+    assert.equal(calls.length,1); // shared cooldown fences repeated billable calls
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+  } finally {f.close();}
+});
+
 test('a dispatched HF draft without a bound authorization cannot reach the Modal delegate', async()=>{
   const f=await fixture({task:'evaluate'}),calls=[];
   try {

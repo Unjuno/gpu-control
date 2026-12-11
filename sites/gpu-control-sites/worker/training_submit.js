@@ -4,6 +4,7 @@ import { trainingRuntimeProfileFingerprint } from "./training_contract.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { claimTrainingDispatch } from "./training_dispatch_claim.js";
 import { submitOwnerKaggleStage } from "./owner_kaggle_submit.js";
+import { reserveOwnerKaggleStatus } from "./owner_kaggle_receipt.js";
 import { trainingPlanState } from "./training_plan_state.js";
 import { readModalGpuAccountEvidence } from "./modal_account_evidence.js";
 import { MAP_TRAINING_MAX_MONTHLY_MICROUSD, MAP_TRAINING_WORKSPACE_USAGE_LIMIT_USD,
@@ -17,7 +18,7 @@ import { previewTrainingPlan } from "./training_preview.js";
 /** Revalidate and dispatch one exact owner-bound plan without creating a replacement. */
 export async function submitTrainingPlan(env, owner, args, delegate, isConfigured, getSourceToken = async () => null) {
   const { run_id: runId, plan_fingerprint: fingerprint, approved_plan: approved } = args;
-  const row = await env.DB.prepare(`SELECT plan_json, dispatch_claimed_at, expires_at FROM training_plans
+  const row = await env.DB.prepare(`SELECT plan_json, dispatch_claimed_at, expires_at, cancelled_at FROM training_plans
     WHERE owner_id=? AND id=? AND fingerprint=?`).bind(owner, runId, fingerprint).first();
   if (!row) throw new Error("RUN_NOT_FOUND");
   const plan = JSON.parse(row.plan_json);
@@ -34,10 +35,33 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
       blocking_reason: "TRAINING_AUTHORIZATION_NOT_CONFIGURED" };
   }
   const ownerSelected = plan.execution_kind === "owner_selected_python";
-  if (ownerSelected && plan.provider === 'huggingface_space') return {
-    schema_version: 2, status: 'blocked', human_summary: 'ZeroGPUの所有者コード評価は、実行環境と秘密情報の隔離を確認できていないため開始していません。',
-    machine_state: { run_id: runId, provider: 'huggingface_space' }, next_allowed_actions: ['training_status'],
-    blocking_reason: 'OWNER_SELECTED_PROVIDER_NOT_READY' };
+  if (ownerSelected && plan.provider === 'huggingface_space') {
+    // Read-only, optional observation for the exact, unexpired owner plan. It
+    // shares the bounded provider-call budget and never grants execution.
+    let quotaState = 'unknown';
+    const now = Math.floor(Date.now() / 1000);
+    if (env.OWNER_HF_QUOTA_PREFLIGHT_ENABLED === 'true' && isConfigured(env) &&
+        row.cancelled_at === null && Number.isSafeInteger(row.expires_at) && row.expires_at > now &&
+        plan.manifest?.task === 'evaluate' && plan.paid_fallback_allowed === false &&
+        plan.provider_max_cost_microusd === 0 && Number.isSafeInteger(plan.runtime_seconds) &&
+        plan.runtime_seconds >= 1 && plan.runtime_seconds <= 60) {
+      try {
+        await reserveOwnerKaggleStatus(env.DB, now);
+        const value = await delegate(env, owner, 'experiment_capabilities',
+          {owner_hf_readiness: {runtime_seconds: plan.runtime_seconds}});
+        const observed = value?.machine_state?.owner_hf_readiness;
+        if (observed?.quota_observation_only === true && observed?.execution_available === false &&
+            observed?.provider_cost_cap_verified === false && observed?.isolation_verified === false &&
+            ['sufficient', 'insufficient', 'unsafe', 'unknown'].includes(observed.quota_state))
+          quotaState = observed.quota_state;
+      } catch { /* A failed observation never enables execution or leaks provider errors. */ }
+    }
+    return { schema_version: 2, status: 'blocked',
+      human_summary: 'ZeroGPUの所有者コード評価は、実行環境と秘密情報の隔離を確認できていないため開始していません。利用枠の照会は課金停止の保証ではありません。',
+      machine_state: { run_id: runId, provider: 'huggingface_space', quota_state: quotaState,
+        quota_observation_only: true, provider_cost_cap_verified: false, execution_available: false },
+      next_allowed_actions: ['training_status'], blocking_reason: 'OWNER_SELECTED_PROVIDER_NOT_READY' };
+  }
   if (ownerSelected && plan.provider === "kaggle") return submitOwnerKaggleStage(env, owner, runId,
     fingerprint, plan, controlPlaneSha, delegate, isConfigured, getSourceToken);
   const ownerConfig = ownerTrainingExecutionConfig(env);
