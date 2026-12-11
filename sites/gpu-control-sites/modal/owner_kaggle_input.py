@@ -172,7 +172,7 @@ def copy_mounted_wheelhouse(dataset_root, expected_sha256, destination, *, deadl
 
 def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manifest_sha256,
                              lock_sha256, wheelhouse_sha256, work_root, checkpoint_dir, runtime_seconds,
-                             allow_evaluation_without_checkpoint=False):
+                             allow_evaluation_without_checkpoint=False, input_checkpoint=None):
     """Run in a separately isolated worker, after verifying mounted bytes.
 
     This function alone does not establish provider identity, free quota,
@@ -206,6 +206,8 @@ def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manif
             raise ValueError('invalid_manifest')
         if type(allow_evaluation_without_checkpoint) is not bool or (allow_evaluation_without_checkpoint and manifest['task'] != 'evaluate'):
             raise ValueError('invalid_evaluation_mode')
+        if input_checkpoint is not None and manifest['task'] != 'evaluate':
+            raise ValueError('invalid_evaluation_mode')
         artifact_paths = validate_output_paths(manifest.get('outputs'),
             require_checkpoint=not allow_evaluation_without_checkpoint)
         lock = source.joinpath(*lock_path.split('/'))
@@ -231,6 +233,7 @@ def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manif
             raise TimeoutError('owner_kaggle_runtime_expired')
         result = run_owner_source(archive, expected_sha256, entrypoint, python,
                                   work_root=work_root, checkpoint_dir=checkpoint_dir,
-                                  runtime_seconds=remaining, deadline=deadline)
+                                  runtime_seconds=remaining, deadline=deadline,
+                                  **({'input_checkpoint':input_checkpoint} if input_checkpoint is not None else {}))
         return collect_owner_outputs(result, checkpoint_dir, artifact_paths,
             require_checkpoint=not allow_evaluation_without_checkpoint)

@@ -5,6 +5,7 @@ staged immutable source and appropriate filesystem/network/credential policy.
 """
 import os
 import signal
+import stat
 import subprocess
 import threading
 import time
@@ -13,7 +14,7 @@ from pathlib import Path
 
 def run_command(command, source_dir, runtime_seconds, *, cancelled=lambda: False,
                 output_limit=65536, poll_interval=0.1, checkpoint_dir=None,
-                drop_privileges=False, on_poll=None):
+                drop_privileges=False, on_poll=None, input_checkpoint=None):
     if (not isinstance(command, list) or not 1 <= len(command) <= 64
             or any(not isinstance(arg, str) or not arg or '\x00' in arg
                    or len(arg) > 4096 for arg in command)):
@@ -32,6 +33,22 @@ def run_command(command, source_dir, runtime_seconds, *, cancelled=lambda: False
         if not checkpoint_path.is_dir():
             raise ValueError("invalid_checkpoint_directory")
         env["GPU_CONTROL_CHECKPOINT_DIR"] = os.fspath(checkpoint_path)
+    if input_checkpoint is not None:
+        # Caller supplies a private, already checksum-verified input; this
+        # path is distinct from the writable output/checkpoint directory.
+        path = Path(input_checkpoint)
+        if not path.is_absolute():
+            raise ValueError("invalid_input_checkpoint")
+        try:
+            info = path.lstat()
+        except OSError as exc:
+            raise ValueError("invalid_input_checkpoint") from exc
+        if not stat.S_ISREG(info.st_mode) or info.st_size < 1:
+            raise ValueError("invalid_input_checkpoint")
+        resolved = path.resolve(strict=True)
+        if checkpoint_dir is not None and resolved.is_relative_to(checkpoint_path):
+            raise ValueError("invalid_input_checkpoint")
+        env["GPU_CONTROL_INPUT_CHECKPOINT"] = os.fspath(resolved)
     privilege_args = {}
     if drop_privileges:
         if os.name != "posix" or os.geteuid() != 0:

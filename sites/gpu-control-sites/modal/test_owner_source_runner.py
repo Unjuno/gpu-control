@@ -42,6 +42,37 @@ def test_runner_output_fits_central_ledger_limit(tmp_path):
     assert result['output_truncated'] is True
 
 
+def test_evaluation_receives_input_checkpoint_separately_from_output(tmp_path):
+    repo, _, git = repository_with_commit(tmp_path)
+    (repo / 'train.py').write_text('import os, pathlib; '
+        'p = pathlib.Path(os.environ["GPU_CONTROL_INPUT_CHECKPOINT"]); '
+        'assert p.read_bytes() == b"model"; '
+        'pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"], "metrics.json").write_text("{}")\n')
+    git('add', 'train.py')
+    git('commit', '-qm', 'evaluation input')
+    bundle = build_owner_source_bundle(repo, git('rev-parse', 'HEAD'))
+    output = tmp_path / 'output'
+    output.mkdir()
+    checkpoint = tmp_path / 'checkpoint.pt'
+    checkpoint.write_bytes(b'model')
+    result = run_owner_source(bundle['archive'], bundle['sha256'], 'train.py', sys.executable,
+                              work_root=tmp_path, checkpoint_dir=output, runtime_seconds=5,
+                              input_checkpoint=checkpoint)
+    assert result['state'] == 'succeeded'
+    assert checkpoint.read_bytes() == b'model'
+    assert (output / 'metrics.json').read_text() == '{}'
+    link = tmp_path / 'checkpoint-link'
+    link.symlink_to(checkpoint)
+    with pytest.raises(ValueError, match='invalid_input_checkpoint'):
+        run_owner_source(bundle['archive'], bundle['sha256'], 'train.py', sys.executable,
+                         work_root=tmp_path, checkpoint_dir=output, runtime_seconds=5, input_checkpoint=link)
+    inside = output / 'input.pt'
+    inside.write_bytes(b'model')
+    with pytest.raises(ValueError, match='invalid_input_checkpoint'):
+        run_owner_source(bundle['archive'], bundle['sha256'], 'train.py', sys.executable,
+                         work_root=tmp_path, checkpoint_dir=output, runtime_seconds=5, input_checkpoint=inside)
+
+
 @pytest.mark.parametrize('entrypoint', ['../train.py', '/tmp/train.py', 'train.py;echo bad', 'missing.py'])
 def test_runner_rejects_invalid_or_missing_entrypoint(tmp_path, entrypoint):
     repo, commit, _ = repository_with_commit(tmp_path)

@@ -141,6 +141,14 @@ worker, durable budget, private scratch quota and a hard deadline. Neither
 transfer is wired to a live Space; a provider-enforced ZeroGPU isolation
 boundary remains unimplemented.
 
+The local evaluation worker composes this verified input with the existing
+locked-dependency runner. When a checkpoint is present, the evaluation
+process receives its verified private path as `GPU_CONTROL_INPUT_CHECKPOINT`;
+`GPU_CONTROL_CHECKPOINT_DIR` remains the separate writable output directory.
+The caller must provide an isolated worker and private bounded storage. This
+source-level composition does not isolate a Space process, establish GPU use,
+enforce quota, or make the Hugging Face route executable.
+
 The branch includes local-only source bundle, safe extraction, run-scoped
 Kaggle metadata, mounted input digest verification and a source runner. They
 are not imported by the deployed adapter and do not make either new route

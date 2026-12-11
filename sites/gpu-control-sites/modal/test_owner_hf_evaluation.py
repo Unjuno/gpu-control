@@ -1,0 +1,121 @@
+import hashlib
+import io
+import sys
+import zipfile
+
+import pytest
+
+import owner_hf_evaluation as evaluation
+from owner_hf_source import assemble_owner_hf_inputs
+from owner_source_runner import run_owner_source
+from test_owner_hf_source import fixture
+
+
+def test_verified_hf_evaluation_delivers_bound_checkpoint_to_isolated_runner(tmp_path, monkeypatch):
+    repo, wheels, plan, binding = fixture(tmp_path)
+    (repo / 'train.py').write_text('import os, pathlib; '
+        'assert pathlib.Path(os.environ["GPU_CONTROL_INPUT_CHECKPOINT"]).read_bytes() == b"weights"; '
+        'pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"], "metrics.json").write_text("ok")\n')
+    import subprocess
+    subprocess.run(['git','-C',str(repo),'add','train.py'],check=True)
+    subprocess.run(['git','-C',str(repo),'commit','-qm','bound evaluation'],check=True)
+    commit=subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()
+    plan={**plan,'commit':commit}
+    binding={**binding,'commit':commit}
+    checkpoint=b'weights'
+    checkpoint_descriptor={'size_bytes':len(checkpoint),'sha256':hashlib.sha256(checkpoint).hexdigest()}
+    plan['checkpoint_source']={'run_id':'b'*32,'provider':'kaggle','plan_fingerprint':'c'*64,
+                               'source_commit':'d'*40,**checkpoint_descriptor}
+    stream,descriptor=assemble_owner_hf_inputs(objects=repo,wheelhouse=wheels,plan=plan,stage_binding=binding,
+        checkpoint_stream=io.BytesIO(checkpoint),checkpoint_descriptor=checkpoint_descriptor)
+    output=tmp_path / 'outputs'
+    def isolated_fixture(stage, source_sha, entrypoint, **kwargs):
+        # This is a local fixture, not evidence of provider isolation or GPU.
+        assert (stage / 'source.zip').is_file()
+        assert not (stage / 'checkpoint.pt').exists()
+        return run_owner_source((stage / 'source.zip').read_bytes(),source_sha,entrypoint,sys.executable,
+            work_root=kwargs['work_root'],checkpoint_dir=kwargs['checkpoint_dir'],runtime_seconds=5,
+            input_checkpoint=kwargs['input_checkpoint'])
+    monkeypatch.setattr(evaluation,'run_mounted_owner_source',isolated_fixture)
+    try:
+        result=evaluation.run_verified_owner_hf_evaluation(stream,descriptor,plan,work_root=tmp_path,output_dir=output)
+        assert result['state']=='succeeded'
+        assert (output / 'metrics.json').read_text()=='ok'
+        with pytest.raises(ValueError, match='invalid_hf_checkpoint_binding'):
+            evaluation.run_verified_owner_hf_evaluation(stream,descriptor,
+                {**plan,'checkpoint_source':{**plan['checkpoint_source'],'sha256':'0'*64}},work_root=tmp_path,output_dir=output)
+        with pytest.raises(ValueError, match='invalid_hf_work_root'):
+            evaluation.run_verified_owner_hf_evaluation(stream,descriptor,plan,work_root=tmp_path,output_dir=output)
+        with pytest.raises(ValueError, match='invalid_hf_work_root'):
+            evaluation.run_verified_owner_hf_evaluation(stream,descriptor,plan,work_root=tmp_path,output_dir=tmp_path)
+        assert not list(tmp_path.glob('gpu-control-hf-input-*'))
+        assert not list(tmp_path.glob('gpu-control-hf-stage-*'))
+    finally:
+        stream.close()
+
+
+def test_checkpoint_free_evaluation_never_exposes_an_input_checkpoint(tmp_path, monkeypatch):
+    repo,wheels,plan,binding=fixture(tmp_path)
+    stream,descriptor=assemble_owner_hf_inputs(objects=repo,wheelhouse=wheels,plan=plan,stage_binding=binding)
+    output=tmp_path / 'outputs'
+    def isolated_fixture(stage,source_sha,entrypoint,**kwargs):
+        assert 'input_checkpoint' not in kwargs
+        assert (stage / 'source.zip').is_file()
+        return {'state':'succeeded'}
+    monkeypatch.setattr(evaluation,'run_mounted_owner_source',isolated_fixture)
+    try:
+        assert evaluation.run_verified_owner_hf_evaluation(stream,descriptor,plan,work_root=tmp_path,output_dir=output)['state']=='succeeded'
+        with pytest.raises(ValueError,match='invalid_hf_evaluation_plan'):
+            evaluation.run_verified_owner_hf_evaluation(stream,descriptor,{**plan,'paid_fallback_allowed':True},work_root=tmp_path,output_dir=output)
+    finally:
+        stream.close()
+
+
+def test_invalid_input_does_not_create_or_consume_output_directory(tmp_path):
+    repo,wheels,plan,binding=fixture(tmp_path)
+    stream,descriptor=assemble_owner_hf_inputs(objects=repo,wheelhouse=wheels,plan=plan,stage_binding=binding)
+    output=tmp_path / 'outputs'
+    try:
+        with pytest.raises(ValueError,match='hf_source_digest_mismatch'):
+            evaluation.run_verified_owner_hf_evaluation(stream,{**descriptor,'source_sha256':'0'*64},plan,
+                work_root=tmp_path,output_dir=output)
+        assert not output.exists()
+    finally:
+        stream.close()
+
+
+def test_full_local_evaluation_installs_locked_wheel_and_reads_checkpoint(tmp_path):
+    repo,wheels,plan,binding=fixture(tmp_path)
+    wheel=next(wheels.iterdir())
+    with zipfile.ZipFile(wheel,'w') as archive:
+        archive.writestr('example/__init__.py','VALUE = 42\n')
+        archive.writestr('example-1.0.dist-info/METADATA','Metadata-Version: 2.1\nName: example\nVersion: 1.0\n')
+        archive.writestr('example-1.0.dist-info/WHEEL','Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n')
+        archive.writestr('example-1.0.dist-info/RECORD','')
+    wheel_sha=hashlib.sha256(wheel.read_bytes()).hexdigest()
+    lock=f'example==1.0 --hash=sha256:{wheel_sha}\n'.encode()
+    (repo / 'requirements.lock').write_bytes(lock)
+    (repo / 'train.py').write_text('import os, pathlib, example; '
+        'assert pathlib.Path(os.environ["GPU_CONTROL_INPUT_CHECKPOINT"]).read_bytes() == b"weights"; '
+        'pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"], "metrics.json").write_text("{\\"score\\": 42}")\n')
+    import subprocess
+    subprocess.run(['git','-C',str(repo),'add','.'],check=True)
+    subprocess.run(['git','-C',str(repo),'commit','-qm','complete evaluation'],check=True)
+    commit=subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()
+    plan={**plan,'commit':commit,'lock_sha256':hashlib.sha256(lock).hexdigest()}
+    binding={**binding,'commit':commit,'lock_sha256':plan['lock_sha256'],
+        'wheelhouse_sha256':hashlib.sha256(wheel_sha.encode()).hexdigest(),'wheelhouse_bytes':wheel.stat().st_size}
+    checkpoint=b'weights'
+    checkpoint_descriptor={'size_bytes':len(checkpoint),'sha256':hashlib.sha256(checkpoint).hexdigest()}
+    plan['checkpoint_source']={'run_id':'b'*32,'provider':'kaggle','plan_fingerprint':'c'*64,
+                               'source_commit':'d'*40,**checkpoint_descriptor}
+    stream,descriptor=assemble_owner_hf_inputs(objects=repo,wheelhouse=wheels,plan=plan,stage_binding=binding,
+        checkpoint_stream=io.BytesIO(checkpoint),checkpoint_descriptor=checkpoint_descriptor)
+    output=tmp_path / 'outputs'
+    try:
+        result=evaluation.run_verified_owner_hf_evaluation(stream,descriptor,plan,work_root=tmp_path,output_dir=output)
+        assert result['state']=='succeeded'
+        assert result['metrics']['values']=={'score':42}
+        assert result['checkpoint'] is None
+    finally:
+        stream.close()

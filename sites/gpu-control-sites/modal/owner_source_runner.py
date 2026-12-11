@@ -13,7 +13,7 @@ from owner_source_bundle import extract_owner_source_bundle
 
 
 def run_owner_source(archive, expected_sha256, entrypoint, runtime_python, *, work_root, checkpoint_dir,
-                     runtime_seconds, deadline=None):
+                     runtime_seconds, deadline=None, input_checkpoint=None):
     if type(runtime_seconds) is not int or not 1 <= runtime_seconds <= 3600:
         raise ValueError('invalid_runtime')
     own_deadline = time.monotonic() + runtime_seconds
@@ -29,6 +29,13 @@ def run_owner_source(archive, expected_sha256, entrypoint, runtime_python, *, wo
     python = Path(runtime_python)
     if not python.is_absolute() or not root.is_dir() or not checkpoint.is_dir() or not python.is_file():
         raise ValueError('invalid_runtime')
+    if input_checkpoint is not None:
+        candidate = Path(input_checkpoint)
+        try:
+            if not candidate.is_absolute() or not candidate.resolve(strict=True).is_relative_to(root):
+                raise ValueError('invalid_input_checkpoint')
+        except OSError as exc:
+            raise ValueError('invalid_input_checkpoint') from exc
     with tempfile.TemporaryDirectory(prefix='gpu-control-owner-', dir=root) as temporary:
         source = Path(temporary) / 'source'
         extract_owner_source_bundle(archive, expected_sha256, source, deadline=deadline)
@@ -41,4 +48,5 @@ def run_owner_source(archive, expected_sha256, entrypoint, runtime_python, *, wo
         if remaining < 1:
             raise TimeoutError('owner_source_runtime_expired')
         return run_command([str(python), str(target)], source, remaining,
-                           checkpoint_dir=checkpoint, output_limit=8192)
+                           checkpoint_dir=checkpoint, output_limit=8192,
+                           **({'input_checkpoint':input_checkpoint} if input_checkpoint is not None else {}))
