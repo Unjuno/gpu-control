@@ -402,6 +402,7 @@ test("capabilities exposes all provider routes and enables only configured route
     assert.equal(result.providers[1].enabled, false);
     assert.equal(result.providers[1].blocker, "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED");
     assert.equal(result.providers[3].owner_selected_repository.execution_available, false);
+    assert.equal(result.providers[3].owner_selected_repository.submission_preflight_configured, false);
     assert.equal(result.providers[3].owner_selected_repository.dataset_limit.max_source_and_wheel_bytes, 64 * 1024 * 1024);
     assert.equal(result.providers[3].owner_selected_repository.staging_may_incur_charges, true);
     assert.equal(result.providers[3].enabled, true);
@@ -424,6 +425,16 @@ test("capabilities exposes all provider routes and enables only configured route
     assert.equal(JSON.stringify(result).includes("9".repeat(64)), false);
     assert.equal(result.workloads.find((item) => item.id === "orbitune-kaggle-100-step-v1").enabled, true);
     assert.equal(result.workloads.find((item) => item.id === "orbitune-zero-gpu-eval-v1").enabled, false);
+    for (const key of ['OWNER_KAGGLE_RELEASE_ENABLED','OWNER_KAGGLE_ADMISSION_ENABLED',
+      'OWNER_KAGGLE_DATASET_ADMISSION_ENABLED','OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED',
+      'OWNER_KAGGLE_OUTPUT_READ_ENABLED']) env[key] = 'true';
+    const configured = await capabilities(env);
+    const source = configured.providers.find(item => item.id === 'kaggle').owner_selected_repository;
+    assert.equal(source.submission_preflight_configured,true);
+    assert.equal(source.execution_available,null); // quota and adapter remain unchecked
+    delete env.OWNER_KAGGLE_OUTPUT_READ_ENABLED;
+    const incomplete = await capabilities(env);
+    assert.equal(incomplete.providers.find(item => item.id === 'kaggle').owner_selected_repository.submission_preflight_configured,false);
   } finally {
     globalThis.fetch = originalFetch;
   }
