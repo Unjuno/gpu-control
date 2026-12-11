@@ -57,9 +57,12 @@ def test_fixed_sandbox_binds_plan_budget_and_uses_only_read_secret():
     assert options['timeout'] == 300 and options['runtime'] == 'gvisor'
     assert options['secrets'] == ['read-secret'] and 'token' not in str(options['env']).lower()
     assert options['tags']['gpu-control-binding'] == BINDING
+    extended={**plan,'dataset_upload_runtime_seconds':300,'estimated_total_sandbox_cost_microusd':39}
+    assert create_owner_kaggle_verify_sandbox(extended,ticket,app='app',image='image',create=create,
+        kaggle_read_secret='read-secret') == 'sandbox'
     for changed in ({'estimated_total_sandbox_cost_microusd':23}, {'max_cost_microusd':31},
                     {'dataset_source_wheel_bytes_limit':5*1024**3}, {'paid_fallback_allowed':True}):
         with pytest.raises(ValueError,match='invalid_kaggle_verification_sandbox'):
             create_owner_kaggle_verify_sandbox({**plan,**changed},ticket,app='app',image='image',
                 create=create,kaggle_read_secret='read-secret')
-    assert len(sent) == 1
+    assert len(sent) == 2

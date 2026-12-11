@@ -12,7 +12,22 @@ const plan = {provider:'kaggle',execution_kind:'owner_selected_python',kaggle_ow
 test('sandbox estimate includes bounded verification time without changing legacy estimates', () => {
   assert.equal(ownerKaggleSandboxEstimates(100).total,23);
   assert.equal(ownerKaggleSandboxEstimates(100,300).total,32);
+  assert.equal(ownerKaggleSandboxEstimates(100,300,300).total,39);
+  assert.equal(ownerKaggleSandboxEstimates(100,0,300),null);
   for (const invalid of [1,29,601,true,-1]) assert.equal(ownerKaggleSandboxEstimates(100,invalid),null);
+});
+
+test('long upload is permitted only with verification and its complete budget', async () => {
+  const f=setup();
+  try {
+    const extended={...plan,dataset_upload_runtime_seconds:300,dataset_verification_runtime_seconds:300,
+      estimated_total_sandbox_cost_microusd:39};
+    f.sqlite.prepare('UPDATE training_plans SET plan_json=?').run(JSON.stringify({...extended,estimated_total_sandbox_cost_microusd:32}));
+    assert.equal(await claimOwnerProviderOperation(f.db,f.identity),null);
+    f.sqlite.prepare('UPDATE training_plans SET plan_json=?').run(JSON.stringify(extended));
+    assert.equal((await claimOwnerProviderOperation(f.db,f.identity)).state,'claimed');
+    assert.equal((await advanceOwnerProviderOperation(f.db,f.identity,'sending')).state,'sending');
+  } finally { f.sqlite.close(); }
 });
 function setup() {
   const sqlite = new DatabaseSync(':memory:');

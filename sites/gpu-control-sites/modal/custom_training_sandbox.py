@@ -131,16 +131,18 @@ def create_owner_kaggle_verify_sandbox(plan, ticket, *, app, image, create, kagg
         raise ValueError('invalid_kaggle_verification_sandbox')
     run, seconds, limit = plan.get('run_id'), plan.get('dataset_verification_runtime_seconds'), plan.get('dataset_source_wheel_bytes_limit')
     rate, total, budget = plan.get('staging_hourly_microusd'), plan.get('estimated_total_sandbox_cost_microusd'), plan.get('max_cost_microusd')
+    upload_seconds = plan.get('dataset_upload_runtime_seconds')
     if (not isinstance(run, str) or re.fullmatch(r'[a-f0-9]{32}', run) is None or ticket.get('run_id') != run or
             plan.get('provider') != 'kaggle' or plan.get('execution_kind') != 'owner_selected_python' or
             plan.get('paid_fallback_allowed') is not False or type(plan.get('provider_max_cost_microusd')) is not int or
             plan['provider_max_cost_microusd'] != 0 or type(seconds) is not int or not 30 <= seconds <= 600 or
             type(limit) is not int or not 1 <= limit <= 4 * 1024**3 + 64 * 1024**2 or
             type(rate) is not int or not 1 <= rate <= 1_000_000_000 or type(total) is not int or
-            total != (rate * (720 + seconds) + 3239) // 3240 or type(budget) is not int or
+            type(upload_seconds) is not int or upload_seconds not in (60, 300) or
+            total != (rate * (660 + upload_seconds + seconds) + 3239) // 3240 or type(budget) is not int or
             not total <= budget <= 1_000_000 or type(plan.get('staging_max_cost_microusd')) is not int or
             plan['staging_max_cost_microusd'] != budget or
-            plan.get('staging_runtime_seconds') != 600 or plan.get('dataset_upload_runtime_seconds') != 60 or
+            plan.get('staging_runtime_seconds') != 600 or
             plan.get('kernel_push_runtime_seconds') != 60 or not isinstance(plan.get('kaggle_owner'),str) or
             re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,49}',plan['kaggle_owner']) is None or
             ticket.get('dataset_id') != f"{plan.get('kaggle_owner')}/gc-source-{run}" or
@@ -171,12 +173,15 @@ def create_owner_kaggle_upload_sandbox(plan, ticket, *, app, image, source_volum
     The worker is not live verified: keep admission closed.
     """
     limit = plan.get('dataset_source_wheel_bytes_limit', 64 * 1024**2) if isinstance(plan, dict) else None
+    upload_seconds = plan.get('dataset_upload_runtime_seconds') if isinstance(plan, dict) else None
     if (type(limit) is not int or not 1 <= limit <= 4 * 1024**3 + 64 * 1024**2 or
             not isinstance(plan, dict) or not isinstance(ticket, dict) or
             not isinstance(plan.get('run_id'), str) or re.fullmatch(r'[a-f0-9]{32}', plan['run_id']) is None or
             ticket.get('run_id') != plan['run_id'] or plan.get('provider') != 'kaggle' or
             plan.get('execution_kind') != 'owner_selected_python' or
-            type(plan.get('dataset_upload_runtime_seconds')) is not int or plan['dataset_upload_runtime_seconds'] != 60 or
+            type(upload_seconds) is not int or upload_seconds not in (60, 300) or
+            upload_seconds == 300 and (type(plan.get('dataset_verification_runtime_seconds')) is not int or
+                not 30 <= plan['dataset_verification_runtime_seconds'] <= 600) or
             plan.get('paid_fallback_allowed') is not False or type(plan.get('provider_max_cost_microusd')) is not int or
             plan['provider_max_cost_microusd'] != 0 or
             any(not isinstance(ticket.get(key), str) or re.fullmatch(r'[a-f0-9]{64}', ticket[key]) is None
@@ -187,12 +192,13 @@ def create_owner_kaggle_upload_sandbox(plan, ticket, *, app, image, source_volum
         app=app, image=image, name=f'owner-kaggle-upload-{run}', runtime='gvisor',
         tags={'gpu-control-run': run, 'gpu-control-operation': 'kaggle_dataset_create',
               'gpu-control-binding': ticket['binding_sha256']},
-        cpu=(1, 1), memory=(1024, 1024), timeout=60,
+        cpu=(1, 1), memory=(1024, 1024), timeout=upload_seconds,
         outbound_domain_allowlist=['api.kaggle.com', 'storage.googleapis.com'],
         volumes={'/dataset': source_volume.with_mount_options(sub_path=f'/{run}-kaggle/dataset', read_only=True)},
         secrets=[kaggle_secret], env={'GPU_CONTROL_RUN_ID': run,
             'GPU_CONTROL_KAGGLE_ACCOUNT': plan['kaggle_owner'],
             'GPU_CONTROL_DATASET_MAX_BYTES': str(limit),
+            'GPU_CONTROL_UPLOAD_RUNTIME_SECONDS': str(upload_seconds),
             'GPU_CONTROL_SOURCE_SHA256': ticket['source_sha256'],
             'GPU_CONTROL_WHEELHOUSE_SHA256': ticket['wheelhouse_sha256']})
 

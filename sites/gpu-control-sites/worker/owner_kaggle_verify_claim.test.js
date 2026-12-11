@@ -144,6 +144,18 @@ test('only one caller can begin a claimed verification, and retries cannot start
   } finally { f.sqlite.close(); }
 });
 
+test('verification fence accepts longer upload only when included in its cost', async () => {
+  const f=fixture();
+  try {
+    const longer={...f.plan,dataset_upload_runtime_seconds:300,estimated_total_sandbox_cost_microusd:39};
+    f.sqlite.prepare('UPDATE training_plans SET plan_json=?').run(JSON.stringify({...longer,estimated_total_sandbox_cost_microusd:32}));
+    assert.equal(await claimKaggleDatasetVerification(f.db,f.identity),null);
+    f.sqlite.prepare('UPDATE training_plans SET plan_json=?').run(JSON.stringify(longer));
+    assert.equal((await claimKaggleDatasetVerification(f.db,f.identity)).created,true);
+    assert.equal((await beginKaggleDatasetVerification(f.db,f.identity)).state,'sending');
+  } finally { f.sqlite.close(); }
+});
+
 test('begin rechecks cancellation, sender stop, monthly budget, receipt and free policy', async () => {
   for (const mutation of [
     'UPDATE training_plans SET cancel_requested_at=100',

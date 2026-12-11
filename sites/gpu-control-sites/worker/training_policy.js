@@ -26,10 +26,12 @@ export function ownerKaggleDatasetLimit() {
 export const OWNER_KAGGLE_STAGE_SECONDS = 600;
 export const OWNER_KAGGLE_UPLOAD_SECONDS = 60;
 export const OWNER_KAGGLE_KERNEL_PUSH_SECONDS = 60;
-export function ownerKaggleSandboxEstimates(hourlyMicrousd, verificationSeconds = 0) {
+export function ownerKaggleSandboxEstimates(hourlyMicrousd, verificationSeconds = 0, uploadSeconds = OWNER_KAGGLE_UPLOAD_SECONDS) {
   if (!Number.isSafeInteger(hourlyMicrousd) || hourlyMicrousd < 1 || hourlyMicrousd > 1_000_000_000 ||
       !Number.isSafeInteger(verificationSeconds) || verificationSeconds !== 0 &&
-        (verificationSeconds < 30 || verificationSeconds > 600)) return null;
+        (verificationSeconds < 30 || verificationSeconds > 600) ||
+      !Number.isSafeInteger(uploadSeconds) || ![60,300].includes(uploadSeconds) ||
+      uploadSeconds === 300 && verificationSeconds === 0) return null;
   return { staging: Math.ceil(hourlyMicrousd * OWNER_KAGGLE_STAGE_SECONDS / 3240),
-    total: Math.ceil(hourlyMicrousd * (OWNER_KAGGLE_STAGE_SECONDS + OWNER_KAGGLE_UPLOAD_SECONDS + OWNER_KAGGLE_KERNEL_PUSH_SECONDS + verificationSeconds) / 3240) };
+    total: Math.ceil(hourlyMicrousd * (OWNER_KAGGLE_STAGE_SECONDS + uploadSeconds + OWNER_KAGGLE_KERNEL_PUSH_SECONDS + verificationSeconds) / 3240) };
 }

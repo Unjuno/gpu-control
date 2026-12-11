@@ -351,6 +351,16 @@ def test_upload_sandbox_uses_fixed_budget_read_only_input_and_only_dedicated_sec
         app='app', image='fixed-image', source_volume=Volume(),
         create=lambda *args, **kwargs: calls.append((args, kwargs)), kaggle_secret='dedicated-secret')
     assert calls[-1][1]['env']['GPU_CONTROL_DATASET_MAX_BYTES'] == str(1024**3)
+    long_plan={**plan, 'dataset_source_wheel_bytes_limit':1024**3,
+        'dataset_upload_runtime_seconds':300,'dataset_verification_runtime_seconds':300}
+    create_owner_kaggle_upload_sandbox(long_plan, ticket, app='app', image='fixed-image', source_volume=Volume(),
+        create=lambda *args, **kwargs: calls.append((args, kwargs)), kaggle_secret='dedicated-secret')
+    assert calls[-1][1]['timeout'] == 300
+    assert calls[-1][1]['env']['GPU_CONTROL_UPLOAD_RUNTIME_SECONDS'] == '300'
+    with pytest.raises(ValueError):
+        create_owner_kaggle_upload_sandbox({**plan, 'dataset_upload_runtime_seconds':300}, ticket,
+            app='app', image='fixed-image', source_volume=Volume(), create=lambda *a, **kw: pytest.fail('must not create'),
+            kaggle_secret='dedicated-secret')
     with pytest.raises(ValueError):
         create_owner_kaggle_upload_sandbox({**plan, 'dataset_source_wheel_bytes_limit': True}, ticket,
             app='app', image='fixed-image', source_volume=Volume(), create=lambda *a, **kw: pytest.fail('must not create'),

@@ -32,7 +32,7 @@ def _safe_api_url(url):
 
 
 def submit_once(*, owner, run_id, source_sha256, wheelhouse_sha256, dataset_root, token,
-                client_factory=None, session_factory=None, deadline=None, max_dataset_bytes=None):
+                client_factory=None, session_factory=None, deadline=None, max_dataset_bytes=None, runtime_seconds=60):
     """Upload verified staged bytes once; any exception means unknown outcome."""
     import requests
     from kagglesdk.blobs.types.blob_api_service import ApiBlobType, ApiStartBlobUploadRequest
@@ -44,13 +44,15 @@ def submit_once(*, owner, run_id, source_sha256, wheelhouse_sha256, dataset_root
         max_dataset_bytes = OWNER_KAGGLE_RECOVERY_MAX_BYTES
     if (type(max_dataset_bytes) is not int or not 1 <= max_dataset_bytes <= 4 * 1024**3 + 64 * 1024**2):
         raise ValueError('invalid_dataset_limit')
+    if type(runtime_seconds) is not int or runtime_seconds not in (60, 300):
+        raise ValueError('invalid_upload_runtime')
     if (not isinstance(token, str) or not 1 <= len(token) <= 8192 or token != token.strip() or
             any(ch.isspace() for ch in token)):
         raise ValueError('invalid_upload_credentials')
-    deadline = time.monotonic() + 50 if deadline is None else deadline
+    deadline = time.monotonic() + runtime_seconds - 10 if deadline is None else deadline
     def remaining():
         seconds = deadline - time.monotonic()
-        if not 0 < seconds <= 50:
+        if not 0 < seconds <= runtime_seconds - 10:
             raise TimeoutError('upload_timeout')
         return max(0.1, min(10, seconds))
     remaining()
@@ -132,7 +134,8 @@ def main():
             submit_once(owner=os.environ.get('GPU_CONTROL_KAGGLE_ACCOUNT'), run_id=os.environ.get('GPU_CONTROL_RUN_ID'),
                 source_sha256=os.environ.get('GPU_CONTROL_SOURCE_SHA256'), wheelhouse_sha256=os.environ.get('GPU_CONTROL_WHEELHOUSE_SHA256'),
                 dataset_root='/dataset', token=os.environ.get('KAGGLE_API_TOKEN'),
-                max_dataset_bytes=int(os.environ.get('GPU_CONTROL_DATASET_MAX_BYTES', str(OWNER_KAGGLE_RECOVERY_MAX_BYTES))))
+                max_dataset_bytes=int(os.environ.get('GPU_CONTROL_DATASET_MAX_BYTES', str(OWNER_KAGGLE_RECOVERY_MAX_BYTES))),
+                runtime_seconds=int(os.environ.get('GPU_CONTROL_UPLOAD_RUNTIME_SECONDS', '60')))
     except BaseException:
         pass
     print(json.dumps({'state': 'uncertain'}, separators=(',', ':')))

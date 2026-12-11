@@ -111,13 +111,13 @@ function verificationEligibilitySql() {
       AND json_type(p.plan_json,'$.staging_runtime_seconds')='integer'
       AND json_extract(p.plan_json,'$.staging_runtime_seconds')=600
       AND json_type(p.plan_json,'$.dataset_upload_runtime_seconds')='integer'
-      AND json_extract(p.plan_json,'$.dataset_upload_runtime_seconds')=60
+      AND json_extract(p.plan_json,'$.dataset_upload_runtime_seconds') IN (60,300)
       AND json_type(p.plan_json,'$.kernel_push_runtime_seconds')='integer'
       AND json_extract(p.plan_json,'$.kernel_push_runtime_seconds')=60
       AND json_type(p.plan_json,'$.estimated_total_sandbox_cost_microusd')='integer'
       AND json_extract(p.plan_json,'$.estimated_total_sandbox_cost_microusd')=
         (json_extract(p.plan_json,'$.staging_hourly_microusd') *
-         (720 + json_extract(p.plan_json,'$.dataset_verification_runtime_seconds')) + 3239) / 3240
+         (660 + json_extract(p.plan_json,'$.dataset_upload_runtime_seconds') + json_extract(p.plan_json,'$.dataset_verification_runtime_seconds')) + 3239) / 3240
       AND json_type(p.plan_json,'$.max_cost_microusd')='integer'
       AND json_extract(p.plan_json,'$.max_cost_microusd') BETWEEN 1 AND 1000000
       AND json_type(p.plan_json,'$.staging_max_cost_microusd')='integer'
