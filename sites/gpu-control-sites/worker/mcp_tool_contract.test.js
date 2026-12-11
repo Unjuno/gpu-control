@@ -36,8 +36,9 @@ test("advertises the bounded registered inference contract", async () => {
   assert.deepEqual(trainingRegister.inputSchema.required, ["repository"]);
   assert.match(trainingRegister.description, /covered by that owner's read-only GitHub App installation/);
   assert.match(trainingRegister.description, /All repositories installation covers current and future repositories/);
-  assert.match(trainingRegister.description, /resolves and pins the current default-branch commit/);
-  assert.match(trainingRegister.description, /supplied commit is verified against GitHub/);
+  assert.match(trainingRegister.description, /current default-branch commit is pinned/);
+  assert.match(trainingRegister.description, /explicit branch to resolve and pin its current commit/);
+  assert.match(trainingRegister.inputSchema.properties.branch.description, /immutable commit/);
   assert.match(trainingRegister.description, /For a run request, continue directly to training_prepare/);
   assert.match(trainingRegister.description, /do not repeat these checks before prepare/);
   assert.match(trainingRegister.description, /Never ask the user to create or remember the internal ID/);

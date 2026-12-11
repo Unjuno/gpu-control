@@ -235,6 +235,10 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       if (parsed.pathname === "/repos/sample-owner/sample-model/commits") return new Response(JSON.stringify([
         { sha: "d".repeat(40) },
       ]), { status: 200 });
+      if (parsed.pathname === '/repos/sample-owner/sample-model/branches/feat%2Fexperiment') {
+        assert.equal(options.headers.authorization,'Bearer single-repo-token');
+        return new Response(JSON.stringify({name:'feat/experiment',commit:{sha:'e'.repeat(40)}}),{status:200});
+      }
       if (parsed.pathname === "/repos/sample-owner/sample-model/contents/.gpu-control/experiment.json") {
         const manifest = Buffer.from(JSON.stringify({ schema_version: 1, task: "train",
           entrypoint: "src/train.py", python_version: "3.12", dependencies_lock: "requirements.lock",
@@ -264,6 +268,13 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
         entry.options.headers.authorization === "Bearer single-repo-token"));
       assert.ok(requests.some((entry) => entry.url.pathname === "/installation/repositories" &&
         entry.options.headers.authorization === "Bearer listing-token"));
+      const selectedBranch=await call('selected-owner','training_register',
+        {repository:'Sample-Owner/Sample-Model',branch:'feat/experiment'});
+      assert.equal(selectedBranch.machine_state.source_branch,'feat/experiment');
+      assert.equal(selectedBranch.machine_state.commit,'e'.repeat(40));
+      assert.equal((await getOwnedTrainingSource(env.DB,'selected-owner',selectedBranch.machine_state.registration_id)).commit,'e'.repeat(40));
+      assert.equal((await call('selected-owner','training_register',
+        {repository:'Sample-Owner/Sample-Model',branch:'feat/experiment',commit:'e'.repeat(40)})).error,'INVALID_ARGUMENTS');
       const kaggleCandidate = await call("selected-owner", "training_prepare", {
         registration_id: selectedRepo.machine_state.registration_id, provider: "kaggle", runtime_seconds: 60, max_cost_microusd: 0 });
       assert.equal(kaggleCandidate.blocking_reason, "OWNER_SELECTED_PROVIDER_NOT_READY");

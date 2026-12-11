@@ -51,7 +51,7 @@ async function readGithubJson(response) {
   }
 }
 
-function validGithubBranch(branch) {
+export function validGithubBranch(branch) {
   return typeof branch === "string" && branch.length <= 255 &&
     /^[A-Za-z0-9._/-]+$/.test(branch) && !branch.startsWith("/") &&
     !branch.endsWith("/") && !branch.endsWith(".") && !branch.includes("..") &&
@@ -62,8 +62,9 @@ function validGithubBranch(branch) {
 // Resolve a public repository anonymously or a private repository only with
 // the exact-repository installation token minted by the owner's GitHub App.
 // The ChatGPT GitHub connector's OAuth token is not available to this Worker.
-export async function resolvePublicDefaultBranchCommit(repository, fetchImpl = fetch, installationToken = null) {
+export async function resolvePublicDefaultBranchCommit(repository, fetchImpl = fetch, installationToken = null, selectedBranch = null) {
   const slug = parseTrainingRepository(repository);
+  if (selectedBranch !== null && !validGithubBranch(selectedBranch)) throw new Error('TRAINING_SOURCE_INVALID');
   const headers = { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites", "x-github-api-version": "2022-11-28",
     ...(installationToken ? { authorization: `Bearer ${installationToken}` } : {}) };
   const request = async (url) => {
@@ -82,6 +83,13 @@ export async function resolvePublicDefaultBranchCommit(repository, fetchImpl = f
     throw new Error(metadata?.archived === true ? "TRAINING_GITHUB_REPOSITORY_ARCHIVED"
       : metadata?.private === true ? "TRAINING_GITHUB_PRIVATE_REQUIRES_APP"
         : "TRAINING_GITHUB_RESPONSE_INVALID");
+  }
+  if (selectedBranch !== null) {
+    const branch = await request(`https://api.github.com/repos/${slug}/branches/${encodeURIComponent(selectedBranch)}`);
+    if (branch?.name !== selectedBranch || typeof branch?.commit?.sha !== 'string' ||
+        !/^[a-f0-9]{40}$/.test(branch.commit.sha)) throw new Error('TRAINING_GITHUB_DEFAULT_COMMIT_UNAVAILABLE');
+    return {repository:slug,commit:branch.commit.sha,default_branch:metadata.default_branch,
+      selected_branch:selectedBranch,visibility:metadata.private ? 'private' : 'public'};
   }
   const commitsUrl = new URL(`https://api.github.com/repos/${slug}/commits`);
   commitsUrl.searchParams.set("sha", metadata.default_branch);

@@ -41,6 +41,28 @@ test("resolves only a public repository default branch to a pinned immutable com
   }
 });
 
+test('resolves only the requested exact branch using the scoped repository token', async () => {
+  const calls=[];
+  const fetchImpl=async (url,options)=>{
+    calls.push({url:String(url),options});
+    return new Response(JSON.stringify(calls.length===1
+      ? {private:true,archived:false,default_branch:'main'}
+      : {name:'feat/trainable-map44m',commit:{sha:'a'.repeat(40)}}));
+  };
+  const selected=await resolvePublicDefaultBranchCommit('Owner/Project',fetchImpl,'scoped-token','feat/trainable-map44m');
+  assert.equal(selected.commit,'a'.repeat(40));
+  assert.equal(selected.selected_branch,'feat/trainable-map44m');
+  assert.equal(calls[1].url,'https://api.github.com/repos/owner/project/branches/feat%2Ftrainable-map44m');
+  assert.ok(calls.every(call=>call.options.redirect==='manual' && call.options.headers.authorization==='Bearer scoped-token'));
+  assert.ok(!JSON.stringify(selected).includes('scoped-token'));
+  await assert.rejects(resolvePublicDefaultBranchCommit('owner/project',async()=>assert.fail('invalid branch must not fetch'),
+    null,'../../bad'),{message:'TRAINING_SOURCE_INVALID'});
+  let count=0;
+  await assert.rejects(resolvePublicDefaultBranchCommit('owner/project',async()=>new Response(JSON.stringify(++count===1
+    ? {private:false,default_branch:'main'} : {name:'other',commit:{sha:'a'.repeat(40)}})),null,'feature'),
+    {message:'TRAINING_GITHUB_DEFAULT_COMMIT_UNAVAILABLE'});
+});
+
 test("verifies an explicitly selected custom commit with the exact-repository GitHub token", async () => {
   const token = "installation-token-never-return-this";
   const requested = [];

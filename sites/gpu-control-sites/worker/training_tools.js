@@ -575,6 +575,13 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
   if (name === "training_register") {
     const repository = parseTrainingRepository(args.repository);
     const configuredMapSha = mapTrainingConfiguration(env).source_sha;
+    if (args.branch !== undefined) {
+      const token = await getSourceToken(repository);
+      const selected = await resolvePublicDefaultBranchCommit(repository, fetch, token, args.branch);
+      const result = await registerTrainingSource(env.DB, owner, {...args,commit:selected.commit},
+        {executionKind:'owner_selected_python'});
+      return {...result, machine_state:{...result.machine_state,source_branch:args.branch}};
+    }
     const isMap = repository === MAP_TRAINING_REPOSITORY &&
       /^[0-9a-f]{40}$/.test(configuredMapSha || "") && args.commit === configuredMapSha;
     let installationToken = null;
