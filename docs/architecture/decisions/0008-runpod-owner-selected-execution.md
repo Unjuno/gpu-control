@@ -68,8 +68,18 @@ maximum across initialization, execution, idle and all retry attempts.
 
 ## Consequences
 
-- The next RunPod work is an offline adapter and threat-model contract, not a
-  toggle on the existing fixed canary.
+- The fixed canary must not be toggled into an owner-code worker. The separate
+  `workloads/runpod-owner/isolated_runner.py` primitive constructs a fail-closed
+  Bubblewrap namespace for staged code, restricts access to one GPU device,
+  strips the ambient environment, and stops the local process group on exit,
+  cancellation, or timeout. It does not create a RunPod job or prove that the
+  provider permits the necessary namespaces, that the GPU is usable inside
+  them, or that provider resources were released. Its admission remains closed.
+- The RunPod Python SDK documents a startup `refresh_worker` option that asks
+  for worker replacement after a job returns or is stopped. Any future worker
+  must set it at startup, constrain concurrent execution, and independently
+  observe provider termination; the SDK option is not by itself proof of
+  cleanup, isolation, retry behavior, or an upper bound on billing.
 - Any endpoint behavior that cannot enforce the required isolation or bounded
   billing is a capability blocker. Preserve the conversational journey and
   route only to a provider whose complete capability is currently supported;
@@ -88,6 +98,8 @@ maximum across initialization, execution, idle and all retry attempts.
 - [RunPod request handling](https://docs.runpod.io/serverless/endpoints/send-requests)
   documents request policy, result retention, `/retry`, and duplicate-job risk
   when resubmitting after a timeout or server error.
+- [RunPod Python worker lifecycle](https://github.com/runpod/runpod-python/blob/main/docs/serverless/worker.md)
+  describes `refresh_worker`, stopped jobs, and subprocess cleanup requirements.
 - Repository evidence: `sites/gpu-control-sites/worker/runpod_provider.js`,
   `worker/runpod_plan.js` (models 725 seconds from documented defaults while
   exposing that endpoint overrides/retries are outside a hard cap),

@@ -1,0 +1,196 @@
+"""Run staged owner code in a fail-closed Linux bubblewrap sandbox.
+
+This module is an execution primitive, not an admission or provider adapter.
+The caller must authenticate the owner, verify the immutable source/lock,
+prepare private per-run directories and bind a current budgeted plan before
+calling it. It must also arrange one-job worker replacement and persist outputs.
+Never pass a provider credential or a GitHub credential to this process.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import re
+import signal
+import stat
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+_BWRAP = "/usr/bin/bwrap"
+_PYTHON = "/usr/bin/python3"
+_UID = 10001
+_GPU_DEVICE_NAMES = ("nvidiactl", "nvidia-uvm", "nvidia-uvm-tools", "nvidia0")
+_PATH_PART = re.compile(r"[A-Za-z0-9_.-]+\Z")
+
+
+def _entrypoint(value: str) -> str:
+    if (not isinstance(value, str) or not value.endswith(".py") or len(value) > 240 or
+            value.startswith("/") or any(part in ("", ".", "..") or not _PATH_PART.fullmatch(part)
+                                          for part in value.split("/"))):
+        raise ValueError("invalid_entrypoint")
+    return value
+
+
+def _arguments(values: list[str]) -> list[str]:
+    if (not isinstance(values, list) or len(values) > 16 or
+            any(not isinstance(value, str) or not value or len(value.encode("utf-8")) > 256 or
+                any(ord(char) < 32 or ord(char) == 127 for char in value) for value in values)):
+        raise ValueError("invalid_arguments")
+    return values
+
+
+def _private_directory(value: str | os.PathLike) -> Path:
+    path = Path(value)
+    if not path.is_absolute() or path.is_symlink() or not path.is_dir():
+        raise ValueError("invalid_workload_directory")
+    resolved = path.resolve(strict=True)
+    if resolved != path:
+        raise ValueError("invalid_workload_directory")
+    return resolved
+
+
+def build_sandbox_command(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
+                          entrypoint: str, arguments: list[str]) -> list[str]:
+    """Build a fixed, credential-free launcher; never accept a shell or image.
+
+    All isolation flags are mandatory: if user, PID, IPC or network namespaces
+    are unavailable, bubblewrap must fail instead of running owner code.
+    The caller creates source/output directories privately; source must not be
+    writable by the workload before or during command construction.
+    """
+    source, output = _private_directory(source_dir), _private_directory(output_dir)
+    if source == output or source.is_relative_to(output) or output.is_relative_to(source):
+        raise ValueError("invalid_workload_directory")
+    name, args = _entrypoint(entrypoint), _arguments(arguments)
+    script = source.joinpath(*name.split("/"))
+    try:
+        resolved_script = script.resolve(strict=True)
+        if (not resolved_script.is_relative_to(source) or resolved_script != script or
+                not stat.S_ISREG(script.lstat().st_mode)):
+            raise ValueError("invalid_entrypoint")
+    except OSError as exc:
+        raise ValueError("invalid_entrypoint") from exc
+
+    command = [_BWRAP, "--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
+               "--uid", str(_UID), "--gid", str(_UID), "--clearenv",
+               "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
+               "--setenv", "HOME", "/tmp", "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
+               "--setenv", "PYTHONUNBUFFERED", "1", "--setenv", "GPU_CONTROL_CHECKPOINT_DIR", "/output",
+               "--setenv", "CUDA_VISIBLE_DEVICES", "0",
+               "--ro-bind", "/usr", "/usr", "--ro-bind-try", "/bin", "/bin",
+               "--ro-bind-try", "/lib", "/lib", "--ro-bind-try", "/lib64", "/lib64",
+               "--dir", "/etc", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
+               "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
+               "--ro-bind", str(source), "/workspace", "--bind", str(output), "/output"]
+    devices = []
+    for device in _GPU_DEVICE_NAMES:
+        path = Path("/dev") / device
+        try:
+            if stat.S_ISCHR(path.lstat().st_mode):
+                devices.append(path)
+        except FileNotFoundError:
+            continue
+    if not {"nvidia0", "nvidiactl"}.issubset({item.name for item in devices}):
+        raise ValueError("gpu_devices_unavailable")
+    for path in devices:
+        command.extend(("--dev-bind", str(path), str(path)))
+    # Preserve ordinary imports from the selected repository. Environment
+    # isolation is enforced by --clearenv; -s excludes user site packages.
+    command.extend(("--chdir", "/workspace", "--", _PYTHON, "-s", f"/workspace/{name}", *args))
+    return command
+
+
+def run_isolated(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
+                 entrypoint: str, arguments: list[str], runtime_seconds: int, *,
+                 cancelled=lambda: False, output_limit: int = 65536, poll_interval: float = 0.05) -> dict:
+    """Run the fixed sandbox and kill its complete namespace on exit.
+
+    waitid(WNOWAIT) keeps the group leader unreaped until killpg has finished,
+    avoiding a PID reuse race when descendants outlive the leader. The enclosing
+    bubblewrap PID namespace is also destroyed when its supervisor is killed.
+    Provider job termination is a separate observation and is not asserted here.
+    """
+    if (type(runtime_seconds) is not int or not 1 <= runtime_seconds <= 3000 or
+            type(output_limit) is not int or not 1 <= output_limit <= 1024 * 1024 or
+            not callable(cancelled) or not 0 < poll_interval <= 1):
+        raise ValueError("invalid_runtime")
+    if os.name != "posix" or not all(hasattr(os, item) for item in ("waitid", "P_PID", "WEXITED", "WNOHANG", "WNOWAIT")):
+        raise RuntimeError("safe_process_observation_unavailable")
+    command = build_sandbox_command(source_dir, output_dir, entrypoint, arguments)
+    # No environment variable from the RunPod worker is inherited, even by
+    # bubblewrap itself. The sandbox applies its own fixed --clearenv list.
+    environment = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
+    process = subprocess.Popen(command, cwd="/", env=environment, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+    data = bytearray()
+
+    def drain():
+        while chunk := process.stdout.read(8192):
+            remaining = output_limit + 1 - len(data)
+            if remaining > 0:
+                data.extend(chunk[:remaining])
+
+    reader = threading.Thread(target=drain, daemon=True)
+    reader.start()
+    deadline, reason, killed = time.monotonic() + runtime_seconds, None, False
+    try:
+        while True:
+            observed = os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+            if observed is not None:
+                break
+            if cancelled():
+                reason = "cancelled"
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                reason = "timeout"
+                break
+            time.sleep(min(poll_interval, remaining))
+    finally:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+            killed = True
+        except ProcessLookupError:
+            killed = True
+        except OSError:
+            # A direct kill may stop the leader but is not proof that every
+            # descendant is gone; retain cleanup_unknown even if it succeeds.
+            try:
+                process.kill()
+            except OSError:
+                pass
+        finally:
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                killed = False
+    reader.join(timeout=1)
+    if not killed or reader.is_alive():
+        return {"state": "cleanup_unknown", "gpu_used": None}
+    return {"state": reason or ("succeeded" if process.returncode == 0 else "failed"),
+            "exit_code": process.returncode,
+            "output": bytes(data[:output_limit]).decode("utf-8", errors="ignore"),
+            "output_truncated": len(data) > output_limit,
+            "gpu_used": None}
+
+
+async def run_isolated_cancellable(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
+                                   entrypoint: str, arguments: list[str], runtime_seconds: int, **kwargs) -> dict:
+    """Stop the isolated process group before propagating provider cancellation."""
+    stopped = threading.Event()
+    task = asyncio.create_task(asyncio.to_thread(run_isolated, source_dir, output_dir, entrypoint, arguments,
+                                                  runtime_seconds, cancelled=stopped.is_set, **kwargs))
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        stopped.set()
+        try:
+            await asyncio.wait_for(asyncio.shield(task), timeout=7)
+        except Exception:
+            # The provider must replace the entire one-job worker. Never claim
+            # resource cleanup from an unobserved local process exit.
+            pass
+        raise
