@@ -73,7 +73,8 @@ async function fixture({ task = 'train' } = {}) {
   globalThis.fetch=async (url)=>{ const path=new URL(url).pathname.endsWith('requirements.lock')?'requirements.lock':'.gpu-control/experiment.json';
     const bytes=path==='requirements.lock'?lockBytes:manifestBytes;
     return new Response(JSON.stringify({type:'file',path,size:bytes.length,encoding:'base64',content:bytes.toString('base64')})); };
-  const readiness={admission_enabled:true,free_quota_available:true,account:'example',account_authorized:true,stage_image_digest:stageImage,control_plane_sha:control};
+  const readiness={admission_enabled:true,free_quota_available:true,account:'example',account_authorized:false,
+    personal_namespace_verified:true,personal_scopes_verified:true,stage_image_digest:stageImage,control_plane_sha:control};
   return {sql,db,env,owner,runId,fingerprint,plan,readiness,close(){globalThis.fetch=oldFetch;sql.close();}};
 }
 const args=(f)=>({run_id:f.runId,plan_fingerprint:f.fingerprint,approved_plan:f.plan});
@@ -255,11 +256,11 @@ test('invalid repository token is rejected before reservation or adapter calls',
   } finally {f.close();}
 });
 
-test('user GPU quota does not prove organization access or stage image identity', async()=>{
-  for(const field of ['account_authorized','stage_image_digest']) {
+test('user GPU quota does not substitute for exact personal identity, scopes, or stage image', async()=>{
+  for(const field of ['personal_namespace_verified','personal_scopes_verified','stage_image_digest']) {
     const f=await fixture(), sent=[];
     try {
-      const readiness={...f.readiness,[field]:field==='account_authorized'?false:null};
+      const readiness={...f.readiness,[field]:field==='stage_image_digest'?null:false,account_authorized:true};
       const result=await submitTrainingPlan(f.env,f.owner,args(f),async (_env,_owner,tool)=>{
         sent.push(tool);return {machine_state:{owner_kaggle_stage:readiness}};
       },()=>true,async()=>null);

@@ -79,8 +79,14 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
     'KaggleのGPU利用枠が指定時間に足りません。実験は開始していません。');
   if (readiness?.quota_state === 'unknown') return blocked(runId, 'KAGGLE_GPU_QUOTA_UNAVAILABLE',
     'KaggleのGPU利用枠を確認できません。実験は開始していません。');
+  // An active token for the exact personal account and explicit wildcard
+  // scopes is evidence that this is the owner's intended namespace. It is
+  // not a guarantee that Kaggle will permit a particular future write: the
+  // provider remains authoritative and a rejected/ambiguous write is never
+  // reported as successful or retried automatically.
   if (readiness?.admission_enabled !== true || readiness?.free_quota_available !== true ||
-      readiness?.account !== plan.kaggle_owner || readiness?.account_authorized !== true ||
+      readiness?.account !== plan.kaggle_owner || readiness?.personal_namespace_verified !== true ||
+      readiness?.personal_scopes_verified !== true ||
       readiness?.stage_image_digest !== stageImage ||
       readiness?.control_plane_sha !== controlPlaneSha) {
     return blocked(runId, 'OWNER_KAGGLE_READINESS_UNAVAILABLE', 'Kaggle無料枠または準備環境を現在確認できません。');
