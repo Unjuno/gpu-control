@@ -140,6 +140,7 @@ def _download_locked_wheels(lock_path, destination, *, python_version, timeout, 
     try:
         total = 0
         wheel_hashes = []
+        selected = []
         deadline = time.monotonic() + timeout
         py = tuple(int(part) for part in python_version.split("."))
         platforms = list(platform_tags())
@@ -199,6 +200,12 @@ def _download_locked_wheels(lock_path, destination, *, python_version, timeout, 
                     raise ValueError("training_wheelhouse_too_large")
                 raise ValueError("training_locked_wheel_unavailable")
             _, filename, url, size, expected_digest = min(candidates)
+            # Resolve every locked wheel and reserve its declared size before
+            # downloading any bytes. Otherwise a late large package can waste
+            # an entire source-staging allocation and partial wheel downloads.
+            selected.append((filename, url, size, expected_digest))
+            total += size
+        for filename, url, size, expected_digest in selected:
             digest = hashlib.sha256()
             written = 0
             path = destination / filename
@@ -206,17 +213,16 @@ def _download_locked_wheels(lock_path, destination, *, python_version, timeout, 
                 with path.open("xb") as stream:
                     while True:
                         remaining_time()
-                        chunk = response.read(min(1024 * 1024, remaining - written + 1))
+                        chunk = response.read(min(1024 * 1024, size - written + 1))
                         if not chunk:
                             break
                         written += len(chunk)
-                        if written > remaining or written > size:
+                        if written > size:
                             raise ValueError("training_wheelhouse_too_large")
                         stream.write(chunk)
                         digest.update(chunk)
             if written != size or digest.hexdigest() != expected_digest:
                 raise ValueError("training_wheel_hash_mismatch")
-            total += written
             wheel_hashes.append(expected_digest)
         return {"packages": len(expected), "bytes": total,
                 "sha256": hashlib.sha256("\n".join(sorted(wheel_hashes)).encode("ascii")).hexdigest()}

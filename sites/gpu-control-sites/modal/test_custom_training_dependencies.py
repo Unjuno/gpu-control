@@ -63,6 +63,32 @@ def test_caller_limit_rejects_large_wheel_before_fetching_its_bytes(tmp_path):
     assert not destination.exists()
 
 
+def test_later_package_exceeds_combined_limit_before_any_wheel_download(tmp_path):
+    first, later = b'first', b'large package'
+    lock = tmp_path / 'requirements.lock'
+    lock_for(lock, {'first': first, 'later': later})
+    wheels = [wheel('first', first), wheel('later', later)]
+    calls = []
+    with pytest.raises(ValueError, match='training_wheelhouse_too_large'):
+        deps.download_locked_wheels(lock, tmp_path / 'wheels', python_version='3.12',
+            max_total_bytes=len(first) + len(later) - 1,
+            open_url=fake_opener(wheels, {wheels[0]['filename']: first, wheels[1]['filename']: later}, calls))
+    assert [urlsplit(url).hostname for url in calls] == ['pypi.org', 'pypi.org']
+    assert not (tmp_path / 'wheels').exists()
+
+
+def test_all_locked_wheels_are_resolved_before_streaming(tmp_path):
+    first, later = b'first', b'second'
+    lock = tmp_path / 'requirements.lock'
+    lock_for(lock, {'first': first, 'later': later})
+    wheels = [wheel('first', first), wheel('later', later)]
+    calls = []
+    result = deps.download_locked_wheels(lock, tmp_path / 'wheels', python_version='3.12',
+        open_url=fake_opener(wheels, {wheels[0]['filename']: first, wheels[1]['filename']: later}, calls))
+    assert result['packages'] == 2 and result['bytes'] == len(first) + len(later)
+    assert [urlsplit(url).hostname for url in calls] == ['pypi.org', 'pypi.org', 'files.pythonhosted.org', 'files.pythonhosted.org']
+
+
 def test_empty_wheel_lock_requires_explicit_provider_runtime_mode(tmp_path):
     lock = tmp_path / 'requirements.lock'
     lock.write_text('# provider packages only\n')

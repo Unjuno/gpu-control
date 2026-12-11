@@ -25,6 +25,11 @@ lock, and must not duplicate a declared runtime package. If no extra wheels are
 needed, the required lock file can contain only a comment. This option is not
 accepted for Modal or Hugging Face execution. Kaggle admission remains closed
 until the complete route and actual provider runtime are independently tested.
+The staging worker first resolves the exact compatible, hash-locked wheels and
+checks their combined declared size before downloading any wheel. An oversized
+lock therefore fails before wheel transfer, but still incurs any source staging
+and index lookup costs. Provider-managed runtime packages are an explicit
+manifest choice, never an automatic replacement for a pinned dependency.
 
 ## Objective and contract
 
