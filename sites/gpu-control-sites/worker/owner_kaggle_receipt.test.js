@@ -2111,6 +2111,8 @@ test('large-input run recovers one verifier and advances the same dataset before
     assert.equal(conflict.machine_state.phase,'dataset_version_conflict');
     assert.equal(conflict.machine_state.verified_dataset_version,2);
     assert.equal(conflict.machine_state.cleanup_state,'unknown');
+    assert.equal(conflict.machine_state.automatic_retry_recommended,false);
+    assert.deepEqual(conflict.next_allowed_actions,['training_status']);
     assert.equal(conflict.machine_state.state,'uncertain');
     assert.equal(JSON.parse(f.sqlite.prepare('SELECT provider_observation_json FROM training_plans WHERE id=?')
       .get(f.runId).provider_observation_json).state,'uncertain');

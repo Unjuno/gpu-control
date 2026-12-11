@@ -41,6 +41,10 @@ conversation ID and must not contain secrets. Do not ask the user to invent a
 label. Keep the returned run ID internal and use the central `experiment_list`
 or `training_list` to recover the same run later.
 
+For `KAGGLE_DATASET_VERSION_CONFLICT`, retain the existing run and report the
+conflict and unknown cleanup. Do not automatically poll or submit a replacement;
+use `training_status` to inspect that same run when the user asks.
+
 Do not select Google Colab for new GPU Control runs. Use `experiment_list` to
 inspect historical records. Until a read-only compatibility route is deployed,
 do not call status or reconcile on an unfinished Colab run: existing code may

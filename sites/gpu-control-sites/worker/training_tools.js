@@ -382,8 +382,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
               return { ...local, status:'blocked',
                 human_summary:'Datasetの版が想定した1と一致しないため、この経路からGPU実験を投入しません。既存資源とcleanupの状態を確認する必要があります。',
                 machine_state:{...local.machine_state,state:preserveRunning ? 'running' : 'uncertain',phase:'dataset_version_conflict',
-                  verified_dataset_version:verifiedDatasetVersion,cleanup_state:'unknown'},
-                next_allowed_actions:[],blocking_reason:'KAGGLE_DATASET_VERSION_CONFLICT' };
+                  verified_dataset_version:verifiedDatasetVersion,cleanup_state:'unknown',
+                  automatic_retry_recommended:false},
+                next_allowed_actions:['training_status'],blocking_reason:'KAGGLE_DATASET_VERSION_CONFLICT' };
             }
             remote = (dataset.state === 'completed' && Number.isSafeInteger(dataset.provider_version) && dataset.provider_version > 0 || reconciled?.state === 'completed')
               ? { state: local.machine_state.state === 'uncertain' ? 'uncertain' : 'staging', phase: 'dataset_ready' }
