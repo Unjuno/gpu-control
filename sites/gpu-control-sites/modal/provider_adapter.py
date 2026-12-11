@@ -24,6 +24,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from canonical_json import canonical_json_bytes
 from custom_training_tool_args import uses_custom_training_lane
+from owner_kaggle_adapter_readback import bounded_chunk_scratch, validate_kaggle_chunk_request
+from owner_kaggle_readback_runner import readback_owner_kaggle
 from provider_image_manifest import ignore_provider_image_path, provider_source_root
 
 
@@ -36,6 +38,7 @@ TOOLS = re.compile(r"^(?:experiment_(?:capabilities|prepare|submit|status|result
 OWNER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$")
 NONCE = re.compile(r"^[0-9a-f]{32}$")
 RUNPOD_ENDPOINT_ID = "wwlos460xbfw5q"
+KAGGLE_ACCOUNT = "UnjunoOrg"
 
 MODAL_ROOT = provider_source_root(__file__)
 
@@ -153,7 +156,7 @@ def _service():
     hf_read = os.environ.get("HF_SPACE_READ_TOKEN", "")
     settings = ProviderSettings(
         enable_kaggle=bool(kaggle_token), kaggle_api_token=kaggle_token,
-        kaggle_username="UnjunoOrg", kaggle_staging_root="/data/kaggle-stage",
+        kaggle_username=KAGGLE_ACCOUNT, kaggle_staging_root="/data/kaggle-stage",
         kaggle_source_cache_root="/opt/orbitune-cache",
         enable_huggingface_space=bool(hf_read), hf_space_read_token=hf_read,
         hf_artifact_write_token=hf_write,
@@ -789,6 +792,23 @@ def health() -> dict[str, Any]:
             "paid_fallback": False}
 
 
+def _linux_readback_ready():
+    return sys.platform == 'linux' and all(hasattr(os, name) for name in
+        ('waitid', 'P_PID', 'WEXITED', 'WNOHANG', 'WNOWAIT'))
+
+
+def _dispatch_owner_kaggle_chunk(owner, tool, arguments):
+    """Read only a signed, owner-bound Kaggle result in bounded scratch space."""
+    options = validate_kaggle_chunk_request(owner, tool, arguments, account=KAGGLE_ACCOUNT)
+    scratch = bounded_chunk_scratch()
+    if not _linux_readback_ready() or scratch is None:
+        raise RuntimeError('owner_kaggle_scratch_unavailable')
+    result = readback_owner_kaggle(**options, trusted_root=scratch, timeout_seconds=12)
+    if result.get('state') != 'succeeded':
+        raise RuntimeError('owner_kaggle_readback_failed')
+    return result
+
+
 @api.post("/internal/sites/v1/tools/{tool}")
 async def invoke(tool: str, request: Request):
     content_length = request.headers.get("content-length")
@@ -803,31 +823,36 @@ async def invoke(tool: str, request: Request):
         elif verified_tool in {"training_submit", "training_status", "training_cancel", "training_checkpoint", "training_artifact"}:
             if "/root/site-modal" not in sys.path:
                 sys.path.insert(0, "/root/site-modal")
-            custom_run_id = arguments.get("run_id")
-            existing_custom = (submission_store.get(f"custom-training:{custom_run_id}")
-                               if isinstance(custom_run_id, str) else None)
-            if uses_custom_training_lane(verified_tool, arguments, existing_custom):
-                if verified_tool in {"training_checkpoint", "training_artifact"}:
-                    result = await asyncio.to_thread(_dispatch_custom_training, owner, verified_tool, arguments,
-                                                     holder_id=None)
-                else:
-                    # Web request IDs do not support FunctionCall.get recovery.
-                    result = await asyncio.to_thread(_call_custom_training_worker, owner, verified_tool, arguments)
-                proof = result.pop("cancelled_stage_proof", None)
-                if proof is not None:
-                    if (verified_tool != "training_cancel" or not isinstance(proof, dict) or
-                            proof.get("owner") != owner or proof.get("run_id") != arguments.get("run_id") or
-                            proof.get("plan_fingerprint") != arguments.get("plan_fingerprint")):
-                        raise ValueError("invalid_cancelled_stage_proof")
-                    result["cancelled_stage_attestation"] = _sign_cancelled_stage_attestation(proof)
+            approved_plan = arguments.get('approved_plan')
+            if (verified_tool in {'training_checkpoint', 'training_artifact'} and
+                    isinstance(approved_plan, dict) and approved_plan.get('provider') == 'kaggle'):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_chunk, owner, verified_tool, arguments)
             else:
-                if verified_tool == "training_artifact":
-                    raise ValueError("artifact_not_available_for_registered_workload")
-                from map_training_backend import MapTrainingBackend, dispatch_training_tool
-                result = await asyncio.to_thread(
-                    dispatch_training_tool, submission_store, MapTrainingBackend(), owner, verified_tool, arguments,
-                    admission_enabled=os.environ.get("MAP_TRAINING_ADMISSION_ENABLED") == "true",
-                )
+                custom_run_id = arguments.get("run_id")
+                existing_custom = (submission_store.get(f"custom-training:{custom_run_id}")
+                                   if isinstance(custom_run_id, str) else None)
+                if uses_custom_training_lane(verified_tool, arguments, existing_custom):
+                    if verified_tool in {"training_checkpoint", "training_artifact"}:
+                        result = await asyncio.to_thread(_dispatch_custom_training, owner, verified_tool, arguments,
+                                                         holder_id=None)
+                    else:
+                        # Web request IDs do not support FunctionCall.get recovery.
+                        result = await asyncio.to_thread(_call_custom_training_worker, owner, verified_tool, arguments)
+                    proof = result.pop("cancelled_stage_proof", None)
+                    if proof is not None:
+                        if (verified_tool != "training_cancel" or not isinstance(proof, dict) or
+                                proof.get("owner") != owner or proof.get("run_id") != arguments.get("run_id") or
+                                proof.get("plan_fingerprint") != arguments.get("plan_fingerprint")):
+                            raise ValueError("invalid_cancelled_stage_proof")
+                        result["cancelled_stage_attestation"] = _sign_cancelled_stage_attestation(proof)
+                else:
+                    if verified_tool == "training_artifact":
+                        raise ValueError("artifact_not_available_for_registered_workload")
+                    from map_training_backend import MapTrainingBackend, dispatch_training_tool
+                    result = await asyncio.to_thread(
+                        dispatch_training_tool, submission_store, MapTrainingBackend(), owner, verified_tool, arguments,
+                        admission_enabled=os.environ.get("MAP_TRAINING_ADMISSION_ENABLED") == "true",
+                    )
         elif verified_tool == "experiment_submit":
             result = _async_submit(owner, arguments)
         elif verified_tool in {"experiment_status", "experiment_result", "experiment_cancel"}:

@@ -109,16 +109,19 @@ def run_readback(api, args):
                 'runner_sha256': args.runner_sha256, 'binding_verified': True, 'private': True}
 
 
-def _apply_limits():
+def _apply_limits(operation):
     # A parent watchdog is still required: cooperative deadlines and signal
     # handling cannot guarantee interruption of every native I/O operation.
-    signal.alarm(180)
-    resource.setrlimit(resource.RLIMIT_CPU, (180, 180))
-    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_DATASET_ZIP_BYTES, MAX_DATASET_ZIP_BYTES))
-    resource.setrlimit(resource.RLIMIT_AS, (2 * 1024**3, 2 * 1024**3))
+    timeout = 15 if operation == 'chunk' else 180
+    file_limit = 3 * 1024**2 if operation == 'chunk' else MAX_DATASET_ZIP_BYTES
+    memory_limit = 512 * 1024**2 if operation == 'chunk' else 2 * 1024**3
+    signal.alarm(timeout)
+    resource.setrlimit(resource.RLIMIT_CPU, (timeout, timeout))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (file_limit, file_limit))
+    resource.setrlimit(resource.RLIMIT_AS, (memory_limit, memory_limit))
 
 
-def main(argv=None, *, api_factory=None, apply_limits=_apply_limits):
+def main(argv=None, *, api_factory=None, apply_limits=None):
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument('operation', choices=('dataset', 'kernel', 'output', 'chunk'))
     parser.add_argument('--owner', required=True)
@@ -139,7 +142,10 @@ def main(argv=None, *, api_factory=None, apply_limits=_apply_limits):
                 raise ValueError('invalid_readback')
             args.descriptor = json.loads(args.descriptor)
         validate_readback_args(args)
-        apply_limits()
+        if apply_limits is None:
+            _apply_limits(args.operation)
+        else:
+            apply_limits()
         if api_factory is None:
             with contextlib.redirect_stdout(_DiscardOutput()), contextlib.redirect_stderr(_DiscardOutput()):
                 from kaggle.api.kaggle_api_extended import KaggleApi

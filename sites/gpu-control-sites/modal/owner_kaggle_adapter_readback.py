@@ -1,0 +1,74 @@
+"""Validate a signed Sites-owned receipt for a fixed Kaggle chunk read.
+
+Only call after the transport authenticates its HMAC, owner and nonce. The
+signed Sites receipt is produced from the persisted owner-bound plan, completed
+provider claims and cleanup-confirmed result; this module does not query D1.
+"""
+import re
+import os
+import sys
+
+from custom_training_plan import validate_output_paths
+from owner_kaggle_chunk_readback import validate_chunk_binding
+
+
+def bounded_chunk_scratch(*, path='/dev/shm', mountinfo='/proc/self/mountinfo',
+                          platform=None, statvfs=None):
+    """Use only a small kernel-enforced tmpfs, never a large shared root disk."""
+    if (platform or sys.platform) != 'linux' or os.path.islink(path) or not os.path.isdir(path):
+        return None
+    try:
+        with open(mountinfo, encoding='utf-8') as stream:
+            matches = []
+            for line in stream:
+                before, separator, after = line.partition(' - ')
+                fields, filesystem = before.split(), after.split()
+                if separator and len(fields) > 4 and filesystem and fields[4] == path:
+                    matches.append(filesystem[0])
+        stats = (statvfs or os.statvfs)(path)
+        total, available = stats.f_frsize * stats.f_blocks, stats.f_frsize * stats.f_bavail
+        if matches != ['tmpfs'] or not 8 * 1024**2 <= total <= 64 * 1024**2 or available < 8 * 1024**2:
+            return None
+        return path if os.access(path, os.W_OK | os.X_OK) else None
+    except (OSError, ValueError, OverflowError):
+        return None
+
+
+def validate_kaggle_chunk_request(owner, tool, args, *, account):
+    if (tool not in {'training_checkpoint', 'training_artifact'} or not isinstance(args, dict) or
+            set(args) != {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_receipt', 'offset', 'max_bytes'}):
+        raise ValueError('invalid_kaggle_receipt')
+    plan, receipt = args['approved_plan'], args['kaggle_receipt']
+    if (not isinstance(plan, dict) or not isinstance(receipt, dict) or set(receipt) != {
+            'owner', 'run_id', 'fingerprint', 'commit', 'account', 'version', 'accelerator',
+            'runner_sha256', 'artifact_paths', 'descriptor'} or
+            not isinstance(owner, str) or re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}', owner) is None or
+            not isinstance(args['run_id'], str) or re.fullmatch(r'[a-f0-9]{32}', args['run_id']) is None or
+            not isinstance(args['plan_fingerprint'], str) or re.fullmatch(r'[a-f0-9]{64}', args['plan_fingerprint']) is None or
+            plan.get('run_id') != args['run_id'] or plan.get('provider') != 'kaggle' or
+            plan.get('execution_kind') != 'owner_selected_python' or
+            not isinstance(plan.get('commit'), str) or re.fullmatch(r'[a-f0-9]{40}', plan['commit']) is None or
+            not isinstance(account, str) or plan.get('kaggle_owner') != account or receipt.get('account') != account or
+            not isinstance(receipt.get('accelerator'), str) or
+            receipt['accelerator'] not in {'NvidiaTeslaT4', 'NvidiaL4', 'NvidiaL4X1'} or
+            plan.get('accelerator') != receipt.get('accelerator') or receipt.get('owner') != owner or
+            receipt.get('run_id') != args['run_id'] or receipt.get('fingerprint') != args['plan_fingerprint'] or
+            receipt.get('commit') != plan['commit'] or type(receipt.get('version')) is not int or receipt['version'] != 1 or
+            not isinstance(receipt.get('runner_sha256'), str) or
+            re.fullmatch(r'[a-f0-9]{64}', receipt['runner_sha256']) is None):
+        raise ValueError('invalid_kaggle_receipt')
+    manifest = plan.get('manifest')
+    if not isinstance(manifest, dict):
+        raise ValueError('invalid_kaggle_receipt')
+    artifacts = validate_output_paths(manifest.get('outputs'))
+    if receipt.get('artifact_paths') != artifacts:
+        raise ValueError('invalid_kaggle_receipt')
+    descriptor = receipt.get('descriptor')
+    validate_chunk_binding(owner=account, run_id=args['run_id'], version=receipt['version'],
+        artifact_paths=artifacts, descriptor=descriptor, offset=args['offset'], max_bytes=args['max_bytes'])
+    if (tool == 'training_checkpoint' and 'filename' not in descriptor or
+            tool == 'training_artifact' and 'artifact_id' not in descriptor):
+        raise ValueError('invalid_kaggle_receipt')
+    return {'operation': 'chunk', 'owner': account, 'run_id': args['run_id'], 'version': receipt['version'],
+            'runner_sha256': receipt['runner_sha256'], 'accelerator': receipt['accelerator'],
+            'artifact_paths': artifacts, 'descriptor': descriptor, 'offset': args['offset'], 'max_bytes': args['max_bytes']}

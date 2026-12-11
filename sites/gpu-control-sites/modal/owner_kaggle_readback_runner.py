@@ -128,7 +128,11 @@ def _stop_group(process):
 def readback_owner_kaggle(*, operation, owner, run_id, version, trusted_root,
                           source_sha256=None, wheelhouse_sha256=None,
                           runner_sha256=None, accelerator=None, artifact_paths=None,
-                          descriptor=None, offset=None, max_bytes=None):
+                          descriptor=None, offset=None, max_bytes=None, timeout_seconds=None):
+    if timeout_seconds is not None and (operation != 'chunk' or type(timeout_seconds) is not int or
+                                        not 1 <= timeout_seconds <= 15):
+        raise ValueError('invalid_readback')
+    timeout = _TIMEOUT if timeout_seconds is None else timeout_seconds
     if operation == 'dataset':
         make_owner_dataset_metadata(owner, run_id)
         hashes = (source_sha256, wheelhouse_sha256)
@@ -165,7 +169,7 @@ def readback_owner_kaggle(*, operation, owner, run_id, version, trusted_root,
         if operation == 'chunk':
             args += ['--descriptor', json.dumps(descriptor, sort_keys=True, separators=(',', ':')),
                      '--offset', str(offset), '--max-bytes', str(max_bytes)]
-    env = {'PATH': '/usr/local/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8', 'TZ': 'UTC',
+    env = {'PATH': '/usr/local/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8', 'TZ': 'UTC', 'PYTHONDONTWRITEBYTECODE': '1',
            'KAGGLE_API_TOKEN': token}
     with tempfile.TemporaryDirectory(prefix='gpu-control-readback-', dir=trusted_root) as temporary:
         env['HOME'] = env['TMPDIR'] = temporary
@@ -177,7 +181,7 @@ def readback_owner_kaggle(*, operation, owner, run_id, version, trusted_root,
             reaped = False
             try:
                 if sys.platform == 'linux' and all(hasattr(os, name) for name in ('waitid', 'P_PID', 'WEXITED', 'WNOHANG', 'WNOWAIT')):
-                    deadline = time.monotonic() + _TIMEOUT
+                    deadline = time.monotonic() + timeout
                     while True:
                         # Observe without reaping: the unreaped leader reserves
                         # its PID until the process group has been terminated.
@@ -201,7 +205,7 @@ def readback_owner_kaggle(*, operation, owner, run_id, version, trusted_root,
                     # Some local Python builds lack waitid/WNOWAIT. The caller
                     # must dispose the entire worker filesystem/process scope.
                     try:
-                        code = process.wait(timeout=_TIMEOUT)
+                        code = process.wait(timeout=timeout)
                         reaped = True
                     except subprocess.TimeoutExpired:
                         group_stopped = _stop_group(process)

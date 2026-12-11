@@ -1,0 +1,164 @@
+import asyncio
+import hashlib
+import hmac
+import json
+import time
+from types import SimpleNamespace
+
+import pytest
+from starlette.requests import Request
+
+import provider_adapter as adapter
+from canonical_json import canonical_json_bytes
+from owner_kaggle_adapter_readback import bounded_chunk_scratch, validate_kaggle_chunk_request
+
+
+def request_args():
+    run, fingerprint = 'a' * 32, 'b' * 64
+    plan = {'run_id': run, 'provider': 'kaggle', 'execution_kind': 'owner_selected_python',
+        'kaggle_owner': 'UnjunoOrg', 'accelerator': 'NvidiaTeslaT4', 'commit': 'c' * 40,
+        'manifest': {'outputs': ['metrics.json', 'checkpoint/checkpoint.pt', 'artifacts/report.txt']}}
+    descriptor = {'filename': 'checkpoint.pt', 'size_bytes': 3, 'sha256': 'd' * 64}
+    receipt = {'owner': 'owner', 'run_id': run, 'fingerprint': fingerprint, 'commit': plan['commit'],
+        'account': 'UnjunoOrg', 'version': 1, 'accelerator': plan['accelerator'],
+        'runner_sha256': 'e' * 64, 'artifact_paths': ['artifacts/report.txt'], 'descriptor': descriptor}
+    return {'run_id': run, 'plan_fingerprint': fingerprint, 'approved_plan': plan,
+            'kaggle_receipt': receipt, 'offset': 0, 'max_bytes': 3}
+
+
+def test_signed_site_receipt_is_strictly_bound_to_plan_and_owner():
+    args = request_args()
+    result = validate_kaggle_chunk_request('owner', 'training_checkpoint', args, account='UnjunoOrg')
+    assert result['operation'] == 'chunk' and result['run_id'] == args['run_id']
+    assert result['descriptor'] == args['kaggle_receipt']['descriptor']
+    with pytest.raises(ValueError):
+        validate_kaggle_chunk_request('other', 'training_checkpoint', args, account='UnjunoOrg')
+    with pytest.raises(ValueError):
+        validate_kaggle_chunk_request('owner', 'training_artifact', args, account='UnjunoOrg')
+
+
+@pytest.mark.parametrize('part,field,value', [
+    ('receipt', 'run_id', 'f' * 32), ('receipt', 'fingerprint', 'f' * 64),
+    ('receipt', 'commit', 'f' * 40), ('receipt', 'account', 'other'),
+    ('receipt', 'runner_sha256', 'bad'), ('receipt', 'artifact_paths', ['artifacts/other.txt']),
+    ('plan', 'provider', 'modal'), ('plan', 'run_id', 'f' * 32),
+])
+def test_forged_receipt_or_plan_never_reaches_worker(part, field, value):
+    args = request_args()
+    args['kaggle_receipt' if part == 'receipt' else 'approved_plan'][field] = value
+    with pytest.raises(ValueError):
+        validate_kaggle_chunk_request('owner', 'training_checkpoint', args, account='UnjunoOrg')
+
+
+def test_http_delegation_routes_signed_kaggle_receipt_without_modal_fallback(monkeypatch):
+    args = request_args()
+    key = b'x' * 32
+    now = int(time.time())
+    payload = {'version': 1, 'key_id': 'test-key', 'owner': 'owner', 'tool': 'training_checkpoint',
+        'arguments': args, 'nonce': '1' * 32, 'issued_at': now, 'expires_at': now + 60}
+    raw = canonical_json_bytes(payload)
+    signature = hmac.new(key, raw, hashlib.sha256).hexdigest()
+    monkeypatch.setattr(adapter, '_auth_key', lambda: ('test-key', key))
+    monkeypatch.setattr(adapter, 'nonce_store', type('Store', (), {'put': lambda *a, **kw: True})())
+    seen = []
+    monkeypatch.setattr(adapter, '_dispatch_owner_kaggle_chunk',
+        lambda owner, tool, values: seen.append((owner, tool, values)) or {'state': 'succeeded'})
+    monkeypatch.setattr(adapter, '_dispatch_custom_training', lambda *a, **k: pytest.fail('wrong provider'))
+    monkeypatch.setattr(adapter, 'submission_store', type('Store', (), {
+        'get': lambda *a, **k: pytest.fail('Kaggle read must not query the Modal training journal')})())
+    async def receive():
+        return {'type': 'http.request', 'body': raw, 'more_body': False}
+    request = Request({'type': 'http', 'method': 'POST', 'path': '/internal/sites/v1/tools/training_checkpoint',
+        'headers': [(b'x-gpu-control-sites-signature', signature.encode())]}, receive)
+    response = asyncio.run(adapter.invoke('training_checkpoint', request))
+    assert response == {'state': 'succeeded'} and len(seen) == 1
+
+
+def test_invalid_hmac_never_reaches_kaggle_reader(monkeypatch):
+    args = request_args()
+    now = int(time.time())
+    raw = canonical_json_bytes({'version': 1, 'key_id': 'test-key', 'owner': 'owner', 'tool': 'training_checkpoint',
+        'arguments': args, 'nonce': '1' * 32, 'issued_at': now, 'expires_at': now + 60})
+    monkeypatch.setattr(adapter, '_auth_key', lambda: ('test-key', b'x' * 32))
+    monkeypatch.setattr(adapter, '_dispatch_owner_kaggle_chunk', lambda *a: pytest.fail('must not read'))
+    async def receive():
+        return {'type': 'http.request', 'body': raw, 'more_body': False}
+    request = Request({'type': 'http', 'method': 'POST', 'path': '/internal/sites/v1/tools/training_checkpoint',
+        'headers': [(b'x-gpu-control-sites-signature', ('0' * 64).encode())]}, receive)
+    response = asyncio.run(adapter.invoke('training_checkpoint', request))
+    assert response.status_code == 401
+
+
+def test_signed_request_reaches_bound_fixed_readback_worker(monkeypatch, tmp_path):
+    args = request_args()
+    key = b'x' * 32
+    now = int(time.time())
+    payload = {'version': 1, 'key_id': 'test-key', 'owner': 'owner', 'tool': 'training_checkpoint',
+        'arguments': args, 'nonce': '2' * 32, 'issued_at': now, 'expires_at': now + 60}
+    raw = canonical_json_bytes(payload)
+    signature = hmac.new(key, raw, hashlib.sha256).hexdigest()
+    monkeypatch.setattr(adapter, '_auth_key', lambda: ('test-key', key))
+    monkeypatch.setattr(adapter, 'nonce_store', type('Store', (), {'put': lambda *a, **kw: True})())
+    monkeypatch.setattr(adapter, '_linux_readback_ready', lambda: True)
+    monkeypatch.setattr(adapter, 'bounded_chunk_scratch', lambda: str(tmp_path))
+    seen = []
+    def readback(**values):
+        seen.append(values)
+        return {'state': 'succeeded', 'kernel_id': 'UnjunoOrg/gc-run-' + args['run_id'], 'version': 1,
+            'runner_sha256': 'e' * 64, 'binding_verified': True, 'private': True,
+            'chunk': {'offset': 0, 'next_offset': 3, 'eof': True, 'data': 'YWJj', 'size_bytes': 3,
+                      'sha256': 'd' * 64, 'integrity': 'unverified_until_full_file_sha256_matches'}}
+    monkeypatch.setattr(adapter, 'readback_owner_kaggle', readback)
+    monkeypatch.setattr(adapter, 'submission_store', type('Store', (), {
+        'get': lambda *a, **k: pytest.fail('wrong provider journal')})())
+    async def receive():
+        return {'type': 'http.request', 'body': raw, 'more_body': False}
+    request = Request({'type': 'http', 'method': 'POST', 'path': '/internal/sites/v1/tools/training_checkpoint',
+        'headers': [(b'x-gpu-control-sites-signature', signature.encode())]}, receive)
+    result = asyncio.run(adapter.invoke('training_checkpoint', request))
+    assert result['chunk']['data'] == 'YWJj'
+    assert seen[0]['owner'] == 'UnjunoOrg' and seen[0]['run_id'] == args['run_id']
+    assert seen[0]['runner_sha256'] == 'e' * 64 and seen[0]['timeout_seconds'] == 12
+
+
+def test_private_scratch_requires_small_writable_tmpfs(tmp_path):
+    mountinfo = tmp_path / 'mountinfo'
+    scratch = tmp_path / 'scratch'
+    scratch.mkdir()
+    mountinfo.write_text(f'1 0 0:1 / {scratch} rw - tmpfs tmpfs rw\n')
+    def stats(total, available):
+        return lambda _: SimpleNamespace(f_frsize=1024**2, f_blocks=total, f_bavail=available)
+    assert bounded_chunk_scratch(path=str(scratch), mountinfo=str(mountinfo), platform='linux',
+                                 statvfs=stats(64, 16)) == str(scratch)
+    assert bounded_chunk_scratch(path=str(scratch), mountinfo=str(mountinfo), platform='linux',
+                                 statvfs=stats(65, 16)) is None
+    assert bounded_chunk_scratch(path=str(scratch), mountinfo=str(mountinfo), platform='linux',
+                                 statvfs=stats(64, 7)) is None
+    mountinfo.write_text(f'1 0 0:1 / {scratch} rw - ext4 disk rw\n')
+    assert bounded_chunk_scratch(path=str(scratch), mountinfo=str(mountinfo), platform='linux',
+                                 statvfs=stats(64, 16)) is None
+
+
+def test_chunk_worker_uses_strict_resource_limits(monkeypatch):
+    import owner_kaggle_readback_entrypoint as worker
+    limits, alarms = {}, []
+    monkeypatch.setattr(worker.resource, 'setrlimit', lambda name, values: limits.update({name: values}))
+    monkeypatch.setattr(worker.signal, 'alarm', lambda seconds: alarms.append(seconds))
+    worker._apply_limits('chunk')
+    assert alarms == [15]
+    assert limits[worker.resource.RLIMIT_FSIZE] == (3 * 1024**2, 3 * 1024**2)
+    assert limits[worker.resource.RLIMIT_AS] == (512 * 1024**2, 512 * 1024**2)
+
+
+def test_dispatch_requires_bounded_scratch_and_uses_fixed_deadline(monkeypatch, tmp_path):
+    args = request_args()
+    monkeypatch.setattr(adapter, 'bounded_chunk_scratch', lambda: str(tmp_path))
+    monkeypatch.setattr(adapter, '_linux_readback_ready', lambda: True)
+    seen = []
+    monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **kw: seen.append(kw) or {'state': 'succeeded'})
+    assert adapter._dispatch_owner_kaggle_chunk('owner', 'training_checkpoint', args) == {'state': 'succeeded'}
+    assert seen[0]['trusted_root'] == str(tmp_path) and seen[0]['timeout_seconds'] == 12
+    monkeypatch.setattr(adapter, 'bounded_chunk_scratch', lambda: None)
+    with pytest.raises(RuntimeError, match='scratch_unavailable'):
+        adapter._dispatch_owner_kaggle_chunk('owner', 'training_checkpoint', args)
+    assert len(seen) == 1
