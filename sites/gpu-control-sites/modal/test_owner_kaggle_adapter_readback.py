@@ -103,7 +103,7 @@ def test_signed_status_routes_to_exact_kaggle_reader(monkeypatch, tmp_path):
     monkeypatch.setattr(adapter, '_linux_readback_ready', lambda: True)
     monkeypatch.setattr(adapter, 'bounded_chunk_scratch', lambda: str(tmp_path))
     calls = []
-    monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **kw: calls.append(kw) or {
+    monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', lambda **kw: calls.append(kw) or {
         'state': 'running', 'provider_state': 'running'})
     monkeypatch.setattr(adapter, 'submission_store', type('Store', (), {
         'get': lambda *a, **k: pytest.fail('wrong provider journal')})())
@@ -113,7 +113,7 @@ def test_signed_status_routes_to_exact_kaggle_reader(monkeypatch, tmp_path):
         'headers': [(b'x-gpu-control-sites-signature', signature.encode())]}, receive)
     value = asyncio.run(adapter.invoke('training_status', request))
     assert value['state'] == 'running' and calls[0]['operation'] == 'status'
-    assert calls[0]['run_id'] == args['run_id'] and calls[0]['timeout_seconds'] == 12
+    assert calls[0]['run_id'] == args['run_id']
 
 
 def test_invalid_hmac_never_reaches_kaggle_reader(monkeypatch):
@@ -150,7 +150,7 @@ def test_signed_request_reaches_bound_fixed_readback_worker(monkeypatch, tmp_pat
             'runner_sha256': 'e' * 64, 'binding_verified': True, 'private': True,
             'chunk': {'offset': 0, 'next_offset': 3, 'eof': True, 'data': 'YWJj', 'size_bytes': 3,
                       'sha256': 'd' * 64, 'integrity': 'unverified_until_full_file_sha256_matches'}}
-    monkeypatch.setattr(adapter, 'readback_owner_kaggle', readback)
+    monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', readback)
     monkeypatch.setattr(adapter, 'submission_store', type('Store', (), {
         'get': lambda *a, **k: pytest.fail('wrong provider journal')})())
     async def receive():
@@ -160,7 +160,7 @@ def test_signed_request_reaches_bound_fixed_readback_worker(monkeypatch, tmp_pat
     result = asyncio.run(adapter.invoke('training_checkpoint', request))
     assert result['chunk']['data'] == 'YWJj'
     assert seen[0]['owner'] == 'UnjunoOrg' and seen[0]['run_id'] == args['run_id']
-    assert seen[0]['runner_sha256'] == 'e' * 64 and seen[0]['timeout_seconds'] == 12
+    assert seen[0]['runner_sha256'] == 'e' * 64
 
 
 def test_private_scratch_requires_small_writable_tmpfs(tmp_path):
@@ -181,6 +181,25 @@ def test_private_scratch_requires_small_writable_tmpfs(tmp_path):
                                  statvfs=stats(64, 16)) is None
 
 
+def test_adapter_delegates_readback_to_isolated_modal_function(monkeypatch):
+    calls = []
+    class IsolatedWorker:
+        def remote(self, **kwargs):
+            calls.append(kwargs)
+            return {'state': 'running'}
+    monkeypatch.setattr(adapter, 'owner_kaggle_readback_worker', IsolatedWorker(), raising=False)
+    monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **kwargs: pytest.fail('adapter must not run provider readback locally'))
+    result = adapter._isolated_owner_kaggle_readback(operation='status', owner='UnjunoOrg', run_id='a' * 32)
+    assert result == {'state': 'running'}
+    assert calls == [{'operation': 'status', 'owner': 'UnjunoOrg', 'run_id': 'a' * 32}]
+
+
+def test_readback_fails_closed_when_isolated_worker_not_configured(monkeypatch):
+    monkeypatch.setattr(adapter, 'owner_kaggle_readback_worker', None)
+    with pytest.raises(RuntimeError, match='isolated_readback_unavailable'):
+        adapter._isolated_owner_kaggle_readback(operation='quota', owner='UnjunoOrg')
+
+
 def test_chunk_worker_uses_strict_resource_limits(monkeypatch):
     import owner_kaggle_readback_entrypoint as worker
     limits, alarms = {}, []
@@ -192,18 +211,20 @@ def test_chunk_worker_uses_strict_resource_limits(monkeypatch):
     assert limits[worker.resource.RLIMIT_AS] == (512 * 1024**2, 512 * 1024**2)
 
 
-def test_dispatch_requires_bounded_scratch_and_uses_fixed_deadline(monkeypatch, tmp_path):
+def test_dispatch_and_isolated_worker_enforce_scratch_and_deadline(monkeypatch, tmp_path):
     args = request_args()
-    monkeypatch.setattr(adapter, 'bounded_chunk_scratch', lambda: str(tmp_path))
-    monkeypatch.setattr(adapter, '_linux_readback_ready', lambda: True)
     seen = []
-    monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **kw: seen.append(kw) or {'state': 'succeeded'})
+    monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', lambda **kw: seen.append(kw) or {'state': 'succeeded'})
     assert adapter._dispatch_owner_kaggle_chunk('owner', 'training_checkpoint', args) == {'state': 'succeeded'}
-    assert seen[0]['trusted_root'] == str(tmp_path) and seen[0]['timeout_seconds'] == 12
+    assert seen[0]['operation'] == 'chunk'
+    monkeypatch.setattr(adapter, '_linux_readback_ready', lambda: True)
+    monkeypatch.setattr(adapter, 'bounded_chunk_scratch', lambda: str(tmp_path))
+    monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **kw: kw)
+    local = adapter._run_owner_kaggle_readback_worker(operation='quota', owner='UnjunoOrg')
+    assert local['trusted_root'] == str(tmp_path) and local['timeout_seconds'] == 12
     monkeypatch.setattr(adapter, 'bounded_chunk_scratch', lambda: None)
     with pytest.raises(RuntimeError, match='scratch_unavailable'):
-        adapter._dispatch_owner_kaggle_chunk('owner', 'training_checkpoint', args)
-    assert len(seen) == 1
+        adapter._run_owner_kaggle_readback_worker(operation='quota', owner='UnjunoOrg')
 
 
 def test_signed_readiness_reads_user_quota_but_does_not_claim_org_or_image_verified(monkeypatch, tmp_path):
@@ -221,7 +242,7 @@ def test_signed_readiness_reads_user_quota_but_does_not_claim_org_or_image_verif
     monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
     monkeypatch.delenv('MODAL_IMAGE_ID', raising=False)
     calls = []
-    monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **kw: calls.append(kw) or
+    monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', lambda **kw: calls.append(kw) or
                         {'state': 'ok', 'remaining_seconds': 320, 'personal_namespace_verified': True, 'personal_scopes_verified': True})
     async def receive():
         return {'type': 'http.request', 'body': raw, 'more_body': False}
@@ -229,7 +250,7 @@ def test_signed_readiness_reads_user_quota_but_does_not_claim_org_or_image_verif
         'headers': [(b'x-gpu-control-sites-signature', signature.encode())]}, receive)
     result = asyncio.run(adapter.invoke('experiment_capabilities', request))
     readiness = result['machine_state']['owner_kaggle_stage']
-    assert calls == [{'operation': 'quota', 'owner': adapter.KAGGLE_ACCOUNT, 'trusted_root': str(tmp_path), 'timeout_seconds': 12}]
+    assert calls == [{'operation': 'quota', 'owner': adapter.KAGGLE_ACCOUNT}]
     assert readiness['free_quota_available'] is True and readiness['quota_scope'] == 'authenticated_user'
     assert readiness['quota_state'] == 'sufficient'
     assert readiness['personal_namespace_verified'] is True
@@ -242,7 +263,7 @@ def test_readiness_handles_unknown_quota_and_rejects_invalid_request(monkeypatch
     monkeypatch.setattr(adapter, '_linux_readback_ready', lambda: True)
     monkeypatch.setattr(adapter, 'bounded_chunk_scratch', lambda: str(tmp_path))
     monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
-    monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **_: {'state': 'error'})
+    monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', lambda **_: {'state': 'error'})
     result = adapter._dispatch_owner_kaggle_readiness({'owner_kaggle_readiness': {'runtime_seconds': 300}})
     assert result['machine_state']['owner_kaggle_stage']['quota_remaining_seconds'] is None
     assert result['machine_state']['owner_kaggle_stage']['quota_state'] == 'unknown'
@@ -259,7 +280,7 @@ def test_unsigned_readiness_never_invokes_quota(monkeypatch):
         'tool': 'experiment_capabilities', 'arguments': {'owner_kaggle_readiness': {'runtime_seconds': 300}},
         'nonce': '6' * 32, 'issued_at': now, 'expires_at': now + 60})
     monkeypatch.setattr(adapter, '_auth_key', lambda: ('test-key', b'x' * 32))
-    monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **_: pytest.fail('must not invoke quota'))
+    monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', lambda **_: pytest.fail('must not invoke quota'))
     async def receive():
         return {'type': 'http.request', 'body': raw, 'more_body': False}
     request = Request({'type': 'http', 'method': 'POST', 'path': '/internal/sites/v1/tools/experiment_capabilities',

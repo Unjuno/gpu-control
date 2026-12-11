@@ -876,13 +876,36 @@ def _linux_readback_ready():
         ('waitid', 'P_PID', 'WEXITED', 'WNOHANG', 'WNOWAIT'))
 
 
-def _dispatch_owner_kaggle_chunk(owner, tool, arguments):
-    """Read only a signed, owner-bound Kaggle result in bounded scratch space."""
-    options = validate_kaggle_chunk_request(owner, tool, arguments, account=KAGGLE_ACCOUNT)
+def _run_owner_kaggle_readback_worker(**options):
+    """Read provider data without the adapter's authentication or other provider secrets."""
     scratch = bounded_chunk_scratch()
     if not _linux_readback_ready() or scratch is None:
         raise RuntimeError('owner_kaggle_scratch_unavailable')
-    result = readback_owner_kaggle(**options, trusted_root=scratch, timeout_seconds=12)
+    return readback_owner_kaggle(**options, trusted_root=scratch, timeout_seconds=12)
+
+
+# Ordinary deployments do not require a Kaggle secret. Opting in to this
+# unreleased worker is a deployment-time choice; admission remains separate.
+owner_kaggle_readback_worker = None
+if os.environ.get('OWNER_KAGGLE_ISOLATED_READBACK_ENABLED') == 'true':
+    owner_kaggle_readback_worker = app.function(
+        image=adapter_image,
+        secrets=[modal.Secret.from_name('gpu-control-kaggle-upload-only', required_keys=['KAGGLE_API_TOKEN'])],
+        timeout=20, cpu=1, memory=1024, max_containers=2, retries=0,
+        single_use_containers=True, restrict_modal_access=True,
+    )(_run_owner_kaggle_readback_worker)
+
+
+def _isolated_owner_kaggle_readback(**options):
+    if owner_kaggle_readback_worker is None:
+        raise RuntimeError('isolated_readback_unavailable')
+    return owner_kaggle_readback_worker.remote(**options)
+
+
+def _dispatch_owner_kaggle_chunk(owner, tool, arguments):
+    """Read only a signed, owner-bound Kaggle result in bounded scratch space."""
+    options = validate_kaggle_chunk_request(owner, tool, arguments, account=KAGGLE_ACCOUNT)
+    result = _isolated_owner_kaggle_readback(**options)
     if result.get('state') != 'succeeded':
         raise RuntimeError('owner_kaggle_readback_failed')
     return result
@@ -890,10 +913,7 @@ def _dispatch_owner_kaggle_chunk(owner, tool, arguments):
 
 def _dispatch_owner_kaggle_status(owner, arguments):
     options = validate_kaggle_status_request(owner, arguments, account=KAGGLE_ACCOUNT)
-    scratch = bounded_chunk_scratch()
-    if not _linux_readback_ready() or scratch is None:
-        raise RuntimeError('owner_kaggle_scratch_unavailable')
-    result = readback_owner_kaggle(**options, trusted_root=scratch, timeout_seconds=12)
+    result = _isolated_owner_kaggle_readback(**options)
     if result.get('state') not in {'staging', 'running', 'cleanup_pending'}:
         raise RuntimeError('owner_kaggle_readback_failed')
     return result
@@ -901,10 +921,7 @@ def _dispatch_owner_kaggle_status(owner, arguments):
 
 def _dispatch_owner_kaggle_dataset_recovery(owner, arguments):
     options = validate_kaggle_dataset_recovery_request(owner, arguments, account=KAGGLE_ACCOUNT)
-    scratch = bounded_chunk_scratch()
-    if not _linux_readback_ready() or scratch is None:
-        raise RuntimeError('owner_kaggle_scratch_unavailable')
-    result = readback_owner_kaggle(**options, trusted_root=scratch, timeout_seconds=12)
+    result = _isolated_owner_kaggle_readback(**options)
     if result.get('state') != 'verified':
         raise RuntimeError('owner_kaggle_readback_failed')
     return result
@@ -1063,11 +1080,10 @@ def _dispatch_owner_kaggle_readiness(arguments):
             type(arguments['owner_kaggle_readiness']['runtime_seconds']) is not int or
             not 1 <= arguments['owner_kaggle_readiness']['runtime_seconds'] <= 3000):
         raise ValueError('invalid_kaggle_readiness')
-    scratch = bounded_chunk_scratch()
     remaining, personal_namespace_verified, personal_scopes_verified = None, False, False
-    if os.environ.get('OWNER_KAGGLE_ADMISSION_ENABLED') == 'true' and _linux_readback_ready() and scratch:
+    if os.environ.get('OWNER_KAGGLE_ADMISSION_ENABLED') == 'true':
         try:
-            quota = readback_owner_kaggle(operation='quota', owner=KAGGLE_ACCOUNT, trusted_root=scratch, timeout_seconds=12)
+            quota = _isolated_owner_kaggle_readback(operation='quota', owner=KAGGLE_ACCOUNT)
             if (quota.get('state') == 'ok' and type(quota.get('remaining_seconds')) is int and
                     0 <= quota['remaining_seconds'] <= 315360000):
                 remaining = quota['remaining_seconds']
@@ -1200,7 +1216,7 @@ def _training_environment():
         "OWNER_TRAINING_STAGING_HOURLY_MICROUSD",
         "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
         "OWNER_TRAINING_MONTHLY_MICROUSD",
-        "OWNER_TRAINING_ADMISSION_ENABLED", "OWNER_KAGGLE_ADMISSION_ENABLED",
+        "OWNER_TRAINING_ADMISSION_ENABLED", "OWNER_KAGGLE_ADMISSION_ENABLED", "OWNER_KAGGLE_ISOLATED_READBACK_ENABLED",
     ) if key in os.environ}
 
 
