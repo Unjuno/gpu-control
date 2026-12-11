@@ -10,7 +10,21 @@ import { persistTrainingTerminalResult } from './training_plan_state.js';
 import { recordOwnerKaggleStageReceipt } from './owner_kaggle_stage_receipt.js';
 import { reserveVerifiedKaggleCache } from '../prototypes/kaggle_cache_reservation.js';
 import * as cacheReservationModule from '../prototypes/kaggle_cache_reservation.js';
-import { cacheVerifiedKagglePage, cleanupVerifiedKaggleCache } from '../prototypes/kaggle_cache_lifecycle.js';
+import { cacheVerifiedKagglePage, cleanupVerifiedKaggleCache, verifyCachedKaggleArtifact } from '../prototypes/kaggle_cache_lifecycle.js';
+import { createHash } from 'node:crypto';
+
+function installTestDigestStream() {
+  const original = crypto.DigestStream;
+  crypto.DigestStream = class extends WritableStream {
+    constructor() {
+      const hash = createHash('sha256'); let finish;
+      const digest = new Promise((resolve) => { finish = resolve; });
+      super({ write(bytes) { hash.update(bytes); }, close() { finish(Uint8Array.from(hash.digest()).buffer); } });
+      this.digest = digest;
+    }
+  };
+  return () => { crypto.DigestStream = original; };
+}
 
 async function setup(checkpointPath = 'checkpoint/checkpoint.pt') {
   const sqlite = new DatabaseSync(':memory:');
@@ -157,7 +171,8 @@ test('cleanup fences new writers and retains capacity until an in-flight write i
   try {
     f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
       fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT, generation TEXT);
-      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));`);
+      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
+      CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
     Date.now = () => 200000;
     const env = { DB: f.db, BUCKET: bucket, KAGGLE_CACHE_MAX_BYTES: '3' };
     let unblock, started;
@@ -191,7 +206,8 @@ test('a delayed cleanup cannot delete a newly created cache generation', async (
   try {
     f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
       fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT, generation TEXT);
-      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));`);
+      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
+      CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
     Date.now = () => 200000;
     const env = { DB: f.db, BUCKET: bucket, KAGGLE_CACHE_MAX_BYTES: '3' };
     const fetch = async () => Uint8Array.from([1, 2, 3]);
@@ -214,7 +230,8 @@ test('unconfirmed storage deletion never releases reserved capacity', async () =
   try {
     f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
       fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT, generation TEXT);
-      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));`);
+      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
+      CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
     Date.now = () => 200000;
     const env = { DB: f.db, BUCKET: bucket, KAGGLE_CACHE_MAX_BYTES: '3' };
     await cacheVerifiedKagglePage(env, f.owner, f.runId, 'checkpoint', 0, async () => Uint8Array.from([1, 2, 3]));
@@ -229,7 +246,8 @@ test('a missing reservation does not claim that storage cleanup was confirmed', 
   try {
     f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
       fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT, generation TEXT);
-      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));`);
+      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
+      CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
     Date.now = () => 200000;
     const env = { DB: f.db, BUCKET: { async get() { return null; }, async delete() {} } };
     assert.equal((await cleanupVerifiedKaggleCache(env, f.owner, f.runId, 'checkpoint')).state, 'unknown');
@@ -256,7 +274,8 @@ test('cleanup delayed before its state transition cannot target a later generati
   try {
     f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
       fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT, generation TEXT);
-      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));`);
+      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
+      CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
     Date.now = () => 200000;
     const env = { DB: db, BUCKET: bucket, KAGGLE_CACHE_MAX_BYTES: '3' };
     const fetch = async () => Uint8Array.from([1, 2, 3]);
@@ -277,7 +296,8 @@ test('an uncertain page write never frees capacity or retries the provider autom
   try {
     f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
       fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT, generation TEXT);
-      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));`);
+      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
+      CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
     Date.now = () => 200000;
     const env = { DB: f.db, BUCKET: bucket, KAGGLE_CACHE_MAX_BYTES: '3' };
     let calls = 0;
@@ -291,6 +311,220 @@ test('an uncertain page write never frees capacity or retries the provider autom
     assert.equal((await cleanupVerifiedKaggleCache(env, f.owner, f.runId, 'checkpoint')).state, 'writers_pending');
     assert.equal(f.sqlite.prepare('SELECT reserved_bytes FROM cache_reservations').get().reserved_bytes, 3);
   } finally { Date.now = originalNow; f.sqlite.close(); }
+});
+
+test('complete cached artifact is verified against the saved whole-file checksum', async () => {
+  const f = await setup(), originalNow = Date.now, originalDigestStream = crypto.DigestStream, objects = new Map();
+  const bucket = { async put(key, bytes, options) { objects.set(key, { bytes: Uint8Array.from(bytes), customMetadata: options.customMetadata }); },
+    async get(key) { const value = objects.get(key); return value ? { size: value.bytes.length, customMetadata: value.customMetadata,
+      async arrayBuffer() { return value.bytes.slice().buffer; } } : null; },
+    async delete(keys) { for (const key of Array.isArray(keys) ? keys : [keys]) objects.delete(key); } };
+  try {
+    f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
+      fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT, generation TEXT);
+      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
+      CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
+    Date.now = () => 200000;
+    crypto.DigestStream = class extends WritableStream {
+      constructor() {
+        const hash = createHash('sha256'); let finish;
+        const digest = new Promise((resolve) => { finish = resolve; });
+        super({ write(bytes) { hash.update(bytes); }, close() { finish(Uint8Array.from(hash.digest()).buffer); } });
+        this.digest = digest;
+      }
+    };
+    const bytes = Uint8Array.from([1, 2, 3]);
+    f.checkpoint.sha256 = await sha256Hex(bytes);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=? WHERE id=?').run(JSON.stringify(f.result), f.runId);
+    const env = { DB: f.db, BUCKET: bucket, KAGGLE_CACHE_MAX_BYTES: '3', KAGGLE_CACHE_VERIFY_MAX_PAGES: '10', KAGGLE_CACHE_VERIFY_DAILY_PAGES: '10' };
+    await cacheVerifiedKagglePage(env, f.owner, f.runId, 'checkpoint', 0, async () => bytes);
+    const result = await verifyCachedKaggleArtifact(env, f.owner, f.runId, 'checkpoint');
+    assert.equal(result.state, 'verified');
+    assert.equal(result.sha256, f.checkpoint.sha256);
+    await assert.rejects(verifyCachedKaggleArtifact(env, 'other', f.runId, 'checkpoint'), /RUN_NOT_FOUND/);
+  } finally { crypto.DigestStream = originalDigestStream; Date.now = originalNow; f.sqlite.close(); }
+});
+
+test('whole-file checksum mismatch invalidates only that cache and never reports success', async () => {
+  const f = await setup(), originalNow = Date.now, restoreDigest = installTestDigestStream(), objects = new Map();
+  const bucket = { async put(key, bytes, options) { objects.set(key, { bytes: Uint8Array.from(bytes), customMetadata: options.customMetadata }); },
+    async get(key) { const value = objects.get(key); return value ? { size: value.bytes.length, customMetadata: value.customMetadata,
+      async arrayBuffer() { return value.bytes.slice().buffer; } } : null; },
+    async delete(keys) { for (const key of Array.isArray(keys) ? keys : [keys]) objects.delete(key); } };
+  try {
+    f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
+      fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT, generation TEXT);
+      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
+      CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
+    Date.now = () => 200000;
+    const env = { DB: f.db, BUCKET: bucket, KAGGLE_CACHE_MAX_BYTES: '3', KAGGLE_CACHE_VERIFY_MAX_PAGES: '10', KAGGLE_CACHE_VERIFY_DAILY_PAGES: '10' };
+    await cacheVerifiedKagglePage(env, f.owner, f.runId, 'checkpoint', 0, async () => Uint8Array.from([1, 2, 3]));
+    assert.deepEqual(await verifyCachedKaggleArtifact(env, f.owner, f.runId, 'checkpoint'),
+      { state: 'checksum_mismatch', cleanup: 'cleaned' });
+    assert.equal(objects.size, 0);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cache_reservations').get().n, 0);
+  } finally { restoreDigest(); Date.now = originalNow; f.sqlite.close(); }
+});
+
+test('verification cannot certify a generation removed while hashing', async () => {
+  const f = await setup(), originalNow = Date.now, restoreDigest = installTestDigestStream(), objects = new Map();
+  let blockRead = false, releaseRead, readStarted;
+  const gate = new Promise((resolve) => { releaseRead = resolve; });
+  const seen = new Promise((resolve) => { readStarted = resolve; });
+  const bucket = { async put(key, bytes, options) { objects.set(key, { bytes: Uint8Array.from(bytes), customMetadata: options.customMetadata }); },
+    async get(key) { const value = objects.get(key); if (value && blockRead) { blockRead = false; readStarted(); await gate; }
+      return value ? { size: value.bytes.length, customMetadata: value.customMetadata,
+        async arrayBuffer() { return value.bytes.slice().buffer; } } : null; },
+    async delete(keys) { for (const key of Array.isArray(keys) ? keys : [keys]) objects.delete(key); } };
+  try {
+    f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
+      fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT, generation TEXT);
+      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
+      CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
+    Date.now = () => 200000;
+    const bytes = Uint8Array.from([1, 2, 3]);
+    f.checkpoint.sha256 = await sha256Hex(bytes);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=? WHERE id=?').run(JSON.stringify(f.result), f.runId);
+    const env = { DB: f.db, BUCKET: bucket, KAGGLE_CACHE_MAX_BYTES: '3', KAGGLE_CACHE_VERIFY_MAX_PAGES: '10', KAGGLE_CACHE_VERIFY_DAILY_PAGES: '10' };
+    await cacheVerifiedKagglePage(env, f.owner, f.runId, 'checkpoint', 0, async () => bytes);
+    blockRead = true;
+    const verifying = verifyCachedKaggleArtifact(env, f.owner, f.runId, 'checkpoint');
+    await seen;
+    assert.equal((await cleanupVerifiedKaggleCache(env, f.owner, f.runId, 'checkpoint')).state, 'cleaned');
+    await cacheVerifiedKagglePage(env, f.owner, f.runId, 'checkpoint', 0, async () => bytes);
+    releaseRead();
+    await assert.rejects(verifying, /CACHE_VERIFICATION_STALE/);
+    assert.equal(objects.size, 1);
+  } finally { releaseRead?.(); restoreDigest(); Date.now = originalNow; f.sqlite.close(); }
+});
+
+test('multi-page verification hashes exact ordered bytes and honors the server page limit', async () => {
+  const f = await setup(), originalNow = Date.now, restoreDigest = installTestDigestStream(), objects = new Map();
+  let reads = 0;
+  const bucket = { async put(key, bytes, options) { objects.set(key, { bytes: Uint8Array.from(bytes), customMetadata: options.customMetadata }); },
+    async get(key) { reads++; const value = objects.get(key); return value ? { size: value.bytes.length, customMetadata: value.customMetadata,
+      async arrayBuffer() { return value.bytes.slice().buffer; } } : null; },
+    async delete(keys) { for (const key of Array.isArray(keys) ? keys : [keys]) objects.delete(key); } };
+  try {
+    f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
+      fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT, generation TEXT);
+      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
+      CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
+    Date.now = () => 200000;
+    const bytes = Uint8Array.from({ length: 960 * 1024 + 13 }, (_, i) => i % 251);
+    f.checkpoint.size_bytes = bytes.length; f.checkpoint.sha256 = await sha256Hex(bytes);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=? WHERE id=?').run(JSON.stringify(f.result), f.runId);
+    const env = { DB: f.db, BUCKET: bucket, KAGGLE_CACHE_MAX_BYTES: String(bytes.length), KAGGLE_CACHE_VERIFY_MAX_PAGES: '2', KAGGLE_CACHE_VERIFY_DAILY_PAGES: '3' };
+    const fetch = async ({ offset, max_bytes }) => bytes.slice(offset, offset + max_bytes);
+    await cacheVerifiedKagglePage(env, f.owner, f.runId, 'checkpoint', 0, fetch);
+    await cacheVerifiedKagglePage(env, f.owner, f.runId, 'checkpoint', 1, fetch);
+    const result = await verifyCachedKaggleArtifact(env, f.owner, f.runId, 'checkpoint');
+    assert.equal(result.state, 'verified'); assert.equal(result.sha256, f.checkpoint.sha256);
+    reads = 0;
+    await assert.rejects(verifyCachedKaggleArtifact({ ...env, KAGGLE_CACHE_VERIFY_MAX_PAGES: '1' },
+      f.owner, f.runId, 'checkpoint'), /CACHE_VERIFICATION_LIMIT/);
+    assert.equal(reads, 0);
+    await assert.rejects(verifyCachedKaggleArtifact(env, f.owner, f.runId, 'checkpoint'), /CACHE_VERIFICATION_BUDGET_EXCEEDED/);
+    assert.equal(reads, 0);
+  } finally { restoreDigest(); Date.now = originalNow; f.sqlite.close(); }
+});
+
+test('verifying an absent cache does not reserve storage', async () => {
+  const f = await setup(), originalNow = Date.now, restoreDigest = installTestDigestStream();
+  try {
+    f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
+      fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT, generation TEXT);
+      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
+      CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
+    Date.now = () => 200000;
+    const env = { DB: f.db, BUCKET: { async get() { return null; } }, KAGGLE_CACHE_MAX_BYTES: '3', KAGGLE_CACHE_VERIFY_MAX_PAGES: '10', KAGGLE_CACHE_VERIFY_DAILY_PAGES: '10' };
+    await assert.rejects(verifyCachedKaggleArtifact(env, f.owner, f.runId, 'checkpoint'), /CACHE_PAGE_NOT_READY/);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cache_reservations').get().n, 0);
+  } finally { restoreDigest(); Date.now = originalNow; f.sqlite.close(); }
+});
+
+test('checksum mismatch with unconfirmed deletion keeps its reservation', async () => {
+  const f = await setup(), originalNow = Date.now, restoreDigest = installTestDigestStream(), objects = new Map();
+  const bucket = { async put(key, bytes, options) { objects.set(key, { bytes: Uint8Array.from(bytes), customMetadata: options.customMetadata }); },
+    async get(key) { const value = objects.get(key); return value ? { size: value.bytes.length, customMetadata: value.customMetadata,
+      async arrayBuffer() { return value.bytes.slice().buffer; } } : null; }, async delete() {} };
+  try {
+    f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
+      fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT, generation TEXT);
+      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
+      CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
+    Date.now = () => 200000;
+    const env = { DB: f.db, BUCKET: bucket, KAGGLE_CACHE_MAX_BYTES: '3', KAGGLE_CACHE_VERIFY_MAX_PAGES: '10', KAGGLE_CACHE_VERIFY_DAILY_PAGES: '10' };
+    await cacheVerifiedKagglePage(env, f.owner, f.runId, 'checkpoint', 0, async () => Uint8Array.from([1, 2, 3]));
+    assert.deepEqual(await verifyCachedKaggleArtifact(env, f.owner, f.runId, 'checkpoint'),
+      { state: 'checksum_mismatch', cleanup: 'unknown' });
+    assert.equal(f.sqlite.prepare('SELECT state FROM cache_reservations').get().state, 'deleting');
+  } finally { restoreDigest(); Date.now = originalNow; f.sqlite.close(); }
+});
+
+test('a failed verification retains its daily page budget', async () => {
+  const f = await setup(), originalNow = Date.now, restoreDigest = installTestDigestStream(), objects = new Map();
+  let failReads = false;
+  const bucket = { async put(key, bytes, options) { objects.set(key, { bytes: Uint8Array.from(bytes), customMetadata: options.customMetadata }); },
+    async get(key) { if (failReads) throw new Error('storage unavailable'); const value = objects.get(key);
+      return value ? { size: value.bytes.length, customMetadata: value.customMetadata,
+        async arrayBuffer() { return value.bytes.slice().buffer; } } : null; }, async delete() {} };
+  try {
+    f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
+      fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT, generation TEXT);
+      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
+      CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
+    Date.now = () => 200000;
+    const env = { DB: f.db, BUCKET: bucket, KAGGLE_CACHE_MAX_BYTES: '3', KAGGLE_CACHE_VERIFY_MAX_PAGES: '1', KAGGLE_CACHE_VERIFY_DAILY_PAGES: '1' };
+    await cacheVerifiedKagglePage(env, f.owner, f.runId, 'checkpoint', 0, async () => Uint8Array.from([1, 2, 3]));
+    failReads = true;
+    await assert.rejects(verifyCachedKaggleArtifact(env, f.owner, f.runId, 'checkpoint'), /storage unavailable/);
+    failReads = false;
+    await assert.rejects(verifyCachedKaggleArtifact(env, f.owner, f.runId, 'checkpoint'), /CACHE_VERIFICATION_BUDGET_EXCEEDED/);
+  } finally { restoreDigest(); Date.now = originalNow; f.sqlite.close(); }
+});
+
+test('a corrupt cached page invalidates the same generation instead of blocking every later verification', async () => {
+  const f = await setup(), originalNow = Date.now, restoreDigest = installTestDigestStream(), objects = new Map();
+  const bucket = { async put(key, bytes, options) { objects.set(key, { bytes: Uint8Array.from(bytes), customMetadata: options.customMetadata }); },
+    async get(key) { const value = objects.get(key); return value ? { size: value.bytes.length, customMetadata: value.customMetadata,
+      async arrayBuffer() { return value.bytes.slice().buffer; } } : null; },
+    async delete(keys) { for (const key of Array.isArray(keys) ? keys : [keys]) objects.delete(key); } };
+  try {
+    f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
+      fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT, generation TEXT);
+      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
+      CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
+    Date.now = () => 200000;
+    const env = { DB: f.db, BUCKET: bucket, KAGGLE_CACHE_MAX_BYTES: '3', KAGGLE_CACHE_VERIFY_MAX_PAGES: '1', KAGGLE_CACHE_VERIFY_DAILY_PAGES: '2' };
+    await cacheVerifiedKagglePage(env, f.owner, f.runId, 'checkpoint', 0, async () => Uint8Array.from([1, 2, 3]));
+    [...objects.values()][0].bytes = Uint8Array.from([9, 2, 3]);
+    assert.deepEqual(await verifyCachedKaggleArtifact(env, f.owner, f.runId, 'checkpoint'),
+      { state: 'page_corrupt', cleanup: 'cleaned' });
+    assert.equal(objects.size, 0);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cache_reservations').get().n, 0);
+  } finally { restoreDigest(); Date.now = originalNow; f.sqlite.close(); }
+});
+
+test('a corrupt page with unconfirmed deletion reports unknown cleanup and retains capacity', async () => {
+  const f = await setup(), originalNow = Date.now, restoreDigest = installTestDigestStream(), objects = new Map();
+  const bucket = { async put(key, bytes, options) { objects.set(key, { bytes: Uint8Array.from(bytes), customMetadata: options.customMetadata }); },
+    async get(key) { const value = objects.get(key); return value ? { size: value.bytes.length, customMetadata: value.customMetadata,
+      async arrayBuffer() { return value.bytes.slice().buffer; } } : null; }, async delete() {} };
+  try {
+    f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
+      fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT, generation TEXT);
+      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
+      CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
+    Date.now = () => 200000;
+    const env = { DB: f.db, BUCKET: bucket, KAGGLE_CACHE_MAX_BYTES: '3', KAGGLE_CACHE_VERIFY_MAX_PAGES: '1', KAGGLE_CACHE_VERIFY_DAILY_PAGES: '2' };
+    await cacheVerifiedKagglePage(env, f.owner, f.runId, 'checkpoint', 0, async () => Uint8Array.from([1, 2, 3]));
+    [...objects.values()][0].bytes = Uint8Array.from([9, 2, 3]);
+    assert.deepEqual(await verifyCachedKaggleArtifact(env, f.owner, f.runId, 'checkpoint'),
+      { state: 'page_corrupt', cleanup: 'unknown' });
+    assert.deepEqual({ ...f.sqlite.prepare('SELECT state,reserved_bytes FROM cache_reservations').get() },
+      { state: 'deleting', reserved_bytes: 3 });
+  } finally { restoreDigest(); Date.now = originalNow; f.sqlite.close(); }
 });
 
 test('accepts other safe manifest checkpoint paths under the existing contract', async () => {

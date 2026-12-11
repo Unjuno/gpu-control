@@ -17,12 +17,23 @@ charges. Do not enable the route based on these tests.
 experiment. Its input context must already have been authenticated and
 resolved from the persisted owner-bound result. Expired reservations continue
 to consume capacity. `kaggle_cache_lifecycle.js` prototypes per-generation
-writer claims and deletion verification before capacity release. A failed or
-ambiguous writer remains pending: reconciliation is not implemented. Neither
-module verifies the assembled artifact's SHA-256, limits provider call charges,
-or exposes a production cleanup API. Their test-only tables are not production
-D1 migrations. The earlier standalone page-cache prototype is not fenced and
-must not be used as a production write path.
+writer claims and deletion verification before capacity release. It can stream
+written pages into a full SHA-256 comparison using Cloudflare's DigestStream;
+tests use a Node stand-in and do not prove the deployed Sites runtime supports
+it. Verification has per-invocation and workspace-day page-read limits, which
+are not a dollar cap and do not count every cleanup or storage operation. A
+failed or ambiguous writer remains pending: reconciliation is not implemented.
+The modules do not limit provider call charges or expose production APIs. Their
+test-only tables are not production D1 migrations. The earlier standalone
+page-cache prototype is not fenced and must not be used as a production write
+path.
+
+Full verification currently uses one R2 read per page in a single invocation.
+The chosen page limit must account for the actual Worker plan, its internal
+subrequest limit and CPU budget. For example, a 1 GiB artifact needs 1,093 page
+reads and can exceed the free Worker's 1,000 internal-subrequest limit. Large
+artifacts need resumable or differently staged verification before claiming
+support. See [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
 
 Run the offline prototype tests with:
 

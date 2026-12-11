@@ -5,6 +5,79 @@ import { KAGGLE_ARTIFACT_PAGE_BYTES } from './kaggle_artifact_cache.js';
 
 function pageKey(runId, binding, generation, page) { return `kaggle-cache/${runId}/${binding}/${generation}/${page}`; }
 
+/** Verify bytes in page order against the saved full-artifact SHA-256. */
+export async function verifyCachedKaggleArtifact(env, owner, runId, selection) {
+  if (!env?.BUCKET || typeof env.BUCKET.get !== 'function' || typeof crypto.DigestStream !== 'function' ||
+      typeof env.KAGGLE_CACHE_VERIFY_MAX_PAGES !== 'string' || !/^[1-9][0-9]{0,3}$/.test(env.KAGGLE_CACHE_VERIFY_MAX_PAGES) ||
+      typeof env.KAGGLE_CACHE_VERIFY_DAILY_PAGES !== 'string' || !/^[1-9][0-9]{0,5}$/.test(env.KAGGLE_CACHE_VERIFY_DAILY_PAGES))
+    throw new Error('CACHE_VERIFICATION_UNAVAILABLE');
+  const limit = Number(env.KAGGLE_CACHE_VERIFY_MAX_PAGES), dailyLimit = Number(env.KAGGLE_CACHE_VERIFY_DAILY_PAGES);
+  if (limit > 1200 || dailyLimit > 100000) throw new Error('CACHE_VERIFICATION_UNAVAILABLE');
+  const { context, binding } = await contextBinding(env, owner, runId, selection);
+  const reservation = await env.DB.prepare(`SELECT generation,state FROM cache_reservations
+    WHERE binding=? AND owner_id=? AND run_id=? AND expires_at>?`)
+    .bind(binding, owner, runId, Math.floor(Date.now() / 1000)).first();
+  if (!reservation || reservation.state !== 'active') throw new Error('CACHE_PAGE_NOT_READY');
+  if (!/^[a-f0-9]{32}$/.test(reservation.generation || '')) throw new Error('CACHE_INVALID');
+  const generation = reservation.generation, descriptor = context.descriptor;
+  const pageCount = Math.ceil(descriptor.size_bytes / KAGGLE_ARTIFACT_PAGE_BYTES);
+  if (pageCount > limit) throw new Error('CACHE_VERIFICATION_LIMIT');
+  const claims = await env.DB.prepare(`SELECT page,state FROM cache_page_writers WHERE binding=? AND generation=? ORDER BY page`)
+    .bind(binding, generation).all();
+  if (!Array.isArray(claims?.results) || claims.results.length !== pageCount ||
+      claims.results.some((claim, index) => claim.page !== index || claim.state !== 'written')) throw new Error('CACHE_PAGE_NOT_READY');
+  const now = Math.floor(Date.now() / 1000);
+  // Account the maximum page reads before the first R2 read. Failures retain
+  // the reservation so repeated errors cannot bypass the workspace limit.
+  const budget = await env.DB.prepare(`INSERT INTO cache_verification_budget (scope,window_started_at,used_pages)
+    SELECT 'workspace', ?, ? WHERE ? <= ?
+    ON CONFLICT(scope) DO UPDATE SET
+      window_started_at=CASE WHEN cache_verification_budget.window_started_at <= excluded.window_started_at - 86400
+        THEN excluded.window_started_at ELSE cache_verification_budget.window_started_at END,
+      used_pages=CASE WHEN cache_verification_budget.window_started_at <= excluded.window_started_at - 86400
+        THEN excluded.used_pages ELSE cache_verification_budget.used_pages + excluded.used_pages END
+    WHERE cache_verification_budget.window_started_at <= excluded.window_started_at - 86400
+      OR cache_verification_budget.used_pages + excluded.used_pages <= ?`)
+    .bind(now, pageCount, pageCount, dailyLimit, dailyLimit).run();
+  if (budget?.meta?.changes !== 1) throw new Error('CACHE_VERIFICATION_BUDGET_EXCEEDED');
+  const stream = new crypto.DigestStream('SHA-256'), writer = stream.getWriter();
+  // Aborting a DigestStream may reject its digest promise before it is awaited.
+  const digestPromise = stream.digest;
+  digestPromise.catch(() => {});
+  try {
+    for (let page = 0; page < pageCount; page++) {
+      const object = await env.BUCKET.get(pageKey(runId, binding, generation, page));
+      const expectedSize = Math.min(KAGGLE_ARTIFACT_PAGE_BYTES, descriptor.size_bytes - page * KAGGLE_ARTIFACT_PAGE_BYTES);
+      if (!object || object.size !== expectedSize || object.customMetadata?.binding !== binding ||
+          object.customMetadata?.generation !== generation || object.customMetadata?.page !== String(page) ||
+          !/^[a-f0-9]{64}$/.test(object.customMetadata?.sha256 || '')) throw new Error('CACHE_PAGE_INVALID');
+      const bytes = new Uint8Array(await object.arrayBuffer());
+      if (bytes.length !== expectedSize || await sha256Hex(bytes) !== object.customMetadata.sha256) throw new Error('CACHE_PAGE_INVALID');
+      await writer.write(bytes);
+    }
+    await writer.close();
+    const actual = [...new Uint8Array(await digestPromise)].map((value) => value.toString(16).padStart(2, '0')).join('');
+    const current = await env.DB.prepare(`SELECT state FROM cache_reservations
+      WHERE binding=? AND generation=? AND owner_id=? AND run_id=? AND expires_at>?`)
+      .bind(binding, generation, owner, runId, Math.floor(Date.now() / 1000)).first();
+    if (current?.state !== 'active') throw new Error('CACHE_VERIFICATION_STALE');
+    if (actual !== descriptor.sha256) {
+      let cleanup = 'unknown';
+      try { cleanup = (await cleanupCacheGeneration(env, owner, runId, binding, generation)).state; } catch { /* keep reservation */ }
+      return { state: 'checksum_mismatch', cleanup };
+    }
+    return { state: 'verified', sha256: actual, size_bytes: descriptor.size_bytes };
+  } catch (error) {
+    try { await writer.abort(); } catch { /* already closed */ }
+    if (error?.message === 'CACHE_PAGE_INVALID') {
+      let cleanup = 'unknown';
+      try { cleanup = (await cleanupCacheGeneration(env, owner, runId, binding, generation)).state; } catch { /* keep reservation */ }
+      return { state: 'page_corrupt', cleanup };
+    }
+    throw error;
+  }
+}
+
 async function contextBinding(env, owner, runId, selection) {
   const context = await loadOwnerKaggleChunkContext(env.DB, owner, runId, selection, Math.floor(Date.now() / 1000));
   const { descriptor, fingerprint } = context;
@@ -67,7 +140,12 @@ export async function cleanupVerifiedKaggleCache(env, owner, runId, selection) {
     .bind(binding, owner, runId).first();
   if (!initial) return { state: 'unknown' };
   if (!/^[a-f0-9]{32}$/.test(initial.generation || '')) throw new Error('CACHE_INVALID');
-  const generation = initial.generation;
+  return cleanupCacheGeneration(env, owner, runId, binding, initial.generation);
+}
+
+async function cleanupCacheGeneration(env, owner, runId, binding, generation) {
+  if (!env?.BUCKET || typeof env.BUCKET.get !== 'function' || typeof env.BUCKET.delete !== 'function' ||
+      typeof env.DB?.batch !== 'function') throw new Error('CACHE_INVALID');
   await env.DB.prepare(`UPDATE cache_reservations SET state='deleting'
     WHERE binding=? AND generation=? AND owner_id=? AND run_id=? AND state='active'`).bind(binding, generation, owner, runId).run();
   const row = await env.DB.prepare('SELECT state,generation FROM cache_reservations WHERE binding=? AND generation=? AND owner_id=? AND run_id=?')
