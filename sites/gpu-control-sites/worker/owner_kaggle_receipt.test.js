@@ -380,3 +380,94 @@ test('existing training artifact tool uses the saved declared artifact, never ca
     assert.equal(response.machine_state.path, f.artifact.path);
   } finally { f.sqlite.close(); }
 });
+
+test('status before kernel submission inspects the same owner-bound source stage only', async () => {
+  const f = await setup();
+  try {
+    f.sqlite.prepare('DELETE FROM owner_provider_operation_claims WHERE plan_id=?').run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL, cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    const calls = [];
+    const result = await handleTrainingTool('training_status', { run_id: f.runId }, {
+      env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
+      delegate: async (_env, owner, tool, args) => {
+        calls.push({ owner, tool, args });
+        return { state: 'staging', phase: 'source_ready' };
+      },
+    });
+    assert.equal(result.machine_state.state, 'staging');
+    assert.equal(result.machine_state.phase, 'source_ready');
+    assert.equal(result.machine_state.cleanup_state, 'unknown');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].owner, f.owner);
+    assert.equal(calls[0].tool, 'training_status');
+    assert.equal(calls[0].args.run_id, f.runId);
+    assert.equal(calls[0].args.plan_fingerprint, f.fingerprint);
+    assert.deepEqual(calls[0].args.approved_plan, { ...f.plan, run_id: f.runId });
+    assert.equal('kaggle_status_receipt' in calls[0].args, false);
+    await assert.rejects(handleTrainingTool('training_status', { run_id: f.runId }, {
+      env: { DB: f.db }, owner: 'other', isConfigured: () => true,
+      delegate: async () => assert.fail('another owner cannot inspect the stage'),
+    }), /RUN_NOT_FOUND/);
+  } finally { f.sqlite.close(); }
+});
+
+test('uncertain kernel claim never falls back to source-stage status or re-submits', async () => {
+  const f = await setup();
+  try {
+    f.sqlite.prepare(`UPDATE owner_provider_operation_claims SET state='sending', provider_version=NULL
+      WHERE plan_id=? AND operation='kaggle_kernel_push'`).run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL, cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    const result = await handleTrainingTool('training_status', { run_id: f.runId }, {
+      env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
+      delegate: async () => assert.fail('ambiguous kernel cannot use stage or submit route'),
+    });
+    assert.equal(result.machine_state.state, 'uncertain');
+    assert.equal(result.machine_state.cleanup_state, 'unknown');
+  } finally { f.sqlite.close(); }
+});
+
+for (const fails of [false, true]) test(`late stage ${fails ? 'failure' : 'response'} cannot overwrite a claimed kernel`, async () => {
+  const f = await setup();
+  try {
+    const claim = f.sqlite.prepare(`SELECT * FROM owner_provider_operation_claims
+      WHERE plan_id=? AND operation='kaggle_kernel_push'`).get(f.runId);
+    f.sqlite.prepare(`DELETE FROM owner_provider_operation_claims
+      WHERE plan_id=? AND operation='kaggle_kernel_push'`).run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL, cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    const result = await handleTrainingTool('training_status', { run_id: f.runId }, {
+      env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
+      delegate: async () => {
+        const names = Object.keys(claim);
+        f.sqlite.prepare(`INSERT INTO owner_provider_operation_claims (${names.join(',')})
+          VALUES (${names.map(() => '?').join(',')})`).run(...names.map((name) => claim[name]));
+        f.sqlite.prepare('UPDATE training_plans SET provider_observation_json=? WHERE id=?')
+          .run(JSON.stringify({ state: 'running', observed_at: 100 }), f.runId);
+        if (fails) throw new Error('timeout');
+        return { state: 'staging', phase: 'source_ready' };
+      },
+    });
+    assert.equal(result.machine_state.state, 'running');
+    assert.equal(JSON.parse(f.sqlite.prepare('SELECT provider_observation_json FROM training_plans WHERE id=?')
+      .get(f.runId).provider_observation_json).state, 'running');
+  } finally { f.sqlite.close(); }
+});
+
+test('failed kernel-claim lookup never replaces durable running status', async () => {
+  const f = await setup();
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL, cleanup_confirmed_at=NULL, provider_observation_json=? WHERE id=?')
+      .run(JSON.stringify({ state: 'running', observed_at: 100 }), f.runId);
+    const db = { prepare(sql) {
+      if (sql.includes('SELECT state FROM owner_provider_operation_claims')) throw new Error('temporary D1 failure');
+      return f.db.prepare(sql);
+    } };
+    const result = await handleTrainingTool('training_status', { run_id: f.runId }, {
+      env: { DB: db }, owner: f.owner, isConfigured: () => true,
+      delegate: async () => assert.fail('lookup failed'),
+    });
+    assert.equal(result.machine_state.state, 'running');
+    assert.equal(result.blocking_reason, 'SUBMISSION_OUTCOME_UNCONFIRMED');
+    assert.equal(JSON.parse(f.sqlite.prepare('SELECT provider_observation_json FROM training_plans WHERE id=?')
+      .get(f.runId).provider_observation_json).state, 'running');
+  } finally { f.sqlite.close(); }
+});

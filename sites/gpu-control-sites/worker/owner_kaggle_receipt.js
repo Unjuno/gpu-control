@@ -63,9 +63,8 @@ export async function loadOwnerKaggleStatusContext(db, owner, runId, now) {
     runner_sha256: kernel.descriptor.runner_sha256 };
 }
 
-export async function readOwnerKaggleStatus(db, owner, runId, now, delegate) {
-  if (typeof delegate !== 'function') throw new Error('INVALID_ARGUMENTS');
-  const context = await loadOwnerKaggleStatusContext(db, owner, runId, now);
+export async function reserveOwnerKaggleStatus(db, now) {
+  if (!Number.isSafeInteger(now) || now < 0) throw new Error('INVALID_ARGUMENTS');
   let reserved;
   try {
     reserved = await db.prepare(`INSERT INTO owner_kaggle_status_limits
@@ -82,6 +81,12 @@ export async function readOwnerKaggleStatus(db, owner, runId, now, delegate) {
       .bind(now, now).run();
   } catch { throw new Error('PROVIDER_STATUS_BUDGET_UNAVAILABLE'); }
   if (reserved?.meta?.changes !== 1) throw new Error('PROVIDER_STATUS_RATE_LIMITED');
+}
+
+export async function readOwnerKaggleStatus(db, owner, runId, now, delegate) {
+  if (typeof delegate !== 'function') throw new Error('INVALID_ARGUMENTS');
+  const context = await loadOwnerKaggleStatusContext(db, owner, runId, now);
+  await reserveOwnerKaggleStatus(db, now);
   let value;
   try { value = await delegate(context); } catch { throw new Error('PROVIDER_READBACK_UNAVAILABLE'); }
   if (!value || typeof value !== 'object' || Array.isArray(value) ||

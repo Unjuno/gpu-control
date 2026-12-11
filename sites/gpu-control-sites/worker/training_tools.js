@@ -8,7 +8,7 @@ import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, 
   resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";
 import { inspectTrainingSource } from "./training_inspection.js";
 import { recordCancelledStageAdmission } from "./cancelled_stage_proof.js";
-import { readOwnerKaggleChunk, readOwnerKaggleStatus } from "./owner_kaggle_receipt.js";
+import { readOwnerKaggleChunk, readOwnerKaggleStatus, reserveOwnerKaggleStatus } from "./owner_kaggle_receipt.js";
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -106,17 +106,42 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     // journal expired. A later status must never advance a cancelled run.
     const delegateName = local.machine_state.cancel_requested_at !== null ? "training_cancel" : name;
     let remote;
+    let stageObservation = false;
+    let kagglePhaseDetermined = false;
     if (approvedPlan.provider === 'kaggle' && approvedPlan.execution_kind === 'owner_selected_python') {
       try {
-        remote = await readOwnerKaggleStatus(env.DB, owner, args.run_id, Math.floor(Date.now() / 1000),
-          (receipt) => delegate(env, owner, 'training_status', { run_id: args.run_id,
-            plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan, kaggle_status_receipt: receipt }));
+        const now = Math.floor(Date.now() / 1000);
+        // Once a kernel push is claimed, even an uncertain claim must never
+        // fall back to the source-stage route or trigger a second submission.
+        const kernel = await env.DB.prepare(`SELECT state FROM owner_provider_operation_claims
+          WHERE plan_id=? AND owner_id=? AND fingerprint=? AND operation='kaggle_kernel_push'`)
+          .bind(args.run_id, owner, local.machine_state.plan_fingerprint).first();
+        kagglePhaseDetermined = true;
+        if (kernel) {
+          remote = await readOwnerKaggleStatus(env.DB, owner, args.run_id, now,
+            (receipt) => delegate(env, owner, 'training_status', { run_id: args.run_id,
+              plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan, kaggle_status_receipt: receipt }));
+        } else {
+          await reserveOwnerKaggleStatus(env.DB, now);
+          stageObservation = true;
+          remote = await delegate(env, owner, 'training_status', { run_id: args.run_id,
+            plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan });
+          if (!remote || Object.keys(remote).some((key) => !['state', 'phase'].includes(key)) ||
+              !(remote.state === 'staging' && (remote.phase === undefined || remote.phase === 'source_ready') ||
+                remote.state === 'uncertain' && (remote.phase === undefined || remote.phase === 'source_failed'))) {
+            throw new Error('PROVIDER_RESULT_INVALID');
+          }
+        }
       } catch (error) {
         if (['PROVIDER_STATUS_BUDGET_UNAVAILABLE', 'PROVIDER_STATUS_RATE_LIMITED'].includes(error?.message)) {
           return { ...local, human_summary: '保存済みの状態です。制御処理の呼び出し上限または間隔制限により、今回の照会は行っていません。',
             machine_state: { ...local.machine_state, provider_sync_skipped: error.message },
             next_allowed_actions: ['training_status'], blocking_reason: null };
         }
+        if (!kagglePhaseDetermined) return { ...local,
+          human_summary: '保存済みの状態です。投入段階を確認できず、今回は更新していません。',
+          machine_state: { ...local.machine_state, cleanup_state: 'unknown' },
+          next_allowed_actions: ['training_status'], blocking_reason: 'SUBMISSION_OUTCOME_UNCONFIRMED' };
         remote = { state: 'uncertain' };
       }
     } else {
@@ -148,7 +173,14 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     }
     const observedAt = Math.floor(Date.now() / 1000);
     if (!await persistTrainingProviderObservation(env.DB, owner, args.run_id,
-      local.machine_state.plan_fingerprint, { state, observed_at: observedAt })) {
+      local.machine_state.plan_fingerprint, { state, observed_at: observedAt },
+      { requireNoKaggleKernelClaim: stageObservation })) {
+      if (stageObservation) {
+        // The kernel may have been claimed while the stage RPC was in flight.
+        // Return durable state and let the next status reconcile that claim.
+        const saved = await trainingPlanState(env, owner, args.run_id, false, isConfigured);
+        return { ...saved, next_allowed_actions: ['training_status'] };
+      }
       throw new Error("TRAINING_OBSERVATION_PERSIST_FAILED");
     }
     if (state === "cancel_requested" && local.machine_state.cancel_requested_at !== null &&

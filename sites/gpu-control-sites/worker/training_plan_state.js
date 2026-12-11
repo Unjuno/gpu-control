@@ -112,13 +112,17 @@ function readProviderObservation(value) {
   } catch { return null; }
 }
 
-export async function persistTrainingProviderObservation(db, owner, runId, fingerprint, observation) {
+export async function persistTrainingProviderObservation(db, owner, runId, fingerprint, observation,
+  { requireNoKaggleKernelClaim = false } = {}) {
   if (!observation || !["staging", "running", "cleanup_pending", "cancel_requested", "cancelled",
     "succeeded", "completed_gpu_unverified", "failed", "uncertain"].includes(observation.state) ||
       !Number.isInteger(observation.observed_at)) return false;
   const json = JSON.stringify({ state: observation.state, observed_at: observation.observed_at });
   const saved = await db.prepare(`UPDATE training_plans SET provider_observation_json=?
-    WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL`)
+    WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
+      ${requireNoKaggleKernelClaim ? `AND NOT EXISTS (SELECT 1 FROM owner_provider_operation_claims c
+        WHERE c.plan_id=training_plans.id AND c.owner_id=training_plans.owner_id
+          AND c.fingerprint=training_plans.fingerprint AND c.operation='kaggle_kernel_push')` : ""}`)
     .bind(json, owner, runId, fingerprint).run();
   return (saved?.meta?.changes ?? saved?.changes ?? 0) > 0;
 }

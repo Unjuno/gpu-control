@@ -1,0 +1,135 @@
+from copy import deepcopy
+
+import pytest
+
+from owner_kaggle_stage_lifecycle import dispatch_owner_kaggle_stage
+
+
+NOW = 1000
+RUN = 'a' * 32
+FP = 'b' * 64
+OWNER = 'owner'
+
+
+def inputs():
+    plan = {'run_id': RUN, 'provider': 'kaggle', 'execution_kind': 'owner_selected_python',
+        'kaggle_owner': 'example', 'accelerator': 'NvidiaTeslaT4',
+        'provider_resource_id': 'gpu-control-provider-adapter/owner_kaggle_stage',
+        'gpu_count': 1, 'provider_max_cost_microusd': 0, 'paid_fallback_allowed': False,
+        'staging_max_cost_microusd': 10000, 'max_cost_microusd': 10000,
+        'repository': 'owner/project', 'commit': 'c' * 40, 'control_plane_sha': 'd' * 40,
+        'image_digest': 'im-12345678', 'manifest_sha256': 'e' * 64, 'lock_sha256': 'f' * 64,
+        'dependencies_lock': 'requirements.lock', 'command': ['python', 'train.py'], 'runtime_seconds': 300}
+    auth = {'owner': OWNER, 'run_id': RUN, 'plan_fingerprint': FP, 'authorized_by': OWNER,
+        'authorization_source': 'chatgpt_mcp_write_confirmation',
+        'decision_record_id': f'training-plan:{RUN}:{FP}', 'authorization_id': '1' * 32,
+        'authorization_reference': '2' * 64, 'control_plane_sha': plan['control_plane_sha'],
+        'target_repository': plan['repository'], 'target_sha': plan['commit'],
+        'image_digest': plan['image_digest'], 'provider': plan['provider'],
+        'provider_resource_id': plan['provider_resource_id'], 'gpu_count': 1,
+        'runtime_seconds': 300, 'max_cost_microusd': 10000, 'authorized_at': NOW - 1,
+        'expires_at': NOW + 300}
+    return {'run_id': RUN, 'plan_fingerprint': FP, 'plan': plan, 'authorization': auth,
+            'authorization_expires_at': NOW + 300, 'source_token': 'token-' + 'z' * 40}
+
+
+class Store(dict):
+    def put(self, key, value, *, skip_if_exists=False):
+        if skip_if_exists and key in self:
+            return False
+        self[key] = deepcopy(value)
+        return True
+
+
+class Backend:
+    def __init__(self):
+        self.creates, self.inspections = [], []
+        self.result = {'state': 'ready', 'binding': {'private': 'never returned'}, 'cleanup': 'pending'}
+    def start(self, plan, account, accelerator, token, claim):
+        if not claim():
+            return {'state': 'uncertain'}
+        self.creates.append((plan, account, accelerator, token))
+        return {'state': 'staging'}
+    def inspect(self, plan, account, accelerator):
+        self.inspections.append((plan, account, accelerator))
+        return self.result
+
+
+def call(store, backend, tool, args, *, owner=OWNER, enabled=True):
+    return dispatch_owner_kaggle_stage(store, backend, owner, tool, args,
+        account='example', admission_enabled=enabled, now=NOW)
+
+
+def test_owner_submission_claims_once_and_recovers_without_secret_storage():
+    store, backend, args = Store(), Backend(), inputs()
+    assert call(store, backend, 'training_submit', args) == {'state': 'staging'}
+    assert call(store, backend, 'training_submit', args) == {'state': 'uncertain'}
+    assert len(backend.creates) == 1
+    assert args['source_token'] not in repr(store) and args['authorization']['authorization_reference'] not in repr(store)
+    status = {'run_id': RUN, 'plan_fingerprint': FP, 'approved_plan': args['plan']}
+    assert call(store, backend, 'training_status', status) == {'state': 'staging', 'phase': 'source_ready'}
+    assert len(backend.creates) == 1 and len(backend.inspections) == 1
+
+
+def test_admission_off_or_invalid_auth_never_starts():
+    store, backend, args = Store(), Backend(), inputs()
+    assert call(store, backend, 'training_submit', args, enabled=False)['reason'] == 'TRAINING_ADMISSION_DISABLED'
+    for key, value in [('target_sha', '0' * 40), ('authorized_by', 'other'), ('expires_at', NOW),
+                       ('max_cost_microusd', 999), ('provider', 'modal')]:
+        altered = deepcopy(args)
+        altered['authorization'][key] = value
+        assert call(store, backend, 'training_submit', altered)['state'] == 'blocked'
+    assert not store and not backend.creates
+
+
+def test_wrong_owner_or_plan_cannot_inspect_existing_stage():
+    store, backend, args = Store(), Backend(), inputs()
+    call(store, backend, 'training_submit', args)
+    status = {'run_id': RUN, 'plan_fingerprint': FP, 'approved_plan': args['plan']}
+    with pytest.raises(ValueError, match='identity_mismatch'):
+        call(store, backend, 'training_status', status, owner='other')
+    status['approved_plan'] = {**args['plan'], 'commit': '9' * 40}
+    with pytest.raises(ValueError, match='identity_mismatch'):
+        call(store, backend, 'training_status', status)
+    assert not backend.inspections
+
+
+def test_recovery_without_record_only_inspects_and_failed_stage_is_not_cleanup_success():
+    store, backend, args = Store(), Backend(), inputs()
+    backend.result = {'state': 'failed', 'cleanup': 'pending'}
+    status = {'run_id': RUN, 'plan_fingerprint': FP, 'approved_plan': args['plan']}
+    assert call(store, backend, 'training_status', status) == {'state': 'uncertain', 'phase': 'source_failed', 'cleanup': 'pending'}
+    assert not backend.creates and len(backend.inspections) == 1
+
+
+def test_paid_or_changed_cost_cannot_enter_stage():
+    store, backend, args = Store(), Backend(), inputs()
+    for key, value in [('provider_max_cost_microusd', 1), ('paid_fallback_allowed', True),
+                       ('max_cost_microusd', 10001), ('staging_max_cost_microusd', True)]:
+        altered = deepcopy(args)
+        altered['plan'][key] = value
+        with pytest.raises(ValueError, match='invalid_kaggle_stage_identity'):
+            call(store, backend, 'training_submit', altered)
+    assert not store and not backend.creates
+
+
+def test_adapter_dispatch_reaches_owner_stage_with_default_admission_closed(monkeypatch):
+    import provider_adapter as adapter
+    args = inputs()
+    store, backend = Store(), Backend()
+    monkeypatch.setattr(adapter, 'submission_store', store)
+    monkeypatch.setattr(adapter, 'KAGGLE_ACCOUNT', 'example')
+    monkeypatch.setattr(adapter, '_owner_kaggle_stage_backend', lambda: backend)
+    monkeypatch.delenv('OWNER_KAGGLE_ADMISSION_ENABLED', raising=False)
+    result = adapter._dispatch_custom_training(OWNER, 'training_submit', args, holder_id='fc-12345678')
+    assert result == {'state': 'blocked', 'reason': 'TRAINING_ADMISSION_DISABLED'}
+    assert not backend.creates and not store
+    # Reusing the existing signed training route does not require a new MCP tool.
+    monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
+    monkeypatch.setattr('owner_kaggle_stage_lifecycle.time.time', lambda: NOW)
+    assert adapter._dispatch_custom_training(OWNER, 'training_submit', args,
+        holder_id='fc-12345678') == {'state': 'staging'}
+    assert len(backend.creates) == 1
+    status = {'run_id': RUN, 'plan_fingerprint': FP, 'approved_plan': args['plan']}
+    assert adapter._dispatch_custom_training(OWNER, 'training_status', status,
+        holder_id='fc-12345678') == {'state': 'staging', 'phase': 'source_ready'}

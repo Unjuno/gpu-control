@@ -249,6 +249,21 @@ def _custom_training_backend():
     )
 
 
+def _owner_kaggle_stage_backend():
+    from owner_kaggle_stage_backend import OwnerKaggleStageBackend
+
+    def lookup(name):
+        try:
+            return modal.Sandbox.from_name(APP_NAME, name, include_terminated=True)
+        except modal.exception.NotFoundError:
+            return None
+
+    return OwnerKaggleStageBackend(app=app, image=adapter_image,
+        source_volume=custom_source_volume, checkpoint_volume=custom_checkpoint_volume,
+        create=modal.Sandbox.create, lookup=lookup,
+        reload_source=custom_source_volume.reload, reload_output=custom_checkpoint_volume.reload)
+
+
 def _custom_holder_terminal(holder_id, *, lookup=None):
     """Release a lock only on a terminal result for its exact spawned call."""
     if not isinstance(holder_id, str) or re.fullmatch(r"fc-[A-Za-z0-9]{8,128}", holder_id) is None:
@@ -304,6 +319,11 @@ def _dispatch_custom_training(owner, tool, arguments, *, holder_id):
             record.get("plan") if isinstance(record, dict) else arguments.get("approved_plan"))
     if not isinstance(plan, dict):
         raise ValueError("custom_training_plan_missing")
+    if plan.get("provider") == "kaggle":
+        from owner_kaggle_stage_lifecycle import dispatch_owner_kaggle_stage
+        return dispatch_owner_kaggle_stage(submission_store, _owner_kaggle_stage_backend(),
+            owner, tool, arguments, account=KAGGLE_ACCOUNT,
+            admission_enabled=os.environ.get("OWNER_KAGGLE_ADMISSION_ENABLED") == "true")
 
     def validate(plan_owner, fingerprint, candidate):
         profile = owner_training_profile_settings(os.environ)
@@ -836,7 +856,7 @@ async def invoke(tool: str, request: Request):
                 sys.path.insert(0, "/root/site-modal")
             approved_plan = arguments.get('approved_plan')
             if (verified_tool == 'training_status' and isinstance(approved_plan, dict) and
-                    approved_plan.get('provider') == 'kaggle'):
+                    approved_plan.get('provider') == 'kaggle' and 'kaggle_status_receipt' in arguments):
                 result = await asyncio.to_thread(_dispatch_owner_kaggle_status, owner, arguments)
             elif (verified_tool in {'training_checkpoint', 'training_artifact'} and
                     isinstance(approved_plan, dict) and approved_plan.get('provider') == 'kaggle'):
@@ -905,7 +925,7 @@ def _training_environment():
         "OWNER_TRAINING_STAGING_HOURLY_MICROUSD",
         "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
         "OWNER_TRAINING_MONTHLY_MICROUSD",
-        "OWNER_TRAINING_ADMISSION_ENABLED",
+        "OWNER_TRAINING_ADMISSION_ENABLED", "OWNER_KAGGLE_ADMISSION_ENABLED",
     ) if key in os.environ}
 
 

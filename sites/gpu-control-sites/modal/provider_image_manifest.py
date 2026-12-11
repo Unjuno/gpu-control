@@ -13,7 +13,7 @@ ROOT_MODULES = (
     'custom_training_stage_entrypoint.py', 'custom_training_tool_args.py', 'map_checkpoint.py',
     'map_training_backend.py', 'map_training_configuration.py', 'map_training_job.py',
     'modal_gpu_backend.py', 'owner_kaggle_adapter_readback.py', 'owner_kaggle_archive_verify.py', 'owner_kaggle_assembly.py', 'owner_kaggle_chunk_readback.py', 'owner_kaggle_dataset_stage.py', 'owner_kaggle_input.py', 'owner_kaggle_kernel_stage.py', 'owner_kaggle_kernel_verify.py',
-    'owner_kaggle_live_readback.py', 'owner_kaggle_metadata.py', 'owner_kaggle_operations.py', 'owner_kaggle_output_readback.py', 'owner_kaggle_output_verify.py', 'owner_kaggle_provider.py', 'owner_kaggle_readback_entrypoint.py', 'owner_kaggle_readback_runner.py', 'owner_kaggle_stage.py', 'owner_kaggle_stage_backend.py', 'owner_kaggle_stage_contract.py', 'owner_kaggle_stage_entrypoint.py', 'owner_kaggle_submit.py', 'owner_kaggle_upload.py', 'owner_source_bundle.py', 'owner_source_runner.py',
+    'owner_kaggle_live_readback.py', 'owner_kaggle_metadata.py', 'owner_kaggle_operations.py', 'owner_kaggle_output_readback.py', 'owner_kaggle_output_verify.py', 'owner_kaggle_provider.py', 'owner_kaggle_readback_entrypoint.py', 'owner_kaggle_readback_runner.py', 'owner_kaggle_stage.py', 'owner_kaggle_stage_backend.py', 'owner_kaggle_stage_contract.py', 'owner_kaggle_stage_entrypoint.py', 'owner_kaggle_stage_lifecycle.py', 'owner_kaggle_submit.py', 'owner_kaggle_upload.py', 'owner_source_bundle.py', 'owner_source_runner.py',
     'provider_adapter.py', 'provider_adapter_core.py',
     'provider_image_manifest.py', 'runpod_relay.py', 'workload_registry.py',
 )
