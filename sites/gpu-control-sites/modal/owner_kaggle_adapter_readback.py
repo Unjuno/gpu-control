@@ -35,9 +35,11 @@ def bounded_chunk_scratch(*, path='/dev/shm', mountinfo='/proc/self/mountinfo',
 
 
 def validate_kaggle_chunk_request(owner, tool, args, *, account):
+    fields = {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_receipt', 'offset', 'max_bytes'}
     if (tool not in {'training_checkpoint', 'training_artifact'} or not isinstance(args, dict) or
-            set(args) != {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_receipt', 'offset', 'max_bytes'}):
+            not (set(args) == fields or set(args) == fields | {'kaggle_page'} and args['kaggle_page'] is True)):
         raise ValueError('invalid_kaggle_receipt')
+    page = args.get('kaggle_page') is True
     plan, receipt = args['approved_plan'], args['kaggle_receipt']
     if (not isinstance(plan, dict) or not isinstance(receipt, dict) or set(receipt) != {
             'owner', 'run_id', 'fingerprint', 'commit', 'account', 'version', 'accelerator',
@@ -65,11 +67,12 @@ def validate_kaggle_chunk_request(owner, tool, args, *, account):
         raise ValueError('invalid_kaggle_receipt')
     descriptor = receipt.get('descriptor')
     validate_chunk_binding(owner=account, run_id=args['run_id'], version=receipt['version'],
-        artifact_paths=artifacts, descriptor=descriptor, offset=args['offset'], max_bytes=args['max_bytes'])
+        artifact_paths=artifacts, descriptor=descriptor, offset=args['offset'], max_bytes=args['max_bytes'],
+        internal_page=page)
     if (tool == 'training_checkpoint' and 'filename' not in descriptor or
             tool == 'training_artifact' and 'artifact_id' not in descriptor):
         raise ValueError('invalid_kaggle_receipt')
-    return {'operation': 'chunk', 'owner': account, 'run_id': args['run_id'], 'version': receipt['version'],
+    return {'operation': 'page' if page else 'chunk', 'owner': account, 'run_id': args['run_id'], 'version': receipt['version'],
             'runner_sha256': receipt['runner_sha256'], 'accelerator': receipt['accelerator'],
             'artifact_paths': artifacts, 'descriptor': descriptor, 'offset': args['offset'], 'max_bytes': args['max_bytes']}
 

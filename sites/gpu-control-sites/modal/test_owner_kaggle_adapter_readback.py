@@ -37,6 +37,41 @@ def test_signed_site_receipt_is_strictly_bound_to_plan_and_owner():
         validate_kaggle_chunk_request('owner', 'training_artifact', args, account='UnjunoOrg')
 
 
+def test_owner_page_request_is_bound_and_disabled_by_default(monkeypatch):
+    args = request_args()
+    args['kaggle_receipt']['descriptor']['size_bytes'] = 960 * 1024
+    args['max_bytes'] = 960 * 1024
+    args['kaggle_page'] = True
+    assert validate_kaggle_chunk_request('owner', 'training_checkpoint', args, account='UnjunoOrg')['operation'] == 'page'
+    with pytest.raises(ValueError):
+        validate_kaggle_chunk_request('other', 'training_checkpoint', args, account='UnjunoOrg')
+    monkeypatch.delenv('OWNER_KAGGLE_PAGE_READ_ENABLED', raising=False)
+    monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', lambda **_: pytest.fail('page reads disabled'))
+    with pytest.raises(RuntimeError, match='page_read_disabled'):
+        adapter._dispatch_owner_kaggle_chunk('owner', 'training_checkpoint', args)
+
+
+def test_signed_enabled_page_response_remains_bounded_and_owner_bound(monkeypatch):
+    args = request_args()
+    args['kaggle_receipt']['descriptor']['size_bytes'] = 960 * 1024
+    args['max_bytes'] = 960 * 1024
+    args['kaggle_page'] = True
+    now, key = int(time.time()), b'x' * 32
+    raw = canonical_json_bytes({'version': 1, 'key_id': 'test-key', 'owner': 'owner',
+        'tool': 'training_checkpoint', 'arguments': args, 'nonce': '8' * 32,
+        'issued_at': now, 'expires_at': now + 60})
+    monkeypatch.setenv('OWNER_KAGGLE_PAGE_READ_ENABLED', 'true')
+    monkeypatch.setattr(adapter, '_auth_key', lambda: ('test-key', key))
+    monkeypatch.setattr(adapter, 'nonce_store', type('Store', (), {'put': lambda *a, **kw: True})())
+    monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback',
+                        lambda **options: {'state': 'succeeded', 'data': 'x' * (960 * 1024 * 4 // 3)})
+    async def receive(): return {'type': 'http.request', 'body': raw, 'more_body': False}
+    signature = hmac.new(key, raw, hashlib.sha256).hexdigest()
+    request = Request({'type': 'http', 'method': 'POST', 'path': '/internal/sites/v1/tools/training_checkpoint',
+        'headers': [(b'x-gpu-control-sites-signature', signature.encode())]}, receive)
+    assert asyncio.run(adapter.invoke('training_checkpoint', request))['state'] == 'succeeded'
+
+
 def test_status_receipt_is_bound_to_owner_plan_account_and_version():
     args = request_args()
     receipt = {key: value for key, value in args['kaggle_receipt'].items() if key not in ('artifact_paths', 'descriptor')}

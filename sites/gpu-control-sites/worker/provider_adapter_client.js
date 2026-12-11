@@ -57,9 +57,9 @@ async function signature(payload, encodedKey) {
   return [...new Uint8Array(value)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function boundedJson(response) {
+async function boundedJson(response, maxBytes = MAX_RESPONSE_BYTES) {
   const bytes = await readBoundedResponseBytes(response, {
-    maxBytes: MAX_RESPONSE_BYTES,
+    maxBytes,
     tooLargeCode: "GATEWAY_DELEGATION_RESPONSE_TOO_LARGE",
     missingBodyCode: "GATEWAY_DELEGATION_INVALID_RESPONSE",
   });
@@ -110,7 +110,10 @@ export async function callProviderAdapterTool(env, owner, tool, argumentsValue, 
       },
       body: canonical(payload),
     });
-    const value = await boundedJson(response);
+    const isKagglePage = ["training_checkpoint", "training_artifact"].includes(tool) &&
+      argumentsValue.kaggle_page === true && argumentsValue.approved_plan?.provider === "kaggle";
+    const pageResponseLimit = 4 * Math.ceil((960 * 1024) / 3) + 8192;
+    const value = await boundedJson(response, isKagglePage ? pageResponseLimit : MAX_RESPONSE_BYTES);
     if (!response.ok) {
       const code = typeof value.code === "string" && /^[a-z0-9_]{1,64}$/.test(value.code)
         ? value.code : "gateway_delegation_failed";

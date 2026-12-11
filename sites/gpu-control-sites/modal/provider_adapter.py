@@ -925,6 +925,8 @@ def _isolated_owner_kaggle_readback(**options):
 def _dispatch_owner_kaggle_chunk(owner, tool, arguments):
     """Read only a signed, owner-bound Kaggle result in bounded scratch space."""
     options = validate_kaggle_chunk_request(owner, tool, arguments, account=KAGGLE_ACCOUNT)
+    if options['operation'] == 'page' and os.environ.get('OWNER_KAGGLE_PAGE_READ_ENABLED') != 'true':
+        raise RuntimeError('page_read_disabled')
     result = _isolated_owner_kaggle_readback(**options)
     if result.get('state') != 'succeeded':
         raise RuntimeError('owner_kaggle_readback_failed')
@@ -1206,7 +1208,15 @@ async def invoke(tool: str, request: Request):
                 result = _service().invoke(owner, verified_tool, arguments)
         else:
             result = _service().invoke(owner, verified_tool, arguments)
-        if len(canonical_json_bytes(result)) > MAX_BODY_BYTES:
+        response_limit = MAX_BODY_BYTES
+        if (verified_tool in {'training_checkpoint', 'training_artifact'} and
+                isinstance(arguments, dict) and arguments.get('kaggle_page') is True and
+                isinstance(arguments.get('approved_plan'), dict) and
+                arguments['approved_plan'].get('provider') == 'kaggle' and
+                os.environ.get('OWNER_KAGGLE_PAGE_READ_ENABLED') == 'true'):
+            from owner_kaggle_chunk_readback import PAGE_BYTES
+            response_limit = 4 * ((PAGE_BYTES + 2) // 3) + 8192
+        if len(canonical_json_bytes(result)) > response_limit:
             return _error("response_too_large", 502)
         if not verified_tool.startswith("training_"):
             data_volume.commit()
@@ -1237,6 +1247,7 @@ def _training_environment():
         "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
         "OWNER_TRAINING_MONTHLY_MICROUSD",
         "OWNER_TRAINING_ADMISSION_ENABLED", "OWNER_KAGGLE_ADMISSION_ENABLED", "OWNER_KAGGLE_ISOLATED_READBACK_ENABLED",
+        "OWNER_KAGGLE_PAGE_READ_ENABLED",
     ) if key in os.environ}
 
 
