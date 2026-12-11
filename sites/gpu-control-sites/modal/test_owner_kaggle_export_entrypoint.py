@@ -1,5 +1,6 @@
 import pytest
 import io
+import json
 from types import SimpleNamespace
 
 import owner_kaggle_export_entrypoint as worker
@@ -57,4 +58,19 @@ def test_worker_rejects_wrong_owner_and_broad_kaggle_token(tmp_path, monkeypatch
 def test_cli_reports_only_uncertainty_for_bad_request(monkeypatch, capsys):
     monkeypatch.setattr('sys.stdin', SimpleNamespace(buffer=io.BytesIO(b'{"secret":"example"}')))
     assert worker.main() == 1
+    assert capsys.readouterr().out.strip() == '{"state":"uncertain"}'
+
+
+def test_cli_sets_file_limit_before_opening_cache(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr('sys.stdin', SimpleNamespace(buffer=io.BytesIO(
+        json.dumps({'owner':'owner', 'arguments':request()}).encode())))
+    for key, value in {'GPU_CONTROL_KAGGLE_ACCOUNT':'UnjunoOrg', 'GPU_CONTROL_ARTIFACT_REPO':'example/private',
+                       'HF_ARTIFACT_WRITE_TOKEN':'test-only', 'GPU_CONTROL_EXPORT_SCRATCH':str(tmp_path),
+                       'GPU_CONTROL_EXPORT_RUNTIME_SECONDS':'60'}.items():
+        monkeypatch.setenv(key, value)
+    limits = []
+    monkeypatch.setattr(worker.resource, 'setrlimit', lambda key, value: limits.append((key, value)))
+    monkeypatch.setattr(worker, 'TemporaryDirectory', lambda **_: (_ for _ in ()).throw(OSError('test-only')))
+    assert worker.main() == 1
+    assert limits == [(worker.resource.RLIMIT_FSIZE, (16 * 1024**2, 16 * 1024**2))]
     assert capsys.readouterr().out.strip() == '{"state":"uncertain"}'

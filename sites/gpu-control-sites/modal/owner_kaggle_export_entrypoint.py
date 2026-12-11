@@ -9,6 +9,7 @@ import contextlib
 import json
 import os
 from pathlib import Path
+import resource
 import sys
 from tempfile import TemporaryDirectory
 import time
@@ -75,6 +76,14 @@ def main():
         if (not token or not root or not Path(root).is_absolute() or
                 Path(root).is_symlink() or not Path(root).is_dir()):
             raise ValueError('export_worker_not_ready')
+        if not 30 <= runtime <= 600:
+            raise ValueError('invalid_export_runtime')
+        options = validate_kaggle_checkpoint_export_request(request['owner'], request['arguments'],
+                                                            account=account, artifact_repo=repo)
+        # This per-file ceiling complements, but cannot replace, the private
+        # filesystem's aggregate quota required from the sandbox caller.
+        file_limit = max(options['descriptor']['size_bytes'], 16 * 1024**2)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (file_limit, file_limit))
         # All SDK cache/download files stay under the caller's private quota.
         with TemporaryDirectory(prefix='gpu-control-hf-cache-', dir=root) as cache:
             os.environ['HF_HOME'] = cache
