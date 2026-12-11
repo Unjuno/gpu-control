@@ -152,6 +152,10 @@ An offline result verifier also parses a bounded evaluation report, rehashes
 the declared metrics, checkpoint and artifacts, and leaves GPU usage and
 cleanup unverified. The authenticated owner/run binding and private result
 transport remain the caller's responsibility; this verifier is not deployed.
+The local worker can compose execution and verification into a receipt with
+the owner, run, plan fingerprint, source commit and report hash. Those identity
+fields are supplied by its caller; they are not self-authenticating and must
+be checked against the saved plan over an authenticated transport before use.
 The caller must provide an isolated worker and private bounded storage. This
 source-level composition does not isolate a Space process, establish GPU use,
 enforce quota, or make the Hugging Face route executable.

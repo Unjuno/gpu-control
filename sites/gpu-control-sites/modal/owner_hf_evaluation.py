@@ -6,6 +6,7 @@ worker, private quota-limited scratch and an independently enforced deadline.
 Never invoke it in a credential-bearing Space process.
 """
 import os
+import hashlib
 import re
 import tempfile
 import time
@@ -14,6 +15,7 @@ from pathlib import Path
 from owner_hf_input import verified_owner_hf_input
 from owner_kaggle_input import run_mounted_owner_source
 from owner_source_bundle import check_deadline
+from owner_hf_output_verify import encode_owner_hf_report, verify_owner_hf_output
 
 
 def run_verified_owner_hf_evaluation(stream, descriptor, plan, *, work_root, output_dir):
@@ -80,3 +82,21 @@ def run_verified_owner_hf_evaluation(stream, descriptor, plan, *, work_root, out
                     output.rmdir()  # Never delete nonempty or ambiguous output.
                 except OSError:
                     pass
+
+
+def run_owner_hf_evaluation_with_receipt(stream, descriptor, plan, *, owner, plan_fingerprint, work_root, output_dir):
+    """Return a bounded identity-bound result after local file verification.
+
+    The caller must authenticate owner, bind the supplied fingerprint to its
+    saved immutable plan, isolate this worker and protect its output transport.
+    This receipt alone is not provider attestation or cleanup evidence.
+    """
+    if (not isinstance(owner,str) or re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}',owner) is None or
+            not isinstance(plan_fingerprint,str) or re.fullmatch(r'[a-f0-9]{64}',plan_fingerprint) is None):
+        raise ValueError('invalid_hf_result_identity')
+    result=run_verified_owner_hf_evaluation(stream,descriptor,plan,work_root=work_root,output_dir=output_dir)
+    report=encode_owner_hf_report(result)
+    verified=verify_owner_hf_output(output_dir,report,plan=plan)
+    return {'owner':owner,'run_id':plan['run_id'],'plan_fingerprint':plan_fingerprint,
+            'source_commit':plan['commit'],'report_sha256':hashlib.sha256(report).hexdigest(),
+            'result':verified}

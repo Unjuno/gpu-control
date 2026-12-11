@@ -169,6 +169,16 @@ def test_ambiguous_runner_failure_preserves_output(tmp_path,monkeypatch):
         stream.close()
 
 
+def test_receipt_requires_valid_identity_before_running(tmp_path,monkeypatch):
+    monkeypatch.setattr(evaluation,'run_verified_owner_hf_evaluation',lambda *a,**k:pytest.fail('must not dispatch'))
+    with pytest.raises(ValueError,match='invalid_hf_result_identity'):
+        evaluation.run_owner_hf_evaluation_with_receipt(None,{}, {},owner='other owner',plan_fingerprint='a'*64,
+            work_root=tmp_path,output_dir=tmp_path / 'output')
+    with pytest.raises(ValueError,match='invalid_hf_result_identity'):
+        evaluation.run_owner_hf_evaluation_with_receipt(None,{}, {},owner='owner',plan_fingerprint='bad',
+            work_root=tmp_path,output_dir=tmp_path / 'output')
+
+
 def test_full_local_evaluation_installs_locked_wheel_and_reads_checkpoint(tmp_path):
     repo,wheels,plan,binding=fixture(tmp_path)
     wheel=next(wheels.iterdir())
@@ -198,15 +208,20 @@ def test_full_local_evaluation_installs_locked_wheel_and_reads_checkpoint(tmp_pa
         checkpoint_stream=io.BytesIO(checkpoint),checkpoint_descriptor=checkpoint_descriptor)
     output=tmp_path / 'outputs'
     try:
-        result=evaluation.run_verified_owner_hf_evaluation(stream,descriptor,plan,work_root=tmp_path,output_dir=output)
-        assert result['state']=='succeeded'
-        assert result['metrics']['values']=={'score':42}
-        assert result['checkpoint'] is None
-        report=encode_owner_hf_report(result)
-        verified=verify_owner_hf_output(output,report,plan=plan)
+        receipt=evaluation.run_owner_hf_evaluation_with_receipt(stream,descriptor,plan,owner='owner',
+            plan_fingerprint='f'*64,work_root=tmp_path,output_dir=output)
+        assert receipt['owner']=='owner' and receipt['run_id']==plan['run_id']
+        assert receipt['plan_fingerprint']=='f'*64 and receipt['source_commit']==commit
+        assert len(receipt['report_sha256'])==64
+        verified=receipt['result']
         assert verified['state']=='completed_gpu_unverified'
         assert verified['gpu_used'] is None and verified['cleanup']=='unknown'
         assert verified['metrics']['values']=={'score':42}
+        result={'state':'succeeded','exit_code':0,'output':verified['output'],
+            'output_truncated':verified['output_truncated'],'gpu_activity_seen':False,
+            'checkpoint':verified['checkpoint'],'metrics':verified['metrics'],'artifacts':verified['artifacts']}
+        report=encode_owner_hf_report(result)
+        assert hashlib.sha256(report).hexdigest()==receipt['report_sha256']
         with pytest.raises(ValueError,match='invalid_hf_output'):
             verify_owner_hf_output(output,report,plan={**plan,'paid_fallback_allowed':True})
         with pytest.raises(ValueError,match='invalid_output_snapshot'):
