@@ -188,9 +188,13 @@ existing owner-training receipt flow now also allows a bounded checkpoint from
 selected output-validation failures, after owner/plan binding and confirmed
 cleanup. Chunked reads remain unverified until the assembled SHA-256 matches.
 This extends the existing Modal route; it does not itself connect Kaggle reads.
-The provider deadline must reserve time for output hashing and collection after
-the workload stops; a provider-enforced timeout may otherwise prevent the
-result file or partial checkpoint from being returned. Before collecting
+The generated kernel reserves the smaller of 60 seconds or one third of its
+approved session limit for output hashing and collection. Bootstrap and input
+verification share the remaining budget with the workload; the plan reports
+that maximum before submission. Setup failures produce a sanitized terminal
+report without claiming GPU use. This reserve is not a guarantee: provider
+startup, blocked system calls, large outputs or a provider-enforced timeout may
+still prevent the result file or partial checkpoint from being returned. Before collecting
 outputs, the provider must also establish that no workload process can keep
 modifying paths. Failure-output retention on Kaggle is not yet verified. The
 result marks GPU usage as unverified: a successful process is not evidence of

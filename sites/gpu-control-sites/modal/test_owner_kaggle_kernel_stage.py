@@ -109,5 +109,24 @@ def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path
     failed = subprocess.run([sys.executable, '-I', str(runner)], cwd=tmp_path,
                             capture_output=True, timeout=90)
     assert failed.returncode != 0
-    assert not (second_output / 'gpu-control-result.json').exists()
+    failure = verify_owner_kaggle_output(second_output, artifact_paths=[], require_checkpoint=task == 'train')
+    assert failure['state'] == 'failed' and failure['failure_code'] == 'TRAINING_SETUP_FAILED'
+    assert failure['output'] == '' and failure['gpu_used'] is None
     assert not (second_output / 'checkpoint' / 'checkpoint.pt').exists()
+
+
+def test_generated_script_reports_expired_setup_without_running_source(tmp_path):
+    stage_owner_kernel(tmp_path / 'kernel', **plan())
+    input_root = tmp_path / 'input'
+    (input_root / ('gc-source-' + 'a' * 32)).mkdir(parents=True)
+    output = tmp_path / 'output'; output.mkdir()
+    script = (tmp_path / 'kernel' / 'runner.py').read_text()
+    script = script.replace('/kaggle/input', str(input_root)).replace('/kaggle/working', str(output))
+    script = script.replace('deadline = time.monotonic() + config["runtime_seconds"] - min(60, config["runtime_seconds"] // 3)',
+                            'deadline = time.monotonic() - 1')
+    runner = tmp_path / 'runner.py'; runner.write_text(script)
+    result = subprocess.run([sys.executable, '-I', str(runner)], cwd=tmp_path, capture_output=True, timeout=10)
+    assert result.returncode != 0
+    failure = verify_owner_kaggle_output(output, artifact_paths=[])
+    assert failure['state'] == 'failed' and failure['failure_code'] == 'TRAINING_RUNTIME_LIMIT'
+    assert failure['checkpoint'] is None and failure['gpu_used'] is None
