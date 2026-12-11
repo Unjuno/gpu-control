@@ -10,6 +10,7 @@ import owner_hf_evaluation as evaluation
 from owner_hf_source import assemble_owner_hf_inputs
 from owner_source_runner import run_owner_source
 from owner_hf_output_verify import encode_owner_hf_report, verify_owner_hf_output
+from owner_hf_plan_binding import validate_owner_hf_plan_binding
 from test_owner_hf_source import fixture
 
 
@@ -173,10 +174,24 @@ def test_receipt_requires_valid_identity_before_running(tmp_path,monkeypatch):
     monkeypatch.setattr(evaluation,'run_verified_owner_hf_evaluation',lambda *a,**k:pytest.fail('must not dispatch'))
     with pytest.raises(ValueError,match='invalid_hf_result_identity'):
         evaluation.run_owner_hf_evaluation_with_receipt(None,{}, {},owner='other owner',plan_fingerprint='a'*64,
-            work_root=tmp_path,output_dir=tmp_path / 'output')
+            saved_plan_json='{}',work_root=tmp_path,output_dir=tmp_path / 'output')
     with pytest.raises(ValueError,match='invalid_hf_result_identity'):
         evaluation.run_owner_hf_evaluation_with_receipt(None,{}, {},owner='owner',plan_fingerprint='bad',
-            work_root=tmp_path,output_dir=tmp_path / 'output')
+            saved_plan_json='{}',work_root=tmp_path,output_dir=tmp_path / 'output')
+    with pytest.raises(ValueError,match='invalid_hf_result_identity'):
+        evaluation.run_owner_hf_evaluation_with_receipt(None,{}, {'run_id':'a'*32},owner='owner',plan_fingerprint='f'*64,
+            saved_plan_json='{}',work_root=tmp_path,output_dir=tmp_path / 'output')
+
+
+def test_owner_plan_binding_matches_javascript_fingerprint_and_rejects_changes():
+    saved='{"label":"実験\\\"\\n","flag":true}'
+    fingerprint='b723e0f7cff87275045132484f302a749b93d7945d94e365e888c97253f0b3d8'
+    plan={'run_id':'a'*32,'label':'実験"\n','flag':True}
+    validate_owner_hf_plan_binding('owner',fingerprint,saved,plan)
+    for owner,raw,changed in [('other',saved,plan),('owner',saved+' ',plan),
+                              ('owner',saved,{**plan,'flag':1}),('owner','{"flag":true,"flag":true}',plan)]:
+        with pytest.raises(ValueError,match='invalid_hf_result_identity'):
+            validate_owner_hf_plan_binding(owner,fingerprint,raw,changed)
 
 
 def test_full_local_evaluation_installs_locked_wheel_and_reads_checkpoint(tmp_path):
@@ -208,10 +223,14 @@ def test_full_local_evaluation_installs_locked_wheel_and_reads_checkpoint(tmp_pa
         checkpoint_stream=io.BytesIO(checkpoint),checkpoint_descriptor=checkpoint_descriptor)
     output=tmp_path / 'outputs'
     try:
+        saved_plan_json=json.dumps({key:value for key,value in plan.items() if key!='run_id'},
+            ensure_ascii=False,separators=(',',':'))
+        fingerprint=hashlib.sha256(json.dumps(['owner',saved_plan_json],ensure_ascii=False,
+            separators=(',',':')).encode()).hexdigest()
         receipt=evaluation.run_owner_hf_evaluation_with_receipt(stream,descriptor,plan,owner='owner',
-            plan_fingerprint='f'*64,work_root=tmp_path,output_dir=output)
+            plan_fingerprint=fingerprint,saved_plan_json=saved_plan_json,work_root=tmp_path,output_dir=output)
         assert receipt['owner']=='owner' and receipt['run_id']==plan['run_id']
-        assert receipt['plan_fingerprint']=='f'*64 and receipt['source_commit']==commit
+        assert receipt['plan_fingerprint']==fingerprint and receipt['source_commit']==commit
         assert len(receipt['report_sha256'])==64
         verified=receipt['result']
         assert verified['state']=='completed_gpu_unverified'

@@ -16,6 +16,7 @@ from owner_hf_input import verified_owner_hf_input
 from owner_kaggle_input import run_mounted_owner_source
 from owner_source_bundle import check_deadline
 from owner_hf_output_verify import encode_owner_hf_report, verify_owner_hf_output
+from owner_hf_plan_binding import validate_owner_hf_plan_binding
 
 
 def run_verified_owner_hf_evaluation(stream, descriptor, plan, *, work_root, output_dir):
@@ -84,16 +85,14 @@ def run_verified_owner_hf_evaluation(stream, descriptor, plan, *, work_root, out
                     pass
 
 
-def run_owner_hf_evaluation_with_receipt(stream, descriptor, plan, *, owner, plan_fingerprint, work_root, output_dir):
+def run_owner_hf_evaluation_with_receipt(stream, descriptor, plan, *, owner, plan_fingerprint, saved_plan_json, work_root, output_dir):
     """Return a bounded identity-bound result after local file verification.
 
-    The caller must authenticate owner, bind the supplied fingerprint to its
-    saved immutable plan, isolate this worker and protect its output transport.
+    The caller must authenticate owner, obtain the saved immutable plan by run
+    ID, isolate this worker and protect its output transport.
     This receipt alone is not provider attestation or cleanup evidence.
     """
-    if (not isinstance(owner,str) or re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}',owner) is None or
-            not isinstance(plan_fingerprint,str) or re.fullmatch(r'[a-f0-9]{64}',plan_fingerprint) is None):
-        raise ValueError('invalid_hf_result_identity')
+    validate_owner_hf_plan_binding(owner,plan_fingerprint,saved_plan_json,plan)
     result=run_verified_owner_hf_evaluation(stream,descriptor,plan,work_root=work_root,output_dir=output_dir)
     report=encode_owner_hf_report(result)
     verified=verify_owner_hf_output(output_dir,report,plan=plan)
