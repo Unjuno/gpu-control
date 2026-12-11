@@ -1682,6 +1682,75 @@ function enabledKaggleEnv(db) {
     OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true'};
 }
 
+test('large-input run recovers one verifier and advances the same dataset before kernel dispatch', async () => {
+  const f=await setup();
+  try {
+    for (const file of ['0062_kaggle_dataset_verification.sql','0063_kaggle_verification_observations.sql'])
+      f.sqlite.exec(readFileSync(new URL(`../drizzle/${file}`,import.meta.url),'utf8'));
+    f.sqlite.exec('ALTER TABLE modal_compute_budget_reservations ADD COLUMN period_key TEXT');
+    f.sqlite.prepare('DELETE FROM owner_provider_operation_claims WHERE plan_id=?').run(f.runId);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_stage_receipts WHERE plan_id=?').run(f.runId);
+    const plan={...f.plan,dataset_upload_runtime_seconds:300,dataset_verification_runtime_seconds:300,
+      dataset_source_wheel_bytes_limit:1024**3,estimated_total_sandbox_cost_microusd:39};
+    const json=JSON.stringify(plan), fingerprint=await sha256Hex(JSON.stringify([f.owner,json]));
+    f.sqlite.prepare(`UPDATE training_plans SET fingerprint=?,plan_json=?,provider_result_json=NULL,
+      cleanup_confirmed_at=NULL,provider_observation_json=NULL WHERE id=?`).run(fingerprint,json,f.runId);
+    const now=Math.floor(Date.now()/1000), period=new Date(now*1000).toISOString().slice(0,7);
+    f.sqlite.prepare('UPDATE modal_compute_budget_reservations SET plan_fingerprint=?,period_key=? WHERE run_id=?')
+      .run(fingerprint,period,f.runId);
+    const dataset={owner:f.owner,runId:f.runId,fingerprint,operation:'kaggle_dataset_create',datasetVersion:null,
+      datasetId:`example/gc-source-${f.runId}`,now};
+    const descriptor={resource:dataset.datasetId,source_sha256:'f'.repeat(64),wheelhouse_sha256:'1'.repeat(64)};
+    dataset.bindingSha256=await ownerProviderBindingDigest(dataset,descriptor);
+    const binding={dataset_id:dataset.datasetId,kernel_id:`example/gc-run-${f.runId}`,
+      runner_sha256:'2'.repeat(64),commit:plan.commit};
+    f.sqlite.prepare('INSERT INTO owner_kaggle_stage_receipts VALUES(?,?,?,?,?,?)')
+      .run(f.runId,f.owner,fingerprint,dataset.bindingSha256,JSON.stringify(binding),now);
+    await dispatchOwnerProviderOperation(f.db,dataset,descriptor,async()=>{throw Error('lost dataset send');});
+    f.sqlite.prepare(`INSERT INTO owner_kaggle_sandboxes(plan_id,owner_id,fingerprint,operation,binding_sha256,sandbox_id,stopped_at)
+      VALUES(?,?,?,'kaggle_dataset_create',?,'sb-12345678',?)`).run(f.runId,f.owner,fingerprint,dataset.bindingSha256,now);
+    const env={...enabledKaggleEnv(f.db),OWNER_KAGGLE_ADMISSION_ENABLED:'false',OWNER_KAGGLE_VERIFY_SENDER_ENABLED:'true'};
+    let verifySends=0, inspections=0, kernelSends=0;
+    const delegate=async (_env,owner,tool,args)=>{
+      assert.equal(owner,f.owner);
+      if (args.kaggle_verify_ticket) { verifySends++; assert.equal(tool,'training_submit'); throw Error('lost verifier response'); }
+      if (args.kaggle_verify_receipt) { inspections++; assert.equal(tool,'training_status');
+        return {state:'verified',sandbox_state:'stopped',sandbox_id:'sb-87654321',cleanup:'unknown',
+          dataset_id:dataset.datasetId,dataset_version:1,binding_sha256:dataset.bindingSha256,
+          source_sha256:descriptor.source_sha256,wheelhouse_sha256:descriptor.wheelhouse_sha256}; }
+      if (args.kaggle_kernel_readiness) return {ready:true};
+      if (args.kaggle_kernel_send_ticket) {kernelSends++;return {state:'uncertain'};}
+      if (args.kaggle_sandbox_receipt) return {state:'unknown'};
+      assert.fail('unexpected provider operation');
+    };
+    const status=()=>handleTrainingTool('training_status',{run_id:f.runId},{env,owner:f.owner,isConfigured:()=>true,delegate});
+    assert.equal((await status()).machine_state.phase,'dataset_unconfirmed');
+    assert.equal(verifySends,0); assert.equal(inspections,0); assert.equal(kernelSends,0);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    env.OWNER_KAGGLE_ADMISSION_ENABLED='true';
+    env.OWNER_KAGGLE_VERIFY_SENDER_ENABLED='false';
+    assert.equal((await status()).machine_state.phase,'dataset_unconfirmed');
+    assert.equal(verifySends,0); assert.equal(inspections,0); assert.equal(kernelSends,0);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    env.OWNER_KAGGLE_VERIFY_SENDER_ENABLED='true';
+    assert.equal((await status()).machine_state.phase,'dataset_unconfirmed');
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    env.OWNER_KAGGLE_VERIFY_SENDER_ENABLED='false';
+    assert.equal((await status()).machine_state.phase,'dataset_ready');
+    assert.equal(verifySends,1); assert.equal(inspections,1); assert.equal(kernelSends,0);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    const third=await status();
+    assert.equal(third.machine_state.state,'uncertain');
+    assert.equal(third.machine_state.phase,'kernel_unconfirmed');
+    assert.equal(third.machine_state.cleanup_state,'unknown');
+    assert.equal(verifySends,1); assert.equal(inspections,1); assert.equal(kernelSends,1);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    assert.equal((await status()).machine_state.cleanup_state,'unknown');
+    assert.equal(kernelSends,1);
+    assert.equal(f.sqlite.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(f.runId).cleanup_confirmed_at,null);
+  } finally {f.sqlite.close();}
+});
+
 test('only a durable sending claim can produce the short-lived dataset grant', async () => {
   const f=await setup();
   try {

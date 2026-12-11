@@ -501,7 +501,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         // The kernel may have been claimed while the stage RPC was in flight.
         // Return durable state and let the next status reconcile that claim.
         const saved = await trainingPlanState(env, owner, args.run_id, false, isConfigured);
-        return { ...saved, next_allowed_actions: ['training_status'] };
+        return { ...saved, ...(datasetObservation && ['kernel_submitted','kernel_unconfirmed'].includes(remote?.phase)
+          ? { human_summary:'Datasetの照合後、同じrunのKaggle投入状態を確認しています。cleanupは未確認です。',
+              machine_state:{...saved.machine_state,phase:remote.phase,cleanup_state:'unknown'} } : {}),
+          next_allowed_actions: ['training_status'] };
       }
       throw new Error("TRAINING_OBSERVATION_PERSIST_FAILED");
     }
