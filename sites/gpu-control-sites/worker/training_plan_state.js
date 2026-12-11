@@ -84,7 +84,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     human_summary: readinessBlocker === "OWNER_KAGGLE_VERIFIER_NOT_READY"
       ? "大きなDatasetの照合経路はまだ準備中です。この計画は送信できません。"
       : readinessBlocker === "OWNER_SELECTED_PROVIDER_NOT_READY"
-      ? (hfDraft ? "ZeroGPU評価計画は保存済みですが、quota、秘密情報の隔離と実行経路はまだ確認されていません。"
+      ? (hfDraft ? "ZeroGPU評価計画は保存済みですが、quota、秘密情報の隔離と実行経路はまだ確認されていません。一部の契約では無料quota超過後にプリペイド残高を消費し得ます。"
         : "Kaggle計画は保存済みですが、quota、アカウント権限と実行経路はまだ確認されていません。")
       : readinessBlocker === "OWNER_TRAINING_ADMISSION_DISABLED"
       ? "保存済み計画は確認できましたが、owner-selected GPUの受付は停止中です。"
@@ -104,6 +104,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         : row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
       ...(providerResult || providerObservation || {}),
       state,
+      ...(hfDraft && state === "prepared" ? { provider_cost_cap_verified: false, prepaid_credit_spend_possible: true } : {}),
       ...(kaggleDraft ? { provider_dataset_version: 'unverified',
         input_integrity: 'runner_checks_before_execution_not_independently_verified',
         ...(state === 'prepared' ? {provider_readiness:'unverified',

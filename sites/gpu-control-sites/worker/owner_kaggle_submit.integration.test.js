@@ -154,6 +154,9 @@ test('owner ZeroGPU evaluation plan is saved and cannot trigger another provider
     assert.ok(!result.next_allowed_actions.includes('training_submit'));
     const status=await trainingPlanState(f.env,f.owner,result.machine_state.run_id,false,()=>true);
     assert.equal(status.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+    assert.equal(status.machine_state.provider_cost_cap_verified,false);
+    assert.equal(status.machine_state.prepaid_credit_spend_possible,true);
+    assert.match(status.human_summary,/プリペイド残高を消費/);
     const submit=await submitTrainingPlan(f.env,f.owner,{run_id:result.machine_state.run_id,
       plan_fingerprint:result.machine_state.plan_fingerprint,approved_plan:result.approved_plan},
       async (...x)=>calls.push(x),()=>true,async()=>{throw Error('no token call');});
