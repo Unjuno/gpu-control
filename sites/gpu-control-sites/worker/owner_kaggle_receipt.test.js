@@ -17,6 +17,7 @@ import { cachePartialKaggleCheckpointPage } from '../prototypes/kaggle_partial_p
 import { KAGGLE_ARTIFACT_PAGE_BYTES } from '../prototypes/kaggle_artifact_cache.js';
 import { createHash } from 'node:crypto';
 import { dispatchMcpTool } from './mcp_tool_dispatch.js';
+import { claimOwnerKaggleCheckpointExport, beginOwnerKaggleCheckpointExport } from '../prototypes/owner_kaggle_export_claim.js';
 
 function installTestDigestStream() {
   const original = crypto.DigestStream;
@@ -225,6 +226,90 @@ test('owner may read bounded unverified checkpoint chunks from a saved partial r
     await assert.rejects(handleTrainingTool('training_checkpoint',args,{...services,owner:'other'}),/RUN_NOT_FOUND/);
     assert.equal(calls,1);
   } finally {f.sqlite.close();}
+});
+
+async function exportClaimFixture() {
+  const f=await setup();
+  f.sqlite.exec(`DROP TABLE modal_compute_budget_reservations;
+    CREATE TABLE modal_compute_budget_policy(scope TEXT PRIMARY KEY,per_run_limit_microusd INTEGER,monthly_limit_microusd INTEGER);
+    INSERT INTO modal_compute_budget_policy VALUES('workspace',1000000,30000000);
+    CREATE TABLE modal_compute_budget_reservations(run_id TEXT PRIMARY KEY,source TEXT,plan_fingerprint TEXT,
+      period_key TEXT,reserved_microusd INTEGER,created_at INTEGER);`);
+  f.sqlite.exec(readFileSync(new URL('../drizzle/0064_owner_kaggle_checkpoint_exports.sql', import.meta.url),'utf8'));
+  const period=new Date().toISOString().slice(0,7);
+  f.sqlite.prepare('INSERT INTO modal_compute_budget_reservations VALUES(?,?,?,?,?,?)')
+    .run(f.runId,'owner_selected_training',f.fingerprint,period,100000,100);
+  const sha='b'.repeat(64);
+  f.sqlite.prepare('UPDATE training_plans SET cleanup_confirmed_at=NULL,provider_result_json=NULL,provider_observation_json=? WHERE id=?')
+    .run(JSON.stringify({state:'cleanup_pending',checkpoint_state:'unverified',checkpoint_reported_size_bytes:70000000,
+      checkpoint_reported_sha256:sha,partial_result_reason:'CHECKPOINT_EXCEEDS_READ_LIMIT'}),f.runId);
+  f.env={DB:f.db,OWNER_KAGGLE_EXPORT_HF_REPO:'example/private',OWNER_KAGGLE_EXPORT_MAX_MICROUSD:'20000'};
+  return f;
+}
+
+test('checkpoint export reserves shared budget once and fences duplicate sends', async () => {
+  const f=await exportClaimFixture();
+  try {
+    const claim=await claimOwnerKaggleCheckpointExport(f.env,f.owner,f.runId);
+    assert.equal(claim.state,'claimed');
+    assert.deepEqual(await claimOwnerKaggleCheckpointExport(f.env,f.owner,f.runId),claim);
+    assert.equal(f.sqlite.prepare('SELECT SUM(reserved_microusd) n FROM modal_compute_budget_reservations').get().n,120000);
+    assert.equal(await beginOwnerKaggleCheckpointExport(f.env,'other',f.runId,claim.binding_sha256),false);
+    assert.equal(await beginOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,'f'.repeat(64)),false);
+    assert.deepEqual(await Promise.all([beginOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,claim.binding_sha256),
+      beginOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,claim.binding_sha256)]),[true,false]);
+    assert.equal((await claimOwnerKaggleCheckpointExport(f.env,f.owner,f.runId)).state,'sending');
+    await assert.rejects(claimOwnerKaggleCheckpointExport({...f.env,OWNER_KAGGLE_EXPORT_HF_REPO:'example/other'},f.owner,f.runId),/EXPORT_BINDING_INVALID/);
+    await assert.rejects(claimOwnerKaggleCheckpointExport(f.env,'other',f.runId),/RUN_NOT_FOUND/);
+  } finally {f.sqlite.close();}
+});
+
+test('checkpoint export cannot reserve above shared per-run or monthly limits', async () => {
+  for (const [perRun,monthly] of [[110000,30000000],[1000000,110000]]) {
+    const f=await exportClaimFixture();
+    try {
+      f.sqlite.prepare('UPDATE modal_compute_budget_policy SET per_run_limit_microusd=?,monthly_limit_microusd=?').run(perRun,monthly);
+      const claim=await claimOwnerKaggleCheckpointExport(f.env,f.owner,f.runId);
+      assert.equal(claim.state,'blocked');
+      assert.equal(f.sqlite.prepare('SELECT count(*) n FROM owner_kaggle_checkpoint_exports').get().n,0);
+      assert.equal(f.sqlite.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,1);
+    } finally {f.sqlite.close();}
+  }
+});
+
+test('checkpoint export will not send if the receipt or reserved budget changes', async () => {
+  for (const change of ['observation','budget','period','configured_budget','configured_repo']) {
+    const f=await exportClaimFixture();
+    try {
+      const claim=await claimOwnerKaggleCheckpointExport(f.env,f.owner,f.runId);
+      if (change==='observation') f.sqlite.prepare('UPDATE training_plans SET provider_observation_json=? WHERE id=?')
+        .run(JSON.stringify({state:'failed'}),f.runId);
+      if (change==='budget') f.sqlite.prepare('UPDATE modal_compute_budget_policy SET per_run_limit_microusd=100000').run();
+      if (change==='period') f.sqlite.prepare('UPDATE modal_compute_budget_reservations SET period_key=? WHERE run_id=?')
+        .run('2000-01',claim.reservation_id);
+      if (change==='configured_budget') f.env.OWNER_KAGGLE_EXPORT_MAX_MICROUSD='10000';
+      if (change==='configured_repo') f.env.OWNER_KAGGLE_EXPORT_HF_REPO='example/other';
+      assert.equal(await beginOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,claim.binding_sha256),false);
+      assert.equal(f.sqlite.prepare('SELECT state FROM owner_kaggle_checkpoint_exports').get().state,'claimed');
+    } finally {f.sqlite.close();}
+  }
+});
+
+test('unsent checkpoint export re-reserves in a new month only within its budget', async () => {
+  for (const hasBudget of [true,false]) {
+    const f=await exportClaimFixture();
+    try {
+      const claim=await claimOwnerKaggleCheckpointExport(f.env,f.owner,f.runId);
+      f.sqlite.prepare('UPDATE modal_compute_budget_reservations SET period_key=? WHERE run_id=?')
+        .run('2000-01',claim.reservation_id);
+      if (!hasBudget) f.sqlite.prepare('UPDATE modal_compute_budget_policy SET monthly_limit_microusd=110000').run();
+      const renewed=await claimOwnerKaggleCheckpointExport(f.env,f.owner,f.runId);
+      assert.equal(renewed.state,hasBudget ? 'claimed' : 'blocked');
+      assert.equal(f.sqlite.prepare('SELECT period_key FROM modal_compute_budget_reservations WHERE run_id=?')
+        .get(claim.reservation_id).period_key,hasBudget ? new Date().toISOString().slice(0,7) : '2000-01');
+      assert.equal(await beginOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,claim.binding_sha256),hasBudget);
+    } finally {f.sqlite.close();}
+  }
 });
 
 test('partial checkpoint cache stays closed before lifecycle controls even when flags are enabled', async () => {

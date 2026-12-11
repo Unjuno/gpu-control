@@ -45,3 +45,10 @@ enforced scratch/deadline and cost limits, credentials isolated from user code,
 and cleanup evidence. The private Hub store has a tested read-only recovery
 primitive that checks the full existing file at an immutable private revision;
 it must not be used to infer that a missing file means a prior sender stopped.
+The candidate also has a non-routed D1 claim prototype that reserves a bounded
+amount in the shared Modal compute ledger and fences duplicate sends. It does
+not yet launch, reconcile, release a Sandbox, or cap provider control-function,
+network, Hub or storage charges; the migration and claim must not be treated as
+an enabled export route. An unsent claim can move to the next month only after
+the new period's budget is reserved; a claim already marked sending never rolls
+over or sends again automatically.
