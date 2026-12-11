@@ -82,3 +82,22 @@ def create_training_stage_sandbox(plan, *, app, image, source_volume, checkpoint
                   outbound_domain_allowlist=["github.com", "pypi.org", "files.pythonhosted.org"],
                   volumes={"/source-store": source_volume,
                            "/checkpoint-store": checkpoint_volume}, env=env)
+
+
+def create_owner_kaggle_stage_sandbox(plan, *, account, accelerator, app, image,
+                                      source_volume, checkpoint_volume, create, source_token=None):
+    """Create only the fixed CPU source stage; no provider or GPU secrets enter it."""
+    from owner_kaggle_stage_contract import validate_stage_inputs
+    validate_stage_inputs(plan, account, accelerator, source_token)
+    env = {'GPU_CONTROL_REPOSITORY': plan['repository'], 'GPU_CONTROL_COMMIT': plan['commit'],
+           'GPU_CONTROL_RUN_ID': plan['run_id'], 'GPU_CONTROL_MANIFEST_SHA256': plan['manifest_sha256'],
+           'GPU_CONTROL_LOCK_SHA256': plan['lock_sha256'], 'GPU_CONTROL_DEPENDENCIES_LOCK': plan['dependencies_lock'],
+           'GPU_CONTROL_ENTRYPOINT': plan['command'][1], 'GPU_CONTROL_RUNTIME_SECONDS': str(plan['runtime_seconds']),
+           'GPU_CONTROL_KAGGLE_ACCOUNT': account, 'GPU_CONTROL_KAGGLE_ACCELERATOR': accelerator}
+    if source_token is not None:
+        env['GPU_CONTROL_SOURCE_TOKEN'] = source_token
+    return create('python', '/root/site-modal/owner_kaggle_stage_entrypoint.py',
+                  app=app, image=image, name=f"owner-kaggle-stage-{plan['run_id']}",
+                  runtime='gvisor', cpu=(1, 1), memory=(1024, 1024), timeout=600,
+                  outbound_domain_allowlist=['github.com', 'pypi.org', 'files.pythonhosted.org'],
+                  volumes={'/source-store': source_volume, '/checkpoint-store': checkpoint_volume}, env=env)

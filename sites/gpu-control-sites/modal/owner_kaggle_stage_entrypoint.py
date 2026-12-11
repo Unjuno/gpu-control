@@ -1,0 +1,26 @@
+"""Fixed, trusted Kaggle source staging process; never runs repository code."""
+import json
+import os
+
+from owner_kaggle_stage import stage_owner_kaggle_to_mounts
+
+
+def main():
+    plan = {'repository': os.environ['GPU_CONTROL_REPOSITORY'], 'commit': os.environ['GPU_CONTROL_COMMIT'],
+        'run_id': os.environ['GPU_CONTROL_RUN_ID'], 'manifest_sha256': os.environ['GPU_CONTROL_MANIFEST_SHA256'],
+        'lock_sha256': os.environ['GPU_CONTROL_LOCK_SHA256'], 'dependencies_lock': os.environ['GPU_CONTROL_DEPENDENCIES_LOCK'],
+        'command': ['python', os.environ['GPU_CONTROL_ENTRYPOINT']],
+        'runtime_seconds': int(os.environ['GPU_CONTROL_RUNTIME_SECONDS'])}
+    result = stage_owner_kaggle_to_mounts(plan, account=os.environ['GPU_CONTROL_KAGGLE_ACCOUNT'],
+        accelerator=os.environ['GPU_CONTROL_KAGGLE_ACCELERATOR'],
+        source_token=os.environ.get('GPU_CONTROL_SOURCE_TOKEN') or None)
+    print(json.dumps(result, sort_keys=True, separators=(',', ':')), flush=True)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception:
+        # Provider and Git exceptions can contain private source details.
+        print('{"state":"error","reason":"TRAINING_STAGE_FAILED"}', flush=True)
+        raise SystemExit(1) from None
