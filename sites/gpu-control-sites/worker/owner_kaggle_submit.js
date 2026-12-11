@@ -78,7 +78,7 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
   if (preview?.blocking_reason !== 'OWNER_SELECTED_PROVIDER_NOT_READY' || !candidate ||
       ['repository', 'commit', 'execution_spec_id', 'manifest_sha256', 'lock_sha256', 'dependencies_lock', 'runtime_seconds', 'accelerator']
         .some((key) => candidate[key] !== plan[key]) ||
-      !Array.isArray(plan.command) || plan.command.length !== 2 || plan.command[0] !== 'python' || plan.command[1] !== candidate.entrypoint ||
+      !Array.isArray(plan.command) || canonicalJson(plan.command) !== canonicalJson(['python',candidate.entrypoint,...candidate.arguments]) ||
       (plan.kaggle_runtime_package_names && (canonicalJson(plan.kaggle_runtime_package_names) !== canonicalJson(candidate.kaggle_runtime_package_names) ||
         canonicalJson(plan.kaggle_runtime_packages) !== canonicalJson(candidate.runtime_packages))) ||
       (plan.experiment_overlay && canonicalJson(plan.experiment_overlay) !== canonicalJson(candidate.experiment_overlay)) ||

@@ -148,9 +148,11 @@ def test_generated_script_reports_expired_setup_without_running_source(tmp_path)
 
 def test_generated_script_runs_plan_overlay_without_modifying_repository(tmp_path):
     repo, _, git = repository_with_commit(tmp_path)
-    (repo/'train.py').write_text('import os,pathlib,fixture; p=pathlib.Path(os.environ["GPU_CONTROL_CHECKPOINT_DIR"]); '
+    (repo/'src'/'project').mkdir(parents=True)
+    (repo/'src'/'project'/'__init__.py').write_text('VALUE = 42\n')
+    (repo/'train.py').write_text('import sys,pathlib,fixture,project; assert project.VALUE==42 and sys.argv[2:]==["--steps","3"]; p=pathlib.Path(sys.argv[1]); '
         '(p/"checkpoint.pt").write_bytes(b"ok"); (p/"metrics.json").write_text(\'{"score":42}\')\n')
-    git('add','train.py'); git('commit','-qm','training source'); commit=git('rev-parse','HEAD')
+    git('add','train.py','src'); git('commit','-qm','training source'); commit=git('rev-parse','HEAD')
     root=tmp_path/'input'; dataset=root/('gc-source-'+'a'*32); dataset.mkdir(parents=True)
     wheel=dataset/'fixture-1.0-py3-none-any.whl'
     with zipfile.ZipFile(wheel,'w') as z:
@@ -162,7 +164,7 @@ def test_generated_script_runs_plan_overlay_without_modifying_repository(tmp_pat
     manifest={'schema_version':1,'task':'train','entrypoint':'train.py',
         'python_version':f'{sys.version_info.major}.{sys.version_info.minor}',
         'dependencies_lock':'.gpu-control/generated-requirements.lock','gpu_profiles':['T4'],
-        'outputs':['metrics.json','checkpoints']}
+        'outputs':['metrics.json','checkpoints'],'arguments':['{output_dir}','--steps','3'],'pythonpath':['src']}
     overlay={'manifest_json':json.dumps(manifest,separators=(',',':')),
         'lock_text':f'fixture==1.0 --hash=sha256:{whash}\n'}
     bundle=build_owner_source_bundle(repo,commit,overlay=overlay)

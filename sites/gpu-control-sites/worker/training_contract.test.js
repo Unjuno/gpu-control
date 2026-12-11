@@ -131,6 +131,23 @@ test('provider-managed package declarations are bounded and overlaps must match 
   assert.ok(invalid.source_readiness.missing.includes('dependency_lock_has_exact_versions_and_hashes'));
 });
 
+test('bounded argv is retained as data and unsupported Modal execution is blocked', async () => {
+  const withArgs={...manifest,arguments:['--output','{output_dir}','--steps','3'],pythonpath:['src']};
+  const fetcher=async (url)=>new URL(url).pathname.endsWith('requirements.lock')
+    ? fileResponse('requirements.lock',lockBytes) : responseFor(withArgs);
+  const source=await readTrainingSourceContract(repository,commit,fetcher);
+  assert.deepEqual(source.manifest.arguments,withArgs.arguments);
+  const modal=await readPublicTrainingContract(repository,commit,fetcher);
+  assert.ok(modal.readiness.missing.includes('provider_arguments_unsupported'));
+  for (const args of [['bad\narg'],[''],['x'.repeat(257)],Array(17).fill('x')]) {
+    await assert.rejects(readTrainingSourceContract(repository,commit,
+      async()=>responseFor({...manifest,arguments:args})),{message:'TRAINING_EXPERIMENT_MANIFEST_INVALID'});
+  }
+  for (const paths of [['../outside'],['/tmp'],['src:outside'],['src','src'],[]])
+    await assert.rejects(readTrainingSourceContract(repository,commit,
+      async()=>responseFor({...manifest,pythonpath:paths})),{message:'TRAINING_EXPERIMENT_MANIFEST_INVALID'});
+});
+
 test("uses a short-lived GitHub installation token only for the selected repository reads", async () => {
   const token = "installation-token-must-not-leak";
   const requests = [];

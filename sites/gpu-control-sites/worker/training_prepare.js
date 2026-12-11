@@ -38,7 +38,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
         repository: source.repository, commit: source.commit, manifest,
         ...(candidate.experiment_overlay ? {experiment_overlay:candidate.experiment_overlay} : {}),
         manifest_sha256: candidate.manifest_sha256, lock_sha256: candidate.lock_sha256,
-        dependencies_lock: candidate.dependencies_lock, command: ['python', candidate.entrypoint],
+        dependencies_lock: candidate.dependencies_lock, command: ['python', candidate.entrypoint, ...(manifest.arguments || [])],
         accelerator: 'ZeroGPU', gpu_count: 1, runtime_seconds: candidate.runtime_seconds,
         provider_max_cost_microusd: 0, paid_fallback_allowed: false,
         staging_and_control_cost: 'unknown', quota_state: 'unverified', isolation_state: 'unverified',

@@ -95,6 +95,9 @@ def create_owner_kaggle_stage_sandbox(plan, *, account, accelerator, app, image,
            'GPU_CONTROL_ENTRYPOINT': plan['command'][1], 'GPU_CONTROL_RUNTIME_SECONDS': str(plan['runtime_seconds']),
            'GPU_CONTROL_KAGGLE_ACCOUNT': account, 'GPU_CONTROL_KAGGLE_ACCELERATOR': accelerator,
            'GPU_CONTROL_TASK': plan.get('manifest', {}).get('task', 'train')}
+    if len(plan['command']) > 2:
+        import json
+        env['GPU_CONTROL_ARGUMENTS'] = json.dumps(plan['command'][2:], ensure_ascii=False, separators=(',', ':'))
     if 'kaggle_runtime_package_names' in plan:
         import json
         env['GPU_CONTROL_KAGGLE_RUNTIME_SELECTION'] = json.dumps({

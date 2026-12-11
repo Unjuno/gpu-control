@@ -12,6 +12,15 @@ def main():
         'command': ['python', os.environ['GPU_CONTROL_ENTRYPOINT']],
         'runtime_seconds': int(os.environ['GPU_CONTROL_RUNTIME_SECONDS']),
         'manifest': {'task': os.environ.get('GPU_CONTROL_TASK', 'train')}}
+    arguments = os.environ.get('GPU_CONTROL_ARGUMENTS')
+    if arguments is not None:
+        if len(arguments.encode('utf-8')) > 8192:
+            raise ValueError('invalid_kaggle_stage')
+        value=json.loads(arguments)
+        if not isinstance(value,list):
+            raise ValueError('invalid_kaggle_stage')
+        plan['command'].extend(value)
+        plan['manifest']['arguments']=value
     selection = os.environ.get('GPU_CONTROL_KAGGLE_RUNTIME_SELECTION')
     if selection is not None:
         if len(selection.encode('utf-8')) > 16384:

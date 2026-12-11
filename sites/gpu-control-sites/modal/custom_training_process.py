@@ -14,7 +14,7 @@ from pathlib import Path
 
 def run_command(command, source_dir, runtime_seconds, *, cancelled=lambda: False,
                 output_limit=65536, poll_interval=0.1, checkpoint_dir=None,
-                drop_privileges=False, on_poll=None, input_checkpoint=None):
+                drop_privileges=False, on_poll=None, input_checkpoint=None, source_pythonpath=None):
     if (not isinstance(command, list) or not 1 <= len(command) <= 64
             or any(not isinstance(arg, str) or not arg or '\x00' in arg
                    or len(arg) > 4096 for arg in command)):
@@ -28,6 +28,17 @@ def run_command(command, source_dir, runtime_seconds, *, cancelled=lambda: False
     # No inherited provider credentials or arbitrary ambient environment.
     env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp",
            "LOGNAME": "gpu-control", "PYTHONUNBUFFERED": "1"}
+    if source_pythonpath is not None:
+        if not isinstance(source_pythonpath,list) or not 1 <= len(source_pythonpath) <= 4:
+            raise ValueError('invalid_pythonpath')
+        resolved_paths=[]
+        for value in source_pythonpath:
+            path=Path(value)
+            if (not path.is_absolute() or path.is_symlink() or not path.is_dir() or
+                    not path.resolve(strict=True).is_relative_to(cwd)):
+                raise ValueError('invalid_pythonpath')
+            resolved_paths.append(str(path.resolve(strict=True)))
+        env['PYTHONPATH']=os.pathsep.join(resolved_paths)
     if checkpoint_dir is not None:
         checkpoint_path = Path(checkpoint_dir).resolve(strict=True)
         if not checkpoint_path.is_dir():

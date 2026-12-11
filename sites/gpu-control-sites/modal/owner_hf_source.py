@@ -58,12 +58,13 @@ def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding, checkp
             plan['provider_max_cost_microusd'] != 0 or type(plan.get('runtime_seconds')) is not int or
             not 1 <= plan['runtime_seconds'] <= 60):
         raise ValueError('invalid_hf_evaluation_plan')
-    entrypoint = validate_custom_command(plan.get('command'))
+    entrypoint = validate_custom_command(plan.get('command'), allow_arguments=True)
     manifest = plan.get('manifest')
     if (not isinstance(manifest, dict) or type(manifest.get('schema_version')) is not int or
             manifest['schema_version'] != 1 or manifest.get('task') != 'evaluate' or
             manifest.get('python_version') != '3.12' or manifest.get('entrypoint') != entrypoint or
             manifest.get('dependencies_lock') != plan.get('dependencies_lock') or
+            plan['command'][2:] != manifest.get('arguments', []) or
             'kaggle_runtime_packages' in manifest):
         raise ValueError('invalid_hf_evaluation_plan')
     validate_output_paths(manifest.get('outputs'), require_checkpoint=False)
@@ -78,7 +79,8 @@ def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding, checkp
             not isinstance(checkpoint_descriptor['sha256'], str) or
             re.fullmatch(r'[a-f0-9]{64}', checkpoint_descriptor['sha256']) is None):
         raise ValueError('invalid_hf_checkpoint_descriptor')
-    bundle = build_owner_source_bundle(objects, plan['commit'])
+    bundle = build_owner_source_bundle(objects, plan['commit'],
+        **({'overlay':plan['experiment_overlay']} if 'experiment_overlay' in plan else {}))
     with zipfile.ZipFile(io.BytesIO(bundle['archive'])) as archive:
         lock_path = plan['dependencies_lock']
         if not {'.gpu-control/experiment.json', lock_path, entrypoint}.issubset(archive.namelist()):

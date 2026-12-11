@@ -86,10 +86,14 @@ def owner_training_profile_status(config, *, admission_enabled, now=None):
             "blocker": blocker}
 
 
-def validate_custom_command(command):
+def validate_custom_command(command, *, allow_arguments=False):
     """Allow only the manifest-derived Python entrypoint form."""
-    if not isinstance(command, list) or len(command) != 2:
+    if (type(allow_arguments) is not bool or not isinstance(command, list) or
+            not 2 <= len(command) <= (18 if allow_arguments else 2)):
         raise ValueError("invalid_command")
+    if any(not isinstance(arg, str) or not arg or len(arg.encode('utf-8')) > 256 or
+           any(ord(char) < 32 or ord(char) == 127 for char in arg) for arg in command[2:]):
+        raise ValueError('invalid_command')
     entrypoint = command[1]
     if (command[0] != "python" or not isinstance(entrypoint, str) or len(entrypoint) > 240 or
             not entrypoint.endswith(".py") or entrypoint.startswith("/") or

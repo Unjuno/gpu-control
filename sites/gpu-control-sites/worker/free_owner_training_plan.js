@@ -117,6 +117,7 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
       manifest_sha256: contract.manifest_sha256, dependencies_lock: contract.manifest.dependencies_lock,
       ...(contract.experiment_overlay ? {experiment_overlay:contract.experiment_overlay} : {}),
       lock_sha256: dependencyLock.sha256, entrypoint: contract.manifest.entrypoint,
+      arguments: contract.manifest.arguments || [],
       entrypoint_presence: contract.entrypoint_presence || 'unverified',
       task: contract.manifest.task, python_version: contract.manifest.python_version,
       gpu: provider === 'kaggle' ? profile : 'provider_dynamic',

@@ -10,10 +10,11 @@ from pathlib import Path
 
 from custom_training_process import run_command
 from owner_source_bundle import extract_owner_source_bundle
+from custom_training_plan import validate_custom_command
 
 
 def run_owner_source(archive, expected_sha256, entrypoint, runtime_python, *, work_root, checkpoint_dir,
-                     runtime_seconds, deadline=None, input_checkpoint=None):
+                     runtime_seconds, deadline=None, input_checkpoint=None, arguments=None, pythonpath=None):
     if type(runtime_seconds) is not int or not 1 <= runtime_seconds <= 3600:
         raise ValueError('invalid_runtime')
     own_deadline = time.monotonic() + runtime_seconds
@@ -22,6 +23,13 @@ def run_owner_source(archive, expected_sha256, entrypoint, runtime_python, *, wo
             any(re.fullmatch(r'[A-Za-z0-9_.-]+', part) is None or part in {'.', '..'}
                 for part in entrypoint.split('/'))):
         raise ValueError('invalid_entrypoint')
+    args = [] if arguments is None else arguments
+    validate_custom_command(['python', entrypoint, *args] if isinstance(args,list) else None, allow_arguments=True)
+    if pythonpath is not None and (not isinstance(pythonpath,list) or not 1 <= len(pythonpath) <= 4 or
+            any(not isinstance(path,str) or len(path)>240 or path != '.' and any(
+                not part or part in {'.','..'} or re.fullmatch(r'[A-Za-z0-9_.-]+',part) is None
+                for part in path.split('/')) for path in pythonpath) or len(set(pythonpath)) != len(pythonpath)):
+        raise ValueError('invalid_pythonpath')
     root = Path(work_root).resolve(strict=True)
     checkpoint = Path(checkpoint_dir).resolve(strict=True)
     # Preserve venv/bin/python: resolving its symlink would select system
@@ -47,6 +55,25 @@ def run_owner_source(archive, expected_sha256, entrypoint, runtime_python, *, wo
         remaining = int(deadline - time.monotonic())
         if remaining < 1:
             raise TimeoutError('owner_source_runtime_expired')
-        return run_command([str(python), str(target)], source, remaining,
+        resolved_args = []
+        for arg in args:
+            if arg == '{output_dir}':
+                resolved_args.append(str(checkpoint))
+            elif arg == '{input_checkpoint}':
+                if input_checkpoint is None:
+                    raise ValueError('invalid_input_checkpoint')
+                resolved_args.append(str(Path(input_checkpoint).resolve(strict=True)))
+            else:
+                resolved_args.append(arg)
+        paths = None
+        if pythonpath is not None:
+            paths=[]
+            for relative in pythonpath:
+                candidate=source if relative=='.' else source.joinpath(*relative.split('/'))
+                if candidate.is_symlink() or not candidate.is_dir() or not candidate.resolve(strict=True).is_relative_to(source):
+                    raise ValueError('invalid_pythonpath')
+                paths.append(str(candidate.resolve(strict=True)))
+        return run_command([str(python), str(target), *resolved_args], source, remaining,
                            checkpoint_dir=checkpoint, output_limit=8192,
+                           **({'source_pythonpath':paths} if paths is not None else {}),
                            **({'input_checkpoint':input_checkpoint} if input_checkpoint is not None else {}))

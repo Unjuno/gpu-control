@@ -206,6 +206,8 @@ def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manif
             raise ValueError('invalid_manifest')
         if type(allow_evaluation_without_checkpoint) is not bool or (allow_evaluation_without_checkpoint and manifest['task'] != 'evaluate'):
             raise ValueError('invalid_evaluation_mode')
+        arguments = manifest.get('arguments', [])
+        validate_custom_command(['python', entrypoint, *arguments] if isinstance(arguments,list) else None, allow_arguments=True)
         if input_checkpoint is not None and manifest['task'] != 'evaluate':
             raise ValueError('invalid_evaluation_mode')
         artifact_paths = validate_output_paths(manifest.get('outputs'),
@@ -233,7 +235,8 @@ def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manif
             raise TimeoutError('owner_kaggle_runtime_expired')
         result = run_owner_source(archive, expected_sha256, entrypoint, python,
                                   work_root=work_root, checkpoint_dir=checkpoint_dir,
-                                  runtime_seconds=remaining, deadline=deadline,
+                                  runtime_seconds=remaining, deadline=deadline, arguments=arguments,
+                                  **({'pythonpath':manifest['pythonpath']} if 'pythonpath' in manifest else {}),
                                   **({'input_checkpoint':input_checkpoint} if input_checkpoint is not None else {}))
         return collect_owner_outputs(result, checkpoint_dir, artifact_paths,
             require_checkpoint=not allow_evaluation_without_checkpoint)

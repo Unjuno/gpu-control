@@ -436,7 +436,8 @@ test('plan-selected runtime packages stay bound across prepare and the one-shot 
 test('owner can bind an explicit manifest and lock without changing the fixed repository', async()=>{
   const f=await fixture(), calls=[];
   try {
-    const manifest={...f.plan.manifest,dependencies_lock:'.gpu-control/generated-requirements.lock'};
+    const manifest={...f.plan.manifest,dependencies_lock:'.gpu-control/generated-requirements.lock',
+      arguments:['--output','{output_dir}','--steps','3']};
     const lock=`torch==2.0.0 --hash=sha256:${'d'.repeat(64)}\n`;
     const input={provider:'kaggle',registration_id:f.plan.registration_id,
       experiment_manifest:manifest,dependency_lock_text:lock,kaggle_runtime_package_names:['torch'],
@@ -447,6 +448,7 @@ test('owner can bind an explicit manifest and lock without changing the fixed re
     assert.equal(prepared.approved_plan.experiment_overlay.lock_text,lock);
     assert.equal(prepared.approved_plan.commit,f.plan.commit);
     assert.deepEqual(prepared.approved_plan.kaggle_runtime_packages,{torch:'2.0.0'});
+    assert.deepEqual(prepared.approved_plan.command,['python','train.py','--output','{output_dir}','--steps','3']);
     const submit={run_id:prepared.machine_state.run_id,plan_fingerprint:prepared.machine_state.plan_fingerprint,
       approved_plan:prepared.approved_plan};
     assert.equal(validTrainingToolArguments('training_submit',submit,f.env),true);
@@ -454,6 +456,7 @@ test('owner can bind an explicit manifest and lock without changing the fixed re
       calls.push(tool);
       if (tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:f.readiness}};
       assert.deepEqual(request.plan.experiment_overlay,prepared.approved_plan.experiment_overlay);
+      assert.deepEqual(request.plan.command,prepared.approved_plan.command);
       return {state:'staging'};
     },()=>true,async()=>null);
     assert.equal(result.machine_state.state,'staging');

@@ -25,9 +25,19 @@ function validOutputPath(value) {
 function validManifest(value) {
   const keys = ["dependencies_lock", "entrypoint", "gpu_profiles", "outputs", "python_version", "schema_version", "task"];
   const hasKagglePackages = value && Object.hasOwn(value, 'kaggle_runtime_packages');
+  const hasArguments = value && Object.hasOwn(value, 'arguments');
+  const hasPythonpath = value && Object.hasOwn(value, 'pythonpath');
   const packages = hasKagglePackages ? value.kaggle_runtime_packages : null;
   if (!value || typeof value !== "object" || Array.isArray(value) ||
-      Object.keys(value).sort().join(",") !== [...keys, ...(hasKagglePackages ? ['kaggle_runtime_packages'] : [])].sort().join(',') ||
+      Object.keys(value).sort().join(",") !== [...keys, ...(hasKagglePackages ? ['kaggle_runtime_packages'] : []),
+        ...(hasArguments ? ['arguments'] : []), ...(hasPythonpath ? ['pythonpath'] : [])].sort().join(',') ||
+      (hasArguments && (!Array.isArray(value.arguments) || value.arguments.length > 16 ||
+        value.arguments.some(arg => typeof arg !== 'string' || !arg || new TextEncoder().encode(arg).length > 256 ||
+          /[\u0000-\u001f\u007f]/.test(arg)))) ||
+      (hasPythonpath && (!Array.isArray(value.pythonpath) || value.pythonpath.length < 1 || value.pythonpath.length > 4 ||
+        new Set(value.pythonpath).size !== value.pythonpath.length || value.pythonpath.some(path =>
+          typeof path !== 'string' || path.length > 240 || (path !== '.' && path.split('/').some(part =>
+            !part || part === '.' || part === '..' || !/^[A-Za-z0-9_.-]+$/.test(part)))))) ||
       (hasKagglePackages && (!packages || typeof packages !== 'object' || Array.isArray(packages) ||
         Object.keys(packages).length < 1 || Object.keys(packages).length > 32 ||
         Object.entries(packages).some(([name, version]) => !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) ||
@@ -147,6 +157,7 @@ function manifestReadiness(manifest, lockfile, executionConfig) {
   const checks = source.checks;
   const missing = [...source.missing];
   if (manifest.kaggle_runtime_packages) missing.push('provider_runtime_packages_unsupported');
+  if (Object.hasOwn(manifest,'arguments') || Object.hasOwn(manifest,'pythonpath')) missing.push('provider_arguments_unsupported');
   const runtimeConfigured = trainingRuntimeProfileConfigured(executionConfig);
   if (!runtimeConfigured) missing.push("reviewed_runtime_image_and_provider_quote");
   else if (manifest.python_version !== executionConfig.python_version) missing.push("runtime_python_version_mismatch");

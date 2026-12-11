@@ -63,6 +63,15 @@ verifies the same hashes before running. The agent must obtain a real entrypoint
 and exact dependency hashes; it must not invent them or treat this as proof that
 the repository implements the requested experiment. This is source-level
 candidate behavior, not proof of a deployed or live provider route.
+An optional manifest `arguments` array supplies up to 16 bounded literal argv
+items to the selected Python entrypoint, without a shell. Exact `{output_dir}`
+and `{input_checkpoint}` items resolve to the current run's private paths;
+the latter is rejected when no input checkpoint was bound. Modal and legacy
+Colab paths reject the new field rather than silently ignore arguments.
+An optional `pythonpath` list names at most four existing directories within
+the verified source snapshot, such as `src`; no absolute or parent paths are
+accepted. This explicitly changes Python import lookup for owner code, and
+does not install the repository or execute a shell.
 
 ## Provider boundaries
 

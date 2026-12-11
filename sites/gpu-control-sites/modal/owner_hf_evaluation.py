@@ -17,6 +17,7 @@ from owner_kaggle_input import run_mounted_owner_source
 from owner_source_bundle import check_deadline
 from owner_hf_output_verify import encode_owner_hf_report, verify_owner_hf_output
 from owner_hf_plan_binding import validate_owner_hf_plan_binding
+from custom_training_plan import validate_custom_command
 
 
 def run_verified_owner_hf_evaluation(stream, descriptor, plan, *, work_root, output_dir):
@@ -25,11 +26,14 @@ def run_verified_owner_hf_evaluation(stream, descriptor, plan, *, work_root, out
             type(plan.get('provider_max_cost_microusd')) is not int or plan['provider_max_cost_microusd'] != 0 or
             type(plan.get('runtime_seconds')) is not int or not 1 <= plan['runtime_seconds'] <= 60 or
             not isinstance(plan.get('manifest'), dict) or plan['manifest'].get('task') != 'evaluate' or
-            not isinstance(plan.get('command'), list) or len(plan['command']) != 2 or plan['command'][0] != 'python' or
+            not isinstance(plan.get('command'), list) or not isinstance(plan.get('manifest'),dict) or
             not isinstance(descriptor, dict) or descriptor.get('run_id') != plan.get('run_id') or
             descriptor.get('commit') != plan.get('commit') or descriptor.get('manifest_sha256') != plan.get('manifest_sha256') or
             descriptor.get('lock_sha256') != plan.get('lock_sha256') or
             not isinstance(plan.get('run_id'), str) or re.fullmatch(r'[a-f0-9]{32}',plan['run_id']) is None):
+        raise ValueError('invalid_hf_evaluation_plan')
+    validate_custom_command(plan['command'],allow_arguments=True)
+    if plan['command'][2:] != plan['manifest'].get('arguments', []):
         raise ValueError('invalid_hf_evaluation_plan')
     reference = plan.get('checkpoint_source')
     if reference is not None and (not isinstance(reference,dict) or set(reference) != {

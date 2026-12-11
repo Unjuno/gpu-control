@@ -1,5 +1,6 @@
 import sys
 import time
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -40,6 +41,44 @@ def test_runner_output_fits_central_ledger_limit(tmp_path):
     assert result['state'] == 'succeeded'
     assert len(result['output'].encode('utf-8')) == 8192
     assert result['output_truncated'] is True
+
+
+def test_arguments_are_literal_and_output_placeholder_is_run_scoped(tmp_path):
+    repo, _, git = repository_with_commit(tmp_path)
+    (repo / 'train.py').write_text('import json,sys,pathlib; pathlib.Path(sys.argv[1],"argv.json").write_text(json.dumps(sys.argv[2:]))\n')
+    git('add','train.py'); git('commit','-qm','arguments')
+    bundle=build_owner_source_bundle(repo,git('rev-parse','HEAD'))
+    output=tmp_path/'output'; output.mkdir()
+    injected='$(touch should-not-exist)'
+    result=run_owner_source(bundle['archive'],bundle['sha256'],'train.py',sys.executable,
+        work_root=tmp_path,checkpoint_dir=output,runtime_seconds=5,arguments=['{output_dir}','--steps','3',injected])
+    assert result['state']=='succeeded'
+    assert json.loads((output/'argv.json').read_text())==['--steps','3',injected]
+    assert not (tmp_path/'should-not-exist').exists()
+    with pytest.raises(ValueError,match='invalid_input_checkpoint'):
+        run_owner_source(bundle['archive'],bundle['sha256'],'train.py',sys.executable,
+            work_root=tmp_path,checkpoint_dir=output,runtime_seconds=5,arguments=['{input_checkpoint}'])
+    for bad in [['x\ny'],['x'*257],['']]:
+        with pytest.raises(ValueError,match='invalid_command'):
+            run_owner_source(bundle['archive'],bundle['sha256'],'train.py',sys.executable,
+                work_root=tmp_path,checkpoint_dir=output,runtime_seconds=5,arguments=bad)
+
+
+def test_explicit_source_pythonpath_supports_src_layout_without_external_paths(tmp_path):
+    repo, _, git=repository_with_commit(tmp_path)
+    (repo/'src'/'example').mkdir(parents=True)
+    (repo/'src'/'example'/'__init__.py').write_text('VALUE = 42\n')
+    (repo/'train.py').write_text('import example; print(example.VALUE)\n')
+    git('add','.'); git('commit','-qm','src layout')
+    bundle=build_owner_source_bundle(repo,git('rev-parse','HEAD'))
+    output=tmp_path/'output'; output.mkdir()
+    result=run_owner_source(bundle['archive'],bundle['sha256'],'train.py',sys.executable,
+        work_root=tmp_path,checkpoint_dir=output,runtime_seconds=5,pythonpath=['src'])
+    assert result['state']=='succeeded' and result['output'].strip()=='42'
+    for paths in [['../outside'],['/tmp'],['src:outside'],['missing'],['src','src']]:
+        with pytest.raises(ValueError,match='invalid_pythonpath'):
+            run_owner_source(bundle['archive'],bundle['sha256'],'train.py',sys.executable,
+                work_root=tmp_path,checkpoint_dir=output,runtime_seconds=5,pythonpath=paths)
 
 
 def test_evaluation_receives_input_checkpoint_separately_from_output(tmp_path):
