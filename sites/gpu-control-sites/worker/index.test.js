@@ -197,7 +197,7 @@ test("GitHub App connection tools are owner-scoped and fail closed until configu
     assert.equal(byName.get("github_repositories").annotations.readOnlyHint, true);
     assert.equal(byName.get("github_connection_disconnect").annotations.destructiveHint, true);
     assert.match(byName.get("experiment_capabilities").description, /do not propose Colab as a new execution route/);
-    assert.match(byName.get("experiment_reconcile").description, /can advance an eligible legacy Colab run/);
+    assert.match(byName.get("experiment_reconcile").description, /never advances legacy Colab runs/);
   } finally { db.close(); }
 });
 

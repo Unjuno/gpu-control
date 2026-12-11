@@ -24,7 +24,7 @@ import { readRunResultArtifact } from "./run_artifacts.js";
 import { validGatewayPrepare, validToolArguments } from "./experiment_input_contract.js";
 import { modalGpuWorkloadAdmissionEnabled, readModalGpuProviderEvidence } from "./modal_gpu_policy.js";
 import { prepareGoogleColabExperiment } from "./google_colab_plan.js";
-import { submitGoogleColabExperiment, googleColabRunTool } from "./google_colab_lifecycle.js";
+import { submitGoogleColabExperiment } from "./google_colab_lifecycle.js";
 import { attachRunLabels, persistRunLabel } from "./experiment_run_context.js";
 import { sweepExpiredKaggleCache } from "./kaggle_cache_lifecycle.js";
 
@@ -167,7 +167,7 @@ async function dispatchMcpToolCore(name, args, request, env, context, principal,
   }
   if (name === "experiment_reconcile") {
     const response=await reconcileProviderRuns(env, owner, {
-      maybeDelegateRunTool, synchronizeRunpod: synchronizeRunpodExperiment, googleColabRunTool,
+      maybeDelegateRunTool, synchronizeRunpod: synchronizeRunpodExperiment,
     });
     // Owner-requested maintenance is bounded to one expired cache generation.
     // This does not establish unattended cleanup or enable the cache.
