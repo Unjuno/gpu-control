@@ -55,7 +55,7 @@ async function setup(checkpointPath = 'checkpoint/checkpoint.pt', task = 'train'
     accelerator: 'NvidiaTeslaT4', commit: 'c'.repeat(40), repository: 'owner/private',
     manifest_sha256: '3'.repeat(64), lock_sha256: '4'.repeat(64), dependencies_lock: 'requirements.lock',
     command: ['python', 'train.py'], runtime_seconds: 300, provider_max_cost_microusd:0,
-    paid_fallback_allowed:false, staging_max_cost_microusd:100, max_cost_microusd:100,
+    paid_fallback_allowed:false, staging_max_cost_microusd:100, max_cost_microusd:100, quote_expires_at:2000000000,
     staging_runtime_seconds:600,staging_cpu_cores:1,staging_memory_mib:1024,staging_hourly_microusd:100,dataset_upload_runtime_seconds:60,kernel_push_runtime_seconds:60,estimated_total_sandbox_cost_microusd:23,
     manifest: { task, outputs: ['metrics.json', ...(checkpointPath ? [checkpointPath] : []), 'artifacts/report.txt'] } };
   const planJson = JSON.stringify(plan), fingerprint = await sha256Hex(JSON.stringify([owner, planJson]));

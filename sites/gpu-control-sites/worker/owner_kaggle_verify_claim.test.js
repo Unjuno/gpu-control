@@ -26,7 +26,7 @@ function fixture() {
   const plan = { provider:'kaggle', execution_kind:'owner_selected_python', kaggle_owner:'example',
     paid_fallback_allowed:false, provider_max_cost_microusd:0, staging_runtime_seconds:600,
     dataset_upload_runtime_seconds:60, kernel_push_runtime_seconds:60, dataset_verification_runtime_seconds:300,
-    staging_hourly_microusd:100, estimated_total_sandbox_cost_microusd:32, max_cost_microusd:100,
+    staging_hourly_microusd:100, estimated_total_sandbox_cost_microusd:32, max_cost_microusd:100, quote_expires_at:200,
     staging_max_cost_microusd:100 };
   const {owner,runId,fingerprint,bindingSha256,datasetId} = identity;
   sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,1,NULL,NULL,NULL,NULL,NULL)').run(runId,owner,fingerprint,JSON.stringify(plan));
@@ -173,6 +173,7 @@ test('verification needs a stopped exact sender, free policy and budget includin
     "UPDATE training_plans SET plan_json=json_remove(plan_json,'$.dataset_verification_runtime_seconds')",
     "UPDATE training_plans SET plan_json=json_set(plan_json,'$.estimated_total_sandbox_cost_microusd',23)",
     "UPDATE training_plans SET plan_json=json_set(plan_json,'$.staging_max_cost_microusd',99)",
+    "UPDATE training_plans SET plan_json=json_set(plan_json,'$.quote_expires_at',100)",
   ]) {
     const f=fixture();
     try {
@@ -213,6 +214,7 @@ test('begin rechecks cancellation, sender stop, monthly budget, receipt and free
     "UPDATE modal_compute_budget_reservations SET period_key='1969-12'",
     'DELETE FROM owner_kaggle_stage_receipts',
     'UPDATE provider_free_policies SET paid_fallback_allowed=1',
+    "UPDATE training_plans SET plan_json=json_set(plan_json,'$.quote_expires_at',100)",
   ]) {
     const f=fixture();
     try {

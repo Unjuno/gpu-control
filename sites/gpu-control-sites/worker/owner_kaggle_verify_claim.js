@@ -20,7 +20,7 @@ export async function claimKaggleDatasetVerification(db, identity) {
     WHERE EXISTS (SELECT 1${eligibility})
     ON CONFLICT(plan_id) DO NOTHING RETURNING state`)
     .bind(runId,owner,fingerprint,bindingSha256,datasetId,now,now,
-      utcMonthKey(now),runId,owner,fingerprint,bindingSha256,datasetId).first();
+      utcMonthKey(now),runId,owner,fingerprint,bindingSha256,datasetId,now).first();
   if (inserted) return { created:true, state:'claimed' };
   const existing = await db.prepare(`SELECT state FROM owner_kaggle_dataset_verifications
     WHERE plan_id=? AND owner_id=? AND fingerprint=? AND binding_sha256=? AND dataset_id=? AND dataset_version=1`)
@@ -43,7 +43,7 @@ export async function beginKaggleDatasetVerification(db, identity) {
       AND dataset_version=1 AND state='claimed' AND updated_at<=?
       AND EXISTS (SELECT 1${verificationEligibilitySql()}) RETURNING state`)
     .bind(now,runId,owner,fingerprint,bindingSha256,datasetId,now,
-      utcMonthKey(now),runId,owner,fingerprint,bindingSha256,datasetId).first();
+      utcMonthKey(now),runId,owner,fingerprint,bindingSha256,datasetId,now).first();
 }
 
 // Persist only authenticated, exact verifier observations. A stopped verifier
@@ -101,7 +101,9 @@ function verificationEligibilitySql() {
       AND s.sandbox_id IS NOT NULL AND s.stopped_at IS NOT NULL AND s.not_created_at IS NULL
       AND p.dispatch_claimed_at IS NOT NULL AND p.dispatch_rejection IS NULL AND p.cancelled_at IS NULL
       AND p.cancel_requested_at IS NULL AND p.provider_result_json IS NULL AND p.cleanup_confirmed_at IS NULL
-      AND json_valid(p.plan_json) AND json_extract(p.plan_json,'$.provider')='kaggle'
+      AND json_valid(p.plan_json) AND json_type(p.plan_json,'$.quote_expires_at')='integer'
+      AND json_extract(p.plan_json,'$.quote_expires_at')>?
+      AND json_extract(p.plan_json,'$.provider')='kaggle'
       AND json_extract(p.plan_json,'$.execution_kind')='owner_selected_python'
       AND json_type(p.plan_json,'$.paid_fallback_allowed')='false'
       AND json_type(p.plan_json,'$.provider_max_cost_microusd')='integer'
