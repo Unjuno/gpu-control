@@ -9,6 +9,10 @@ import json
 import sys
 
 SPACE = 'Unjuno/gpu-control-owner-eval'
+# A repository-scoped read-only publisher can read this Space's metadata but
+# need not have access to the separate get_space_runtime management API. The
+# fixed HTTPS host avoids sending its token to a URL supplied by the provider.
+SPACE_URL = 'https://unjuno-gpu-control-owner-eval.hf.space/'
 
 
 def _failure_category(error):
@@ -50,7 +54,7 @@ def observe_filesystem_probe(get_token, client_factory, *, space_info=None, spac
                 stage = 'space_runtime'
                 space_runtime(SPACE, token=token)
             stage = 'space_client'
-            client = client_factory(SPACE, token=token, verbose=False)
+            client = client_factory(SPACE_URL, token=token, verbose=False)
             stage = 'request'
             value = client.predict(api_name='/probe_landlock_filesystem')
         stage = 'response'
@@ -67,9 +71,8 @@ def observe_filesystem_probe(get_token, client_factory, *, space_info=None, spac
 def main():
     try:
         from gradio_client import Client
-        from huggingface_hub import get_space_runtime, get_token, space_info
-        result = observe_filesystem_probe(get_token, Client, space_info=space_info,
-                                          space_runtime=get_space_runtime)
+        from huggingface_hub import get_token, space_info
+        result = observe_filesystem_probe(get_token, Client, space_info=space_info)
     except BaseException:
         result = {'state': 'unavailable', 'isolation_verified': False, 'stage': 'dependencies'}
     print(json.dumps({'probe': 'cpu_filesystem_fixture', **result}, sort_keys=True))

@@ -24,7 +24,7 @@ def test_probe_uses_only_the_fixed_space_and_returns_only_expected_fields():
 
     assert probe.observe_filesystem_probe(lambda: 'secret-token', Client) == {
         'state': 'enforced', 'isolation_verified': False}
-    assert calls == [(probe.SPACE, 'secret-token', False), '/probe_landlock_filesystem']
+    assert calls == [(probe.SPACE_URL, 'secret-token', False), '/probe_landlock_filesystem']
 
 
 def test_probe_never_copies_provider_output_or_credentials_to_results():
