@@ -51,13 +51,19 @@ jobs:
           --no-header --format requirements-txt
           --output-file "$RUNNER_TEMP/gpu-control-dev-requirements.txt"
 
-      - name: Audit Python, Modal API, and RunPod candidate dependencies
+      - name: Audit Python and Modal API image dependencies
         if: matrix.python-version == '3.12'
         run: >-
           uv run --locked pip-audit --disable-pip --require-hashes
           --format json
           -r "$RUNNER_TEMP/gpu-control-dev-requirements.txt"
           -r sites/gpu-control-sites/modal/requirements.txt
+
+      - name: Audit RunPod candidate image dependencies
+        if: matrix.python-version == '3.12'
+        run: >-
+          uv run --locked pip-audit --disable-pip --require-hashes
+          --format json
           -r workloads/runpod-owner/requirements.txt
 
       - name: Standalone self-test
