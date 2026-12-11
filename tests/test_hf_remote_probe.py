@@ -70,6 +70,7 @@ def test_probe_reports_fixed_failure_stage_without_provider_error():
 def test_probe_failure_categories_never_copy_private_details():
     probe = _module()
     assert probe._failure_category(ValueError('Could not fetch config for secret-token')) == 'space_config'
+    assert probe._failure_category(ValueError('fixed_space_host_mismatch')) == 'space_host_mismatch'
     assert probe._failure_category(TypeError('secret-token')) == 'client_argument'
     class HttpError(Exception):
         response = type('Response', (), {'status_code': 403})()

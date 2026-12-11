@@ -24,6 +24,8 @@ def _failure_category(error):
         return 'client_argument'
     if isinstance(error, ValueError):
         message = str(error)
+        if message == 'fixed_space_host_mismatch':
+            return 'space_host_mismatch'
         if message.startswith('Could not fetch config for '):
             return 'space_config'
         if message.startswith('Could not fetch api info for '):
@@ -76,11 +78,16 @@ def main():
         import httpx
         from gradio_client import Client
         from huggingface_hub import get_token, space_info
+        def check_info(space, *, token):
+            value = space_info(space, token=token)
+            host = getattr(value, 'host', None)
+            if not isinstance(host, str) or host.rstrip('/') != SPACE_URL.rstrip('/'):
+                raise ValueError('fixed_space_host_mismatch')
         def check_config(token):
             with httpx.Client(follow_redirects=False, trust_env=False, timeout=10) as client:
                 response = client.get(SPACE_URL + 'config', headers={'x-hf-authorization':'Bearer ' + token})
                 response.raise_for_status()
-        result = observe_filesystem_probe(get_token, Client, space_info=space_info, space_config=check_config)
+        result = observe_filesystem_probe(get_token, Client, space_info=check_info, space_config=check_config)
     except BaseException:
         result = {'state': 'unavailable', 'isolation_verified': False, 'stage': 'dependencies'}
     print(json.dumps({'probe': 'cpu_filesystem_fixture', **result}, sort_keys=True))
