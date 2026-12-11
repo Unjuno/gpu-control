@@ -118,6 +118,49 @@ def create_owner_kaggle_stage_sandbox(plan, *, account, accelerator, app, image,
                   volumes={'/source-store': source_volume, '/checkpoint-store': checkpoint_volume}, env=env)
 
 
+def create_owner_kaggle_verify_sandbox(plan, ticket, *, app, image, create, kaggle_read_secret):
+    """Create one fixed read-only verifier after a durable one-shot grant.
+
+    The caller authenticates the owner, consumes the exact D1-bound grant,
+    validates image/secret identity and reconciles termination separately.
+    This function itself is not a dispatch or cleanup proof.
+    """
+    if not isinstance(plan, dict) or not isinstance(ticket, dict):
+        raise ValueError('invalid_kaggle_verification_sandbox')
+    run, seconds, limit = plan.get('run_id'), plan.get('dataset_verification_runtime_seconds'), plan.get('dataset_source_wheel_bytes_limit')
+    rate, total, budget = plan.get('staging_hourly_microusd'), plan.get('estimated_total_sandbox_cost_microusd'), plan.get('max_cost_microusd')
+    if (not isinstance(run, str) or re.fullmatch(r'[a-f0-9]{32}', run) is None or ticket.get('run_id') != run or
+            plan.get('provider') != 'kaggle' or plan.get('execution_kind') != 'owner_selected_python' or
+            plan.get('paid_fallback_allowed') is not False or type(plan.get('provider_max_cost_microusd')) is not int or
+            plan['provider_max_cost_microusd'] != 0 or type(seconds) is not int or not 30 <= seconds <= 600 or
+            type(limit) is not int or not 1 <= limit <= 4 * 1024**3 + 64 * 1024**2 or
+            type(rate) is not int or not 1 <= rate <= 1_000_000_000 or type(total) is not int or
+            total != (rate * (720 + seconds) + 3239) // 3240 or type(budget) is not int or
+            not total <= budget <= 1_000_000 or type(plan.get('staging_max_cost_microusd')) is not int or
+            plan['staging_max_cost_microusd'] != budget or
+            plan.get('staging_runtime_seconds') != 600 or plan.get('dataset_upload_runtime_seconds') != 60 or
+            plan.get('kernel_push_runtime_seconds') != 60 or not isinstance(plan.get('kaggle_owner'),str) or
+            re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,49}',plan['kaggle_owner']) is None or
+            ticket.get('dataset_id') != f"{plan.get('kaggle_owner')}/gc-source-{run}" or
+            type(ticket.get('dataset_version')) is not int or ticket['dataset_version'] != 1 or
+            any(not isinstance(ticket.get(key), str) or re.fullmatch(r'[a-f0-9]{64}', ticket[key]) is None
+                for key in ('source_sha256', 'wheelhouse_sha256', 'binding_sha256')) or
+            kaggle_read_secret is None or image is None):
+        raise ValueError('invalid_kaggle_verification_sandbox')
+    return create('python', '/root/site-modal/owner_kaggle_verify_entrypoint.py',
+        app=app, image=image, name=f'owner-kaggle-verify-{run}', runtime='gvisor',
+        tags={'gpu-control-run':run, 'gpu-control-operation':'kaggle_dataset_verify',
+              'gpu-control-binding':ticket['binding_sha256']},
+        cpu=(1,1), memory=(1024,1024), timeout=seconds,
+        outbound_domain_allowlist=['api.kaggle.com', 'www.kaggle.com', 'storage.googleapis.com'],
+        secrets=[kaggle_read_secret], env={'GPU_CONTROL_RUN_ID':run,
+            'GPU_CONTROL_KAGGLE_ACCOUNT':plan['kaggle_owner'],
+            'GPU_CONTROL_SOURCE_SHA256':ticket['source_sha256'],
+            'GPU_CONTROL_WHEELHOUSE_SHA256':ticket['wheelhouse_sha256'],
+            'GPU_CONTROL_BINDING_SHA256':ticket['binding_sha256'],
+            'GPU_CONTROL_VERIFY_RUNTIME_SECONDS':str(seconds), 'GPU_CONTROL_VERIFY_MAX_BYTES':str(limit)})
+
+
 def create_owner_kaggle_upload_sandbox(plan, ticket, *, app, image, source_volume, create, kaggle_secret):
     """Allocate the fixed upload worker only after the caller consumes a grant.
 
