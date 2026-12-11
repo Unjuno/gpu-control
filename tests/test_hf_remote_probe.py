@@ -75,3 +75,21 @@ def test_probe_failure_categories_never_copy_private_details():
         response = type('Response', (), {'status_code': 403})()
     assert probe._failure_category(HttpError('secret-token')) == 'http_403'
     assert probe._failure_category(RuntimeError('secret-token')) == 'other'
+
+
+def test_probe_reports_which_fixed_space_access_check_failed():
+    probe = _module()
+    calls = []
+
+    def allowed(space, *, token):
+        calls.append((space, token))
+
+    def denied(space, *, token):
+        assert (space, token) == (probe.SPACE, 'secret-token')
+        raise PermissionError('secret-token')
+
+    result = probe.observe_filesystem_probe(lambda: 'secret-token', object,
+                                            space_info=allowed, space_runtime=denied)
+    assert calls == [(probe.SPACE, 'secret-token')]
+    assert result == {'state': 'unavailable', 'isolation_verified': False,
+                      'stage': 'space_runtime', 'failure': 'other'}

@@ -34,7 +34,7 @@ def _failure_category(error):
     return 'other'
 
 
-def observe_filesystem_probe(get_token, client_factory):
+def observe_filesystem_probe(get_token, client_factory, *, space_info=None, space_runtime=None):
     """Return only the fixed diagnostic fields; never return the credential."""
     stage = 'credential'
     try:
@@ -43,6 +43,12 @@ def observe_filesystem_probe(get_token, client_factory):
             token = get_token()
             if not isinstance(token, str) or not token or len(token) > 8192:
                 return {'state': 'unavailable', 'isolation_verified': False, 'stage': stage}
+            if space_info is not None:
+                stage = 'space_metadata'
+                space_info(SPACE, token=token)
+            if space_runtime is not None:
+                stage = 'space_runtime'
+                space_runtime(SPACE, token=token)
             stage = 'space_client'
             client = client_factory(SPACE, token=token, verbose=False)
             stage = 'request'
@@ -61,8 +67,9 @@ def observe_filesystem_probe(get_token, client_factory):
 def main():
     try:
         from gradio_client import Client
-        from huggingface_hub import get_token
-        result = observe_filesystem_probe(get_token, Client)
+        from huggingface_hub import get_space_runtime, get_token, space_info
+        result = observe_filesystem_probe(get_token, Client, space_info=space_info,
+                                          space_runtime=get_space_runtime)
     except BaseException:
         result = {'state': 'unavailable', 'isolation_verified': False, 'stage': 'dependencies'}
     print(json.dumps({'probe': 'cpu_filesystem_fixture', **result}, sort_keys=True))
