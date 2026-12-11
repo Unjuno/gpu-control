@@ -4,3 +4,4 @@ Use the token keyword supported by the pinned Gradio client.
 Classify the connection failure without logging provider responses.
 Distinguish Space repository access from runtime access.
 Use the exact Space host without the management-only runtime API.
+Classify the fixed Space config response without printing the credential.

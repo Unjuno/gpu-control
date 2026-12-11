@@ -93,3 +93,14 @@ def test_probe_reports_which_fixed_space_access_check_failed():
     assert calls == [(probe.SPACE, 'secret-token')]
     assert result == {'state': 'unavailable', 'isolation_verified': False,
                       'stage': 'space_runtime', 'failure': 'other'}
+
+
+def test_probe_does_not_construct_client_when_space_config_is_denied():
+    probe = _module()
+    class Denied(Exception):
+        response = type('Response', (), {'status_code': 403})()
+    def deny(token):
+        assert token == 'secret-token'
+        raise Denied('secret-token')
+    result = probe.observe_filesystem_probe(lambda: 'secret-token', lambda *_a,**_k: None, space_config=deny)
+    assert result == {'state':'unavailable', 'isolation_verified':False, 'stage':'space_config', 'failure':'http_403'}

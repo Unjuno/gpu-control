@@ -38,7 +38,7 @@ def _failure_category(error):
     return 'other'
 
 
-def observe_filesystem_probe(get_token, client_factory, *, space_info=None, space_runtime=None):
+def observe_filesystem_probe(get_token, client_factory, *, space_info=None, space_runtime=None, space_config=None):
     """Return only the fixed diagnostic fields; never return the credential."""
     stage = 'credential'
     try:
@@ -53,6 +53,9 @@ def observe_filesystem_probe(get_token, client_factory, *, space_info=None, spac
             if space_runtime is not None:
                 stage = 'space_runtime'
                 space_runtime(SPACE, token=token)
+            if space_config is not None:
+                stage = 'space_config'
+                space_config(token)
             stage = 'space_client'
             client = client_factory(SPACE_URL, token=token, verbose=False)
             stage = 'request'
@@ -70,9 +73,14 @@ def observe_filesystem_probe(get_token, client_factory, *, space_info=None, spac
 
 def main():
     try:
+        import httpx
         from gradio_client import Client
         from huggingface_hub import get_token, space_info
-        result = observe_filesystem_probe(get_token, Client, space_info=space_info)
+        def check_config(token):
+            with httpx.Client(follow_redirects=False, trust_env=False, timeout=10) as client:
+                response = client.get(SPACE_URL + 'config', headers={'x-hf-authorization':'Bearer ' + token})
+                response.raise_for_status()
+        result = observe_filesystem_probe(get_token, Client, space_info=space_info, space_config=check_config)
     except BaseException:
         result = {'state': 'unavailable', 'isolation_verified': False, 'stage': 'dependencies'}
     print(json.dumps({'probe': 'cpu_filesystem_fixture', **result}, sort_keys=True))
