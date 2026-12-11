@@ -61,6 +61,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     if (approvedPlan.provider === 'kaggle' && approvedPlan.execution_kind === 'owner_selected_python') {
       return readKaggleTrainingChunk(name, args, local, approvedPlan, { env, owner, delegate });
     }
+    // The generic artifact delegate is the Modal route. An owner-selected HF
+    // run must not be sent there while its own bound artifact reader is absent.
+    if (approvedPlan.provider === 'huggingface_space' && approvedPlan.execution_kind === 'owner_selected_python') {
+      throw new Error('HF_ARTIFACT_READBACK_UNAVAILABLE');
+    }
     const approvedResult = await loadApprovedTrainingResult(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint, approvedPlan);
     const remote = await delegate(env, owner, name, {
@@ -83,6 +88,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       local.machine_state.plan_fingerprint);
     if (approvedPlan.provider === 'kaggle' && approvedPlan.execution_kind === 'owner_selected_python') {
       return readKaggleTrainingChunk(name, args, local, approvedPlan, { env, owner, delegate });
+    }
+    if (approvedPlan.provider === 'huggingface_space' && approvedPlan.execution_kind === 'owner_selected_python') {
+      throw new Error('HF_ARTIFACT_READBACK_UNAVAILABLE');
     }
     const approvedResult = await loadApprovedTrainingResult(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint, approvedPlan);

@@ -126,6 +126,15 @@ test('a dispatched HF draft without a bound authorization cannot reach the Modal
     assert.equal(result.blocking_reason,'HF_EXECUTION_BINDING_INVALID');
     assert.equal(result.machine_state.cleanup_state,'unknown');
     assert.deepEqual(calls,[]);
+    for (const [name,args] of [
+      ['training_checkpoint',{run_id:prepared.machine_state.run_id,offset:0,max_bytes:8}],
+      ['training_artifact',{run_id:prepared.machine_state.run_id,artifact_id:'a'.repeat(64),offset:0,max_bytes:8}],
+    ]) {
+      await assert.rejects(handleTrainingTool(name,args,
+        {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (...items)=>calls.push(items)}),
+      /HF_ARTIFACT_READBACK_UNAVAILABLE/);
+    }
+    assert.deepEqual(calls,[]);
   } finally {f.close();}
 });
 
