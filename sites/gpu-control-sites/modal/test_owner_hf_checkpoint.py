@@ -1,6 +1,8 @@
 import hashlib
 import base64
 import time
+from contextlib import contextmanager
+import io
 from types import SimpleNamespace
 
 import pytest
@@ -128,7 +130,7 @@ def test_kaggle_checkpoint_rejects_wrong_owner_and_modified_pages(tmp_path):
     assert not list(tmp_path.glob('gpu-control-hf-input-*'))
 
 
-def test_private_hub_export_is_bound_to_kaggle_owner_and_evaluation(tmp_path):
+def test_private_hub_export_is_bound_to_kaggle_owner_and_evaluation(tmp_path,monkeypatch):
     from provider_runtime import ProviderSettings
     from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
     args,data,_=kaggle_case(tmp_path)
@@ -155,6 +157,18 @@ def test_private_hub_export_is_bound_to_kaggle_owner_and_evaluation(tmp_path):
             assert (root/'checkpoint.pt').read_bytes()==data
     finally: stream.close()
     assert seen==[('info','read'),('example/private',export['path_in_repo'],revision,'read'),('info','read')]
+    import owner_hf_checkpoint_download
+    calls=[]
+    @contextmanager
+    def isolated(receipt,*,token,temporary_parent,deadline):
+        calls.append((receipt,token,temporary_parent,deadline))
+        yield io.BytesIO(data)
+    monkeypatch.setattr(owner_hf_checkpoint_download,'bounded_checkpoint_download',isolated)
+    store._default_checkpoint_downloader=True
+    stream,descriptor=assemble_owner_hf_inputs_from_kaggle_export(**args)
+    stream.close()
+    assert calls==[(export,'read',tmp_path,args['deadline'])]
+    store._default_checkpoint_downloader=False
     for read_token in ('','write'):
         restricted=HuggingFaceArtifactStore(ProviderSettings(hf_artifact_write_token='write',
             hf_artifact_read_token=read_token,hf_artifact_repositories=('example/private',)),api=api,downloader=download)

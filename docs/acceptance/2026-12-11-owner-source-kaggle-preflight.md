@@ -89,5 +89,10 @@ fake provider responses and do not establish a deployed export, an isolated
 ZeroGPU executor, a bounded live download, or a successful evaluation.
 The checkpoint-read helper requires a separate artifact-read credential and
 does not fall back to the write or Space credential. No read credential has
-been provisioned by this change. A worker-level hard deadline, total scratch
-quota and concurrency ceiling must be enforced before the helper is routed.
+been provisioned by this change. A Linux-only parent watchdog terminates its
+fixed download child on deadline; a local network-disabled Linux container test
+checked normal completion, a hung child and private-revision rejection using
+fake Hub responses. Provider I/O and the Modal runtime have not been tested.
+The child has a per-file limit, not a total scratch quota. A disposable worker
+scope, total scratch quota and concurrency ceiling remain required before the
+helper is routed.

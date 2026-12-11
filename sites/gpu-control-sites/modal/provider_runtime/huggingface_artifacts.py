@@ -47,6 +47,7 @@ class HuggingFaceArtifactStore:
             raise ValueError("Hugging Face artifact size limit must be positive")
         self.settings = settings
         self.max_bytes = max_bytes
+        self._default_checkpoint_downloader = api is None and downloader is None
         if api is None or downloader is None:
             hub = importlib.import_module("huggingface_hub")
             api = api or hub.HfApi(token=settings.hf_artifact_write_token)
@@ -190,7 +191,7 @@ class HuggingFaceArtifactStore:
                 'size_bytes':expected_size, 'run_id':run_id, 'source_sha':source_sha, 'private':True}
 
     @contextmanager
-    def open_verified_checkpoint(self, reference: object, *, deadline: float):
+    def open_verified_checkpoint(self, reference: object, *, deadline: float, temporary_parent=None):
         """Open one immutable private checkpoint after full size/hash verification.
 
         The caller must derive the reference from an authenticated owned run,
@@ -216,6 +217,14 @@ class HuggingFaceArtifactStore:
                 reference['service']!='huggingface_hub' or reference['repo_type']!='model' or
                 reference['private'] is not True or reference['path_in_repo']!=f'runs/{run}/checkpoint.pt'):
             raise ValueError('invalid_checkpoint_reference')
+        if self._default_checkpoint_downloader:
+            # Production uses a fixed, credential-isolated child with a parent
+            # watchdog. The caller still needs an aggregate scratch quota.
+            from owner_hf_checkpoint_download import bounded_checkpoint_download
+            with bounded_checkpoint_download(reference,token=token,temporary_parent=temporary_parent,
+                                             deadline=deadline) as stream:
+                yield stream
+            return
         self._verify_private_revision(repo,revision,token=token)
         path=Path(self.downloader(repo_id=repo,filename=reference['path_in_repo'],repo_type='model',
             revision=revision,token=token)).resolve(strict=True)
