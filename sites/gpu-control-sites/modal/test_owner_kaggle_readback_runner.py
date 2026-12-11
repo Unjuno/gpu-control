@@ -86,6 +86,25 @@ def test_output_observation_is_run_bound_and_never_claims_gpu(tmp_path, monkeypa
     assert readback_owner_kaggle(**args)['reason'] == 'PROVIDER_READBACK_FAILED'
 
 
+def test_internal_page_passes_bounded_subprocess_without_expanding_public_chunk(tmp_path, monkeypatch):
+    page = 960 * 1024
+    entrypoint = tmp_path / 'page.py'
+    entrypoint.write_text('import base64, json\n'
+        f'page={page}\n'
+        'chunk={"offset":0,"next_offset":page,"eof":True,"data":base64.b64encode(b"x"*page).decode(),'
+        f'"size_bytes":page,"sha256":"{SHA}","integrity":"unverified_until_full_file_sha256_matches"}}\n'
+        f'print(json.dumps({{"state":"succeeded","kernel_id":"example/gc-run-{RUN}","version":1,'
+        f'"runner_sha256":"{SHA}","binding_verified":True,"private":True,"chunk":chunk}}))\n')
+    monkeypatch.setenv('KAGGLE_API_TOKEN', 'fixture-token')
+    monkeypatch.setattr('owner_kaggle_readback_runner._ENTRYPOINT', entrypoint)
+    args = {**inputs(tmp_path), 'operation': 'page', 'artifact_paths': [],
+        'descriptor': {'filename': 'checkpoint.pt', 'size_bytes': page, 'sha256': SHA},
+        'offset': 0, 'max_bytes': page, 'timeout_seconds': 12}
+    assert readback_owner_kaggle(**args)['state'] == 'succeeded'
+    with pytest.raises(ValueError):
+        readback_owner_kaggle(**{**args, 'operation': 'chunk'})
+
+
 @pytest.mark.parametrize('change', [
     {'version': True}, {'version': 2}, {'runner_sha256': 'c' * 64}, {'private': False},
     {'kernel_id': 'other/gc-run-' + RUN}, {'gpu_used': True}, {'checkpoint': None},

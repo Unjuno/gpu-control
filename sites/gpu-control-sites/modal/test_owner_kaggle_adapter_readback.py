@@ -222,6 +222,7 @@ def test_each_worker_rejects_other_workers_operations(monkeypatch):
         adapter._run_owner_kaggle_read_only_worker(operation='quota')
     assert adapter._run_owner_kaggle_quota_worker(operation='quota')['operation'] == 'quota'
     assert adapter._run_owner_kaggle_read_only_worker(operation='chunk')['operation'] == 'chunk'
+    assert adapter._run_owner_kaggle_read_only_worker(operation='page')['operation'] == 'page'
 
 
 def test_chunk_worker_uses_strict_resource_limits(monkeypatch):

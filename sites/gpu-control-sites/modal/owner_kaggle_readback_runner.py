@@ -20,6 +20,7 @@ from pathlib import Path
 
 from owner_kaggle_metadata import make_owner_dataset_metadata, make_owner_kaggle_metadata
 from owner_kaggle_chunk_readback import validate_chunk_binding
+from owner_kaggle_chunk_readback import PAGE_BYTES
 from custom_training_plan import validate_output_paths
 
 _ENTRYPOINT = Path(__file__).with_name('owner_kaggle_readback_entrypoint.py')
@@ -47,7 +48,7 @@ def _valid_chunk_result(value, *, owner, run_id, version, runner_sha256, descrip
             type(chunk['size_bytes']) is not int or chunk['size_bytes'] != descriptor['size_bytes'] or
             chunk['sha256'] != descriptor['sha256'] or
             chunk['integrity'] != 'unverified_until_full_file_sha256_matches' or
-            not isinstance(chunk['data'], str) or len(chunk['data']) > 32768 or
+            not isinstance(chunk['data'], str) or len(chunk['data']) > 4 * ((max_bytes + 2) // 3) or
             artifact and (chunk['artifact_id'] != descriptor['artifact_id'] or chunk['path'] != descriptor['path'])):
         return False
     try:
@@ -129,7 +130,7 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                           source_sha256=None, wheelhouse_sha256=None,
                           runner_sha256=None, accelerator=None, artifact_paths=None,
                           descriptor=None, offset=None, max_bytes=None, timeout_seconds=None):
-    if timeout_seconds is not None and (operation not in ('chunk', 'status', 'quota', 'dataset_discover') or type(timeout_seconds) is not int or
+    if timeout_seconds is not None and (operation not in ('chunk', 'page', 'status', 'quota', 'dataset_discover') or type(timeout_seconds) is not int or
                                         not 1 <= timeout_seconds <= 15):
         raise ValueError('invalid_readback')
     timeout = _TIMEOUT if timeout_seconds is None else timeout_seconds
@@ -144,18 +145,18 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
         if ((operation == 'dataset' and (type(version) is not int or version < 1)) or
                 (operation == 'dataset_discover' and version is not None)):
             raise ValueError('invalid_readback')
-    elif operation in ('kernel', 'status', 'output', 'chunk'):
+    elif operation in ('kernel', 'status', 'output', 'chunk', 'page'):
         make_owner_kaggle_metadata(owner, run_id, accelerator)
         hashes = (runner_sha256,)
         if type(version) is not int or version != 1:
             raise ValueError('invalid_readback')
-        if operation in ('output', 'chunk'):
+        if operation in ('output', 'chunk', 'page'):
             if not isinstance(artifact_paths, list) or any(not isinstance(x, str) for x in artifact_paths):
                 raise ValueError('invalid_readback')
             validate_output_paths(['metrics.json', 'checkpoint/checkpoint.pt', *artifact_paths])
-        if operation == 'chunk':
+        if operation in ('chunk', 'page'):
             validate_chunk_binding(owner=owner, run_id=run_id, version=version, artifact_paths=artifact_paths,
-                                   descriptor=descriptor, offset=offset, max_bytes=max_bytes)
+                                   descriptor=descriptor, offset=offset, max_bytes=max_bytes, internal_page=operation == 'page')
     else:
         raise ValueError('invalid_readback')
     if any(not isinstance(item, str) or re.fullmatch(r'[a-f0-9]{64}', item) is None for item in hashes):
@@ -176,10 +177,10 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
         args += ['--source-sha256', source_sha256, '--wheelhouse-sha256', wheelhouse_sha256]
     else:
         args += ['--runner-sha256', runner_sha256, '--accelerator', accelerator]
-        if operation in ('output', 'chunk'):
+        if operation in ('output', 'chunk', 'page'):
             for path in artifact_paths:
                 args += ['--artifact-path', path]
-        if operation == 'chunk':
+        if operation in ('chunk', 'page'):
             args += ['--descriptor', json.dumps(descriptor, sort_keys=True, separators=(',', ':')),
                      '--offset', str(offset), '--max-bytes', str(max_bytes)]
     env = {'PATH': '/usr/local/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8', 'TZ': 'UTC', 'PYTHONDONTWRITEBYTECODE': '1',
@@ -231,7 +232,8 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                         return {'state': 'error', 'reason': 'PROVIDER_READBACK_TIMEOUT' if group_stopped
                                 else 'PROVIDER_READBACK_CLEANUP_UNCONFIRMED'}
                 output.seek(0)
-                max_output = 65536 if operation in ('output', 'chunk') else _MAX_OUTPUT
+                max_output = (4 * ((PAGE_BYTES + 2) // 3) + 8192 if operation == 'page'
+                              else 65536 if operation in ('output', 'chunk') else _MAX_OUTPUT)
                 raw = output.read(max_output + 1)
                 if code != 0 or len(raw) > max_output:
                     return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
@@ -258,7 +260,7 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                          (value.get('state') == 'running' and value.get('provider_state') == 'running') or
                          (value.get('state') == 'cleanup_pending' and value.get('provider_state') in ('complete', 'error', 'cancelled'))))
                     return value if valid else {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
-                if operation == 'chunk':
+                if operation in ('chunk', 'page'):
                     try:
                         valid = _valid_chunk_result(value, owner=owner, run_id=run_id, version=version,
                             runner_sha256=runner_sha256, descriptor=descriptor, offset=offset, max_bytes=max_bytes)

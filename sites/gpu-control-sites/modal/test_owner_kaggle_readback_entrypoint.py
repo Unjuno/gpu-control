@@ -160,6 +160,37 @@ def test_invalid_chunk_binding_never_contacts_provider(monkeypatch):
         run_readback(object(), args)
 
 
+def test_page_read_requires_aligned_exact_internal_range(monkeypatch):
+    page = 960 * 1024
+    args = SimpleNamespace(operation='page', owner='example', run_id='a' * 32, version=1,
+        runner_sha256='b' * 64, accelerator='NvidiaTeslaT4', artifact_paths=[],
+        descriptor={'filename': 'checkpoint.pt', 'size_bytes': page, 'sha256': 'c' * 64}, offset=0, max_bytes=page)
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.verify_private_kernel_contents', lambda **_: {
+        'state': 'submitted', 'binding_verified': True, 'version': 1, 'private': True,
+        'runner_sha256': args.runner_sha256, 'kernel_id': 'example/gc-run-' + args.run_id,
+        'dataset_id': 'example/gc-source-' + args.run_id})
+    calls = []
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.read_owner_kaggle_chunk',
+        lambda _api, **kw: calls.append(kw) or {'offset': 0})
+    assert run_readback(object(), args)['chunk'] == {'offset': 0}
+    assert calls[0]['internal_page'] is True
+    args.offset = 1
+    with pytest.raises(ValueError):
+        run_readback(object(), args)
+
+
+def test_page_entrypoint_preserves_bounded_page_output(monkeypatch, capsys):
+    page = 960 * 1024
+    descriptor = {'filename': 'checkpoint.pt', 'size_bytes': page, 'sha256': 'c' * 64}
+    args = ['page', '--owner', 'example', '--run-id', 'a' * 32, '--version', '1',
+        '--runner-sha256', 'b' * 64, '--accelerator', 'NvidiaTeslaT4',
+        '--descriptor', json.dumps(descriptor), '--offset', '0', '--max-bytes', str(page)]
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint._read_only_personal_scopes', lambda *_: True)
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.run_readback', lambda *_: {'data': 'x' * (page * 4 // 3)})
+    assert main(args, api_factory=lambda: object(), apply_limits=lambda: None) == 0
+    assert len(json.loads(capsys.readouterr().out)['data']) == page * 4 // 3
+
+
 def test_quota_uses_authenticated_user_gpu_allowance_and_rounds_down(capsys):
     from datetime import timedelta
     quota = SimpleNamespace(gpu_quota=SimpleNamespace(total_time_allowed=timedelta(seconds=3600),

@@ -18,6 +18,7 @@ from pathlib import Path
 from custom_training_plan import validate_output_paths
 from owner_kaggle_archive_verify import MAX_DATASET_ZIP_BYTES, verify_private_dataset_contents
 from owner_kaggle_chunk_readback import read_owner_kaggle_chunk, validate_chunk_binding
+from owner_kaggle_chunk_readback import PAGE_BYTES
 from owner_kaggle_kernel_verify import verify_private_kernel_contents
 from owner_kaggle_live_readback import _DiscardOutput, download_exact_dataset, observe_private_kernel, pull_exact_kernel, verify_dataset_streamed
 from owner_kaggle_metadata import make_owner_dataset_metadata, make_owner_kaggle_metadata
@@ -88,18 +89,19 @@ def validate_readback_args(args):
         if ((args.operation == 'dataset' and (type(args.version) is not int or args.version < 1)) or
                 (args.operation == 'dataset_discover' and args.version is not None)):
             raise ValueError('invalid_readback')
-    elif args.operation in {'kernel', 'status', 'output', 'chunk'}:
+    elif args.operation in {'kernel', 'status', 'output', 'chunk', 'page'}:
         make_owner_kaggle_metadata(args.owner, args.run_id, args.accelerator)
         values = (args.runner_sha256,)
         if type(args.version) is not int or args.version != 1:
             raise ValueError('invalid_readback')
-        if args.operation in {'output', 'chunk'}:
+        if args.operation in {'output', 'chunk', 'page'}:
             if not isinstance(args.artifact_paths, list) or any(not isinstance(x, str) for x in args.artifact_paths):
                 raise ValueError('invalid_readback')
             validate_output_paths(['metrics.json', 'checkpoint/checkpoint.pt', *args.artifact_paths])
-        if args.operation == 'chunk':
+        if args.operation in {'chunk', 'page'}:
             validate_chunk_binding(owner=args.owner, run_id=args.run_id, version=args.version,
-                artifact_paths=args.artifact_paths, descriptor=args.descriptor, offset=args.offset, max_bytes=args.max_bytes)
+                artifact_paths=args.artifact_paths, descriptor=args.descriptor, offset=args.offset, max_bytes=args.max_bytes,
+                internal_page=args.operation == 'page')
     else:
         raise ValueError('invalid_readback')
     if any(not isinstance(value, str) or re.fullmatch(r'[a-f0-9]{64}', value) is None for value in values):
@@ -150,7 +152,7 @@ def run_readback(api, args):
                 source_sha256=args.source_sha256, wheelhouse_sha256=args.wheelhouse_sha256,
                 deadline=time.monotonic() + 150, verify_private=identity, download_exact=download)
         kernel_dir = directory
-        if args.operation in {'output', 'chunk'}:
+        if args.operation in {'output', 'chunk', 'page'}:
             kernel_dir = str(Path(directory) / 'kernel')
             Path(kernel_dir).mkdir(mode=0o700)
         def observe(ref):
@@ -196,10 +198,10 @@ def run_readback(api, args):
             if (owner, run_id, version) != (args.owner, args.run_id, args.version):
                 raise ValueError('readback_identity_mismatch')
             return observe_private_kernel(api, owner=owner, run_id=run_id, version=version)
-        if args.operation == 'chunk':
+        if args.operation in {'chunk', 'page'}:
             chunk = read_owner_kaggle_chunk(api, owner=args.owner, run_id=args.run_id, version=args.version,
                 artifact_paths=args.artifact_paths, descriptor=args.descriptor, offset=args.offset,
-                max_bytes=args.max_bytes, observe_exact=observe_identity)
+                max_bytes=args.max_bytes, observe_exact=observe_identity, internal_page=args.operation == 'page')
             return {'state': 'succeeded', 'chunk': chunk, 'kernel_id': expected_kernel,
                     'version': args.version, 'runner_sha256': args.runner_sha256,
                     'binding_verified': True, 'private': True}
@@ -212,7 +214,7 @@ def run_readback(api, args):
 def _apply_limits(operation):
     # A parent watchdog is still required: cooperative deadlines and signal
     # handling cannot guarantee interruption of every native I/O operation.
-    small = operation in {'chunk', 'status', 'quota', 'dataset_discover'}
+    small = operation in {'chunk', 'page', 'status', 'quota', 'dataset_discover'}
     timeout = 15 if small else 180
     file_limit = 3 * 1024**2 if small else MAX_DATASET_ZIP_BYTES
     memory_limit = 512 * 1024**2 if small else 2 * 1024**3
@@ -224,7 +226,7 @@ def _apply_limits(operation):
 
 def main(argv=None, *, api_factory=None, apply_limits=None):
     parser = argparse.ArgumentParser(allow_abbrev=False)
-    parser.add_argument('operation', choices=('dataset', 'dataset_discover', 'kernel', 'status', 'output', 'chunk', 'quota'))
+    parser.add_argument('operation', choices=('dataset', 'dataset_discover', 'kernel', 'status', 'output', 'chunk', 'page', 'quota'))
     parser.add_argument('--owner')
     parser.add_argument('--run-id')
     parser.add_argument('--version', type=int)
@@ -238,7 +240,7 @@ def main(argv=None, *, api_factory=None, apply_limits=None):
     parser.add_argument('--max-bytes', type=int)
     args = parser.parse_args(argv)
     try:
-        if args.operation == 'chunk':
+        if args.operation in {'chunk', 'page'}:
             if not isinstance(args.descriptor, str) or len(args.descriptor) > 2048:
                 raise ValueError('invalid_readback')
             args.descriptor = json.loads(args.descriptor)
@@ -259,7 +261,9 @@ def main(argv=None, *, api_factory=None, apply_limits=None):
                 raise ValueError('read_only_scope_unverified')
             result = run_readback(api, args)
         output = json.dumps(result, sort_keys=True, separators=(',', ':'), allow_nan=False)
-        if len(output.encode('utf-8')) > (65536 if args.operation in {'output', 'chunk'} else 8192):
+        output_limit = (4 * ((PAGE_BYTES + 2) // 3) + 8192 if args.operation == 'page'
+                        else 65536 if args.operation in {'output', 'chunk'} else 8192)
+        if len(output.encode('utf-8')) > output_limit:
             raise ValueError('readback_output_too_large')
         print(output, flush=True)
         return 0

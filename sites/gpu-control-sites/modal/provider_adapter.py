@@ -885,7 +885,7 @@ def _run_owner_kaggle_readback_worker(**options):
 
 
 def _run_owner_kaggle_read_only_worker(**options):
-    if options.get('operation') not in {'dataset', 'dataset_discover', 'kernel', 'status', 'output', 'chunk'}:
+    if options.get('operation') not in {'dataset', 'dataset_discover', 'kernel', 'status', 'output', 'chunk', 'page'}:
         raise ValueError('invalid_readback')
     return _run_owner_kaggle_readback_worker(**options)
 
