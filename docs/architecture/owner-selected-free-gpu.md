@@ -211,4 +211,8 @@ identity before and after retrieval. It currently accepts signed download URLs
 only on `storage.googleapis.com` without redirects; whether real Kaggle output
 uses that host and the expected file layout remains unverified. It requires a
 disposable, quota-limited worker and hard process deadline, and is not yet
-wired into the deployed adapter or central ledger.
+wired into the deployed adapter or central ledger. The draft readback process
+now verifies the exact runner before fetching outputs and returns only verified
+metadata; it deletes temporary file bytes on exit. Durable private checkpoint
+and artifact storage or a bounded re-download path is still required before the
+user can retrieve their contents.

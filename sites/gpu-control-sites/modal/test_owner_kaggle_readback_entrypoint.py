@@ -1,7 +1,10 @@
 import json
 import sys
+from types import SimpleNamespace
 
-from owner_kaggle_readback_entrypoint import main
+import pytest
+
+from owner_kaggle_readback_entrypoint import main, run_readback
 
 
 ARGS = ['kernel', '--owner', 'example', '--run-id', 'a' * 32, '--version', '1',
@@ -44,3 +47,36 @@ def test_invalid_input_never_constructs_provider_client(capsys):
     assert main(invalid, api_factory=lambda: calls.append(True), apply_limits=lambda: None) == 1
     assert calls == []
     assert json.loads(capsys.readouterr().out)['reason'] == 'PROVIDER_READBACK_FAILED'
+
+
+def test_output_readback_checks_bound_kernel_before_fetching_results(monkeypatch):
+    calls = []
+    args = SimpleNamespace(operation='output', owner='example', run_id='a' * 32, version=1,
+        runner_sha256='b' * 64, accelerator='NvidiaTeslaT4', artifact_paths=['artifacts/report.txt'])
+    def verify_kernel(**kwargs):
+        calls.append(('kernel', kwargs['runner_sha256'], kwargs['version']))
+        return {'state': 'submitted', 'binding_verified': True, 'version': 1, 'private': True,
+                'runner_sha256': 'b' * 64, 'kernel_id': 'example/gc-run-' + 'a' * 32,
+                'dataset_id': 'example/gc-source-' + 'a' * 32}
+    def read_output(_api, **kwargs):
+        assert calls == [('kernel', 'b' * 64, 1)]
+        calls.append(('output', kwargs['artifact_paths']))
+        return {'state': 'completed_gpu_unverified', 'gpu_used': None}
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.verify_private_kernel_contents', verify_kernel)
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.read_owner_kaggle_output', read_output)
+    result = run_readback(object(), args)
+    assert result['state'] == 'completed_gpu_unverified'
+    assert result['kernel_id'] == 'example/gc-run-' + 'a' * 32
+    assert result['runner_sha256'] == 'b' * 64 and result['binding_verified'] is True
+    assert calls[-1] == ('output', ['artifacts/report.txt'])
+
+
+def test_output_readback_does_not_fetch_after_kernel_mismatch(monkeypatch):
+    args = SimpleNamespace(operation='output', owner='example', run_id='a' * 32, version=1,
+        runner_sha256='b' * 64, accelerator='NvidiaTeslaT4', artifact_paths=[])
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.verify_private_kernel_contents',
+                        lambda **_: (_ for _ in ()).throw(ValueError('mismatch')))
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.read_owner_kaggle_output',
+                        lambda *a, **kw: pytest.fail('output must not be fetched'))
+    with pytest.raises(ValueError):
+        run_readback(object(), args)

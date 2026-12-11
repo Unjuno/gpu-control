@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from owner_kaggle_readback_runner import readback_owner_kaggle
+from owner_kaggle_readback_runner import _valid_output_result
 
 
 RUN = 'a' * 32
@@ -66,6 +67,40 @@ def test_unexpected_or_oversized_output_is_not_returned(tmp_path, monkeypatch):
     monkeypatch.setenv('KAGGLE_API_TOKEN', 'fixture-token')
     monkeypatch.setattr('owner_kaggle_readback_runner._ENTRYPOINT', entrypoint)
     assert readback_owner_kaggle(**inputs(tmp_path))['reason'] == 'PROVIDER_READBACK_FAILED'
+
+
+def test_output_observation_is_run_bound_and_never_claims_gpu(tmp_path, monkeypatch):
+    entrypoint = tmp_path / 'output.py'
+    result = {'state': 'completed_gpu_unverified', 'gpu_used': None, 'exit_code': 0,
+        'checkpoint': {'filename': 'checkpoint.pt', 'size_bytes': 3, 'sha256': SHA},
+        'metrics': {'filename': 'metrics.json', 'size_bytes': 3, 'sha256': SHA, 'values': {'loss': 0.5}},
+        'artifacts': [], 'output': 'ok', 'output_truncated': False,
+        'kernel_id': 'example/gc-run-' + RUN, 'version': 1, 'runner_sha256': SHA,
+        'binding_verified': True, 'private': True}
+    entrypoint.write_text(f'import json\nprint(json.dumps({result!r}))\n')
+    monkeypatch.setenv('KAGGLE_API_TOKEN', 'fixture-token')
+    monkeypatch.setattr('owner_kaggle_readback_runner._ENTRYPOINT', entrypoint)
+    args = {**inputs(tmp_path), 'operation': 'output', 'artifact_paths': []}
+    assert readback_owner_kaggle(**args) == result
+    entrypoint.write_text(f'import json\nprint(json.dumps({{**{result!r}, "gpu_used": True}}))\n')
+    assert readback_owner_kaggle(**args)['reason'] == 'PROVIDER_READBACK_FAILED'
+
+
+@pytest.mark.parametrize('change', [
+    {'version': True}, {'version': 2}, {'runner_sha256': 'c' * 64}, {'private': False},
+    {'kernel_id': 'other/gc-run-' + RUN}, {'gpu_used': True}, {'checkpoint': None},
+    {'state': 'succeeded'}, {'output': '\ud800'},
+])
+def test_invalid_output_observation_never_crosses_boundary(change):
+    result = {'state': 'completed_gpu_unverified', 'gpu_used': None, 'exit_code': 0,
+        'checkpoint': {'filename': 'checkpoint.pt', 'size_bytes': 3, 'sha256': SHA},
+        'metrics': {'filename': 'metrics.json', 'size_bytes': 3, 'sha256': SHA, 'values': {'loss': 0.5}},
+        'artifacts': [], 'output': 'ok', 'output_truncated': False,
+        'kernel_id': 'example/gc-run-' + RUN, 'version': 1, 'runner_sha256': SHA,
+        'binding_verified': True, 'private': True}
+    result.update(change)
+    assert _valid_output_result(result, owner='example', run_id=RUN, version=1,
+                                runner_sha256=SHA, artifact_paths=[]) is False
 
 
 @pytest.mark.skipif(sys.platform != 'linux' or not all(hasattr(os, name) for name in ('waitid', 'P_PID', 'WEXITED', 'WNOHANG', 'WNOWAIT')),
