@@ -45,3 +45,8 @@ def test_probe_treats_denial_as_unavailable(monkeypatch):
     value = probe.probe_landlock()
     assert value['state'] == 'denied' and value['landlock_abi'] is None
     assert value['isolation_verified'] is False
+
+
+def test_filesystem_probe_fails_closed_when_landlock_unavailable(monkeypatch):
+    monkeypatch.setattr(probe, 'probe_landlock', lambda: {'state': 'denied'})
+    assert probe.probe_landlock_filesystem() == {'state': 'unavailable', 'isolation_verified': False}
