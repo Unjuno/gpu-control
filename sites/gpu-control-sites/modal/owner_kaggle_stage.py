@@ -36,6 +36,9 @@ def stage_owner_kaggle_to_mounts(plan, *, account, accelerator, source_token=Non
         assembled = True
         info = target.lstat()
         target_identity = (info.st_dev, info.st_ino)
+        result = {**result, 'repository': plan['repository'], 'manifest_sha256': plan['manifest_sha256'],
+                  'lock_sha256': plan['lock_sha256'], 'dependencies_lock': plan['dependencies_lock'],
+                  'entrypoint': plan['command'][1], 'runtime_seconds': plan['runtime_seconds']}
         marker = target / '.gpu-control-kaggle-stage.json'
         fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, 'w', encoding='utf-8') as stream:
