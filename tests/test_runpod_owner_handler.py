@@ -1,0 +1,246 @@
+"""Offline owner-source handler tests; no provider job or GPU is started."""
+
+import asyncio
+import base64
+import hashlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import sys
+import time
+import zipfile
+
+import pytest
+
+
+_ROOT = Path(__file__).parents[1]
+sys.path.insert(0, str(_ROOT / "sites/gpu-control-sites/modal"))
+sys.path.insert(0, str(_ROOT / "workloads/runpod-owner"))
+_SPEC = importlib.util.spec_from_file_location(
+    "runpod_owner_handler", _ROOT / "workloads/runpod-owner/serverless_handler.py")
+handler = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(handler)
+IMAGE = "sha256:" + "a" * 64
+
+
+async def allow_claim(*_args):
+    return True
+
+
+async def store_output(_run, _owner, path, stream, size, checksum):
+    data = stream.read()
+    assert len(data) == size and hashlib.sha256(data).hexdigest() == checksum
+    return {"artifact_id":hashlib.sha256(path.encode()).hexdigest(), "size_bytes":size,
+            "sha256":checksum, "durable":True}
+
+
+def archive(files, compression=zipfile.ZIP_STORED):
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", compression=compression) as bundle:
+        for name, content in files.items():
+            bundle.writestr(name, content)
+    return stream.getvalue()
+
+
+def fingerprint(plan):
+    return hashlib.sha256(json.dumps(plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+
+
+@pytest.fixture
+def job_request(monkeypatch):
+    monkeypatch.setenv("GPU_CONTROL_IMAGE_DIGEST", IMAGE)
+    manifest = {"schema_version":1,"task":"train","entrypoint":"train.py","arguments":["--steps","2"],
+                "dependencies_lock":"requirements.lock","gpu_profiles":["T4"],"python_version":"3.12",
+                "outputs":["metrics.json","checkpoint/model.bin"]}
+    manifest_bytes = json.dumps(manifest, separators=(",", ":")).encode()
+    lock = ("example==1.0 --hash=sha256:" + "d" * 64 + "\n").encode()
+    source = archive({".gpu-control/experiment.json":manifest_bytes,"requirements.lock":lock,"train.py":b"pass\n"})
+    wheel = b"offline-test-wheel"
+    wheels = archive({"example-1.0-py3-none-any.whl":wheel})
+    plan = {"schema_version":1,"run_id":"b"*32,"owner_binding_sha256":"c"*64,"repository":"Unjuno/model",
+            "commit":"d"*40,"source_sha256":hashlib.sha256(source).hexdigest(),
+            "manifest_sha256":hashlib.sha256(manifest_bytes).hexdigest(),"dependencies_lock":"requirements.lock",
+            "lock_sha256":hashlib.sha256(lock).hexdigest(),
+            "wheelhouse_sha256":hashlib.sha256(hashlib.sha256(wheel).hexdigest().encode()).hexdigest(),
+            "entrypoint":"train.py","arguments":["--steps","2"],"outputs":manifest["outputs"],"gpu":"T4",
+            "runtime_seconds":60,"max_cost_microusd":100000,"image_digest":IMAGE,"expires_at":int(time.time())+300}
+    return {"input":{"plan":plan,"plan_fingerprint":fingerprint(plan),
+                     "source_base64":base64.b64encode(source).decode(),"wheelhouse_base64":base64.b64encode(wheels).decode()}}
+
+
+def test_pinned_job_returns_only_bounded_outputs_and_never_claims_gpu_or_provider_cleanup(job_request, monkeypatch):
+    async def run(_source, output, _wheels, *_args):
+        (output / "metrics.json").write_text('{"loss": 1.0}')
+        (output / "checkpoint").mkdir()
+        (output / "checkpoint/model.bin").write_bytes(b"checkpoint")
+        return {"state":"succeeded", "exit_code":0, "gpu_used":None, "output":"fixture log", "output_truncated":False}
+    monkeypatch.setattr(handler, "run_isolated_cancellable", run)
+    worker = handler.OwnerWorker(execution_claim=allow_claim, artifact_store=store_output)
+    result = asyncio.run(worker.handler(job_request))
+    assert result["state"] == "completed_gpu_unverified"
+    assert result["gpu_used"] is None and result["cleanup"] == "unknown"
+    assert result["artifact_transport"] == "owner_store"
+    assert result["run_id"] == job_request["input"]["plan"]["run_id"]
+    assert [item["path"] for item in result["artifacts"]] == ["metrics.json", "checkpoint/model.bin"]
+    assert result["artifacts"][1]["sha256"] == hashlib.sha256(b"checkpoint").hexdigest()
+    assert result["metrics"] == {"loss": 1.0}
+    assert asyncio.run(worker.handler(job_request))["reason"] == "WORKER_ALREADY_USED"
+
+
+def test_modified_plan_or_source_is_rejected_before_execution(job_request, monkeypatch):
+    async def forbidden(*_args):
+        raise AssertionError("must not run")
+    monkeypatch.setattr(handler, "run_isolated_cancellable", forbidden)
+    job_request["input"]["plan"]["runtime_seconds"] = 3000
+    result = asyncio.run(handler.OwnerWorker(execution_claim=allow_claim, artifact_store=store_output).handler(job_request))
+    assert result["state"] == "failed"
+    job_request["input"]["plan_fingerprint"] = fingerprint(job_request["input"]["plan"])
+    job_request["input"]["source_base64"] = base64.b64encode(b"not the signed source").decode()
+    result = asyncio.run(handler.OwnerWorker(execution_claim=allow_claim, artifact_store=store_output).handler(job_request))
+    assert result["state"] == "failed"
+    assert "signed source" not in json.dumps(result)
+
+
+def test_wheelhouse_rejects_compression_and_path_traversal(job_request, monkeypatch):
+    async def forbidden(*_args):
+        raise AssertionError("must not run")
+    monkeypatch.setattr(handler, "run_isolated_cancellable", forbidden)
+    for data in (archive({"../escape.whl":b"evil"}), archive({"x.whl":b"x"}, zipfile.ZIP_DEFLATED)):
+        job_request["input"]["wheelhouse_base64"] = base64.b64encode(data).decode()
+        assert asyncio.run(handler.OwnerWorker(execution_claim=allow_claim, artifact_store=store_output).handler(job_request))["state"] == "failed"
+
+
+def test_changed_dependency_lock_is_rejected_before_the_durable_claim(job_request):
+    original = base64.b64decode(job_request["input"]["source_base64"])
+    with zipfile.ZipFile(io.BytesIO(original)) as bundle:
+        files = {name:bundle.read(name) for name in bundle.namelist()}
+    files["requirements.lock"] = b"changed"
+    source = archive(files)
+    plan = job_request["input"]["plan"]
+    plan["source_sha256"] = hashlib.sha256(source).hexdigest()
+    job_request["input"]["source_base64"] = base64.b64encode(source).decode()
+    job_request["input"]["plan_fingerprint"] = fingerprint(plan)
+    claims = []
+    async def claim(*_args):
+        claims.append(True)
+        return True
+    result = asyncio.run(handler.OwnerWorker(execution_claim=claim, artifact_store=store_output).handler(job_request))
+    assert result["state"] == "failed" and not claims
+
+
+@pytest.mark.parametrize("profiles", [[], ["T4", "T4"], ["T4", "H100"], ["T4", {"name": "L4"}]])
+def test_invalid_gpu_profiles_are_rejected_before_claim(job_request, profiles):
+    original = base64.b64decode(job_request["input"]["source_base64"])
+    with zipfile.ZipFile(io.BytesIO(original)) as bundle:
+        files = {name: bundle.read(name) for name in bundle.namelist()}
+    manifest = json.loads(files[".gpu-control/experiment.json"])
+    manifest["gpu_profiles"] = profiles
+    manifest_bytes = json.dumps(manifest, separators=(",", ":")).encode()
+    files[".gpu-control/experiment.json"] = manifest_bytes
+    source = archive(files)
+    plan = job_request["input"]["plan"]
+    plan["manifest_sha256"] = hashlib.sha256(manifest_bytes).hexdigest()
+    plan["source_sha256"] = hashlib.sha256(source).hexdigest()
+    job_request["input"]["source_base64"] = base64.b64encode(source).decode()
+    job_request["input"]["plan_fingerprint"] = fingerprint(plan)
+    claims = []
+
+    async def claim(*_args):
+        claims.append(True)
+        return True
+
+    result = asyncio.run(handler.OwnerWorker(execution_claim=claim, artifact_store=store_output).handler(job_request))
+    assert result["state"] == "failed" and not claims
+
+
+def test_large_outputs_stream_to_store_and_symlinks_are_rejected(job_request, monkeypatch, tmp_path):
+    async def large(_source, output, _wheels, *_args):
+        (output / "metrics.json").write_bytes(b'{"loss": 1}')
+        (output / "checkpoint").mkdir()
+        (output / "checkpoint/model.bin").write_bytes(b"x" * (2 * 1024 * 1024))
+        return {"state":"succeeded", "exit_code":0, "gpu_used":None, "output":"fixture log", "output_truncated":False}
+    monkeypatch.setattr(handler, "run_isolated_cancellable", large)
+    result = asyncio.run(handler.OwnerWorker(execution_claim=allow_claim, artifact_store=store_output).handler(job_request))
+    assert result["state"] == "completed_gpu_unverified"
+    assert result["artifacts"][1]["size_bytes"] == 2 * 1024 * 1024
+    secret = tmp_path / "secret"
+    secret.write_text("must-not-appear")
+    async def symlink(_source, output, _wheels, *_args):
+        (output / "metrics.json").symlink_to(secret)
+        return {"state":"succeeded", "exit_code":0, "gpu_used":None, "output":"fixture log", "output_truncated":False}
+    monkeypatch.setattr(handler, "run_isolated_cancellable", symlink)
+    result = asyncio.run(handler.OwnerWorker(execution_claim=allow_claim, artifact_store=store_output).handler(job_request))
+    assert result["state"] == "failed" and "must-not-appear" not in json.dumps(result)
+
+
+def test_cancellation_propagates_instead_of_claiming_success(job_request, monkeypatch):
+    async def cancelled(*_args):
+        raise asyncio.CancelledError()
+    monkeypatch.setattr(handler, "run_isolated_cancellable", cancelled)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(handler.OwnerWorker(execution_claim=allow_claim, artifact_store=store_output).handler(job_request))
+
+
+def test_unconfirmed_artifact_receipt_never_reports_completion(job_request, monkeypatch):
+    async def run(_source, output, _wheels, *_args):
+        (output / "metrics.json").write_text('{"loss": 1}')
+        (output / "checkpoint").mkdir()
+        (output / "checkpoint/model.bin").write_bytes(b"checkpoint")
+        return {"state":"succeeded", "exit_code":0, "gpu_used":None, "output":"fixture log", "output_truncated":False}
+
+    async def unconfirmed(*_args):
+        return {"artifact_id":"a" * 64, "size_bytes":1, "sha256":"b" * 64, "durable":True}
+
+    monkeypatch.setattr(handler, "run_isolated_cancellable", run)
+    result = asyncio.run(handler.OwnerWorker(execution_claim=allow_claim, artifact_store=unconfirmed).handler(job_request))
+    assert result["state"] == "failed" and result["cleanup"] == "unknown"
+
+
+def test_a_durable_shared_claim_is_required_before_launch(job_request, monkeypatch):
+    async def forbidden(*_args):
+        raise AssertionError("must not run without an atomic claim")
+    monkeypatch.setattr(handler, "run_isolated_cancellable", forbidden)
+    result = asyncio.run(handler.OwnerWorker().handler(job_request))
+    assert result == {"state":"blocked", "reason":"RUNPOD_EXECUTION_CLAIM_UNAVAILABLE"}
+    result = asyncio.run(handler.OwnerWorker(execution_claim=allow_claim).handler(job_request))
+    assert result == {"state":"blocked", "reason":"RUNPOD_ARTIFACT_STORE_UNAVAILABLE"}
+
+    async def already_claimed(*_args):
+        return False
+    result = asyncio.run(handler.OwnerWorker(execution_claim=already_claimed, artifact_store=store_output).handler(job_request))
+    assert result == {"state":"blocked", "reason":"RUNPOD_EXECUTION_NOT_CLAIMED"}
+
+    async def claim_failed(*_args):
+        raise RuntimeError("untrusted detail")
+    result = asyncio.run(handler.OwnerWorker(execution_claim=claim_failed, artifact_store=store_output).handler(job_request))
+    assert result["state"] == "failed" and "untrusted detail" not in json.dumps(result)
+
+
+def test_two_worker_attempts_share_one_claim(job_request, monkeypatch):
+    claims, starts = set(), []
+
+    async def claim(run_id, fingerprint_value, owner):
+        assert fingerprint_value and owner
+        if run_id in claims:
+            return False
+        claims.add(run_id)
+        return True
+
+    async def run(_source, output, _wheels, *_args):
+        starts.append(True)
+        await asyncio.sleep(0.01)
+        (output / "metrics.json").write_text('{"loss": 1}')
+        (output / "checkpoint").mkdir()
+        (output / "checkpoint/model.bin").write_bytes(b"x")
+        return {"state":"succeeded", "exit_code":0, "gpu_used":None, "output":"fixture log", "output_truncated":False}
+
+    monkeypatch.setattr(handler, "run_isolated_cancellable", run)
+
+    async def both():
+        return await asyncio.gather(handler.OwnerWorker(execution_claim=claim, artifact_store=store_output).handler(job_request),
+                                    handler.OwnerWorker(execution_claim=claim, artifact_store=store_output).handler(job_request))
+
+    results = asyncio.run(both())
+    assert len(starts) == 1
+    assert {result["state"] for result in results} == {"completed_gpu_unverified", "blocked"}

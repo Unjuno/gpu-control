@@ -77,6 +77,14 @@ maximum across initialization, execution, idle and all retry attempts.
   create a RunPod job or prove that the
   provider permits the necessary namespaces, that the GPU is usable inside
   them, or that provider resources were released. Its admission remains closed.
+- The unreleased `workloads/runpod-owner/serverless_handler.py` and its Docker
+  image candidate validate source, dependency and plan bindings before they
+  would run that primitive. The default worker deliberately blocks every job:
+  no durable cross-worker execution claim or artifact-store callback is wired.
+  Its present 7 MiB inline input limit is too small for ordinary GPU dependency
+  bundles. Before release, provide authenticated large-input transport and
+  durable checkpoint recovery, and verify them on the target endpoint. A
+  CPU-only image smoke test is not a RunPod or GPU acceptance test.
 - The RunPod Python SDK documents a startup `refresh_worker` option that asks
   for worker replacement after a job returns or is stopped. Any future worker
   must set it at startup, constrain concurrent execution, and independently

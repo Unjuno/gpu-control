@@ -1,0 +1,276 @@
+"""Unreleased one-job RunPod handler for a small, pinned source bundle.
+
+The Sites adapter must authenticate the owner, stage an authorized Git commit,
+validate its plan and budget, and bind the expected worker image before it may
+send a request here. Execution is blocked unless a trusted durable result store
+and atomic cross-worker claim are supplied. Do not enable this handler until
+those integrations, provider reconciliation, isolation and billing boundaries
+are verified.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import binascii
+import hashlib
+import io
+import json
+import math
+import os
+import re
+import stat
+import tempfile
+import threading
+import time
+import zipfile
+from pathlib import Path
+
+from isolated_runner import run_isolated_cancellable
+from owner_source_bundle import extract_owner_source_bundle
+
+_MAX_INPUT = 7 * 1024 * 1024
+_MAX_ARTIFACT_BYTES = 1024**3
+_MAX_TOTAL_ARTIFACT_BYTES = 2 * 1024**3
+_HEX32 = re.compile(r"[a-f0-9]{32}\Z")
+_HEX40 = re.compile(r"[a-f0-9]{40}\Z")
+_HEX64 = re.compile(r"[a-f0-9]{64}\Z")
+_PART = re.compile(r"[A-Za-z0-9_.-]+\Z")
+
+
+def _relative(value, suffix=None):
+    return (isinstance(value, str) and 1 <= len(value) <= 240 and not value.startswith("/") and
+            (suffix is None or value.endswith(suffix)) and
+            all(part and part not in (".", "..") and _PART.fullmatch(part) for part in value.split("/")))
+
+
+def _output_path(value):
+    return (_relative(value) and (value == "metrics.json" or
+            re.search(r"(^|/)(checkpoint|checkpoints)(/|$)", value, re.IGNORECASE) is not None or
+            value.startswith("artifacts/") and len(value.split("/")) >= 2))
+
+
+def _decode(value):
+    if not isinstance(value, str) or len(value) > 4 * ((_MAX_INPUT + 2) // 3):
+        raise ValueError("invalid_bundle")
+    try:
+        return base64.b64decode(value, validate=True)
+    except (ValueError, binascii.Error):
+        raise ValueError("invalid_bundle") from None
+
+
+def _plan(value, fingerprint, expected_image, now):
+    keys = {"schema_version", "run_id", "owner_binding_sha256", "repository", "commit", "source_sha256",
+            "manifest_sha256", "dependencies_lock", "lock_sha256", "wheelhouse_sha256", "entrypoint",
+            "arguments", "outputs", "gpu", "runtime_seconds", "max_cost_microusd", "image_digest", "expires_at"}
+    if (not isinstance(value, dict) or set(value) != keys or type(value.get("schema_version")) is not int or
+            value["schema_version"] != 1 or
+            not isinstance(fingerprint, str) or not _HEX64.fullmatch(fingerprint) or
+            not isinstance(expected_image, str) or re.fullmatch(r"sha256:[a-f0-9]{64}", expected_image) is None or
+            value.get("image_digest") != expected_image or
+            not isinstance(value.get("run_id"), str) or not _HEX32.fullmatch(value["run_id"]) or
+            not isinstance(value.get("commit"), str) or not _HEX40.fullmatch(value["commit"]) or
+            not isinstance(value.get("repository"), str) or
+            re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", value["repository"]) is None or
+            value["repository"].split("/")[1] in (".", "..") or
+            any(not isinstance(value.get(key), str) or not _HEX64.fullmatch(value[key]) for key in
+                ("owner_binding_sha256", "source_sha256", "manifest_sha256", "lock_sha256", "wheelhouse_sha256")) or
+            not _relative(value.get("dependencies_lock"), ".lock") or not _relative(value.get("entrypoint"), ".py") or
+            not isinstance(value.get("arguments"), list) or len(value["arguments"]) > 16 or
+            any(not isinstance(arg, str) or not arg or len(arg.encode("utf-8")) > 256 or
+                any(ord(char) < 32 or ord(char) == 127 for char in arg) for arg in value["arguments"]) or
+            not isinstance(value.get("outputs"), list) or len(value["outputs"]) > 16 or
+            any(not _output_path(path) for path in value["outputs"]) or len(set(value["outputs"])) != len(value["outputs"]) or
+            "metrics.json" not in value["outputs"] or value.get("gpu") not in {"T4", "L4"} or
+            type(value.get("runtime_seconds")) is not int or not 1 <= value["runtime_seconds"] <= 3000 or
+            type(value.get("max_cost_microusd")) is not int or not 1 <= value["max_cost_microusd"] <= 1_000_000 or
+            type(value.get("expires_at")) is not int or not now <= value["expires_at"] <= now + 3600):
+        raise ValueError("invalid_plan")
+    canonical = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    if len(canonical) > 16384 or hashlib.sha256(canonical).hexdigest() != fingerprint:
+        raise ValueError("invalid_plan")
+    return value
+
+
+def _unpack_wheels(data, expected, destination):
+    destination.mkdir(mode=0o700)
+    digests, total, seen = [], 0, set()
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        entries = archive.infolist()
+        if not 1 <= len(entries) <= 128:
+            raise ValueError("invalid_wheelhouse")
+        for item in entries:
+            mode = item.external_attr >> 16
+            name = item.filename
+            if (name in seen or re.fullmatch(r"[A-Za-z0-9_.+-]{1,251}\.whl", name) is None or
+                    item.is_dir() or item.compress_type != zipfile.ZIP_STORED or item.flag_bits & ~0x800 or
+                    stat.S_IFMT(mode) not in (0, stat.S_IFREG) or not 1 <= item.file_size <= _MAX_INPUT):
+                raise ValueError("invalid_wheelhouse")
+            seen.add(name)
+            total += item.file_size
+            if total > _MAX_INPUT:
+                raise ValueError("invalid_wheelhouse")
+            content = archive.read(item)
+            if len(content) != item.file_size:
+                raise ValueError("invalid_wheelhouse")
+            digests.append(hashlib.sha256(content).hexdigest())
+            (destination / name).write_bytes(content)
+    if hashlib.sha256("\n".join(sorted(digests)).encode("ascii")).hexdigest() != expected:
+        raise ValueError("invalid_wheelhouse")
+
+
+def _verify_manifest(source, plan):
+    path = source / ".gpu-control" / "experiment.json"
+    if path.is_symlink() or not path.is_file() or not 1 <= path.stat().st_size <= 8192:
+        raise ValueError("invalid_manifest")
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != plan["manifest_sha256"]:
+        raise ValueError("invalid_manifest")
+    manifest = json.loads(data)
+    keys = {"dependencies_lock", "entrypoint", "gpu_profiles", "outputs", "python_version", "schema_version", "task"}
+    if (not isinstance(manifest, dict) or set(manifest) not in (keys, keys | {"arguments"}) or
+            type(manifest.get("schema_version")) is not int or manifest["schema_version"] != 1 or
+            manifest.get("task") not in {"train", "evaluate"} or
+            manifest.get("python_version") != "3.12" or manifest.get("entrypoint") != plan["entrypoint"] or
+            manifest.get("dependencies_lock") != plan["dependencies_lock"] or
+            manifest.get("arguments", []) != plan["arguments"] or manifest.get("outputs") != plan["outputs"] or
+            not isinstance(manifest.get("gpu_profiles"), list) or not 1 <= len(manifest["gpu_profiles"]) <= 2 or
+            any(profile not in ("T4", "L4") for profile in manifest["gpu_profiles"]) or
+            len(set(manifest["gpu_profiles"])) != len(manifest["gpu_profiles"]) or
+            plan["gpu"] not in manifest["gpu_profiles"]):
+        raise ValueError("invalid_manifest")
+    if manifest["task"] == "train" and not any(
+            re.search(r"(^|/)(checkpoint|checkpoints)(/|$)", path, re.IGNORECASE) for path in plan["outputs"]):
+        raise ValueError("invalid_manifest")
+    lock = source.joinpath(*plan["dependencies_lock"].split("/"))
+    script = source.joinpath(*plan["entrypoint"].split("/"))
+    try:
+        if (lock.resolve(strict=True) != lock or script.resolve(strict=True) != script or
+                not stat.S_ISREG(lock.lstat().st_mode) or not stat.S_ISREG(script.lstat().st_mode) or
+                not 1 <= lock.stat().st_size <= 65536 or hashlib.sha256(lock.read_bytes()).hexdigest() != plan["lock_sha256"]):
+            raise ValueError("invalid_manifest")
+    except OSError as exc:
+        raise ValueError("invalid_manifest") from exc
+
+
+async def _store_outputs(root, paths, plan, store):
+    """Stream checked regular files to the trusted owner-bound result store.
+
+    The store must independently verify the full stream against the supplied
+    digest and return a durable receipt. It is injected by trusted runtime code,
+    never selected by a job payload. A partial upload is not success.
+    """
+    artifacts, total, metrics = [], 0, None
+    for name in paths:
+        path = root.joinpath(*name.split("/"))
+        try:
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode) or path.resolve(strict=True) != path or info.st_size < 1:
+                raise ValueError("invalid_output")
+            total += info.st_size
+            if info.st_size > _MAX_ARTIFACT_BYTES or total > _MAX_TOTAL_ARTIFACT_BYTES:
+                raise ValueError("output_too_large")
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as stream:
+                opened = os.fstat(stream.fileno())
+                if not stat.S_ISREG(opened.st_mode) or opened.st_size != info.st_size:
+                    raise ValueError("invalid_output")
+                digest, count, metric_bytes = hashlib.sha256(), 0, bytearray()
+                while chunk := stream.read(1024 * 1024):
+                    count += len(chunk)
+                    if count > info.st_size:
+                        raise ValueError("invalid_output")
+                    digest.update(chunk)
+                    if name == "metrics.json":
+                        metric_bytes.extend(chunk)
+                        if len(metric_bytes) > 8192:
+                            raise ValueError("invalid_metrics")
+                if count != info.st_size:
+                    raise ValueError("invalid_output")
+                if name == "metrics.json":
+                    metrics = json.loads(metric_bytes)
+                    if (not isinstance(metrics, dict) or not 1 <= len(metrics) <= 64 or
+                            any(not isinstance(key, str) or re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,63}", key) is None or
+                                not (type(value) in (int, float, bool) or isinstance(value, str) and len(value.encode("utf-8")) <= 256) or
+                                type(value) is float and not math.isfinite(value) for key, value in metrics.items())):
+                        raise ValueError("invalid_metrics")
+                checksum = digest.hexdigest()
+                artifact_id = hashlib.sha256(name.encode("utf-8")).hexdigest()
+                stream.seek(0)
+                receipt = await store(plan["run_id"], plan["owner_binding_sha256"], name, stream, info.st_size, checksum)
+                if (not isinstance(receipt, dict) or set(receipt) != {"artifact_id", "size_bytes", "sha256", "durable"} or
+                        receipt["artifact_id"] != artifact_id or type(receipt["size_bytes"]) is not int or
+                        receipt["size_bytes"] != info.st_size or receipt["sha256"] != checksum or receipt["durable"] is not True):
+                    raise ValueError("artifact_store_unconfirmed")
+        except OSError as exc:
+            raise ValueError("invalid_output") from exc
+        artifacts.append({"artifact_id": artifact_id, "path": name, "size_bytes": info.st_size, "sha256": checksum})
+    return artifacts, metrics
+
+
+class OwnerWorker:
+    def __init__(self, *, execution_claim=None, artifact_store=None):
+        self._lock, self._claimed = threading.Lock(), False
+        # The production adapter must supply an authenticated, durable atomic
+        # claim keyed by run ID and bound to owner/fingerprint across workers.
+        # Per-process state alone cannot prevent RunPod from retrying a job on
+        # a fresh worker; a different fingerprint must not re-use the run ID.
+        self._execution_claim = execution_claim
+        self._artifact_store = artifact_store
+
+    async def handler(self, job):
+        with self._lock:
+            if self._claimed:
+                return {"state": "rejected", "reason": "WORKER_ALREADY_USED"}
+            self._claimed = True
+        try:
+            body = job.get("input") if isinstance(job, dict) else None
+            if not isinstance(body, dict) or set(body) != {"plan", "plan_fingerprint", "source_base64", "wheelhouse_base64"}:
+                raise ValueError("invalid_input")
+            plan = _plan(body["plan"], body["plan_fingerprint"], os.environ.get("GPU_CONTROL_IMAGE_DIGEST", ""), int(time.time()))
+            if not callable(self._execution_claim):
+                return {"state": "blocked", "reason": "RUNPOD_EXECUTION_CLAIM_UNAVAILABLE"}
+            if not callable(self._artifact_store):
+                return {"state": "blocked", "reason": "RUNPOD_ARTIFACT_STORE_UNAVAILABLE"}
+            source_bytes, wheel_bytes = _decode(body["source_base64"]), _decode(body["wheelhouse_base64"])
+            if len(source_bytes) + len(wheel_bytes) > _MAX_INPUT:
+                raise ValueError("invalid_bundle")
+            with tempfile.TemporaryDirectory(prefix="gpu-control-runpod-") as directory:
+                root = Path(directory).resolve(strict=True)
+                source, wheels, output = root / "source", root / "wheelhouse", root / "output"
+                extract_owner_source_bundle(source_bytes, plan["source_sha256"], source)
+                _unpack_wheels(wheel_bytes, plan["wheelhouse_sha256"], wheels)
+                output.mkdir(mode=0o700)
+                _verify_manifest(source, plan)
+                # False, ambiguous or failed claim results never trigger a GPU
+                # process; recovery must reconcile this same run identity.
+                claimed = await self._execution_claim(plan["run_id"], body["plan_fingerprint"], plan["owner_binding_sha256"])
+                if claimed is not True:
+                    return {"state": "blocked", "reason": "RUNPOD_EXECUTION_NOT_CLAIMED"}
+                result = await run_isolated_cancellable(source, output, wheels, plan["entrypoint"], plan["arguments"],
+                    plan["dependencies_lock"], plan["lock_sha256"], plan["runtime_seconds"])
+                if not isinstance(result, dict):
+                    raise ValueError("invalid_runtime_result")
+                if result.get("state") != "succeeded":
+                    state = result.get("state")
+                    return {"state": state if state in {"failed", "timeout", "cancelled", "cleanup_unknown"} else "failed",
+                            "gpu_used": None, "cleanup": "unknown"}
+                if (type(result.get("exit_code")) is not int or result["exit_code"] != 0 or result.get("gpu_used") is not None or
+                        not isinstance(result.get("output"), str) or len(result["output"].encode("utf-8")) > 65536 or
+                        type(result.get("output_truncated")) is not bool):
+                    raise ValueError("invalid_runtime_result")
+                artifacts, metrics = await _store_outputs(output, plan["outputs"], plan, self._artifact_store)
+                return {"state": "completed_gpu_unverified",
+                    "run_id": plan["run_id"], "plan_fingerprint": body["plan_fingerprint"],
+                    "exit_code": 0, "gpu_used": None, "cleanup": "unknown", "artifacts": artifacts, "metrics": metrics,
+                    "output": result["output"], "output_truncated": result["output_truncated"],
+                    "artifact_transport": "owner_store"}
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            return {"state": "failed", "reason": "OWNER_RUNPOD_EXECUTION_FAILED", "gpu_used": None, "cleanup": "unknown"}
+
+
+if __name__ == "__main__":
+    import runpod
+    runpod.serverless.start({"handler": OwnerWorker().handler, "refresh_worker": True})

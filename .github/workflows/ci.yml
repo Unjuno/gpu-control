@@ -155,6 +155,22 @@ jobs:
         run: npm run test:migrations
       - name: Test Worker owner, lifecycle, and artifact boundaries
         run: npm test
+  runpod-owner-image:
+    name: RunPod owner candidate image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Build unreleased worker candidate
+        run: docker build --platform linux/amd64 -f workloads/runpod-owner/Dockerfile -t gpu-control-owner:ci .
+      - name: Verify imports and fail-closed admission without GPU
+        run: >-
+          docker run --rm -i --network none --entrypoint /opt/gpu-control/venv/bin/python
+          gpu-control-owner:ci - < scripts/smoke_runpod_owner_image.py
+
   reference-workload:
     name: Trusted reference container
     runs-on: ubuntu-24.04
