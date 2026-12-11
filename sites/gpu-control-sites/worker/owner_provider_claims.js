@@ -137,6 +137,12 @@ export async function advanceOwnerProviderOperation(db, identity, nextState, pro
           AND json_extract(p.plan_json,'$.estimated_total_sandbox_cost_microusd')<=json_extract(p.plan_json,'$.max_cost_microusd')
           AND EXISTS (SELECT 1 FROM provider_free_policies f WHERE f.provider='kaggle'
             AND f.max_cost_microusd=0 AND f.paid_fallback_allowed=0)
+          AND (owner_provider_operation_claims.operation<>'kaggle_kernel_push' OR EXISTS (
+            SELECT 1 FROM owner_provider_operation_claims d
+            WHERE d.plan_id=p.id AND d.owner_id=p.owner_id AND d.fingerprint=p.fingerprint
+              AND d.operation='kaggle_dataset_create' AND d.state='completed'
+              AND d.dataset_id=owner_provider_operation_claims.dataset_id
+              AND d.provider_version=owner_provider_operation_claims.dataset_version))
           AND EXISTS (SELECT 1 FROM modal_compute_budget_reservations b
             WHERE b.run_id=p.id AND b.source='owner_selected_training' AND b.plan_fingerprint=p.fingerprint
               AND b.reserved_microusd=json_extract(p.plan_json,'$.staging_max_cost_microusd'))

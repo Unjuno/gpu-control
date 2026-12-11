@@ -2334,6 +2334,38 @@ test('immediate precreate tombstone is persisted and never permits a second send
   } finally {f.sqlite.close();}
 });
 
+test('status resumes only an unsent kernel after fresh readiness and budget checks', async () => {
+  const f=await setup();
+  try {
+    f.sqlite.prepare("UPDATE owner_provider_operation_claims SET state='claimed',provider_version=NULL WHERE operation='kaggle_kernel_push'").run();
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    f.sqlite.exec(`ALTER TABLE modal_compute_budget_reservations ADD COLUMN period_key TEXT;
+      CREATE TABLE modal_compute_budget_policy(scope TEXT,per_run_limit_microusd INTEGER,monthly_limit_microusd INTEGER);
+      INSERT INTO modal_compute_budget_policy VALUES('workspace',100,100);`);
+    f.sqlite.prepare('UPDATE modal_compute_budget_reservations SET period_key=?').run(utcMonthKey(Math.floor(Date.now()/1000)));
+    const binding={commit:f.plan.commit,dataset_id:`example/gc-source-${f.runId}`,kernel_id:`example/gc-run-${f.runId}`,runner_sha256:'2'.repeat(64)};
+    f.sqlite.prepare('UPDATE owner_kaggle_stage_receipts SET binding_json=? WHERE plan_id=?').run(JSON.stringify(binding),f.runId);
+    let sends=0, checks=0;
+    const delegate=async (_env,_owner,tool,args)=>{
+      if (args.kaggle_kernel_readiness) {checks++;return {ready:true};}
+      if (args.kaggle_kernel_send_ticket) {sends++;throw Error('lost response');}
+      if (args.kaggle_sandbox_receipt) return {state:'unknown'};
+      assert.fail('unexpected operation');
+    };
+    const services={env:{...enabledKaggleEnv(f.db),OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'101',
+      OWNER_TRAINING_QUOTE_EXPIRES_AT:String(f.plan.quote_expires_at)},owner:f.owner,isConfigured:()=>true,delegate};
+    assert.equal((await handleTrainingTool('training_status',{run_id:f.runId},services)).blocking_reason,'OWNER_KAGGLE_QUOTE_STALE');
+    assert.equal(sends,0); assert.equal(checks,0);
+    services.env.OWNER_TRAINING_STAGING_HOURLY_MICROUSD='100';
+    await handleTrainingTool('training_status',{run_id:f.runId},services);
+    assert.equal(checks,1); assert.equal(sends,1);
+    assert.equal(f.sqlite.prepare("SELECT state FROM owner_provider_operation_claims WHERE operation='kaggle_kernel_push'").get().state,'sending');
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    await handleTrainingTool('training_status',{run_id:f.runId},services);
+    assert.equal(sends,1);
+  } finally {f.sqlite.close();}
+});
+
 test('verified dataset alone can issue a single owner-bound kernel grant after readiness', async () => {
   const f=await setup();
   try {

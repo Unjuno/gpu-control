@@ -282,13 +282,14 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     if (approvedPlan.provider === 'kaggle' && approvedPlan.execution_kind === 'owner_selected_python') {
       try {
         const now = Math.floor(Date.now() / 1000);
-        // Once a kernel push is claimed, even an uncertain claim must never
-        // fall back to the source-stage route or trigger a second submission.
+        // A sending kernel must never fall back or trigger a second push.
+        // A claimed-but-unsent kernel can only resume against its verified
+        // Dataset and fresh readiness, quote and budget checks below.
         const kernel = await env.DB.prepare(`SELECT state FROM owner_provider_operation_claims
           WHERE plan_id=? AND owner_id=? AND fingerprint=? AND operation='kaggle_kernel_push'`)
           .bind(args.run_id, owner, local.machine_state.plan_fingerprint).first();
         kagglePhaseDetermined = true;
-        if (kernel) {
+        if (kernel && (kernel.state !== 'claimed' || !ownerKaggleAdmissionConfigured(env))) {
           if (kernel.state === 'preflight_blocked') return { ...local, status:'blocked',
             human_summary:'kernel送信用Sandboxは作成されませんでした。先行資源と予算の状態は未確認です。',
             machine_state:{...local.machine_state,cleanup_state:'unknown'},next_allowed_actions:['training_status'],
@@ -328,6 +329,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           const datasetClaim = await env.DB.prepare(`SELECT state FROM owner_provider_operation_claims
             WHERE plan_id=? AND owner_id=? AND fingerprint=? AND operation='kaggle_dataset_create'`)
             .bind(args.run_id, owner, local.machine_state.plan_fingerprint).first();
+          if (kernel && datasetClaim?.state !== 'completed') throw new Error('OWNER_PROVIDER_BINDING_INVALID');
           // A claimed-but-unsent operation has not created a provider
           // resource. Re-read the stopped stage and its sender readiness;
           // dispatch will atomically recheck current budget before resuming.
@@ -398,6 +400,12 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             // and the authenticated adapter advertises its configured sender.
             if (dataset.state === 'completed' && dataset.provider_version === 1 &&
                 ownerKaggleAdmissionConfigured(env)) {
+              if (kernel) {
+                const current=ownerTrainingExecutionConfig(env);
+                if (current.staging_hourly_microusd!==approvedPlan.staging_hourly_microusd ||
+                    current.quote_expires_at!==approvedPlan.quote_expires_at || current.quote_expires_at<=now)
+                  throw new Error('OWNER_KAGGLE_QUOTE_STALE');
+              }
               await reserveOwnerKaggleStatus(env.DB, now);
               const readiness = await delegate(env, owner, 'training_status', { run_id: args.run_id,
                 plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,

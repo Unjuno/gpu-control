@@ -193,6 +193,24 @@ test('kernel claim and send are bound to stage runner and kernel identity', asyn
   }
 });
 
+test('kernel sending rechecks the completed dataset version atomically', async () => {
+  for (const mutation of ["UPDATE owner_provider_operation_claims SET state='sending',provider_version=NULL WHERE operation='kaggle_dataset_create'",
+    "UPDATE owner_provider_operation_claims SET provider_version=2 WHERE operation='kaggle_dataset_create'"]) {
+    const {sqlite,db,identity}=setup();
+    try {
+      await claimOwnerProviderOperation(db,identity);
+      await advanceOwnerProviderOperation(db,identity,'sending');
+      await advanceOwnerProviderOperation(db,identity,'completed',1);
+      const kernel={...identity,operation:'kaggle_kernel_push',datasetVersion:1};
+      const descriptor={resource:`example/gc-run-${identity.runId}`,dataset_id:identity.datasetId,
+        dataset_version:1,runner_sha256:'f'.repeat(64)};
+      assert.equal((await claimOwnerProviderOperation(db,kernel,JSON.stringify(descriptor))).created,true);
+      sqlite.exec(mutation);
+      assert.equal(await advanceOwnerProviderOperation(db,kernel,'sending'),null);
+    } finally {sqlite.close();}
+  }
+});
+
 test('legacy plan or budget that excludes upload cannot create or send a claim', async () => {
   for (const patch of [
     { dataset_upload_runtime_seconds: undefined, estimated_total_sandbox_cost_microusd: undefined },
