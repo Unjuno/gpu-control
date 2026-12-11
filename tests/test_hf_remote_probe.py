@@ -38,5 +38,27 @@ def test_probe_never_copies_provider_output_or_credentials_to_results():
             raise ValueError('secret-token')
 
     result = probe.observe_filesystem_probe(lambda: 'secret-token', BadClient)
-    assert result == {'state': 'unavailable', 'isolation_verified': False}
+    assert result == {'state': 'unavailable', 'isolation_verified': False, 'stage': 'request'}
     assert 'secret-token' not in str(result)
+
+
+def test_probe_reports_fixed_failure_stage_without_provider_error():
+    probe = _module()
+
+    def fail_with_secret(*_args, **_kwargs):
+        raise ValueError('secret-token')
+
+    assert probe.observe_filesystem_probe(fail_with_secret, object) == {
+        'state': 'unavailable', 'isolation_verified': False, 'stage': 'credential'}
+    assert probe.observe_filesystem_probe(lambda: 'secret-token', fail_with_secret) == {
+        'state': 'unavailable', 'isolation_verified': False, 'stage': 'space_client'}
+
+    class InvalidResponse:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def predict(self, **_kwargs):
+            return {'secret-token': 'untrusted provider output'}
+
+    assert probe.observe_filesystem_probe(lambda: 'secret-token', InvalidResponse) == {
+        'state': 'unavailable', 'isolation_verified': False, 'stage': 'response'}
