@@ -95,7 +95,11 @@ checked normal completion, a hung child and private-revision rejection using
 fake Hub responses. Provider I/O and the Modal runtime have not been tested.
 The child has a per-file limit, not a total scratch quota. A disposable worker
 scope, total scratch quota and concurrency ceiling remain required before the
-helper is routed. The verified checkpoint now uses a hard link to the private
-Hub cache blob, avoiding an additional full-size checkpoint copy. It still
-coexists with the evaluation input archive. Modal documents a default 512 GiB
+helper is routed. The checkpoint is streamed directly to one bounded file
+instead of creating a Hub cache copy. It still coexists with the evaluation
+input archive. Modal documents a default 512 GiB
 container disk quota; this is not a suitably small application-level bound.
+On 2026-12-11, the streaming primitive also downloaded a 540,217-byte public
+Hugging Face test file from the provider CDN and verified its full SHA-256
+against its immutable Hub metadata. This does not verify private credentials,
+the Modal worker, checkpoint export, a GPU job or evaluation.
