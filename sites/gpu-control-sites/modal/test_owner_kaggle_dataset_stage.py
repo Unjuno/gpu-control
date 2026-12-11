@@ -84,3 +84,23 @@ def test_recovery_transfer_limit_blocks_before_stage_is_saved(tmp_path, monkeypa
     with pytest.raises(ValueError, match='wheelhouse_too_large'):
         stage_owner_dataset(stage, 'owner', 'a' * 32, b'x', hashlib.sha256(b'x').hexdigest(), wheels, digest)
     assert not stage.exists()
+
+
+def test_plan_bound_limit_covers_source_and_wheels_including_empty_wheelhouse(tmp_path):
+    wheels = tmp_path / 'wheels'; wheels.mkdir()
+    source = b'source'
+    wheel = b'wheel'
+    (wheels / 'example-1-py3-none-any.whl').write_bytes(wheel)
+    digest = hashlib.sha256(hashlib.sha256(wheel).hexdigest().encode()).hexdigest()
+    args = ('owner', 'a' * 32, source, hashlib.sha256(source).hexdigest(), wheels, digest)
+    with pytest.raises(ValueError, match='wheelhouse_too_large'):
+        stage_owner_dataset(tmp_path / 'too-small', *args, max_dataset_bytes=len(source)+len(wheel)-1)
+    assert not (tmp_path / 'too-small').exists()
+    stage_owner_dataset(tmp_path / 'exact', *args, max_dataset_bytes=len(source)+len(wheel))
+    (wheels / 'example-1-py3-none-any.whl').unlink()
+    with pytest.raises(ValueError, match='dataset_recovery_limit_exceeded'):
+        stage_owner_dataset(tmp_path / 'empty', 'owner', 'a' * 32, source, hashlib.sha256(source).hexdigest(),
+            wheels, hashlib.sha256(b'').hexdigest(), max_dataset_bytes=len(source)-1)
+    for bad in (True, 0, 4 * 1024**3 + 64 * 1024**2 + 1):
+        with pytest.raises(ValueError, match='invalid_dataset_limit'):
+            stage_owner_dataset(tmp_path / 'invalid', *args, max_dataset_bytes=bad)

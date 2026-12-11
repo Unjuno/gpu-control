@@ -11,6 +11,10 @@ from custom_training_dependencies import validate_kaggle_runtime_packages
 def validate_stage_inputs(plan, account, accelerator, source_token):
     if not isinstance(plan, dict):
         raise ValueError('invalid_kaggle_stage')
+    if 'dataset_source_wheel_bytes_limit' in plan and (
+            type(plan['dataset_source_wheel_bytes_limit']) is not int or
+            not 1 <= plan['dataset_source_wheel_bytes_limit'] <= 4 * 1024**3 + 64 * 1024**2):
+        raise ValueError('invalid_kaggle_stage')
     run_id, commit, repository = plan.get('run_id'), plan.get('commit'), plan.get('repository')
     if (not isinstance(run_id, str) or re.fullmatch(r'[a-f0-9]{32}', run_id) is None or
             not isinstance(commit, str) or re.fullmatch(r'[a-f0-9]{40}', commit) is None or

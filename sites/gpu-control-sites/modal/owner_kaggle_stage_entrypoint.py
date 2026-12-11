@@ -12,6 +12,9 @@ def main():
         'command': ['python', os.environ['GPU_CONTROL_ENTRYPOINT']],
         'runtime_seconds': int(os.environ['GPU_CONTROL_RUNTIME_SECONDS']),
         'manifest': {'task': os.environ.get('GPU_CONTROL_TASK', 'train')}}
+    dataset_limit = os.environ.get('GPU_CONTROL_DATASET_MAX_BYTES')
+    if dataset_limit is not None:
+        plan['dataset_source_wheel_bytes_limit'] = int(dataset_limit)
     arguments = os.environ.get('GPU_CONTROL_ARGUMENTS')
     if arguments is not None:
         if len(arguments.encode('utf-8')) > 8192:

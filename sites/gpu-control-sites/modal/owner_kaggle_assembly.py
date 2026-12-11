@@ -9,6 +9,7 @@ from pathlib import Path
 from custom_training_backend import CustomTrainingBackend
 from owner_kaggle_dataset_stage import stage_owner_dataset
 from owner_kaggle_kernel_stage import stage_owner_kernel
+from owner_kaggle_metadata import OWNER_KAGGLE_RECOVERY_MAX_BYTES
 from owner_source_bundle import build_owner_source_bundle
 
 
@@ -26,7 +27,8 @@ def assemble_owner_kaggle_inputs(destination, *, objects, wheelhouse, plan, stag
         target.mkdir(mode=0o700, parents=False, exist_ok=False)
         created = True
         dataset = stage_owner_dataset(target / 'dataset', kaggle_owner, plan['run_id'],
-            bundle['archive'], bundle['sha256'], wheelhouse, stage_binding['wheelhouse_sha256'])
+            bundle['archive'], bundle['sha256'], wheelhouse, stage_binding['wheelhouse_sha256'],
+            max_dataset_bytes=plan.get('dataset_source_wheel_bytes_limit', OWNER_KAGGLE_RECOVERY_MAX_BYTES))
         if (dataset['wheelhouse_bytes'] != stage_binding['wheelhouse_bytes'] or
                 dataset['wheelhouse_packages'] != stage_binding['wheelhouse_packages']):
             raise ValueError('training_source_binding_mismatch')

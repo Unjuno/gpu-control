@@ -12,12 +12,19 @@ from owner_kaggle_metadata import OWNER_KAGGLE_RECOVERY_MAX_BYTES, make_owner_da
 from owner_source_bundle import MAX_ARCHIVE_BYTES
 
 
-def stage_owner_dataset(destination, owner, run_id, archive, source_sha256, wheelhouse, wheelhouse_sha256):
+def stage_owner_dataset(destination, owner, run_id, archive, source_sha256, wheelhouse, wheelhouse_sha256,
+                        *, max_dataset_bytes=None):
     metadata = make_owner_dataset_metadata(owner, run_id)
+    if max_dataset_bytes is None:
+        max_dataset_bytes = OWNER_KAGGLE_RECOVERY_MAX_BYTES
+    if (type(max_dataset_bytes) is not int or not 1 <= max_dataset_bytes <= 4 * 1024**3 + 64 * 1024**2):
+        raise ValueError('invalid_dataset_limit')
     if (not isinstance(archive, bytes) or not 1 <= len(archive) <= MAX_ARCHIVE_BYTES or
             not isinstance(source_sha256, str) or re.fullmatch(r'[a-f0-9]{64}', source_sha256) is None or
             hashlib.sha256(archive).hexdigest() != source_sha256):
         raise ValueError('source_bundle_digest_mismatch')
+    if len(archive) > max_dataset_bytes:
+        raise ValueError('dataset_recovery_limit_exceeded')
     if not isinstance(wheelhouse_sha256, str) or re.fullmatch(r'[a-f0-9]{64}', wheelhouse_sha256) is None:
         raise ValueError('invalid_wheelhouse_digest')
     # Pin the directory before listing/opening files so a renamed replacement
@@ -46,7 +53,7 @@ def stage_owner_dataset(destination, owner, run_id, archive, source_sha256, whee
                     while chunk := src.read(1024 * 1024):
                         size += len(chunk)
                         total += len(chunk)
-                        if total > MAX_WHEELHOUSE_BYTES or total + len(archive) > OWNER_KAGGLE_RECOVERY_MAX_BYTES or size > info.st_size:
+                        if total > MAX_WHEELHOUSE_BYTES or total + len(archive) > max_dataset_bytes or size > info.st_size:
                             raise ValueError('wheelhouse_too_large')
                         digest.update(chunk)
                         out.write(chunk)

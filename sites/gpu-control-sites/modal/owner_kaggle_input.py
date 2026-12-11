@@ -191,8 +191,12 @@ def read_mounted_source_bundle(dataset_root, expected_sha256, *, deadline=None):
     return data
 
 
-def copy_mounted_wheelhouse(dataset_root, expected_sha256, destination, *, deadline=None):
+def copy_mounted_wheelhouse(dataset_root, expected_sha256, destination, *, deadline=None, max_total_bytes=None):
     check_deadline(deadline)
+    if max_total_bytes is None:
+        max_total_bytes = MAX_WHEELHOUSE_BYTES
+    if type(max_total_bytes) is not int or not 0 <= max_total_bytes <= MAX_WHEELHOUSE_BYTES:
+        raise ValueError('invalid_wheelhouse_limit')
     if not isinstance(expected_sha256, str) or re.fullmatch(r'[a-f0-9]{64}', expected_sha256) is None:
         raise ValueError('invalid_wheelhouse_digest')
     target = Path(destination)
@@ -225,7 +229,7 @@ def copy_mounted_wheelhouse(dataset_root, expected_sha256, destination, *, deadl
                             break
                         size += len(chunk)
                         total += len(chunk)
-                        if size > info.st_size or total > MAX_WHEELHOUSE_BYTES:
+                        if size > info.st_size or total > max_total_bytes:
                             raise ValueError('wheelhouse_too_large')
                         digest.update(chunk)
                         output.write(chunk)

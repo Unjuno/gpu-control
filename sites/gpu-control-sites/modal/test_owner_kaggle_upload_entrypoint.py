@@ -82,6 +82,19 @@ def test_one_shot_private_upload_never_forwards_token_to_blob(tmp_path):
         assert call[3]['allow_redirects'] is False and call[3]['proxies'] == {} and 'timeout' in call[3]
 
 
+def test_plan_byte_limit_is_checked_before_any_provider_call(tmp_path):
+    root, source, wheel = setup_stage(tmp_path)
+    calls = []
+    with pytest.raises(ValueError, match='wheelhouse_too_large'):
+        submit_once(owner='owner', run_id='a' * 32, source_sha256=source, wheelhouse_sha256=wheel,
+            dataset_root=root, token='test-private-token', max_dataset_bytes=10,
+            client_factory=lambda _: FakeClient(calls, 'https://storage.googleapis.com/bucket/object?sig=fixture'))
+    assert calls == []
+    with pytest.raises(ValueError, match='dataset_recovery_limit_exceeded'):
+        submit_once(owner='owner', run_id='a' * 32, source_sha256=source, wheelhouse_sha256=wheel,
+            dataset_root=root, token='test-private-token', max_dataset_bytes=5)
+
+
 def test_uploads_source_only_for_provider_runtime_packages(tmp_path):
     root = tmp_path / 'stage'; root.mkdir()
     (root / 'source.zip').write_bytes(b'source')

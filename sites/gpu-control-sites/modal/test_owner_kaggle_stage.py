@@ -82,6 +82,24 @@ def test_source_stage_assembles_private_kaggle_inputs_at_exact_commit(tmp_path):
     assert (checkpoints / plan['run_id']).is_dir()
 
 
+def test_source_stage_passes_plan_bound_byte_limit_and_rejects_invalid_limit(tmp_path):
+    plan, source, checkpoints, _ = fixture(tmp_path)
+    observed = []
+    def capture(*args, **kwargs):
+        observed.append(kwargs['max_dataset_bytes'])
+        raise ValueError('stop before stage')
+    with pytest.raises(ValueError, match='stop before stage'):
+        stage_owner_kaggle_to_mounts({**plan, 'dataset_source_wheel_bytes_limit': 1024**3},
+            account='example', accelerator='NvidiaTeslaT4', source_root=source,
+            checkpoint_root=checkpoints, stage=capture)
+    assert observed == [1024**3]
+    with pytest.raises(ValueError, match='invalid_kaggle_stage'):
+        stage_owner_kaggle_to_mounts({**plan, 'dataset_source_wheel_bytes_limit': True},
+            account='example', accelerator='NvidiaTeslaT4', source_root=source,
+            checkpoint_root=checkpoints, stage=capture)
+    assert observed == [1024**3]
+
+
 def test_source_stage_accepts_python_313_manifest(tmp_path):
     plan, source, checkpoints, stage = fixture(tmp_path, python_version='3.13')
     result = stage_owner_kaggle_to_mounts(plan, account='example', accelerator='NvidiaTeslaT4',
@@ -177,6 +195,7 @@ def test_stage_entrypoint_reconstructs_exact_argument_vector(tmp_path,monkeypatc
     import owner_kaggle_stage_entrypoint as entrypoint
     arguments=['--output','{output_dir}','--steps','3']
     plan,_,_,_=fixture(tmp_path,arguments=arguments)
+    plan['dataset_source_wheel_bytes_limit']=1024**3
     _,options=create_owner_kaggle_stage_sandbox(plan,account='example',accelerator='NvidiaTeslaT4',
         app=object(),image=object(),source_volume=object(),checkpoint_volume=object(),
         create=lambda *args,**kwargs:(args,kwargs))
@@ -184,6 +203,7 @@ def test_stage_entrypoint_reconstructs_exact_argument_vector(tmp_path,monkeypatc
     def invoke(received,**kwargs):
         assert received['command']==['python','train.py',*arguments]
         assert received['manifest']['arguments']==arguments
+        assert received['dataset_source_wheel_bytes_limit']==1024**3
         return {'state':'fixture'}
     monkeypatch.setattr(entrypoint,'stage_owner_kaggle_to_mounts',invoke)
     entrypoint.main()
@@ -325,7 +345,16 @@ def test_upload_sandbox_uses_fixed_budget_read_only_input_and_only_dedicated_sec
     assert opts['volumes']['/dataset'] == {'sub_path': f'/{run}-kaggle/dataset', 'read_only': True}
     assert opts['secrets'] == ['dedicated-secret']
     assert opts['outbound_domain_allowlist'] == ['api.kaggle.com', 'storage.googleapis.com']
+    assert opts['env']['GPU_CONTROL_DATASET_MAX_BYTES'] == str(64 * 1024**2)
     assert not any('TOKEN' in key for key in opts['env'])
+    create_owner_kaggle_upload_sandbox({**plan, 'dataset_source_wheel_bytes_limit': 1024**3}, ticket,
+        app='app', image='fixed-image', source_volume=Volume(),
+        create=lambda *args, **kwargs: calls.append((args, kwargs)), kaggle_secret='dedicated-secret')
+    assert calls[-1][1]['env']['GPU_CONTROL_DATASET_MAX_BYTES'] == str(1024**3)
+    with pytest.raises(ValueError):
+        create_owner_kaggle_upload_sandbox({**plan, 'dataset_source_wheel_bytes_limit': True}, ticket,
+            app='app', image='fixed-image', source_volume=Volume(), create=lambda *a, **kw: pytest.fail('must not create'),
+            kaggle_secret='dedicated-secret')
     with pytest.raises(ValueError):
         create_owner_kaggle_upload_sandbox({**plan, 'dataset_upload_runtime_seconds': 61}, ticket,
             app='app', image='fixed-image', source_volume=Volume(), create=lambda *a, **kw: pytest.fail('must not create'),

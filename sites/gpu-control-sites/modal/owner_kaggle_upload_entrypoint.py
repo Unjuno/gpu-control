@@ -17,6 +17,7 @@ from owner_kaggle_metadata import OWNER_KAGGLE_RECOVERY_MAX_BYTES, make_owner_da
 from owner_kaggle_output_readback import _safe_download_url
 from owner_kaggle_live_readback import _DiscardOutput
 from owner_kaggle_token_guard import DATASET_WRITE_SCOPES, require_owner_kaggle_write_token
+from custom_training_dependencies import MAX_WHEELHOUSE_BYTES
 
 
 def _safe_api_url(url):
@@ -31,7 +32,7 @@ def _safe_api_url(url):
 
 
 def submit_once(*, owner, run_id, source_sha256, wheelhouse_sha256, dataset_root, token,
-                client_factory=None, session_factory=None, deadline=None):
+                client_factory=None, session_factory=None, deadline=None, max_dataset_bytes=None):
     """Upload verified staged bytes once; any exception means unknown outcome."""
     import requests
     from kagglesdk.blobs.types.blob_api_service import ApiBlobType, ApiStartBlobUploadRequest
@@ -39,6 +40,10 @@ def submit_once(*, owner, run_id, source_sha256, wheelhouse_sha256, dataset_root
     from kagglesdk.kaggle_client import KaggleClient
     from kagglesdk.kaggle_env import KaggleEnv
     metadata = make_owner_dataset_metadata(owner, run_id)
+    if max_dataset_bytes is None:
+        max_dataset_bytes = OWNER_KAGGLE_RECOVERY_MAX_BYTES
+    if (type(max_dataset_bytes) is not int or not 1 <= max_dataset_bytes <= 4 * 1024**3 + 64 * 1024**2):
+        raise ValueError('invalid_dataset_limit')
     if (not isinstance(token, str) or not 1 <= len(token) <= 8192 or token != token.strip() or
             any(ch.isspace() for ch in token)):
         raise ValueError('invalid_upload_credentials')
@@ -50,11 +55,14 @@ def submit_once(*, owner, run_id, source_sha256, wheelhouse_sha256, dataset_root
         return max(0.1, min(10, seconds))
     remaining()
     source = read_mounted_source_bundle(dataset_root, source_sha256)
+    if len(source) > max_dataset_bytes:
+        raise ValueError('dataset_recovery_limit_exceeded')
     with TemporaryDirectory(prefix='gpu-control-upload-') as temp:
         snapshot = Path(temp) / 'dataset'
-        copy_mounted_wheelhouse(dataset_root, wheelhouse_sha256, snapshot, deadline=deadline)
+        copy_mounted_wheelhouse(dataset_root, wheelhouse_sha256, snapshot, deadline=deadline,
+                               max_total_bytes=min(MAX_WHEELHOUSE_BYTES, max_dataset_bytes - len(source)))
         paths = sorted(snapshot.iterdir())
-        if len(source) + sum(p.stat().st_size for p in paths) > OWNER_KAGGLE_RECOVERY_MAX_BYTES:
+        if len(source) + sum(p.stat().st_size for p in paths) > max_dataset_bytes:
             raise ValueError('dataset_recovery_limit_exceeded')
         source_path = snapshot / 'source.zip'
         source_path.write_bytes(source)
@@ -123,7 +131,8 @@ def main():
         with contextlib.redirect_stdout(_DiscardOutput()), contextlib.redirect_stderr(_DiscardOutput()):
             submit_once(owner=os.environ.get('GPU_CONTROL_KAGGLE_ACCOUNT'), run_id=os.environ.get('GPU_CONTROL_RUN_ID'),
                 source_sha256=os.environ.get('GPU_CONTROL_SOURCE_SHA256'), wheelhouse_sha256=os.environ.get('GPU_CONTROL_WHEELHOUSE_SHA256'),
-                dataset_root='/dataset', token=os.environ.get('KAGGLE_API_TOKEN'))
+                dataset_root='/dataset', token=os.environ.get('KAGGLE_API_TOKEN'),
+                max_dataset_bytes=int(os.environ.get('GPU_CONTROL_DATASET_MAX_BYTES', str(OWNER_KAGGLE_RECOVERY_MAX_BYTES))))
     except BaseException:
         pass
     print(json.dumps({'state': 'uncertain'}, separators=(',', ':')))

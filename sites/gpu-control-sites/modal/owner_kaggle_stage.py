@@ -27,7 +27,7 @@ def stage_owner_kaggle_to_mounts(plan, *, account, accelerator, source_token=Non
     try:
         binding = stage(plan['repository'], plan['commit'], run_id, source_root=str(source_root),
                         checkpoint_root=str(checkpoint_root), source_token=source_token,
-                        max_dataset_bytes=OWNER_KAGGLE_RECOVERY_MAX_BYTES,
+                        max_dataset_bytes=plan.get('dataset_source_wheel_bytes_limit', OWNER_KAGGLE_RECOVERY_MAX_BYTES),
                         allow_kaggle_runtime_packages=True,
                         **({'experiment_overlay':plan['experiment_overlay']} if 'experiment_overlay' in plan else {}),
                         **({'kaggle_runtime_selection': {'names':plan['kaggle_runtime_package_names'],

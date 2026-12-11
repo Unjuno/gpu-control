@@ -95,6 +95,8 @@ def create_owner_kaggle_stage_sandbox(plan, *, account, accelerator, app, image,
            'GPU_CONTROL_ENTRYPOINT': plan['command'][1], 'GPU_CONTROL_RUNTIME_SECONDS': str(plan['runtime_seconds']),
            'GPU_CONTROL_KAGGLE_ACCOUNT': account, 'GPU_CONTROL_KAGGLE_ACCELERATOR': accelerator,
            'GPU_CONTROL_TASK': plan.get('manifest', {}).get('task', 'train')}
+    if 'dataset_source_wheel_bytes_limit' in plan:
+        env['GPU_CONTROL_DATASET_MAX_BYTES'] = str(plan['dataset_source_wheel_bytes_limit'])
     if len(plan['command']) > 2:
         import json
         env['GPU_CONTROL_ARGUMENTS'] = json.dumps(plan['command'][2:], ensure_ascii=False, separators=(',', ':'))
@@ -168,7 +170,9 @@ def create_owner_kaggle_upload_sandbox(plan, ticket, *, app, image, source_volum
     claim and a credential dedicated to this worker. No user code is executed.
     The worker is not live verified: keep admission closed.
     """
-    if (not isinstance(plan, dict) or not isinstance(ticket, dict) or
+    limit = plan.get('dataset_source_wheel_bytes_limit', 64 * 1024**2) if isinstance(plan, dict) else None
+    if (type(limit) is not int or not 1 <= limit <= 4 * 1024**3 + 64 * 1024**2 or
+            not isinstance(plan, dict) or not isinstance(ticket, dict) or
             not isinstance(plan.get('run_id'), str) or re.fullmatch(r'[a-f0-9]{32}', plan['run_id']) is None or
             ticket.get('run_id') != plan['run_id'] or plan.get('provider') != 'kaggle' or
             plan.get('execution_kind') != 'owner_selected_python' or
@@ -188,6 +192,7 @@ def create_owner_kaggle_upload_sandbox(plan, ticket, *, app, image, source_volum
         volumes={'/dataset': source_volume.with_mount_options(sub_path=f'/{run}-kaggle/dataset', read_only=True)},
         secrets=[kaggle_secret], env={'GPU_CONTROL_RUN_ID': run,
             'GPU_CONTROL_KAGGLE_ACCOUNT': plan['kaggle_owner'],
+            'GPU_CONTROL_DATASET_MAX_BYTES': str(limit),
             'GPU_CONTROL_SOURCE_SHA256': ticket['source_sha256'],
             'GPU_CONTROL_WHEELHOUSE_SHA256': ticket['wheelhouse_sha256']})
 
