@@ -178,6 +178,19 @@ def test_streamed_dataset_verifies_large_file_without_disk_and_rejects_changed_o
             verify_private=identity, fetch=fetch)
     assert call()['wheelhouse_bytes'] == len(wheel)
     assert all(c['allow_redirects'] is False and c['stream'] is True for c in calls)
+    # Kaggle's file-list endpoint may leave the URL empty. Resolve each
+    # missing URL using the version-bound download endpoint instead.
+    files[0].url = ''
+    resolved = []
+    def resolve(_api, dataset, version, name, _deadline):
+        resolved.append((dataset, version, name))
+        return 'https://storage.googleapis.com/example/source'
+    assert verify_dataset_streamed(api, owner='example', run_id=run_id, version=1,
+        source_sha256=source_hash, wheelhouse_sha256=wheel_hash, deadline=time.monotonic() + 10,
+        verify_private=identity, fetch=fetch, resolve_url=resolve)['state'] == 'verified'
+    assert resolved == [('example/gc-source-' + run_id, 1, 'source.zip')]
+    assert all('headers' not in call and 'auth' not in call for call in calls)
+    files[0].url = 'https://storage.googleapis.com/example/source'
     files[1].url = 'https://example.com/unsafe'
     with pytest.raises(ValueError): call()
     files[1].url = 'https://storage.googleapis.com/example/wheel'
@@ -187,3 +200,33 @@ def test_streamed_dataset_verifies_large_file_without_disk_and_rejects_changed_o
     calls.clear()
     with pytest.raises(ValueError): call()
     assert calls == []  # Combined transfer cap rejects before download.
+
+
+def test_dataset_download_url_keeps_auth_on_kaggle_and_rejects_other_redirects(monkeypatch):
+    import time
+    import requests
+    from owner_kaggle_live_readback import _dataset_download_url
+    calls = []
+    class Response:
+        status_code = 302
+        headers = {'Location': 'https://storage.googleapis.com/bucket/file?signature=private'}
+        def close(self): pass
+    response = Response()
+    class Session:
+        trust_env = True
+        def get(self, endpoint, **kwargs):
+            calls.append((endpoint, kwargs, self.trust_env))
+            return response
+        def close(self): pass
+    monkeypatch.setattr(requests, 'Session', Session)
+    api = SimpleNamespace(config_values={'auth_method': 'ACCESS_TOKEN', 'token': 'private-test-token'})
+    url = _dataset_download_url(api, 'example/gc-source-' + 'a' * 32, 1, 'source.zip', time.monotonic() + 10)
+    assert url.startswith('https://storage.googleapis.com/')
+    endpoint, options, trust_env = calls[0]
+    assert endpoint.startswith('https://www.kaggle.com/api/v1/datasets/download/')
+    assert options['params'] == {'datasetVersionNumber': 1}
+    assert options['headers']['Authorization'] == 'Bearer private-test-token'
+    assert options['allow_redirects'] is False and trust_env is False
+    response.headers = {'Location': 'https://attacker.invalid/file'}
+    with pytest.raises(ValueError, match='dataset_download_url_unavailable'):
+        _dataset_download_url(api, 'example/gc-source-' + 'a' * 32, 1, 'source.zip', time.monotonic() + 10)

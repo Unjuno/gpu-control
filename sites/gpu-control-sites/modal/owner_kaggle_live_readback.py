@@ -74,8 +74,50 @@ def pull_exact_kernel(api, *, owner, run_id, version, destination):
     return target
 
 
+def _dataset_download_url(api, dataset, version, name, deadline):
+    """Request a signed file URL without forwarding Kaggle credentials to it."""
+    import re
+    import time
+    from urllib.parse import quote
+    import requests
+    from owner_kaggle_output_readback import _safe_download_url
+
+    if (not isinstance(dataset, str) or re.fullmatch(r'[A-Za-z0-9_-]+/[A-Za-z0-9_-]+', dataset) is None or
+            type(version) is not int or version != 1 or not isinstance(name, str) or
+            re.fullmatch(r'[A-Za-z0-9_.+-]{1,255}', name) is None):
+        raise ValueError('invalid_dataset_binding')
+    config = getattr(api, 'config_values', None)
+    token = config.get('token') if isinstance(config, dict) and config.get('auth_method') == 'ACCESS_TOKEN' else None
+    if (not isinstance(token, str) or not 1 <= len(token) <= 8192 or
+            token != token.strip() or any(ch.isspace() for ch in token)):
+        raise ValueError('dataset_credentials_unavailable')
+    seconds = deadline - time.monotonic()
+    if seconds <= 0:
+        raise TimeoutError('dataset_verification_deadline')
+    owner, slug = dataset.split('/')
+    endpoint = 'https://www.kaggle.com/api/v1/datasets/download/' + '/'.join(
+        quote(part, safe='') for part in (owner, slug, name))
+    session = requests.Session()
+    session.trust_env = False
+    try:
+        response = session.get(endpoint, params={'datasetVersionNumber': version},
+            headers={'Authorization': 'Bearer ' + token}, timeout=(min(5, seconds), min(5, seconds)),
+            allow_redirects=False, stream=True)
+        try:
+            url = response.headers.get('Location')
+            if response.status_code not in (302, 303, 307, 308) or not _safe_download_url(url):
+                raise ValueError('dataset_download_url_unavailable')
+            return url
+        finally:
+            response.close()
+    except Exception:
+        raise ValueError('dataset_download_url_unavailable') from None
+    finally:
+        session.close()
+
+
 def verify_dataset_streamed(api, *, owner, run_id, version, source_sha256, wheelhouse_sha256, deadline,
-                            verify_private, fetch=None):
+                            verify_private, fetch=None, resolve_url=None):
     """Verify an exact private dataset without storing wheel bytes locally.
 
     Each file URL must be a direct allowlisted storage URL. The caller enforces
@@ -125,7 +167,8 @@ def verify_dataset_streamed(api, *, owner, run_id, version, source_sha256, wheel
                     name, url, size = getattr(item, 'name', None), getattr(item, 'url', None), getattr(item, 'total_bytes', None)
                     if (not isinstance(name, str) or name in entries or
                             (name != 'source.zip' and re.fullmatch(r'[A-Za-z0-9_.+-]{1,251}\.whl', name) is None) or
-                            not _safe_download_url(url) or type(size) is not int or size < 1 or
+                            not isinstance(url, str) or (url != '' and not _safe_download_url(url)) or
+                            type(size) is not int or size < 1 or
                             size > (MAX_ARCHIVE_BYTES if name == 'source.zip' else MAX_WHEELHOUSE_BYTES)):
                         raise ValueError('invalid_dataset_listing')
                     entries[name] = (url, size)
@@ -157,6 +200,10 @@ def verify_dataset_streamed(api, *, owner, run_id, version, source_sha256, wheel
         for name, (url, expected_size) in entries.items():
             check_time()
             try:
+                if not url:
+                    url = (resolve_url or _dataset_download_url)(api, dataset, version, name, deadline)
+                if not _safe_download_url(url):
+                    raise ValueError('dataset_download_failed')
                 response = fetch(url, stream=True, timeout=(5, 5), allow_redirects=False)
                 try:
                     if response.status_code != 200:
