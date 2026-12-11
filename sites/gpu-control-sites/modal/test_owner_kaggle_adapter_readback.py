@@ -683,9 +683,11 @@ def test_training_environment_passes_explicit_sender_flags_without_credentials(m
     result=adapter._training_environment()
     assert result['OWNER_KAGGLE_SENDER_RELEASE_ENABLED']=='true'
     assert result['OWNER_KAGGLE_VERIFY_SENDER_ENABLED']=='true'
-    assert 'OWNER_KAGGLE_DATASET_SENDER_ENABLED' not in result
-    assert 'OWNER_KAGGLE_KERNEL_SENDER_ENABLED' not in result
+    assert result['OWNER_KAGGLE_DATASET_SENDER_ENABLED']=='true'
+    assert result['OWNER_KAGGLE_KERNEL_SENDER_ENABLED']=='true'
     assert 'KAGGLE_API_TOKEN' not in result
+    for flag in flags: monkeypatch.delenv(flag)
+    assert not any(flag in adapter._training_environment() for flag in flags)
 
 
 def test_kernel_ticket_binding_is_single_use_and_cannot_launch_when_not_ready(monkeypatch):
