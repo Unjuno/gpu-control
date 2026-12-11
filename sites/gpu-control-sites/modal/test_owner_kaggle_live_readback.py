@@ -146,7 +146,7 @@ def test_pinned_sdk_sends_exact_kernel_version_to_provider(monkeypatch, tmp_path
                         ('dataset', 'example', 'gc-source-' + RUN, 2)]
 
 
-def test_streamed_dataset_verifies_large_file_without_disk_and_rejects_changed_or_external_url():
+def test_streamed_dataset_verifies_large_file_without_disk_and_rejects_changed_or_external_url(monkeypatch):
     import hashlib
     import time
     from contextlib import nullcontext
@@ -178,6 +178,27 @@ def test_streamed_dataset_verifies_large_file_without_disk_and_rejects_changed_o
             verify_private=identity, fetch=fetch)
     assert call()['wheelhouse_bytes'] == len(wheel)
     assert all(c['allow_redirects'] is False and c['stream'] is True for c in calls)
+    # The existing route must fail before any fetch. Only an explicitly
+    # bounded future verifier may read the same larger exact dataset.
+    import owner_kaggle_live_readback
+    monkeypatch.setattr(owner_kaggle_live_readback, 'OWNER_KAGGLE_RECOVERY_MAX_BYTES', len(source) + len(wheel) - 1)
+    calls.clear()
+    with pytest.raises(ValueError): call()
+    assert calls == []
+    expanded = verify_dataset_streamed(api, owner='example', run_id=run_id, version=1,
+        source_sha256=source_hash, wheelhouse_sha256=wheel_hash, deadline=time.monotonic() + 10,
+        verify_private=identity, fetch=fetch, max_total_bytes=len(source) + len(wheel))
+    assert expanded['state'] == 'verified' and expanded['wheelhouse_bytes'] == len(wheel)
+    for invalid in (True, 0, 5 * 1024**3):
+        with pytest.raises(ValueError, match='invalid_dataset_limit'):
+            verify_dataset_streamed(api, owner='example', run_id=run_id, version=1,
+                source_sha256=source_hash, wheelhouse_sha256=wheel_hash, deadline=time.monotonic() + 10,
+                verify_private=identity, fetch=fetch, max_total_bytes=invalid)
+    with pytest.raises(ValueError, match='dataset_content_mismatch'):
+        verify_dataset_streamed(api, owner='example', run_id=run_id, version=1,
+            source_sha256=source_hash, wheelhouse_sha256='0' * 64, deadline=time.monotonic() + 10,
+            verify_private=identity, fetch=fetch, max_total_bytes=len(source) + len(wheel))
+    monkeypatch.setattr(owner_kaggle_live_readback, 'OWNER_KAGGLE_RECOVERY_MAX_BYTES', 64 * 1024 * 1024)
     # Kaggle's file-list endpoint may leave the URL empty. Resolve each
     # missing URL using the version-bound download endpoint instead.
     files[0].url = ''

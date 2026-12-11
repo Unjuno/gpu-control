@@ -117,7 +117,7 @@ def _dataset_download_url(api, dataset, version, name, deadline):
 
 
 def verify_dataset_streamed(api, *, owner, run_id, version, source_sha256, wheelhouse_sha256, deadline,
-                            verify_private, fetch=None, resolve_url=None):
+                            verify_private, fetch=None, resolve_url=None, max_total_bytes=None):
     """Verify an exact private dataset without storing wheel bytes locally.
 
     Each file URL must be a direct allowlisted storage URL. The caller enforces
@@ -131,6 +131,14 @@ def verify_dataset_streamed(api, *, owner, run_id, version, source_sha256, wheel
     from owner_source_bundle import MAX_ARCHIVE_BYTES
     from owner_kaggle_output_readback import _safe_download_url
     from kagglesdk.datasets.types.dataset_api_service import ApiListDatasetFilesRequest
+
+    # The current live route retains its 64 MiB limit. A future isolated,
+    # budget-reserved verifier may explicitly pass a larger immutable bound;
+    # its caller must also enforce a hard deadline and account for transfer.
+    if max_total_bytes is None:
+        max_total_bytes = OWNER_KAGGLE_RECOVERY_MAX_BYTES
+    if type(max_total_bytes) is not int or not 1 <= max_total_bytes <= MAX_WHEELHOUSE_BYTES + MAX_ARCHIVE_BYTES:
+        raise ValueError('invalid_dataset_limit')
 
     dataset = make_owner_dataset_metadata(owner, run_id)['id']
     if type(version) is not int or version != 1 or any(
@@ -187,7 +195,7 @@ def verify_dataset_streamed(api, *, owner, run_id, version, source_sha256, wheel
     wheel_bytes = sum(size for name, (_, size) in entries.items() if name != 'source.zip')
     # Bound control-plane transfer independently of the training wheel limit.
     if (not 0 <= wheel_bytes <= MAX_WHEELHOUSE_BYTES or
-            wheel_bytes + entries['source.zip'][1] > OWNER_KAGGLE_RECOVERY_MAX_BYTES):
+            wheel_bytes + entries['source.zip'][1] > max_total_bytes):
         raise ValueError('invalid_dataset_listing')
     session = None
     if fetch is None:
