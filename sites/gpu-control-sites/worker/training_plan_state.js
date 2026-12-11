@@ -76,6 +76,9 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       : (ownerSelected
         ? RECOVERABLE_CHECKPOINT_FAILURES.has(providerResult.failure_code) && validCheckpoint(providerResult.checkpoint)
         : providerResult.failure_code === "TRAINING_RUNTIME_LIMIT") ? ["training_checkpoint"] : [])]
+    : state === 'cleanup_pending' && kaggleDraft && providerObservation?.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT' &&
+        env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true' && env.OWNER_KAGGLE_PARTIAL_CHECKPOINT_READ_ENABLED === 'true'
+      ? ['training_status','training_checkpoint']
     : state === "prepared" ? [...(submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization) ? ["training_submit"] : []), "training_cancel"] : [];
   return { schema_version: 2, status: "ok",
     human_summary: readinessBlocker === "OWNER_KAGGLE_VERIFIER_NOT_READY"

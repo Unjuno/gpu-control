@@ -31,13 +31,17 @@ export function isTrainingTool(name) {
 
 async function readKaggleTrainingChunk(name, args, local, approvedPlan, { env, owner, delegate }) {
   const selection = name === 'training_checkpoint' ? 'checkpoint' : args.artifact_id;
+  const partial = name === 'training_checkpoint' && local.machine_state.state === 'cleanup_pending' &&
+    local.machine_state.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT' &&
+    env.OWNER_KAGGLE_PARTIAL_CHECKPOINT_READ_ENABLED === 'true';
   const chunk = await readOwnerKaggleChunk(env.DB, owner, args.run_id, selection,
     args.offset, args.max_bytes, Math.floor(Date.now() / 1000), async (receipt, range) =>
       delegate(env, owner, name, { run_id: args.run_id, plan_fingerprint: local.machine_state.plan_fingerprint,
         approved_plan: approvedPlan, kaggle_receipt: receipt, ...range }),
-    env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true');
+    env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true', {partial});
   return { schema_version: 2, status: 'ok',
-    human_summary: '成果物の一部です。全chunkを結合し、サイズとSHA-256を照合してください。' +
+    human_summary: (partial ? '大きなcheckpointの未検証の一部です。サイズとSHA-256はproviderの申告値で、全データの照合はまだ済んでいません。' :
+      '成果物の一部です。全chunkを結合し、サイズとSHA-256を照合してください。') +
       (local.machine_state.cleanup_state === 'unknown'
         ? ' 資源解放は未確認です。この段階の読取は状態確認と合わせて全体で24時間60回まで、5秒間隔です。'
         : ''),
@@ -54,7 +58,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       (local.machine_state.execution_kind === "owner_selected_python"
         ? RECOVERABLE_CHECKPOINT_FAILURES.has(local.machine_state.failure_code)
         : local.machine_state.failure_code === "TRAINING_RUNTIME_LIMIT");
-    if (!["dispatching", "succeeded", "completed_gpu_unverified"].includes(local.machine_state.state) && !failedRecovery) {
+    const partialCheckpoint = local.machine_state.state === 'cleanup_pending' &&
+      local.machine_state.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT' &&
+      env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true' && env.OWNER_KAGGLE_PARTIAL_CHECKPOINT_READ_ENABLED === 'true';
+    if (!["dispatching", "succeeded", "completed_gpu_unverified"].includes(local.machine_state.state) && !failedRecovery && !partialCheckpoint) {
       throw new Error("RESULT_NOT_READY");
     }
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
@@ -62,6 +69,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     if (approvedPlan.provider === 'kaggle' && approvedPlan.execution_kind === 'owner_selected_python') {
       return readKaggleTrainingChunk(name, args, local, approvedPlan, { env, owner, delegate });
     }
+    if (partialCheckpoint) throw new Error('RESULT_NOT_READY');
     // The generic artifact delegate is the Modal route. An owner-selected HF
     // run must not be sent there while its own bound artifact reader is absent.
     if (approvedPlan.provider === 'huggingface_space' && approvedPlan.execution_kind === 'owner_selected_python') {
@@ -524,6 +532,8 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         : remote.failure_code === "TRAINING_RUNTIME_LIMIT")) &&
         !(approvedPlan.provider === 'kaggle' && approvedPlan.manifest?.task === 'evaluate' && !remote.checkpoint)
         ? ["training_checkpoint"] : [];
+    if (partialKaggleOutput && env.OWNER_KAGGLE_PARTIAL_CHECKPOINT_READ_ENABLED === 'true' &&
+        env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true') nextActions.push('training_checkpoint');
     if (["succeeded", "completed_gpu_unverified"].includes(state) && Array.isArray(remote.artifacts) && remote.artifacts.length > 0) {
       nextActions.push("training_artifact");
     }

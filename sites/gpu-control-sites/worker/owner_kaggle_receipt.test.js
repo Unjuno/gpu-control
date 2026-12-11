@@ -193,6 +193,39 @@ test('Kaggle output rejects nonterminal observations and malformed result eviden
   } finally { f.sqlite.close(); }
 });
 
+test('owner may read bounded unverified checkpoint chunks from a saved partial result only when enabled', async () => {
+  const f=await setup();
+  try {
+    const hash=await sha256Hex(Uint8Array.from([1,2,3]));
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL,provider_observation_json=? WHERE id=?')
+      .run(JSON.stringify({state:'cleanup_pending',observed_at:190,checkpoint_state:'unverified',
+        checkpoint_reported_size_bytes:3,checkpoint_reported_sha256:hash,
+        partial_result_reason:'CHECKPOINT_EXCEEDS_READ_LIMIT'}),f.runId);
+    const env={DB:f.db,OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true'};
+    let calls=0;
+    const services={env,owner:f.owner,isConfigured:()=>true,delegate:async (_env,owner,tool,args)=>{
+      calls++; assert.equal(owner,f.owner); assert.equal(tool,'training_checkpoint');
+      assert.equal(args.kaggle_receipt.descriptor.sha256,hash);
+      assert.equal(Object.hasOwn(args.kaggle_receipt,'integrity'),false);
+      return {state:'succeeded',kernel_id:`example/gc-run-${f.runId}`,version:1,runner_sha256:'2'.repeat(64),
+        private:true,binding_verified:true,chunk:{offset:0,next_offset:3,eof:true,size_bytes:3,sha256:hash,
+          integrity:'unverified_until_full_file_sha256_matches',data:'AQID'}};
+    }};
+    const args={run_id:f.runId,offset:0,max_bytes:3};
+    await assert.rejects(handleTrainingTool('training_checkpoint',args,services),/RESULT_NOT_READY/);
+    env.OWNER_KAGGLE_PARTIAL_CHECKPOINT_READ_ENABLED='true';
+    const state=await trainingPlanState(env,f.owner,f.runId);
+    assert.ok(state.next_allowed_actions.includes('training_checkpoint'));
+    const result=await handleTrainingTool('training_checkpoint',args,services);
+    assert.equal(result.machine_state.data,'AQID');
+    assert.equal(result.machine_state.integrity,'unverified_until_full_file_sha256_matches');
+    assert.equal(result.machine_state.cleanup_state,'unknown');
+    assert.match(result.human_summary,/providerの申告値/);
+    await assert.rejects(handleTrainingTool('training_checkpoint',args,{...services,owner:'other'}),/RUN_NOT_FOUND/);
+    assert.equal(calls,1);
+  } finally {f.sqlite.close();}
+});
+
 test('cache reservation resolves its descriptor from the saved owner result and server configuration', async () => {
   const f = await setup();
   const originalNow = Date.now;

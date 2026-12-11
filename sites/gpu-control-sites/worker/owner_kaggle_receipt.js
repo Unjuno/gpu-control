@@ -330,11 +330,14 @@ export async function loadOwnerKaggleChunkContext(db, owner, runId, selection, n
 }
 
 /** Read one range using only the saved owner-bound receipt and a trusted delegate. */
-export async function readOwnerKaggleChunk(db, owner, runId, selection, offset, maxBytes, now, delegate, allowUnconfirmedCleanup = false) {
+export async function readOwnerKaggleChunk(db, owner, runId, selection, offset, maxBytes, now, delegate, allowUnconfirmedCleanup = false, {partial = false} = {}) {
   if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(maxBytes) ||
       maxBytes < 1 || maxBytes > MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES || typeof delegate !== 'function')
     throw new Error('INVALID_ARGUMENTS');
-  const context = await loadOwnerKaggleChunkContext(db, owner, runId, selection, now, allowUnconfirmedCleanup);
+  if (typeof partial !== 'boolean' || partial && (selection !== 'checkpoint' || allowUnconfirmedCleanup !== true))
+    throw new Error('INVALID_ARGUMENTS');
+  const context = partial ? await loadOwnerKagglePartialCheckpointContext(db, owner, runId, now)
+    : await loadOwnerKaggleChunkContext(db, owner, runId, selection, now, allowUnconfirmedCleanup);
   const descriptor = context.descriptor;
   if (offset >= descriptor.size_bytes) throw new Error('INVALID_ARGUMENTS');
   const end = Math.min(offset + maxBytes, descriptor.size_bytes);
@@ -346,7 +349,8 @@ export async function readOwnerKaggleChunk(db, owner, runId, selection, offset, 
     if (row?.cleanup_confirmed_at === null) await reserveOwnerKaggleStatus(db, now);
   }
   let response;
-  try { response = await delegate(context, { offset, max_bytes: maxBytes }); }
+  const {integrity: _partialIntegrity, ...receipt} = context;
+  try { response = await delegate(receipt, { offset, max_bytes: maxBytes }); }
   catch { throw new Error('PROVIDER_READBACK_UNAVAILABLE'); }
   const chunk = response?.chunk;
   const artifact = Object.hasOwn(descriptor, 'artifact_id');
