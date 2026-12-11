@@ -10,7 +10,8 @@ import { persistTrainingProviderObservation, persistTrainingTerminalResult, trai
 import { recordOwnerKaggleStageReceipt } from './owner_kaggle_stage_receipt.js';
 import { reserveVerifiedKaggleCache } from '../prototypes/kaggle_cache_reservation.js';
 import * as cacheReservationModule from '../prototypes/kaggle_cache_reservation.js';
-import { cacheVerifiedKagglePage, cleanupVerifiedKaggleCache, verifyCachedKaggleArtifact } from '../prototypes/kaggle_cache_lifecycle.js';
+import { cacheVerifiedKagglePage, cleanupOwnedKaggleCacheBinding, cleanupVerifiedKaggleCache, verifyCachedKaggleArtifact } from '../prototypes/kaggle_cache_lifecycle.js';
+import { cachePartialKaggleCheckpointPage } from '../prototypes/kaggle_partial_page.js';
 import { createHash } from 'node:crypto';
 import { dispatchMcpTool } from './mcp_tool_dispatch.js';
 
@@ -245,6 +246,87 @@ test('an existing cache reservation cannot be reused after cleanup evidence chan
     f.sqlite.prepare('UPDATE training_plans SET cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
     await assert.rejects(reserveVerifiedKaggleCache(env, f.owner, f.runId, 'checkpoint'), /RESULT_NOT_READY/);
   } finally { Date.now = originalNow; f.sqlite.close(); }
+});
+
+test('partial checkpoint cache verifies bytes against reported digest and can clean after observation changes', async () => {
+  const f=await setup(), originalNow=Date.now, restoreDigest=installTestDigestStream(), objects=new Map();
+  const bucket={async put(key,bytes,options){objects.set(key,{bytes:Uint8Array.from(bytes),customMetadata:options.customMetadata});},
+    async get(key){const item=objects.get(key);return item?{size:item.bytes.length,customMetadata:item.customMetadata,
+      async arrayBuffer(){return item.bytes.slice().buffer;}}:null;},
+    async delete(keys){for(const key of Array.isArray(keys)?keys:[keys]) objects.delete(key);}};
+  try {
+    f.sqlite.exec(`CREATE TABLE cache_reservations (binding TEXT PRIMARY KEY, owner_id TEXT, run_id TEXT,
+      fingerprint TEXT, artifact_sha256 TEXT, reserved_bytes INTEGER, created_at INTEGER, expires_at INTEGER, state TEXT, generation TEXT);
+      CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
+      CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
+    const bytes=Uint8Array.from([1,2,3]), hash=await sha256Hex(bytes);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL,provider_observation_json=? WHERE id=?')
+      .run(JSON.stringify({state:'cleanup_pending',observed_at:190,checkpoint_state:'unverified',
+        checkpoint_reported_size_bytes:bytes.length,checkpoint_reported_sha256:hash,
+        partial_result_reason:'CHECKPOINT_EXCEEDS_READ_LIMIT'}),f.runId);
+    Date.now=()=>200000;
+    const env={DB:f.db,BUCKET:bucket,KAGGLE_CACHE_MAX_BYTES:'3',KAGGLE_CACHE_VERIFY_MAX_PAGES:'10',KAGGLE_CACHE_VERIFY_DAILY_PAGES:'10',KAGGLE_CACHE_FETCH_DAILY_PAGES:'10'};
+    const opts={partial:true};
+    await assert.rejects(reserveVerifiedKaggleCache(env,'other',f.runId,'checkpoint',opts),/RUN_NOT_FOUND/);
+    await assert.rejects(reserveVerifiedKaggleCache(env,f.owner,f.runId,'checkpoint',
+      {partial:true,expectedBinding:'0'.repeat(64)}),/CACHE_VERIFICATION_STALE/);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cache_reservations').get().n,0);
+    const reservation=await reserveVerifiedKaggleCache(env,f.owner,f.runId,'checkpoint',opts);
+    await assert.rejects(cachePartialKaggleCheckpointPage(env,'other',f.runId,0,async()=>assert.fail()),/RUN_NOT_FOUND/);
+    const cached = await cachePartialKaggleCheckpointPage(env,f.owner,f.runId,0,async (receipt,{offset,max_bytes,kaggle_page})=>{
+      assert.equal(receipt.integrity,undefined); assert.equal(offset,0); assert.equal(max_bytes,3); assert.equal(kaggle_page,true);
+      return {state:'succeeded',kernel_id:`example/gc-run-${f.runId}`,version:1,runner_sha256:'2'.repeat(64),
+        private:true,binding_verified:true,chunk:{offset:0,next_offset:3,eof:true,size_bytes:3,sha256:hash,
+          integrity:'unverified_until_full_file_sha256_matches',data:btoa(String.fromCharCode(...bytes))}};
+    });
+    assert.equal(cached.binding,reservation.binding);
+    assert.deepEqual(cached.bytes,bytes);
+    await cachePartialKaggleCheckpointPage(env,f.owner,f.runId,0,async()=>assert.fail('cached page must not refetch'));
+    assert.equal(f.sqlite.prepare("SELECT used_pages FROM cache_verification_budget WHERE scope='provider_fetch'").get().used_pages,1);
+    assert.deepEqual(await verifyCachedKaggleArtifact(env,f.owner,f.runId,'checkpoint',opts),
+      {state:'matches_provider_report',sha256:hash,size_bytes:3});
+    assert.equal(f.sqlite.prepare('SELECT provider_result_json,cleanup_confirmed_at FROM training_plans WHERE id=?').get(f.runId).provider_result_json,null);
+    f.sqlite.prepare('UPDATE training_plans SET provider_observation_json=? WHERE id=?').run(JSON.stringify({state:'uncertain',observed_at:201}),f.runId);
+    await assert.rejects(verifyCachedKaggleArtifact(env,f.owner,f.runId,'checkpoint',opts),/RESULT_NOT_READY/);
+    assert.equal((await cleanupOwnedKaggleCacheBinding(env,'other',f.runId,reservation.binding)).state,'unknown');
+    assert.equal((await cleanupOwnedKaggleCacheBinding(env,f.owner,f.runId,reservation.binding)).state,'cleaned');
+    assert.equal(objects.size,0);
+    f.sqlite.prepare('UPDATE training_plans SET provider_observation_json=? WHERE id=?')
+      .run(JSON.stringify({state:'cleanup_pending',observed_at:202,checkpoint_state:'unverified',
+        checkpoint_reported_size_bytes:bytes.length,checkpoint_reported_sha256:'b'.repeat(64),
+        partial_result_reason:'CHECKPOINT_EXCEEDS_READ_LIMIT'}),f.runId);
+    await cacheVerifiedKagglePage(env,f.owner,f.runId,'checkpoint',0,async()=>bytes,opts);
+    assert.deepEqual(await verifyCachedKaggleArtifact(env,f.owner,f.runId,'checkpoint',opts),
+      {state:'checksum_mismatch',cleanup:'cleaned'});
+    assert.equal(objects.size,0);
+    f.sqlite.prepare('UPDATE training_plans SET provider_observation_json=? WHERE id=?')
+      .run(JSON.stringify({state:'cleanup_pending',observed_at:203,checkpoint_state:'unverified',
+        checkpoint_reported_size_bytes:bytes.length,checkpoint_reported_sha256:hash,
+        partial_result_reason:'CHECKPOINT_EXCEEDS_READ_LIMIT'}),f.runId);
+    await cacheVerifiedKagglePage(env,f.owner,f.runId,'checkpoint',0,async()=>bytes,opts);
+    const originalGet=bucket.get.bind(bucket); let changed=false;
+    bucket.get=async (key)=>{const result=await originalGet(key);if (!changed && result) {
+      changed=true;f.sqlite.prepare('UPDATE training_plans SET provider_observation_json=? WHERE id=?')
+        .run(JSON.stringify({state:'uncertain',observed_at:204}),f.runId);
+    } return result;};
+    await assert.rejects(verifyCachedKaggleArtifact(env,f.owner,f.runId,'checkpoint',opts),
+      error=>error.message==='CACHE_VERIFICATION_STALE' && error.cleanup==='cleaned' && /^[a-f0-9]{64}$/.test(error.binding));
+    assert.equal(objects.size,0);
+    f.sqlite.prepare('UPDATE training_plans SET provider_observation_json=? WHERE id=?')
+      .run(JSON.stringify({state:'cleanup_pending',observed_at:205,checkpoint_state:'unverified',
+        checkpoint_reported_size_bytes:bytes.length,checkpoint_reported_sha256:hash,
+        partial_result_reason:'CHECKPOINT_EXCEEDS_READ_LIMIT'}),f.runId);
+    await assert.rejects(cachePartialKaggleCheckpointPage(env,f.owner,f.runId,0,async()=>({state:'succeeded',
+      kernel_id:'wrong',version:1,runner_sha256:'2'.repeat(64),private:true,binding_verified:true})),
+      error=>error.message==='PROVIDER_RESULT_INVALID' && /^[a-f0-9]{64}$/.test(error.binding));
+    assert.equal(f.sqlite.prepare("SELECT used_pages FROM cache_verification_budget WHERE scope='provider_fetch'").get().used_pages,2);
+    assert.equal(f.sqlite.prepare("SELECT COUNT(*) AS n FROM cache_page_writers WHERE state='writing'").get().n,0);
+    assert.equal(objects.size,0);
+    f.sqlite.prepare("UPDATE cache_verification_budget SET used_pages=10 WHERE scope='provider_fetch'").run();
+    await assert.rejects(cachePartialKaggleCheckpointPage(env,f.owner,f.runId,0,async()=>assert.fail()),/CACHE_FETCH_BUDGET_EXCEEDED/);
+    assert.equal(f.sqlite.prepare("SELECT COUNT(*) AS n FROM cache_page_writers WHERE state='writing'").get().n,0);
+    assert.equal((await cleanupOwnedKaggleCacheBinding(env,f.owner,f.runId,reservation.binding)).state,'cleaned');
+  } finally {Date.now=originalNow;restoreDigest();f.sqlite.close();}
 });
 
 test('cleanup fences new writers and retains capacity until an in-flight write is finished and removed', async () => {

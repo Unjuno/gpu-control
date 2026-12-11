@@ -68,13 +68,14 @@ export async function loadOwnerKaggleStatusContext(db, owner, runId, now) {
  * This does not authorize an artifact read or establish checkpoint integrity. */
 export async function loadOwnerKagglePartialCheckpointContext(db, owner, runId, now) {
   const context = await loadOwnerKaggleStatusContext(db, owner, runId, now);
-  const row = await db.prepare(`SELECT provider_observation_json, provider_result_json FROM training_plans
+  const row = await db.prepare(`SELECT plan_json, provider_observation_json, provider_result_json FROM training_plans
     WHERE owner_id=? AND id=? AND fingerprint=?`).bind(owner, runId, context.fingerprint).first();
-  let observation;
+  let observation, plan;
   try {
     if (!row || row.provider_result_json != null || typeof row.provider_observation_json !== 'string' ||
         row.provider_observation_json.length > 32768) throw new Error();
     observation = JSON.parse(row.provider_observation_json);
+    plan = JSON.parse(row.plan_json);
   } catch { throw new Error('RESULT_NOT_READY'); }
   if (observation?.state !== 'cleanup_pending' || observation.checkpoint_state !== 'unverified' ||
       observation.partial_result_reason !== 'CHECKPOINT_EXCEEDS_READ_LIMIT' ||
@@ -82,8 +83,17 @@ export async function loadOwnerKagglePartialCheckpointContext(db, owner, runId, 
       observation.checkpoint_reported_size_bytes < 1 || observation.checkpoint_reported_size_bytes > 1024 ** 3 ||
       typeof observation.checkpoint_reported_sha256 !== 'string' || !HEX64.test(observation.checkpoint_reported_sha256))
     throw new Error('RESULT_NOT_READY');
+  const outputs = plan?.manifest?.outputs;
+  if (!Array.isArray(outputs) || outputs.length > 16 || new Set(outputs).size !== outputs.length ||
+      !outputs.includes('metrics.json') || !outputs.some(validCheckpointPath) ||
+      outputs.some((path) => path !== 'metrics.json' && !validCheckpointPath(path) && !validPath(path)))
+    throw new Error('TRAINING_PLAN_INVALID');
+  const kernel = await restoreOwnerProviderOperation(db, owner, runId, context.fingerprint, 'kaggle_kernel_push', now);
+  if (!kernel || kernel.state !== 'completed' || kernel.provider_version !== 1)
+    throw new Error('PROVIDER_BINDING_UNAVAILABLE');
   return { ...context, descriptor: { filename: 'checkpoint.pt', size_bytes: observation.checkpoint_reported_size_bytes,
-    sha256: observation.checkpoint_reported_sha256 }, integrity: 'unverified_provider_report' };
+    sha256: observation.checkpoint_reported_sha256 }, artifact_paths: outputs.filter((path) => path.startsWith('artifacts/')),
+    integrity: 'unverified_provider_report' };
 }
 
 export async function reserveOwnerKaggleStatus(db, now) {

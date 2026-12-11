@@ -1,19 +1,19 @@
 import { sha256Hex } from '../worker/sha256.js';
-import { loadOwnerKaggleChunkContext } from '../worker/owner_kaggle_receipt.js';
+import { loadOwnerKaggleChunkContext, loadOwnerKagglePartialCheckpointContext } from '../worker/owner_kaggle_receipt.js';
 import { reserveVerifiedKaggleCache } from './kaggle_cache_reservation.js';
 import { KAGGLE_ARTIFACT_PAGE_BYTES } from './kaggle_artifact_cache.js';
 
 function pageKey(runId, binding, generation, page) { return `kaggle-cache/${runId}/${binding}/${generation}/${page}`; }
 
 /** Verify bytes in page order against the saved full-artifact SHA-256. */
-export async function verifyCachedKaggleArtifact(env, owner, runId, selection) {
+export async function verifyCachedKaggleArtifact(env, owner, runId, selection, { partial = false } = {}) {
   if (!env?.BUCKET || typeof env.BUCKET.get !== 'function' || typeof crypto.DigestStream !== 'function' ||
       typeof env.KAGGLE_CACHE_VERIFY_MAX_PAGES !== 'string' || !/^[1-9][0-9]{0,3}$/.test(env.KAGGLE_CACHE_VERIFY_MAX_PAGES) ||
       typeof env.KAGGLE_CACHE_VERIFY_DAILY_PAGES !== 'string' || !/^[1-9][0-9]{0,5}$/.test(env.KAGGLE_CACHE_VERIFY_DAILY_PAGES))
     throw new Error('CACHE_VERIFICATION_UNAVAILABLE');
   const limit = Number(env.KAGGLE_CACHE_VERIFY_MAX_PAGES), dailyLimit = Number(env.KAGGLE_CACHE_VERIFY_DAILY_PAGES);
   if (limit > 1200 || dailyLimit > 100000) throw new Error('CACHE_VERIFICATION_UNAVAILABLE');
-  const { context, binding } = await contextBinding(env, owner, runId, selection);
+  const { context, binding } = await contextBinding(env, owner, runId, selection, partial);
   const reservation = await env.DB.prepare(`SELECT generation,state FROM cache_reservations
     WHERE binding=? AND owner_id=? AND run_id=? AND expires_at>?`)
     .bind(binding, owner, runId, Math.floor(Date.now() / 1000)).first();
@@ -61,12 +61,17 @@ export async function verifyCachedKaggleArtifact(env, owner, runId, selection) {
       WHERE binding=? AND generation=? AND owner_id=? AND run_id=? AND expires_at>?`)
       .bind(binding, generation, owner, runId, Math.floor(Date.now() / 1000)).first();
     if (current?.state !== 'active') throw new Error('CACHE_VERIFICATION_STALE');
+    if (partial) {
+      try {
+        if ((await contextBinding(env, owner, runId, selection, partial)).binding !== binding) throw new Error();
+      } catch { throw await staleCacheError(env, owner, runId, binding, generation); }
+    }
     if (actual !== descriptor.sha256) {
       let cleanup = 'unknown';
       try { cleanup = (await cleanupCacheGeneration(env, owner, runId, binding, generation)).state; } catch { /* keep reservation */ }
       return { state: 'checksum_mismatch', cleanup };
     }
-    return { state: 'verified', sha256: actual, size_bytes: descriptor.size_bytes };
+    return { state: partial ? 'matches_provider_report' : 'verified', sha256: actual, size_bytes: descriptor.size_bytes };
   } catch (error) {
     try { await writer.abort(); } catch { /* already closed */ }
     if (error?.message === 'CACHE_PAGE_INVALID') {
@@ -78,23 +83,30 @@ export async function verifyCachedKaggleArtifact(env, owner, runId, selection) {
   }
 }
 
-async function contextBinding(env, owner, runId, selection) {
-  const context = await loadOwnerKaggleChunkContext(env.DB, owner, runId, selection, Math.floor(Date.now() / 1000));
+async function contextBinding(env, owner, runId, selection, partial = false) {
+  if (typeof partial !== 'boolean' || partial && selection !== 'checkpoint') throw new Error('CACHE_INVALID');
+  const context = partial ? await loadOwnerKagglePartialCheckpointContext(env.DB, owner, runId, Math.floor(Date.now() / 1000))
+    : await loadOwnerKaggleChunkContext(env.DB, owner, runId, selection, Math.floor(Date.now() / 1000));
   const { descriptor, fingerprint } = context;
   const binding = await sha256Hex(JSON.stringify([owner, runId, fingerprint, descriptor.sha256, descriptor.size_bytes]));
   return { context, binding };
 }
 
 /** The provider callback must return bytes from the authenticated, receipt-bound page transport. */
-export async function cacheVerifiedKagglePage(env, owner, runId, selection, page, fetchPage) {
+export async function cacheVerifiedKagglePage(env, owner, runId, selection, page, fetchPage, { partial = false, expectedBinding = null, beforeFetch = null } = {}) {
   if (!env?.BUCKET || typeof env.BUCKET.put !== 'function' || typeof env.BUCKET.get !== 'function' ||
-      !Number.isSafeInteger(page) || page < 0 || typeof fetchPage !== 'function') throw new Error('CACHE_INVALID');
-  const reservation = await reserveVerifiedKaggleCache(env, owner, runId, selection);
-  const { context, binding } = await contextBinding(env, owner, runId, selection);
+      !Number.isSafeInteger(page) || page < 0 || typeof fetchPage !== 'function' || beforeFetch !== null && typeof beforeFetch !== 'function' ||
+      expectedBinding !== null && (typeof expectedBinding !== 'string' || !/^[a-f0-9]{64}$/.test(expectedBinding)))
+    throw new Error('CACHE_INVALID');
+  const reservation = await reserveVerifiedKaggleCache(env, owner, runId, selection, { partial, expectedBinding });
+  let context, binding;
+  try { ({ context, binding } = await contextBinding(env, owner, runId, selection, partial)); }
+  catch { throw await staleCacheError(env, owner, runId, reservation.binding, reservation.generation); }
   const generation = reservation.generation;
   const size = context.descriptor.size_bytes;
   const offset = page * KAGGLE_ARTIFACT_PAGE_BYTES;
-  if (reservation.binding !== binding || !Number.isSafeInteger(offset) || offset >= size) throw new Error('CACHE_INVALID');
+  if (reservation.binding !== binding) throw await staleCacheError(env, owner, runId, reservation.binding, generation);
+  if (!Number.isSafeInteger(offset) || offset >= size) throw new Error('CACHE_INVALID');
   const pageSize = Math.min(KAGGLE_ARTIFACT_PAGE_BYTES, size - offset);
   const writerId = crypto.randomUUID().replaceAll('-', '');
   const now = Math.floor(Date.now() / 1000);
@@ -115,10 +127,18 @@ export async function cacheVerifiedKagglePage(env, owner, runId, selection, page
     if (bytes.length !== pageSize || await sha256Hex(bytes) !== object.customMetadata.sha256) throw new Error('CACHE_PAGE_INVALID');
     return bytes;
   }
-  // An exception or lost response deliberately leaves this claim pending.
-  // Cleanup cannot release its capacity until the writer is reconciled.
-  const bytes = await fetchPage({ context, offset, max_bytes: pageSize });
-  if (!(bytes instanceof Uint8Array) || bytes.length !== pageSize) throw new Error('CACHE_PAGE_INVALID');
+  // No object write has begun before fetch and validation complete. Release
+  // this writer on a failed read; ambiguous writes below retain their claim.
+  let bytes;
+  try {
+    if (beforeFetch) await beforeFetch();
+    bytes = await fetchPage({ context, offset, max_bytes: pageSize });
+    if (!(bytes instanceof Uint8Array) || bytes.length !== pageSize) throw new Error('CACHE_PAGE_INVALID');
+  } catch (error) {
+    await env.DB.prepare(`DELETE FROM cache_page_writers WHERE binding=? AND generation=? AND page=? AND writer_id=? AND state='writing'`)
+      .bind(binding, generation, page, writerId).run();
+    throw error;
+  }
   const digest = await sha256Hex(bytes);
   await env.BUCKET.put(key, bytes, { customMetadata: { binding, generation, page: String(page), sha256: digest } });
   const object = await env.BUCKET.get(key);
@@ -132,10 +152,18 @@ export async function cacheVerifiedKagglePage(env, owner, runId, selection, page
 }
 
 /** Delete only owned pages; retain reservation if any writer or deletion is uncertain. */
-export async function cleanupVerifiedKaggleCache(env, owner, runId, selection) {
+export async function cleanupVerifiedKaggleCache(env, owner, runId, selection, { partial = false } = {}) {
   if (!env?.BUCKET || typeof env.BUCKET.get !== 'function' || typeof env.BUCKET.delete !== 'function' ||
       typeof env.DB?.batch !== 'function') throw new Error('CACHE_INVALID');
-  const { binding } = await contextBinding(env, owner, runId, selection);
+  const { binding } = await contextBinding(env, owner, runId, selection, partial);
+  return cleanupOwnedKaggleCacheBinding(env, owner, runId, binding);
+}
+
+/** Recover cleanup even if a run's partial observation has since changed. */
+export async function cleanupOwnedKaggleCacheBinding(env, owner, runId, binding) {
+  if (typeof owner !== 'string' || !owner || !/^[a-f0-9]{32}$/.test(runId || '') ||
+      !/^[a-f0-9]{64}$/.test(binding || '') || !env?.DB || !env?.BUCKET)
+    throw new Error('CACHE_INVALID');
   const initial = await env.DB.prepare('SELECT state,generation FROM cache_reservations WHERE binding=? AND owner_id=? AND run_id=?')
     .bind(binding, owner, runId).first();
   if (!initial) return { state: 'unknown' };
@@ -171,4 +199,13 @@ async function cleanupCacheGeneration(env, owner, runId, binding, generation) {
   const remaining = await env.DB.prepare('SELECT state FROM cache_reservations WHERE binding=? AND generation=? AND owner_id=? AND run_id=?')
     .bind(binding, generation, owner, runId).first();
   return { state: remaining ? 'writers_pending' : 'cleaned' };
+}
+
+async function staleCacheError(env, owner, runId, binding, generation) {
+  let cleanup = 'unknown';
+  try { cleanup = (await cleanupCacheGeneration(env, owner, runId, binding, generation)).state; } catch { /* retain reservation */ }
+  const error = new Error('CACHE_VERIFICATION_STALE');
+  error.binding = binding;
+  error.cleanup = cleanup;
+  return error;
 }
