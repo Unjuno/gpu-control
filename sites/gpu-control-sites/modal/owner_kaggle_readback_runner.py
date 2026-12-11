@@ -129,7 +129,7 @@ def readback_owner_kaggle(*, operation, owner, run_id, version, trusted_root,
                           source_sha256=None, wheelhouse_sha256=None,
                           runner_sha256=None, accelerator=None, artifact_paths=None,
                           descriptor=None, offset=None, max_bytes=None, timeout_seconds=None):
-    if timeout_seconds is not None and (operation != 'chunk' or type(timeout_seconds) is not int or
+    if timeout_seconds is not None and (operation not in ('chunk', 'status') or type(timeout_seconds) is not int or
                                         not 1 <= timeout_seconds <= 15):
         raise ValueError('invalid_readback')
     timeout = _TIMEOUT if timeout_seconds is None else timeout_seconds
@@ -138,7 +138,7 @@ def readback_owner_kaggle(*, operation, owner, run_id, version, trusted_root,
         hashes = (source_sha256, wheelhouse_sha256)
         if type(version) is not int or version < 1:
             raise ValueError('invalid_readback')
-    elif operation in ('kernel', 'output', 'chunk'):
+    elif operation in ('kernel', 'status', 'output', 'chunk'):
         make_owner_kaggle_metadata(owner, run_id, accelerator)
         hashes = (runner_sha256,)
         if type(version) is not int or version != 1:
@@ -226,6 +226,15 @@ def readback_owner_kaggle(*, operation, owner, run_id, version, trusted_root,
                     value = json.loads(raw)
                 except (ValueError, UnicodeDecodeError):
                     return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
+                if operation == 'status':
+                    valid = (isinstance(value, dict) and set(value) == {'state', 'provider_state', 'kernel_id',
+                        'version', 'runner_sha256', 'binding_verified', 'private'} and
+                        value.get('kernel_id') == f'{owner}/gc-run-{run_id}' and type(value.get('version')) is int and
+                        value['version'] == version and value.get('runner_sha256') == runner_sha256 and
+                        value.get('binding_verified') is True and value.get('private') is True and
+                        ((value.get('state') == 'running' and value.get('provider_state') in ('queued', 'pending', 'running')) or
+                         (value.get('state') == 'cleanup_pending' and value.get('provider_state') in ('complete', 'error', 'cancelled'))))
+                    return value if valid else {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
                 if operation == 'chunk':
                     try:
                         valid = _valid_chunk_result(value, owner=owner, run_id=run_id, version=version,

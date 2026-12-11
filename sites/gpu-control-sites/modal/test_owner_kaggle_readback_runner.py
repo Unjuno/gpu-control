@@ -121,6 +121,20 @@ def test_bound_checkpoint_chunk_crosses_worker_boundary(tmp_path, monkeypatch):
     assert readback_owner_kaggle(**args)['reason'] == 'PROVIDER_READBACK_FAILED'
 
 
+def test_status_boundary_rejects_wrong_run_and_never_proves_cleanup(tmp_path, monkeypatch):
+    entrypoint = tmp_path / 'status.py'
+    value = {'state': 'cleanup_pending', 'provider_state': 'complete', 'kernel_id': 'example/gc-run-' + RUN,
+        'version': 1, 'runner_sha256': SHA, 'binding_verified': True, 'private': True}
+    entrypoint.write_text(f'import json\nprint(json.dumps({value!r}))\n')
+    monkeypatch.setenv('KAGGLE_API_TOKEN', 'fixture-token')
+    monkeypatch.setattr('owner_kaggle_readback_runner._ENTRYPOINT', entrypoint)
+    args = {**inputs(tmp_path), 'operation': 'status', 'timeout_seconds': 12}
+    assert readback_owner_kaggle(**args) == value
+    for change in ({'kernel_id': 'other/gc-run-' + RUN}, {'state': 'succeeded'}, {'private': False}):
+        entrypoint.write_text(f'import json\nprint(json.dumps({{**{value!r}, **{change!r}}}))\n')
+        assert readback_owner_kaggle(**args)['reason'] == 'PROVIDER_READBACK_FAILED'
+
+
 @pytest.mark.skipif(sys.platform != 'linux' or not all(hasattr(os, name) for name in ('waitid', 'P_PID', 'WEXITED', 'WNOHANG', 'WNOWAIT')),
                     reason='waitid without reaping is unavailable on this platform')
 def test_normal_exit_terminates_remaining_process_group(tmp_path, monkeypatch):

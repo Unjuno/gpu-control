@@ -102,6 +102,23 @@ def test_chunk_is_read_only_after_exact_kernel_verification(monkeypatch):
     assert value['chunk']['data'] == 'YWJj' and value['kernel_id'] == 'example/gc-run-' + args.run_id
 
 
+@pytest.mark.parametrize('provider_state,expected', [('queued', 'running'), ('pending', 'running'),
+    ('running', 'running'), ('complete', 'cleanup_pending'), ('error', 'cleanup_pending'),
+    ('cancelled', 'cleanup_pending')])
+def test_status_checks_exact_kernel_and_never_infers_cleanup(monkeypatch, provider_state, expected):
+    args = SimpleNamespace(operation='status', owner='example', run_id='a' * 32, version=1,
+        runner_sha256='b' * 64, accelerator='NvidiaTeslaT4')
+    kernel = 'example/gc-run-' + args.run_id
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.verify_private_kernel_contents', lambda **_: {
+        'state': 'submitted', 'binding_verified': True, 'version': 1, 'private': True,
+        'runner_sha256': args.runner_sha256, 'kernel_id': kernel, 'dataset_id': 'example/gc-source-' + args.run_id})
+    monkeypatch.setattr('owner_kaggle_readback_entrypoint.observe_private_kernel', lambda *_a, **_kw: {
+        'kernel_id': kernel, 'versionNumber': 1, 'private': True, 'status': provider_state})
+    value = run_readback(object(), args)
+    assert value['state'] == expected and value['provider_state'] == provider_state
+    assert 'cleanup' not in value and 'gpu_used' not in value
+
+
 def test_invalid_chunk_binding_never_contacts_provider(monkeypatch):
     args = SimpleNamespace(operation='chunk', owner='example', run_id='a' * 32, version=1,
         runner_sha256='b' * 64, accelerator='NvidiaTeslaT4', artifact_paths=[],

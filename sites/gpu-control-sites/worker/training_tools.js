@@ -8,7 +8,7 @@ import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, 
   resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";
 import { inspectTrainingSource } from "./training_inspection.js";
 import { recordCancelledStageAdmission } from "./cancelled_stage_proof.js";
-import { readOwnerKaggleChunk } from "./owner_kaggle_receipt.js";
+import { readOwnerKaggleChunk, readOwnerKaggleStatus } from "./owner_kaggle_receipt.js";
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -86,6 +86,15 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       next_allowed_actions: remote.artifact_chunk.eof ? [] : ["training_artifact"], blocking_reason: null };
   }
   if (name === "training_status" || name === "training_cancel") {
+    if (name === "training_cancel") {
+      const existing = await trainingPlanState(env, owner, args.run_id, false, isConfigured);
+      if (existing.machine_state.cleanup_state !== 'not_required') {
+        const plan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id, existing.machine_state.plan_fingerprint);
+        if (plan.provider === 'kaggle' && plan.execution_kind === 'owner_selected_python') return {
+          ...existing, status: 'blocked', human_summary: '投入済みKaggle実験の中止はこの経路ではサポートされていません。状態を確認します。',
+          next_allowed_actions: ['training_status'], blocking_reason: 'PROVIDER_CANCEL_UNSUPPORTED' };
+      }
+    }
     const local = await trainingPlanState(env, owner, args.run_id, name === "training_cancel", isConfigured);
     const reconcilableStates = new Set(["dispatching", "staging", "running", "cleanup_pending",
       "cancel_requested", "uncertain", "succeeded", "completed_gpu_unverified", "failed", "cancelled"]);
@@ -96,21 +105,40 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     // Refresh the provider cancellation intent even if its shorter-lived
     // journal expired. A later status must never advance a cancelled run.
     const delegateName = local.machine_state.cancel_requested_at !== null ? "training_cancel" : name;
-    const remote = await delegate(env, owner, delegateName, {
-      run_id: args.run_id, plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
-    });
+    let remote;
+    if (approvedPlan.provider === 'kaggle' && approvedPlan.execution_kind === 'owner_selected_python') {
+      try {
+        remote = await readOwnerKaggleStatus(env.DB, owner, args.run_id, Math.floor(Date.now() / 1000),
+          (receipt) => delegate(env, owner, 'training_status', { run_id: args.run_id,
+            plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan, kaggle_status_receipt: receipt }));
+      } catch (error) {
+        if (['PROVIDER_STATUS_BUDGET_UNAVAILABLE', 'PROVIDER_STATUS_RATE_LIMITED'].includes(error?.message)) {
+          return { ...local, human_summary: '保存済みの状態です。制御処理の呼び出し上限または間隔制限により、今回の照会は行っていません。',
+            machine_state: { ...local.machine_state, provider_sync_skipped: error.message },
+            next_allowed_actions: ['training_status'], blocking_reason: null };
+        }
+        remote = { state: 'uncertain' };
+      }
+    } else {
+      remote = await delegate(env, owner, delegateName, {
+        run_id: args.run_id, plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
+      });
+    }
     const adapterOutcomeUnknown = remote?.state === "not_found" || remote?.state === "uncertain";
     const knownTerminal = ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(local.machine_state.state);
     // An unavailable adapter is not a new provider result. Preserve the
     // durable Kaggle output while continuing to report cleanup as unknown.
-    if (adapterOutcomeUnknown && local.machine_state.state === "completed_gpu_unverified") {
+    if ((adapterOutcomeUnknown || ["running", "cleanup_pending"].includes(remote?.state)) &&
+        local.machine_state.state === "completed_gpu_unverified") {
       return { ...local, human_summary: "処理は終了しましたがGPU使用とcleanupは確認できていません。同じrunを照合します。",
         machine_state: { ...local.machine_state, cleanup_state: "unknown" },
-        next_allowed_actions: ["training_status"], blocking_reason: "SUBMISSION_OUTCOME_UNCONFIRMED" };
+        next_allowed_actions: ["training_status"],
+        blocking_reason: adapterOutcomeUnknown ? "SUBMISSION_OUTCOME_UNCONFIRMED" : null };
     }
     let state = adapterOutcomeUnknown ? (knownTerminal ? local.machine_state.state
-      : local.machine_state.cancel_requested_at !== null ? "cancel_requested" : "uncertain") : remote?.state;
-    if (local.machine_state.cancel_requested_at !== null &&
+      : local.machine_state.cancel_requested_at !== null && approvedPlan.provider !== 'kaggle'
+        ? "cancel_requested" : "uncertain") : remote?.state;
+    if (local.machine_state.cancel_requested_at !== null && approvedPlan.provider !== 'kaggle' &&
         ["staging", "running", "uncertain"].includes(state)) state = "cancel_requested";
     if (!["staging", "running", "cleanup_pending", "cancel_requested", "cancelled", "succeeded", "completed_gpu_unverified", "failed", "uncertain"].includes(state) ||
         (state === "completed_gpu_unverified" &&
@@ -130,7 +158,8 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           remote.cancelled_stage_attestation, observedAt);
       } catch { console.error("cancelled_stage_admission_observation_not_saved"); }
     }
-    const nextActions = ["staging", "running"].includes(state) ? ["training_status", "training_cancel"]
+    const nextActions = ["staging", "running"].includes(state) ?
+      (approvedPlan.provider === 'kaggle' ? ["training_status"] : ["training_status", "training_cancel"])
       : state === "cleanup_pending" ? ["training_status"]
       : ["cancel_requested", "uncertain"].includes(state) ? ["training_status"]
       : ["succeeded", "completed_gpu_unverified"].includes(state) || (local.machine_state.execution_kind === "owner_selected_python"

@@ -10,7 +10,7 @@ from starlette.requests import Request
 
 import provider_adapter as adapter
 from canonical_json import canonical_json_bytes
-from owner_kaggle_adapter_readback import bounded_chunk_scratch, validate_kaggle_chunk_request
+from owner_kaggle_adapter_readback import bounded_chunk_scratch, validate_kaggle_chunk_request, validate_kaggle_status_request
 
 
 def request_args():
@@ -35,6 +35,20 @@ def test_signed_site_receipt_is_strictly_bound_to_plan_and_owner():
         validate_kaggle_chunk_request('other', 'training_checkpoint', args, account='UnjunoOrg')
     with pytest.raises(ValueError):
         validate_kaggle_chunk_request('owner', 'training_artifact', args, account='UnjunoOrg')
+
+
+def test_status_receipt_is_bound_to_owner_plan_account_and_version():
+    args = request_args()
+    receipt = {key: value for key, value in args['kaggle_receipt'].items() if key not in ('artifact_paths', 'descriptor')}
+    args = {key: value for key, value in args.items() if key not in ('kaggle_receipt', 'offset', 'max_bytes')}
+    args['kaggle_status_receipt'] = receipt
+    result = validate_kaggle_status_request('owner', args, account='UnjunoOrg')
+    assert result['operation'] == 'status' and result['runner_sha256'] == receipt['runner_sha256']
+    with pytest.raises(ValueError):
+        validate_kaggle_status_request('other', args, account='UnjunoOrg')
+    receipt['version'] = 2
+    with pytest.raises(ValueError):
+        validate_kaggle_status_request('owner', args, account='UnjunoOrg')
 
 
 @pytest.mark.parametrize('part,field,value', [
@@ -72,6 +86,34 @@ def test_http_delegation_routes_signed_kaggle_receipt_without_modal_fallback(mon
         'headers': [(b'x-gpu-control-sites-signature', signature.encode())]}, receive)
     response = asyncio.run(adapter.invoke('training_checkpoint', request))
     assert response == {'state': 'succeeded'} and len(seen) == 1
+
+
+def test_signed_status_routes_to_exact_kaggle_reader(monkeypatch, tmp_path):
+    args = request_args()
+    receipt = {key: value for key, value in args['kaggle_receipt'].items() if key not in ('artifact_paths', 'descriptor')}
+    args = {key: value for key, value in args.items() if key not in ('kaggle_receipt', 'offset', 'max_bytes')}
+    args['kaggle_status_receipt'] = receipt
+    key, now = b'x' * 32, int(time.time())
+    payload = {'version': 1, 'key_id': 'test-key', 'owner': 'owner', 'tool': 'training_status',
+        'arguments': args, 'nonce': '4' * 32, 'issued_at': now, 'expires_at': now + 60}
+    raw = canonical_json_bytes(payload)
+    signature = hmac.new(key, raw, hashlib.sha256).hexdigest()
+    monkeypatch.setattr(adapter, '_auth_key', lambda: ('test-key', key))
+    monkeypatch.setattr(adapter, 'nonce_store', type('Store', (), {'put': lambda *a, **kw: True})())
+    monkeypatch.setattr(adapter, '_linux_readback_ready', lambda: True)
+    monkeypatch.setattr(adapter, 'bounded_chunk_scratch', lambda: str(tmp_path))
+    calls = []
+    monkeypatch.setattr(adapter, 'readback_owner_kaggle', lambda **kw: calls.append(kw) or {
+        'state': 'running', 'provider_state': 'running'})
+    monkeypatch.setattr(adapter, 'submission_store', type('Store', (), {
+        'get': lambda *a, **k: pytest.fail('wrong provider journal')})())
+    async def receive():
+        return {'type': 'http.request', 'body': raw, 'more_body': False}
+    request = Request({'type': 'http', 'method': 'POST', 'path': '/internal/sites/v1/tools/training_status',
+        'headers': [(b'x-gpu-control-sites-signature', signature.encode())]}, receive)
+    value = asyncio.run(adapter.invoke('training_status', request))
+    assert value['state'] == 'running' and calls[0]['operation'] == 'status'
+    assert calls[0]['run_id'] == args['run_id'] and calls[0]['timeout_seconds'] == 12
 
 
 def test_invalid_hmac_never_reaches_kaggle_reader(monkeypatch):

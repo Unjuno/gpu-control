@@ -30,7 +30,7 @@ def validate_readback_args(args):
         values = (args.source_sha256, args.wheelhouse_sha256)
         if type(args.version) is not int or args.version < 1:
             raise ValueError('invalid_readback')
-    elif args.operation in {'kernel', 'output', 'chunk'}:
+    elif args.operation in {'kernel', 'status', 'output', 'chunk'}:
         make_owner_kaggle_metadata(args.owner, args.run_id, args.accelerator)
         values = (args.runner_sha256,)
         if type(args.version) is not int or args.version != 1:
@@ -90,6 +90,19 @@ def run_readback(api, args):
                 binding.get('kernel_id') != expected_kernel or binding.get('runner_sha256') != args.runner_sha256 or
                 binding.get('dataset_id') != make_owner_dataset_metadata(args.owner, args.run_id)['id']):
             raise ValueError('readback_identity_mismatch')
+        if args.operation == 'status':
+            observed = observe(f'{expected_kernel}/{args.version}')
+            if not isinstance(observed, dict):
+                raise ValueError('readback_identity_mismatch')
+            status = observed.get('status')
+            if (observed.get('kernel_id') != expected_kernel or observed.get('private') is not True or
+                    type(observed.get('versionNumber')) is not int or observed['versionNumber'] != args.version or
+                    status not in {'queued', 'pending', 'running', 'complete', 'error', 'cancelled'}):
+                raise ValueError('readback_identity_mismatch')
+            state = 'running' if status in {'queued', 'pending', 'running'} else 'cleanup_pending'
+            return {'state': state, 'provider_state': status, 'kernel_id': expected_kernel,
+                    'version': args.version, 'runner_sha256': args.runner_sha256,
+                    'binding_verified': True, 'private': True}
         output_dir = Path(directory) / 'output'
         output_dir.mkdir(mode=0o700)
         def observe_identity(owner, run_id, version):
@@ -112,9 +125,10 @@ def run_readback(api, args):
 def _apply_limits(operation):
     # A parent watchdog is still required: cooperative deadlines and signal
     # handling cannot guarantee interruption of every native I/O operation.
-    timeout = 15 if operation == 'chunk' else 180
-    file_limit = 3 * 1024**2 if operation == 'chunk' else MAX_DATASET_ZIP_BYTES
-    memory_limit = 512 * 1024**2 if operation == 'chunk' else 2 * 1024**3
+    small = operation in {'chunk', 'status'}
+    timeout = 15 if small else 180
+    file_limit = 3 * 1024**2 if small else MAX_DATASET_ZIP_BYTES
+    memory_limit = 512 * 1024**2 if small else 2 * 1024**3
     signal.alarm(timeout)
     resource.setrlimit(resource.RLIMIT_CPU, (timeout, timeout))
     resource.setrlimit(resource.RLIMIT_FSIZE, (file_limit, file_limit))
@@ -123,7 +137,7 @@ def _apply_limits(operation):
 
 def main(argv=None, *, api_factory=None, apply_limits=None):
     parser = argparse.ArgumentParser(allow_abbrev=False)
-    parser.add_argument('operation', choices=('dataset', 'kernel', 'output', 'chunk'))
+    parser.add_argument('operation', choices=('dataset', 'kernel', 'status', 'output', 'chunk'))
     parser.add_argument('--owner', required=True)
     parser.add_argument('--run-id', required=True)
     parser.add_argument('--version', type=int, required=True)

@@ -31,6 +31,69 @@ function checkpointDescriptor(value) {
   return { filename: 'checkpoint.pt', size_bytes: value.size_bytes, sha256: value.sha256 };
 }
 
+/** Resolve status only from the saved plan and completed provider claims. */
+export async function loadOwnerKaggleStatusContext(db, owner, runId, now) {
+  if (typeof owner !== 'string' || owner.length < 1 || owner.length > 256 ||
+      typeof runId !== 'string' || !HEX32.test(runId) || !Number.isSafeInteger(now) || now < 0)
+    throw new Error('INVALID_ARGUMENTS');
+  const row = await db.prepare(`SELECT fingerprint, plan_json, dispatch_claimed_at, dispatch_rejection
+    FROM training_plans WHERE owner_id=? AND id=?`).bind(owner, runId).first();
+  if (!row) throw new Error('RUN_NOT_FOUND');
+  if (row.dispatch_claimed_at == null || row.dispatch_rejection != null) throw new Error('PROVIDER_BINDING_UNAVAILABLE');
+  let plan;
+  try {
+    if (typeof row.plan_json !== 'string' || row.plan_json.length > 65536 || !HEX64.test(row.fingerprint) ||
+        await sha256Hex(JSON.stringify([owner, row.plan_json])) !== row.fingerprint) throw new Error();
+    plan = JSON.parse(row.plan_json);
+  } catch { throw new Error('TRAINING_PLAN_INVALID'); }
+  if (!plan || plan.provider !== 'kaggle' || plan.execution_kind !== 'owner_selected_python' ||
+      typeof plan.commit !== 'string' || !HEX40.test(plan.commit) ||
+      typeof plan.kaggle_owner !== 'string' || !ACCOUNT.test(plan.kaggle_owner) || !ACCELERATORS.has(plan.accelerator))
+    throw new Error('TRAINING_PLAN_INVALID');
+  const dataset = await restoreOwnerProviderOperation(db, owner, runId, row.fingerprint, 'kaggle_dataset_create', now);
+  const kernel = await restoreOwnerProviderOperation(db, owner, runId, row.fingerprint, 'kaggle_kernel_push', now);
+  if (!dataset || !kernel || dataset.state !== 'completed' || kernel.state !== 'completed' ||
+      !Number.isSafeInteger(dataset.provider_version) || dataset.provider_version < 1 || kernel.provider_version !== 1 ||
+      kernel.descriptor.dataset_id !== dataset.descriptor.resource ||
+      kernel.descriptor.dataset_version !== dataset.provider_version ||
+      kernel.descriptor.resource !== `${plan.kaggle_owner}/gc-run-${runId}` ||
+      dataset.descriptor.resource !== `${plan.kaggle_owner}/gc-source-${runId}`) throw new Error('PROVIDER_BINDING_UNAVAILABLE');
+  return { owner, run_id: runId, fingerprint: row.fingerprint, commit: plan.commit,
+    account: plan.kaggle_owner, version: kernel.provider_version, accelerator: plan.accelerator,
+    runner_sha256: kernel.descriptor.runner_sha256 };
+}
+
+export async function readOwnerKaggleStatus(db, owner, runId, now, delegate) {
+  if (typeof delegate !== 'function') throw new Error('INVALID_ARGUMENTS');
+  const context = await loadOwnerKaggleStatusContext(db, owner, runId, now);
+  let reserved;
+  try {
+    reserved = await db.prepare(`INSERT INTO owner_kaggle_status_limits
+      (scope, window_started_at, last_checked_at, call_count) VALUES ('workspace', ?, ?, 1)
+      ON CONFLICT(scope) DO UPDATE SET
+        window_started_at=CASE WHEN owner_kaggle_status_limits.window_started_at <= excluded.window_started_at - 86400
+          THEN excluded.window_started_at ELSE owner_kaggle_status_limits.window_started_at END,
+        last_checked_at=excluded.last_checked_at,
+        call_count=CASE WHEN owner_kaggle_status_limits.window_started_at <= excluded.window_started_at - 86400
+          THEN 1 ELSE owner_kaggle_status_limits.call_count + 1 END
+      WHERE owner_kaggle_status_limits.window_started_at <= excluded.window_started_at - 86400
+        OR (owner_kaggle_status_limits.call_count < 60
+          AND owner_kaggle_status_limits.last_checked_at <= excluded.last_checked_at - 5)`)
+      .bind(now, now).run();
+  } catch { throw new Error('PROVIDER_STATUS_BUDGET_UNAVAILABLE'); }
+  if (reserved?.meta?.changes !== 1) throw new Error('PROVIDER_STATUS_RATE_LIMITED');
+  let value;
+  try { value = await delegate(context); } catch { throw new Error('PROVIDER_READBACK_UNAVAILABLE'); }
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      Object.keys(value).sort().join(',') !== 'binding_verified,kernel_id,private,provider_state,runner_sha256,state,version' ||
+      value.kernel_id !== `${context.account}/gc-run-${runId}` || value.version !== context.version ||
+      value.runner_sha256 !== context.runner_sha256 || value.private !== true || value.binding_verified !== true ||
+      !(value.state === 'running' && ['queued', 'pending', 'running'].includes(value.provider_state) ||
+        value.state === 'cleanup_pending' && ['complete', 'error', 'cancelled'].includes(value.provider_state)))
+    throw new Error('PROVIDER_RESULT_INVALID');
+  return { state: value.state, provider_state: value.provider_state };
+}
+
 export async function loadOwnerKaggleChunkContext(db, owner, runId, selection, now) {
   if (typeof owner !== 'string' || owner.length < 1 || owner.length > 256 ||
       typeof runId !== 'string' || !HEX32.test(runId) ||

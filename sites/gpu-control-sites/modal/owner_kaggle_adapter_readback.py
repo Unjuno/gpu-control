@@ -72,3 +72,28 @@ def validate_kaggle_chunk_request(owner, tool, args, *, account):
     return {'operation': 'chunk', 'owner': account, 'run_id': args['run_id'], 'version': receipt['version'],
             'runner_sha256': receipt['runner_sha256'], 'accelerator': receipt['accelerator'],
             'artifact_paths': artifacts, 'descriptor': descriptor, 'offset': args['offset'], 'max_bytes': args['max_bytes']}
+
+
+def validate_kaggle_status_request(owner, args, *, account):
+    if (not isinstance(args, dict) or set(args) != {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_status_receipt'}):
+        raise ValueError('invalid_kaggle_receipt')
+    plan, receipt = args['approved_plan'], args['kaggle_status_receipt']
+    if (not isinstance(plan, dict) or not isinstance(receipt, dict) or set(receipt) != {
+            'owner', 'run_id', 'fingerprint', 'commit', 'account', 'version', 'accelerator', 'runner_sha256'} or
+            not isinstance(owner, str) or re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}', owner) is None or
+            not isinstance(args['run_id'], str) or re.fullmatch(r'[a-f0-9]{32}', args['run_id']) is None or
+            not isinstance(args['plan_fingerprint'], str) or re.fullmatch(r'[a-f0-9]{64}', args['plan_fingerprint']) is None or
+            plan.get('run_id') != args['run_id'] or plan.get('provider') != 'kaggle' or
+            plan.get('execution_kind') != 'owner_selected_python' or
+            not isinstance(plan.get('commit'), str) or re.fullmatch(r'[a-f0-9]{40}', plan['commit']) is None or
+            not isinstance(account, str) or plan.get('kaggle_owner') != account or receipt.get('account') != account or
+            not isinstance(receipt.get('accelerator'), str) or
+            receipt['accelerator'] not in {'NvidiaTeslaT4', 'NvidiaL4', 'NvidiaL4X1'} or
+            plan.get('accelerator') != receipt.get('accelerator') or receipt.get('owner') != owner or
+            receipt.get('run_id') != args['run_id'] or receipt.get('fingerprint') != args['plan_fingerprint'] or
+            receipt.get('commit') != plan['commit'] or type(receipt.get('version')) is not int or receipt['version'] != 1 or
+            not isinstance(receipt.get('runner_sha256'), str) or
+            re.fullmatch(r'[a-f0-9]{64}', receipt['runner_sha256']) is None):
+        raise ValueError('invalid_kaggle_receipt')
+    return {'operation': 'status', 'owner': account, 'run_id': args['run_id'], 'version': 1,
+            'runner_sha256': receipt['runner_sha256'], 'accelerator': receipt['accelerator']}

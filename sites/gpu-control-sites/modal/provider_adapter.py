@@ -24,7 +24,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from canonical_json import canonical_json_bytes
 from custom_training_tool_args import uses_custom_training_lane
-from owner_kaggle_adapter_readback import bounded_chunk_scratch, validate_kaggle_chunk_request
+from owner_kaggle_adapter_readback import bounded_chunk_scratch, validate_kaggle_chunk_request, validate_kaggle_status_request
 from owner_kaggle_readback_runner import readback_owner_kaggle
 from provider_image_manifest import ignore_provider_image_path, provider_source_root
 
@@ -809,6 +809,17 @@ def _dispatch_owner_kaggle_chunk(owner, tool, arguments):
     return result
 
 
+def _dispatch_owner_kaggle_status(owner, arguments):
+    options = validate_kaggle_status_request(owner, arguments, account=KAGGLE_ACCOUNT)
+    scratch = bounded_chunk_scratch()
+    if not _linux_readback_ready() or scratch is None:
+        raise RuntimeError('owner_kaggle_scratch_unavailable')
+    result = readback_owner_kaggle(**options, trusted_root=scratch, timeout_seconds=12)
+    if result.get('state') not in {'running', 'cleanup_pending'}:
+        raise RuntimeError('owner_kaggle_readback_failed')
+    return result
+
+
 @api.post("/internal/sites/v1/tools/{tool}")
 async def invoke(tool: str, request: Request):
     content_length = request.headers.get("content-length")
@@ -824,7 +835,10 @@ async def invoke(tool: str, request: Request):
             if "/root/site-modal" not in sys.path:
                 sys.path.insert(0, "/root/site-modal")
             approved_plan = arguments.get('approved_plan')
-            if (verified_tool in {'training_checkpoint', 'training_artifact'} and
+            if (verified_tool == 'training_status' and isinstance(approved_plan, dict) and
+                    approved_plan.get('provider') == 'kaggle'):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_status, owner, arguments)
+            elif (verified_tool in {'training_checkpoint', 'training_artifact'} and
                     isinstance(approved_plan, dict) and approved_plan.get('provider') == 'kaggle'):
                 result = await asyncio.to_thread(_dispatch_owner_kaggle_chunk, owner, verified_tool, arguments)
             else:

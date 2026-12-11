@@ -4,8 +4,9 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { sha256Hex } from './sha256.js';
 import { dispatchOwnerProviderOperation, ownerProviderBindingDigest } from './owner_provider_dispatch.js';
-import { loadOwnerKaggleChunkContext, readOwnerKaggleChunk } from './owner_kaggle_receipt.js';
+import { loadOwnerKaggleChunkContext, loadOwnerKaggleStatusContext, readOwnerKaggleChunk, readOwnerKaggleStatus } from './owner_kaggle_receipt.js';
 import { handleTrainingTool } from './training_tools.js';
+import { persistTrainingTerminalResult } from './training_plan_state.js';
 
 async function setup(checkpointPath = 'checkpoint/checkpoint.pt') {
   const sqlite = new DatabaseSync(':memory:');
@@ -18,7 +19,7 @@ async function setup(checkpointPath = 'checkpoint/checkpoint.pt') {
       authorized_by TEXT, control_plane_sha TEXT, target_repository TEXT, target_sha TEXT, image_digest TEXT,
       provider TEXT, provider_resource_id TEXT, gpu_count INTEGER, runtime_seconds INTEGER, max_cost_microusd INTEGER,
       authorized_at INTEGER, expires_at INTEGER, consumed_at INTEGER);`);
-  for (const file of ['0053_owner_provider_operation_claims.sql', '0054_owner_provider_descriptors.sql'])
+  for (const file of ['0053_owner_provider_operation_claims.sql', '0054_owner_provider_descriptors.sql', '0055_owner_kaggle_status_limit.sql'])
     sqlite.exec(readFileSync(new URL(`../drizzle/${file}`, import.meta.url), 'utf8'));
   const runId = 'a'.repeat(32), owner = 'owner';
   const plan = { provider: 'kaggle', execution_kind: 'owner_selected_python', kaggle_owner: 'example',
@@ -94,17 +95,136 @@ test('completed output remains readable after cleanup without claiming GPU use',
   } finally { f.sqlite.close(); }
 });
 
-test('status saves an unverified GPU result and waits for separate cleanup before artifact reads', async () => {
+test('status uses only the exact saved owner and provider version without a second submit', async () => {
+  const f = await setup();
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL').run();
+    const receipt = await loadOwnerKaggleStatusContext(f.db, f.owner, f.runId, 200);
+    assert.equal(receipt.runner_sha256, '2'.repeat(64));
+    await assert.rejects(loadOwnerKaggleStatusContext(f.db, 'other', f.runId, 200), /RUN_NOT_FOUND/);
+    let providerState = 'running', calls = 0;
+    const services = { env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
+      delegate: async (_env, owner, name, args) => {
+        calls++;
+        assert.equal(owner, f.owner);
+        assert.equal(name, 'training_status');
+        assert.deepEqual(args.kaggle_status_receipt, receipt);
+        return { state: providerState === 'complete' ? 'cleanup_pending' : 'running', provider_state: providerState,
+          kernel_id: `example/gc-run-${f.runId}`, version: 1, runner_sha256: '2'.repeat(64),
+          binding_verified: true, private: true };
+      } };
+    const running = await handleTrainingTool('training_status', { run_id: f.runId }, services);
+    assert.equal(running.machine_state.state, 'running');
+    assert.equal(running.machine_state.cleanup_state, 'unknown');
+    assert.deepEqual(running.next_allowed_actions, ['training_status']);
+    const cancelled = await handleTrainingTool('training_cancel', { run_id: f.runId }, services);
+    assert.equal(cancelled.blocking_reason, 'PROVIDER_CANCEL_UNSUPPORTED');
+    assert.equal(f.sqlite.prepare('SELECT cancel_requested_at FROM training_plans').get().cancel_requested_at, null);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=?')
+      .run(JSON.stringify({ state: 'cancelled' }));
+    const alreadyCancelled = await handleTrainingTool('training_cancel', { run_id: f.runId },
+      { env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
+        delegate: async () => assert.fail('must not send a provider cancellation') });
+    assert.equal(alreadyCancelled.blocking_reason, 'PROVIDER_CANCEL_UNSUPPORTED');
+    assert.equal(f.sqlite.prepare('SELECT cancel_requested_at FROM training_plans').get().cancel_requested_at, null);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    providerState = 'complete';
+    const completed = await handleTrainingTool('training_status', { run_id: f.runId }, services);
+    assert.equal(completed.machine_state.state, 'cleanup_pending');
+    assert.equal(completed.machine_state.provider_state, 'complete');
+    assert.equal(completed.machine_state.cleanup_state, 'unknown');
+    assert.deepEqual(completed.next_allowed_actions, ['training_status']);
+    assert.equal(calls, 2);
+  } finally { f.sqlite.close(); }
+});
+
+test('status fails closed when provider identity is changed or claims are unavailable', async () => {
   const f = await setup();
   try {
     f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL').run();
     let calls = 0;
-    const result = { state: 'completed_gpu_unverified', gpu_used: null, exit_code: 0,
+    const services = { env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
+      delegate: async () => { calls++; return { state: 'running', provider_state: 'running',
+        kernel_id: 'other/gc-run-' + f.runId, version: 1, runner_sha256: '2'.repeat(64),
+        binding_verified: true, private: true }; } };
+    const status = await handleTrainingTool('training_status', { run_id: f.runId }, services);
+    assert.equal(status.machine_state.state, 'uncertain');
+    assert.equal(status.machine_state.cleanup_state, 'unknown');
+    f.sqlite.prepare("DELETE FROM owner_provider_operation_claims WHERE operation='kaggle_kernel_push'").run();
+    const noClaim = await handleTrainingTool('training_status', { run_id: f.runId }, services);
+    assert.equal(noClaim.machine_state.state, 'uncertain');
+    assert.equal(calls, 1);
+  } finally { f.sqlite.close(); }
+});
+
+test('a previously persisted Kaggle cancel intent cannot be sent to the Modal adapter', async () => {
+  const f = await setup();
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL,cancel_requested_at=12').run();
+    const calls = [];
+    const status = await handleTrainingTool('training_status', { run_id: f.runId }, {
+      env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
+      delegate: async (_env, _owner, tool) => {
+        calls.push(tool);
+        return { state: 'running', provider_state: 'running', kernel_id: `example/gc-run-${f.runId}`,
+          version: 1, runner_sha256: '2'.repeat(64), binding_verified: true, private: true };
+      },
+    });
+    assert.deepEqual(calls, ['training_status']);
+    assert.equal(status.machine_state.state, 'running');
+    assert.deepEqual(status.next_allowed_actions, ['training_status']);
+  } finally { f.sqlite.close(); }
+});
+
+test('status calls have a shared cooldown and bounded 24-hour count', async () => {
+  const f = await setup();
+  try {
+    let calls = 0;
+    const observe = async () => { calls++; return { state: 'running', provider_state: 'running',
+      kernel_id: `example/gc-run-${f.runId}`, version: 1, runner_sha256: '2'.repeat(64),
+      binding_verified: true, private: true }; };
+    assert.equal((await readOwnerKaggleStatus(f.db, f.owner, f.runId, 100, observe)).state, 'running');
+    await assert.rejects(readOwnerKaggleStatus(f.db, f.owner, f.runId, 104, observe), /PROVIDER_STATUS_RATE_LIMITED/);
+    assert.equal((await readOwnerKaggleStatus(f.db, f.owner, f.runId, 105, observe)).state, 'running');
+    f.sqlite.prepare('UPDATE owner_kaggle_status_limits SET call_count=60').run();
+    await assert.rejects(readOwnerKaggleStatus(f.db, f.owner, f.runId, 120, observe), /PROVIDER_STATUS_RATE_LIMITED/);
+    assert.equal((await readOwnerKaggleStatus(f.db, f.owner, f.runId, 86500, observe)).state, 'running');
+    assert.equal(calls, 3);
+  } finally { f.sqlite.close(); }
+});
+
+test('status returns saved state without contacting provider if the guard is missing or exhausted', async () => {
+  const f = await setup();
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL,provider_observation_json=?')
+      .run(JSON.stringify({ state: 'running', observed_at: 100 }));
+    let calls = 0;
+    const services = { env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
+      delegate: async () => { calls++; return {}; } };
+    f.sqlite.prepare("INSERT INTO owner_kaggle_status_limits VALUES ('workspace',?,?,60)")
+      .run(Math.floor(Date.now() / 1000), Math.floor(Date.now() / 1000));
+    let status = await handleTrainingTool('training_status', { run_id: f.runId }, services);
+    assert.equal(status.machine_state.state, 'running');
+    assert.equal(status.machine_state.provider_sync_skipped, 'PROVIDER_STATUS_RATE_LIMITED');
+    f.sqlite.exec('DROP TABLE owner_kaggle_status_limits');
+    status = await handleTrainingTool('training_status', { run_id: f.runId }, services);
+    assert.equal(status.machine_state.provider_sync_skipped, 'PROVIDER_STATUS_BUDGET_UNAVAILABLE');
+    assert.equal(calls, 0);
+  } finally { f.sqlite.close(); }
+});
+
+test('saved unverified GPU output remains unavailable for artifact reads until cleanup', async () => {
+  const f = await setup();
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL').run();
+    const result = { state: 'completed_gpu_unverified', execution_kind: 'owner_selected_python', gpu_used: null, exit_code: 0,
       checkpoint: f.checkpoint, artifacts: [f.artifact],
       metrics: { filename: 'metrics.json', size_bytes: 10, sha256: 'a'.repeat(64), values: { loss: 1 } },
       gpu_usage_evidence: 'provider-claim-must-not-override', output: '', output_truncated: false };
+    assert.equal(await persistTrainingTerminalResult(f.db, f.owner, f.runId, f.fingerprint,
+      { ...result, cleanup: 'unknown' }, 100), true);
     const services = { env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
-      delegate: async () => ({ ...result, cleanup: ++calls === 1 ? 'unknown' : 'confirmed' }) };
+      delegate: async () => ({ state: 'uncertain' }) };
     const first = await handleTrainingTool('training_status', { run_id: f.runId }, services);
     assert.equal(first.machine_state.state, 'completed_gpu_unverified');
     assert.equal(first.machine_state.gpu_used, null);
@@ -112,11 +232,12 @@ test('status saves an unverified GPU result and waits for separate cleanup befor
     assert.equal(first.machine_state.cleanup_state, 'unknown');
     assert.deepEqual(first.next_allowed_actions, ['training_status']);
     await assert.rejects(loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, 'checkpoint', 200), /RESULT_NOT_READY/);
+    assert.equal(await persistTrainingTerminalResult(f.db, f.owner, f.runId, f.fingerprint,
+      { ...result, cleanup: 'confirmed' }, 101), true);
     const second = await handleTrainingTool('training_status', { run_id: f.runId }, services);
     assert.equal(second.machine_state.cleanup_state, 'confirmed');
     assert.ok(second.next_allowed_actions.includes('training_checkpoint'));
     assert.deepEqual((await loadOwnerKaggleChunkContext(f.db, f.owner, f.runId, 'checkpoint', 200)).descriptor, f.checkpoint);
-    assert.equal(calls, 2);
     const stored = JSON.parse(f.sqlite.prepare('SELECT provider_result_json FROM training_plans').get().provider_result_json);
     assert.equal(stored.state, 'completed_gpu_unverified');
     assert.equal(stored.gpu_used, null);
@@ -130,6 +251,7 @@ test('an unavailable adapter cannot erase an already saved unverified terminal r
     f.sqlite.prepare('UPDATE training_plans SET provider_result_json=?,cleanup_confirmed_at=NULL')
       .run(JSON.stringify({ ...f.result, state: 'completed_gpu_unverified', gpu_used: null, exit_code: 0 }));
     for (const state of ['uncertain', 'not_found']) {
+      f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
       const status = await handleTrainingTool('training_status', { run_id: f.runId },
         { env: { DB: f.db }, owner: f.owner, isConfigured: () => true, delegate: async () => ({ state }) });
       assert.equal(status.machine_state.state, 'completed_gpu_unverified');
@@ -138,6 +260,11 @@ test('an unavailable adapter cannot erase an already saved unverified terminal r
       assert.equal(status.blocking_reason, 'SUBMISSION_OUTCOME_UNCONFIRMED');
       assert.deepEqual(status.next_allowed_actions, ['training_status']);
     }
+    const cancelled = await handleTrainingTool('training_cancel', { run_id: f.runId },
+      { env: { DB: f.db }, owner: f.owner, isConfigured: () => true,
+        delegate: async () => assert.fail('must not send cancel to any provider') });
+    assert.equal(cancelled.blocking_reason, 'PROVIDER_CANCEL_UNSUPPORTED');
+    assert.equal(f.sqlite.prepare('SELECT cancel_requested_at FROM training_plans').get().cancel_requested_at, null);
   } finally { f.sqlite.close(); }
 });
 
