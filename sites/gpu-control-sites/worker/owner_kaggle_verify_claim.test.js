@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { claimKaggleDatasetVerification } from './owner_kaggle_verify_claim.js';
+import { beginKaggleDatasetVerification, claimKaggleDatasetVerification } from './owner_kaggle_verify_claim.js';
 
 function fixture() {
   const sqlite = new DatabaseSync(':memory:');
@@ -68,6 +68,35 @@ test('verification needs a stopped exact sender, free policy and budget includin
       f.sqlite.exec(mutation);
       assert.equal(await claimKaggleDatasetVerification(f.db,f.identity),null,mutation);
       assert.equal(f.sqlite.prepare('SELECT count(*) n FROM owner_kaggle_dataset_verifications').get().n,0);
+    } finally { f.sqlite.close(); }
+  }
+});
+
+test('only one caller can begin a claimed verification, and retries cannot start it again', async () => {
+  const f=fixture();
+  try {
+    assert.equal((await claimKaggleDatasetVerification(f.db,f.identity)).created,true);
+    const begun=await Promise.all(Array.from({length:5},()=>beginKaggleDatasetVerification(f.db,f.identity)));
+    assert.equal(begun.filter(Boolean).length,1);
+    assert.equal(begun.find(Boolean).state,'sending');
+    assert.equal(await beginKaggleDatasetVerification(f.db,f.identity),null);
+  } finally { f.sqlite.close(); }
+});
+
+test('begin rechecks cancellation, sender stop, monthly budget, receipt and free policy', async () => {
+  for (const mutation of [
+    'UPDATE training_plans SET cancel_requested_at=100',
+    'UPDATE owner_kaggle_sandboxes SET stopped_at=NULL',
+    "UPDATE modal_compute_budget_reservations SET period_key='1969-12'",
+    'DELETE FROM owner_kaggle_stage_receipts',
+    'UPDATE provider_free_policies SET paid_fallback_allowed=1',
+  ]) {
+    const f=fixture();
+    try {
+      assert.equal((await claimKaggleDatasetVerification(f.db,f.identity)).created,true);
+      f.sqlite.exec(mutation);
+      assert.equal(await beginKaggleDatasetVerification(f.db,f.identity),null,mutation);
+      assert.equal(f.sqlite.prepare('SELECT state FROM owner_kaggle_dataset_verifications').get().state,'claimed');
     } finally { f.sqlite.close(); }
   }
 });

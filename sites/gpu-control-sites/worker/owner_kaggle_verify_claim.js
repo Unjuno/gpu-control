@@ -4,7 +4,7 @@ import { utcMonthKey } from './provider_budget_policy.js';
 // not authorization to create a Sandbox. The exact plan must reserve the cost
 // of verification before this claim is admitted. A returned existing claim
 // is recovery evidence only, never authority to start another Sandbox. A
-// future sending transition must recheck these conditions and cancellation.
+// The sending transition below rechecks these conditions and cancellation.
 export async function claimKaggleDatasetVerification(db, identity) {
   const { owner, runId, fingerprint, bindingSha256, datasetId, now } = identity ?? {};
   if (typeof owner !== 'string' || !owner || owner.length > 256 ||
@@ -13,10 +13,41 @@ export async function claimKaggleDatasetVerification(db, identity) {
       !/^[A-Za-z0-9][A-Za-z0-9_-]{0,49}\/gc-source-[a-f0-9]{32}$/.test(datasetId) ||
       !datasetId.endsWith(`/gc-source-${runId}`) || !Number.isSafeInteger(now) || now < 0)
     throw new Error('KAGGLE_VERIFICATION_IDENTITY_INVALID');
+  const eligibility = verificationEligibilitySql();
   const inserted = await db.prepare(`INSERT INTO owner_kaggle_dataset_verifications
       (plan_id,owner_id,fingerprint,binding_sha256,dataset_id,dataset_version,state,created_at,updated_at)
-    SELECT p.id,p.owner_id,p.fingerprint,c.binding_sha256,c.dataset_id,1,'claimed',?,?
-    FROM training_plans p JOIN owner_provider_operation_claims c ON c.plan_id=p.id
+    SELECT ?,?,?,?,?,1,'claimed',?,?
+    WHERE EXISTS (SELECT 1${eligibility})
+    ON CONFLICT(plan_id) DO NOTHING RETURNING state`)
+    .bind(runId,owner,fingerprint,bindingSha256,datasetId,now,now,
+      utcMonthKey(now),runId,owner,fingerprint,bindingSha256,datasetId).first();
+  if (inserted) return { created:true, state:'claimed' };
+  const existing = await db.prepare(`SELECT state FROM owner_kaggle_dataset_verifications
+    WHERE plan_id=? AND owner_id=? AND fingerprint=? AND binding_sha256=? AND dataset_id=? AND dataset_version=1`)
+    .bind(runId,owner,fingerprint,bindingSha256,datasetId).first();
+  return existing ? { created:false, state:existing.state } : null;
+}
+
+// A separate compare-and-set gates the only future Sandbox creation. A lost
+// response or an already-sending claim is recovery-only, never a new send.
+export async function beginKaggleDatasetVerification(db, identity) {
+  const { owner, runId, fingerprint, bindingSha256, datasetId, now } = identity ?? {};
+  if (typeof owner !== 'string' || !owner || owner.length > 256 ||
+      !/^[a-f0-9]{32}$/.test(runId || '') || !/^[a-f0-9]{64}$/.test(fingerprint || '') ||
+      !/^[a-f0-9]{64}$/.test(bindingSha256 || '') || typeof datasetId !== 'string' ||
+      !/^[A-Za-z0-9][A-Za-z0-9_-]{0,49}\/gc-source-[a-f0-9]{32}$/.test(datasetId) ||
+      !datasetId.endsWith(`/gc-source-${runId}`) || !Number.isSafeInteger(now) || now < 0)
+    throw new Error('KAGGLE_VERIFICATION_IDENTITY_INVALID');
+  return await db.prepare(`UPDATE owner_kaggle_dataset_verifications SET state='sending',updated_at=?
+    WHERE plan_id=? AND owner_id=? AND fingerprint=? AND binding_sha256=? AND dataset_id=?
+      AND dataset_version=1 AND state='claimed' AND updated_at<=?
+      AND EXISTS (SELECT 1${verificationEligibilitySql()}) RETURNING state`)
+    .bind(now,runId,owner,fingerprint,bindingSha256,datasetId,now,
+      utcMonthKey(now),runId,owner,fingerprint,bindingSha256,datasetId).first();
+}
+
+function verificationEligibilitySql() {
+  return `    FROM training_plans p JOIN owner_provider_operation_claims c ON c.plan_id=p.id
       AND c.owner_id=p.owner_id AND c.fingerprint=p.fingerprint AND c.operation='kaggle_dataset_create'
     JOIN owner_kaggle_sandboxes s ON s.plan_id=c.plan_id AND s.owner_id=c.owner_id
       AND s.fingerprint=c.fingerprint AND s.operation=c.operation AND s.binding_sha256=c.binding_sha256
@@ -58,12 +89,5 @@ export async function claimKaggleDatasetVerification(db, identity) {
         AND r.dataset_binding_sha256=c.binding_sha256 AND json_valid(r.binding_json)
         AND json_extract(r.binding_json,'$.dataset_id')=c.dataset_id)
       AND EXISTS (SELECT 1 FROM provider_free_policies f WHERE f.provider='kaggle'
-        AND f.max_cost_microusd=0 AND f.paid_fallback_allowed=0)
-    ON CONFLICT(plan_id) DO NOTHING RETURNING state`)
-    .bind(now,now,utcMonthKey(now),runId,owner,fingerprint,bindingSha256,datasetId).first();
-  if (inserted) return { created:true, state:'claimed' };
-  const existing = await db.prepare(`SELECT state FROM owner_kaggle_dataset_verifications
-    WHERE plan_id=? AND owner_id=? AND fingerprint=? AND binding_sha256=? AND dataset_id=? AND dataset_version=1`)
-    .bind(runId,owner,fingerprint,bindingSha256,datasetId).first();
-  return existing ? { created:false, state:existing.state } : null;
+        AND f.max_cost_microusd=0 AND f.paid_fallback_allowed=0)`;
 }
