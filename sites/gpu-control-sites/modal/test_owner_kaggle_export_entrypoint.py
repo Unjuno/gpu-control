@@ -1,4 +1,6 @@
 import pytest
+import io
+from types import SimpleNamespace
 
 import owner_kaggle_export_entrypoint as worker
 
@@ -50,3 +52,9 @@ def test_worker_rejects_wrong_owner_and_broad_kaggle_token(tmp_path, monkeypatch
                 artifact_repo='example/private', artifact_store=object(), scratch_root=tmp_path,
                 runtime_seconds=60)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_cli_reports_only_uncertainty_for_bad_request(monkeypatch, capsys):
+    monkeypatch.setattr('sys.stdin', SimpleNamespace(buffer=io.BytesIO(b'{"secret":"example"}')))
+    assert worker.main() == 1
+    assert capsys.readouterr().out.strip() == '{"state":"uncertain"}'
