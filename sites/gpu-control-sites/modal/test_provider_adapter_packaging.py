@@ -230,7 +230,7 @@ def test_provider_adapter_imports_with_no_local_credentials(tmp_path: Path) -> N
     empty_cwd = tmp_path / "empty"
     empty_cwd.mkdir()
     env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "PYTHONPATH": str(snapshot)}
-    subprocess.run([sys.executable, "-c", "import provider_adapter, owner_kaggle_input, owner_kaggle_output_verify, "
+    subprocess.run([sys.executable, "-c", "import provider_adapter, owner_kaggle_input, owner_kaggle_output_verify, owner_kaggle_output_readback, "
                     "owner_kaggle_readback_runner, owner_kaggle_readback_entrypoint, owner_kaggle_operations, owner_kaggle_assembly; "
                     "assert provider_adapter.MODAL_ROOT.is_dir()"],
                    cwd=empty_cwd, env=env, stdin=subprocess.DEVNULL,

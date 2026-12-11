@@ -199,7 +199,16 @@ checkpoints, metrics and declared artifacts rather than accepting the
 workload's manifest as proof. Local tests exercise both the generated CPU
 fixture and modified or malformed output. A completed result with no independent
 GPU evidence remains `completed_gpu_unverified`, not a GPU success. This
-verifier is not yet connected to provider download or the central ledger;
+verifier is not yet connected to a deployed provider download or the central ledger;
 its caller must authenticate and bind the exact provider version, confirm
 terminal state, isolate the download, exclude concurrent writers and confirm
 cleanup. It does not establish those properties on its own.
+
+A draft exact-version output reader now composes the authenticated Kaggle SDK
+listing, a bounded allowlisted download and this verifier. It reads only the
+result, checkpoint, metrics and declared artifacts and checks private terminal
+identity before and after retrieval. It currently accepts signed download URLs
+only on `storage.googleapis.com` without redirects; whether real Kaggle output
+uses that host and the expected file layout remains unverified. It requires a
+disposable, quota-limited worker and hard process deadline, and is not yet
+wired into the deployed adapter or central ledger.
