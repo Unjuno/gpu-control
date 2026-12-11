@@ -93,3 +93,20 @@ def test_unknown_file_never_reaches_upload(tmp_path):
     assert upload_owner_dataset(**inputs)['state'] == 'blocked'
     assert upload_owner_dataset(**inputs)['state'] == 'blocked'
     assert calls == []
+
+
+def test_upload_without_isolated_worker_fails_before_claim(tmp_path):
+    inputs = args(tmp_path, None, lambda *_: None)
+    with pytest.raises(ValueError, match='upload_isolation_unavailable'):
+        upload_owner_dataset(**inputs)
+    assert not inputs['store'].values
+
+
+def test_ambiguous_upload_can_recover_without_worker_or_stage(tmp_path):
+    calls = []
+    inputs = args(tmp_path, lambda argv: calls.append(argv) or SimpleNamespace(returncode=1), lambda *_: None)
+    assert upload_owner_dataset(**inputs)['state'] == 'uncertain'
+    shutil.rmtree(inputs['stage'])
+    inputs['runner'] = None
+    assert upload_owner_dataset(**inputs)['state'] == 'uncertain'
+    assert len(calls) == 1

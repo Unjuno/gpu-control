@@ -15,12 +15,24 @@ from owner_kaggle_metadata import make_owner_dataset_metadata
 
 
 def upload_owner_dataset(*, owner, run_id, fingerprint, source_sha256, wheelhouse_sha256, stage,
-                         store, runner, verify):
+                         store, runner=None, verify):
     metadata = make_owner_dataset_metadata(owner, run_id)
     if any(not isinstance(value, str) or re.fullmatch(r'[a-f0-9]{64}', value) is None
-           for value in (fingerprint, source_sha256, wheelhouse_sha256)):
+            for value in (fingerprint, source_sha256, wheelhouse_sha256)):
         raise ValueError('invalid_upload_binding')
     key = 'owner-kaggle-dataset:' + run_id
+    if runner is None:
+        if store.get(key) is not None:
+            # Recovery never needs stage files, scratch space, or another send.
+            def no_send(_):
+                raise ValueError('upload_retry_forbidden')
+            return upload_owner_dataset(owner=owner, run_id=run_id, fingerprint=fingerprint,
+                source_sha256=source_sha256, wheelhouse_sha256=wheelhouse_sha256, stage=stage,
+                store=store, runner=no_send, verify=verify)
+        # No default runner is available. An arbitrary supplied callable does
+        # not prove isolation: the caller must enforce worker isolation and
+        # hold the durable D1 sending claim before invoking this helper.
+        raise ValueError('upload_isolation_unavailable')
     binding = {'dataset_id': metadata['id'], 'fingerprint': fingerprint, 'source_sha256': source_sha256,
                'wheelhouse_sha256': wheelhouse_sha256}
     record = store.get(key)

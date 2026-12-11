@@ -11,7 +11,7 @@ from owner_kaggle_upload import upload_owner_dataset
 
 
 def upload_and_verify_owner_dataset(*, owner, run_id, fingerprint, source_sha256, wheelhouse_sha256,
-                                    stage, store, runner, verify_private, download_exact, deadline):
+                                    stage, store, runner=None, verify_private, download_exact, deadline):
     result = upload_owner_dataset(owner=owner, run_id=run_id, fingerprint=fingerprint,
         source_sha256=source_sha256, wheelhouse_sha256=wheelhouse_sha256, stage=stage,
         store=store, runner=runner, verify=verify_private)
