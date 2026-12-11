@@ -250,7 +250,7 @@ def test_explicit_evaluation_can_run_without_checkpoint_but_train_cannot(tmp_pat
 
 @pytest.mark.parametrize('package', ['pip', 'wheel'])
 def test_provider_runtime_package_is_version_checked_before_owner_code(tmp_path, package):
-    from importlib.metadata import version
+    import ensurepip
     import subprocess
     if package == 'wheel':
         try:
@@ -259,7 +259,9 @@ def test_provider_runtime_package_is_version_checked_before_owner_code(tmp_path,
         except subprocess.CalledProcessError:
             pytest.skip('base interpreter has no provider wheel package')
     else:
-        provider_version = version('pip')
+        # A new venv installs pip from ensurepip, which may differ from an
+        # already-upgraded pip in the parent interpreter or CI runner.
+        provider_version = ensurepip.version()
     repo, _, git = repository_with_commit(tmp_path)
     dataset = tmp_path / 'dataset'; dataset.mkdir()
     lock = b'# only the provider runtime package is used\n'
