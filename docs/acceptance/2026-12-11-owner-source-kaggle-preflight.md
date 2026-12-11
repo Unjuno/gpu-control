@@ -40,5 +40,8 @@ size and SHA-256, and invokes the existing private Hub store, which verifies an
 immutable revision by downloading it again. This primitive is not wired into
 MCP, has not been exercised against a live provider, and is not a release of the
 large-checkpoint path. The caller still needs owner/plan-bound authorization,
-durable one-shot and ambiguous-upload recovery, enforced scratch/deadline and
-cost limits, credentials isolated from user code, and cleanup evidence.
+durable one-shot, a confirmed-stopped sender before read-only recovery,
+enforced scratch/deadline and cost limits, credentials isolated from user code,
+and cleanup evidence. The private Hub store has a tested read-only recovery
+primitive that checks the full existing file at an immutable private revision;
+it must not be used to infer that a missing file means a prior sender stopped.

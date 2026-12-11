@@ -155,6 +155,36 @@ class HuggingFaceArtifactStore:
             "private": True,
         }
 
+    def reconcile_checkpoint(self, *, repo_id: str, run_id: str, source_sha: str,
+                             expected_sha256: str, expected_size: int) -> dict[str, object]:
+        """Read and verify an existing exact checkpoint path without uploading.
+
+        The caller must authenticate and bind the run and wait until any prior
+        uploader is stopped and enforce private disk and wall-clock limits. A
+        missing file or any error is not proof that an ambiguous earlier upload
+        cannot later complete.
+        """
+        if (not self.settings.hf_artifact_write_token or not isinstance(repo_id, str) or
+                _REPO_RE.fullmatch(repo_id) is None or repo_id not in self.settings.hf_artifact_repositories or
+                not isinstance(run_id, str) or re.fullmatch(r'[0-9a-f]{32}', run_id) is None or
+                not isinstance(source_sha, str) or _SHA40_RE.fullmatch(source_sha) is None or
+                not isinstance(expected_sha256, str) or re.fullmatch(r'[0-9a-f]{64}', expected_sha256) is None or
+                type(expected_size) is not int or not 1 <= expected_size <= min(self.max_bytes, 1024**3)):
+            raise ValueError('invalid_checkpoint_reconciliation')
+        info = self.api.repo_info(repo_id=repo_id, repo_type='model', token=self.settings.hf_artifact_write_token)
+        revision = getattr(info, 'sha', None)
+        if getattr(info, 'private', None) is not True or not isinstance(revision, str) or _SHA40_RE.fullmatch(revision) is None:
+            raise ValueError('invalid_checkpoint_reconciliation')
+        remote_path = f'runs/{run_id}/checkpoint.pt'
+        downloaded = Path(self.downloader(repo_id=repo_id, filename=remote_path, repo_type='model',
+            revision=revision, token=self.settings.hf_artifact_write_token)).resolve(strict=True)
+        if not downloaded.is_file() or downloaded.stat().st_size != expected_size or _sha256(downloaded) != expected_sha256:
+            raise RuntimeError('checkpoint_reconciliation_mismatch')
+        self._verify_private_revision(repo_id, revision)
+        return {'service':'huggingface_hub', 'repo_id':repo_id, 'repo_type':'model',
+                'path_in_repo':remote_path, 'revision':revision, 'sha256':expected_sha256,
+                'size_bytes':expected_size, 'run_id':run_id, 'source_sha':source_sha, 'private':True}
+
     def read(self, reference: object, *, offset: int, max_bytes: int) -> dict[str, object]:
         """Read one verified chunk from an exact private immutable reference."""
         required = {"service", "repo_id", "repo_type", "path_in_repo", "revision",

@@ -98,3 +98,37 @@ def test_private_artifact_read_verifies_full_file_before_returning_chunk(tmp_pat
     broken = {**reference, "sha256": "d" * 64}
     with pytest.raises(RuntimeError, match="checksum mismatch"):
         store.read(broken, offset=0, max_bytes=7)
+
+
+def test_checkpoint_reconciliation_is_read_only_and_binds_full_immutable_file(tmp_path: Path) -> None:
+    payload=b'large checkpoint'; blob=tmp_path/'blob'; blob.write_bytes(payload)
+    revision='a'*40; run='b'*32; source='c'*40; checksum=hashlib.sha256(payload).hexdigest()
+    requests=[]
+    class Api:
+        def repo_info(self,**kwargs):
+            requests.append(('info',kwargs.get('revision')))
+            return SimpleNamespace(private=True,sha=revision)
+        def upload_file(self,**_kwargs): pytest.fail('reconciliation must never upload')
+    def download(**kwargs):
+        requests.append(('download',kwargs['revision'],kwargs['filename']))
+        return str(blob)
+    store=HuggingFaceArtifactStore(ProviderSettings(hf_artifact_write_token='test-only',
+        hf_artifact_repositories=('Unjuno/private-artifacts',)),api=Api(),downloader=download,max_bytes=1024)
+    args=dict(repo_id='Unjuno/private-artifacts',run_id=run,source_sha=source,
+              expected_sha256=checksum,expected_size=len(payload))
+    receipt=store.reconcile_checkpoint(**args)
+    assert receipt['revision']==revision and receipt['private'] is True
+    assert receipt['path_in_repo']==f'runs/{run}/checkpoint.pt'
+    assert requests == [('info',None),('download',revision,f'runs/{run}/checkpoint.pt'),('info',revision)]
+    for invalid in ({'expected_sha256':'d'*64}, {'expected_size':len(payload)+1}):
+        with pytest.raises(RuntimeError,match='checkpoint_reconciliation_mismatch'):
+            store.reconcile_checkpoint(**{**args,**invalid})
+    for invalid in ({'repo_id':'other/private'}, {'run_id':'../escape'}, {'expected_size':1025}):
+        with pytest.raises(ValueError,match='invalid_checkpoint_reconciliation'):
+            store.reconcile_checkpoint(**{**args,**invalid})
+    store.api.repo_info=lambda **_kwargs:SimpleNamespace(private=False,sha=revision)
+    with pytest.raises(ValueError,match='invalid_checkpoint_reconciliation'):
+        store.reconcile_checkpoint(**args)
+    store.api.repo_info=lambda **kwargs:SimpleNamespace(private=True,sha=('e'*40 if kwargs.get('revision') else revision))
+    with pytest.raises(RuntimeError,match='revision is not exact and private'):
+        store.reconcile_checkpoint(**args)

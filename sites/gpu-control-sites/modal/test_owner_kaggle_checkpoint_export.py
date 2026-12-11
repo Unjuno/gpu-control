@@ -87,11 +87,12 @@ def test_export_uses_private_hub_store_and_immutable_redownload(tmp_path, monkey
     from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
     monkeypatch.setattr(export,'_list_allowed_urls',lambda *_args:{'checkpoint/checkpoint.pt':'trusted-internal-url'})
     scratch=tmp_path/'scratch'; scratch.mkdir()
-    hub=tmp_path/'hub'; downloads=[]
+    hub=tmp_path/'hub'; downloads=[]; uploads=[]
     class Api:
         def repo_info(self,**kwargs): return SimpleNamespace(private=True,sha='c'*40)
         def file_exists(self,**kwargs): return False
         def upload_file(self,**kwargs):
+            uploads.append(kwargs['path_in_repo'])
             hub.write_bytes(Path(kwargs['path_or_fileobj']).read_bytes())
             return SimpleNamespace(oid='c'*40)
     from pathlib import Path
@@ -103,6 +104,10 @@ def test_export_uses_private_hub_store_and_immutable_redownload(tmp_path, monkey
     receipt=export.export_owner_kaggle_checkpoint(None,**options(scratch,store))
     assert receipt['sha256']==SHA and receipt['revision']=='c'*40
     assert downloads==['c'*40] and hub.read_bytes()==DATA and list(scratch.iterdir())==[]
+    # Model a lost response: recover the existing immutable file without another upload.
+    recovered=store.reconcile_checkpoint(repo_id='example/private',run_id=RUN,source_sha=SOURCE,
+        expected_sha256=SHA,expected_size=len(DATA))
+    assert recovered==receipt and uploads==[f'runs/{RUN}/checkpoint.pt']
 
 
 def test_export_streams_checkpoint_larger_than_normal_readback_limit(tmp_path, monkeypatch):
