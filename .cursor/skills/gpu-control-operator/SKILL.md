@@ -132,8 +132,13 @@ owner-scoped GitHub App connection before registering it:
    those would repeat checks that prepare already performs. Use them only for a
    detailed diagnostic or when the user asks to inspect or plan without
    running. The server generates the run ID and idempotency key.
-4. When preparation is executable and the same current user request asks to
-   run it, call `training_submit` with the exact returned plan. This is a
+4. When the same current user request asks to run the plan and preparation
+   lists `training_submit` without a blocker, call `training_submit` with the
+   exact returned plan. For owner-selected Kaggle, `executable: false` means
+   provider readiness is not yet verified; `submission_preflight_available=true`
+   and the listed action mean submit can perform the required preflight.
+   This is not evidence that the provider is ready or that a job has started.
+   When the action is absent or a blocker is present, do not submit. This is a
    destructive MCP write: the connected host's native confirmation is the one
    per-run user checkpoint. Do not add a second browser confirmation or ask
    the user to repeat the execution request. The Worker binds that confirmation

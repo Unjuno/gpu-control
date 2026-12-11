@@ -388,6 +388,10 @@ test('prepared Kaggle plan can reach one bound staging dispatch after preflight'
   try {
     const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'kaggle',registration_id:f.plan.registration_id,
       idempotency_key:'end-to-end-preflight'},async()=>null,()=>true);
+    assert.equal(prepared.machine_state.executable,false);
+    assert.equal(prepared.machine_state.submission_preflight_available,true);
+    assert.equal(prepared.blocking_reason,null);
+    assert.ok(prepared.next_allowed_actions.includes('training_submit'));
     const input={run_id:prepared.machine_state.run_id,plan_fingerprint:prepared.machine_state.plan_fingerprint,
       approved_plan:prepared.approved_plan};
     const delegate=async (_env,owner,tool,request)=>{

@@ -110,6 +110,9 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
   assert.doesNotMatch(trainingSubmit.description, /ChatGPT/);
   assert.match(trainingSubmit.description, /No separate GPU Control browser confirmation or Modal login is needed/);
   assert.match(trainingSubmit.description, /For MAP-44M and owner-selected GitHub sources/);
+  assert.match(byName.training_prepare.description, /submission_preflight_available=true/);
+  assert.match(byName.training_prepare.description, /This is not evidence of provider readiness or execution/);
+  assert.match(byName.training_prepare.description, /If the action is absent or a blocker is present, do not submit/);
   assert.doesNotMatch(trainingSubmit.description, /legacy MAP-44M lane, the Site confirmation link/);
   assert.deepEqual(trainingArtifact.inputSchema.required, ["run_id", "artifact_id", "offset", "max_bytes"]);
   assert.equal(trainingArtifact.annotations.readOnlyHint, true);
