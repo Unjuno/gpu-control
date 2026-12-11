@@ -9,7 +9,6 @@ import { registeredPrepareArguments, resolveZeroGpuPrepare } from "./registered_
 import { WORKLOADS } from "./workload_registry.js";
 import { reserveProviderBudget } from "./provider_budget_policy.js";
 import { getExperimentCapabilities } from "./provider_capabilities.js";
-import { observeOwnerHfQuota } from "./owner_hf_quota_observation.js";
 import { modalConfigured } from "./modal_http_client.js";
 import { reserveModalStatusCheck, synchronizeModalRun } from "./modal_cpu_lifecycle.js";
 import { maybeDelegateRunTool, prepareDelegatedExperiment, submitDelegatedExperiment } from "./delegated_experiment_lifecycle.js";
@@ -74,14 +73,7 @@ async function dispatchMcpToolCore(name, args, request, env, context, principal,
     delegate: callProviderAdapterTool, isConfigured: providerAdapterConfigured,
     getSourceToken: async (repository) => (await createOwnedRepositoryReadToken(env, env.DB, owner, repository)).token });
   if (name === "experiment_provider_health") return providerHealthDiagnostic(env, owner, args.run_id, args.plan_fingerprint);
-  if (name === "experiment_capabilities") {
-    const result = await getExperimentCapabilities(env, owner, { modalConfigured });
-    if (args.check_hf_quota === true) {
-      result.machine_state.owner_hf_quota = await observeOwnerHfQuota(env, owner, 60,
-        callProviderAdapterTool, providerAdapterConfigured);
-    }
-    return result;
-  }
+  if (name === "experiment_capabilities") return getExperimentCapabilities(env, owner, { modalConfigured });
   if (name === "experiment_prepare") {
     if (args.provider === "google_colab") return prepareGoogleColabExperiment(env, owner, args, {
       getSourceToken: async (repository) => (await createOwnedRepositoryReadToken(env, env.DB, owner, repository)).token,

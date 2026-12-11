@@ -35,6 +35,7 @@ async function fixture({ task = 'train' } = {}) {
     CREATE TABLE modal_compute_budget_reservations(run_id TEXT PRIMARY KEY,source TEXT,plan_fingerprint TEXT,
       period_key TEXT,reserved_microusd INTEGER,created_at INTEGER);
     CREATE TABLE owner_kaggle_status_limits(scope TEXT PRIMARY KEY,window_started_at INTEGER,last_checked_at INTEGER,call_count INTEGER);
+    CREATE TABLE owner_hf_quota_limits(scope TEXT PRIMARY KEY,window_started_at INTEGER,last_checked_at INTEGER,call_count INTEGER);
     CREATE TABLE owner_provider_operation_claims(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,state TEXT);`);
   const db = { prepare(query) { return { bind(...params) { return { query, params,
     async first() { return sql.prepare(query).get(...params) || null; },
@@ -183,6 +184,7 @@ test('optional ZeroGPU quota preflight is bounded and never enables dispatch', a
     const delegate=async (_env,owner,tool,args)=>{ calls.push({owner,tool,args}); return {machine_state:{owner_hf_readiness:{
       quota_state:'sufficient',quota_observation_only:true,execution_available:false,
       provider_cost_cap_verified:false,configured_account_match:true,isolation_verified:false}}}; };
+    f.sql.prepare("INSERT INTO owner_kaggle_status_limits VALUES('workspace',?,?,60)").run(Math.floor(Date.now()/1000),Math.floor(Date.now()/1000));
     const result=await submitTrainingPlan(f.env,f.owner,input,delegate,()=>true);
     assert.equal(result.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
     assert.equal(result.machine_state.quota_state,'sufficient');
@@ -190,7 +192,9 @@ test('optional ZeroGPU quota preflight is bounded and never enables dispatch', a
     assert.deepEqual(calls,[{owner:f.owner,tool:'experiment_capabilities',args:{owner_hf_readiness:{runtime_seconds:60}}}]);
     const retry=await submitTrainingPlan(f.env,f.owner,input,delegate,()=>true);
     assert.equal(retry.machine_state.quota_state,'unknown');
-    assert.equal(calls.length,1); // shared cooldown fences repeated billable calls
+    assert.equal(calls.length,1); // HF cooldown fences repeated billable calls
+    assert.equal(f.sql.prepare("SELECT call_count FROM owner_kaggle_status_limits WHERE scope='workspace'").get().call_count,60);
+    assert.equal(f.sql.prepare("SELECT call_count FROM owner_hf_quota_limits WHERE scope='workspace'").get().call_count,1);
     assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
   } finally {f.close();}
 });

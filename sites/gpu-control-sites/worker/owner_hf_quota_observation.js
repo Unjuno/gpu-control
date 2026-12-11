@@ -1,7 +1,22 @@
-import { reserveOwnerKaggleStatus } from './owner_kaggle_receipt.js';
+// Keep HF quota reads from consuming Kaggle's status/cleanup budget. The
+// limiter controls request volume only; it is not a provider-side cost cap.
+async function reserveOwnerHfQuota(db, now) {
+  const value = await db.prepare(`INSERT INTO owner_hf_quota_limits
+    (scope, window_started_at, last_checked_at, call_count) VALUES ('workspace', ?, ?, 1)
+    ON CONFLICT(scope) DO UPDATE SET
+      window_started_at=CASE WHEN owner_hf_quota_limits.window_started_at <= excluded.window_started_at - 86400
+        THEN excluded.window_started_at ELSE owner_hf_quota_limits.window_started_at END,
+      last_checked_at=excluded.last_checked_at,
+      call_count=CASE WHEN owner_hf_quota_limits.window_started_at <= excluded.window_started_at - 86400
+        THEN 1 ELSE owner_hf_quota_limits.call_count + 1 END
+    WHERE owner_hf_quota_limits.window_started_at <= excluded.window_started_at - 86400
+      OR (owner_hf_quota_limits.call_count < 5
+        AND owner_hf_quota_limits.last_checked_at <= excluded.last_checked_at - 60)`)
+    .bind(now, now).run();
+  if (value?.meta?.changes !== 1) throw new Error('PROVIDER_STATUS_RATE_LIMITED');
+}
 
-// Signed adapter observation only. This shares the existing bounded workspace
-// call budget; it never reserves GPU or proves a provider-side cost cap.
+// Signed adapter observation only; it never reserves GPU or authorizes a run.
 export async function observeOwnerHfQuota(env, owner, runtimeSeconds, delegate, isConfigured) {
   const unknown = {quota_state:'unknown', quota_observation_only:true,
     provider_cost_cap_verified:false, account_identity_verified:false, configured_account_match:false,
@@ -9,7 +24,7 @@ export async function observeOwnerHfQuota(env, owner, runtimeSeconds, delegate, 
   if (env.OWNER_HF_QUOTA_PREFLIGHT_ENABLED !== 'true' || !isConfigured(env) ||
       !Number.isSafeInteger(runtimeSeconds) || runtimeSeconds < 1 || runtimeSeconds > 60) return unknown;
   try {
-    await reserveOwnerKaggleStatus(env.DB, Math.floor(Date.now() / 1000));
+    await reserveOwnerHfQuota(env.DB, Math.floor(Date.now() / 1000));
     const response = await delegate(env, owner, 'experiment_capabilities',
       {owner_hf_readiness:{runtime_seconds:runtimeSeconds}});
     const value = response?.machine_state?.owner_hf_readiness;

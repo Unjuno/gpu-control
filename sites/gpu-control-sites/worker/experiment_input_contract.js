@@ -159,9 +159,7 @@ export function validToolArguments(name, args, env) {
   if (name === "experiment_provider_health") return Object.keys(args).sort().join(",") === "plan_fingerprint,run_id" &&
     typeof args.run_id === "string" && /^[0-9a-f]{32}$/.test(args.run_id) &&
     typeof args.plan_fingerprint === "string" && /^[0-9a-f]{64}$/.test(args.plan_fingerprint);
-  if (name === "experiment_capabilities") return Object.keys(args).length === 0 ||
-    (Object.keys(args).join(",") === "check_hf_quota" && typeof args.check_hf_quota === "boolean");
-  if (name === "experiment_reconcile") return Object.keys(args).length === 0;
+  if (["experiment_capabilities", "experiment_reconcile"].includes(name)) return Object.keys(args).length === 0;
   if (name === "experiment_list") return Object.keys(args).every((key) =>
       ["workload", "provider", "state", "limit", "cursor"].includes(key)) &&
     (args.workload === undefined || WORKLOAD_IDS.includes(args.workload)) &&

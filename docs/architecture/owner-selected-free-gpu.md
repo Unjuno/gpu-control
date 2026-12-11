@@ -175,8 +175,10 @@ checkpoint transfer and actual ZeroGPU execution remain unconnected.
 An owner-bound exact-plan submit can optionally query the adapter's signed,
 read-only quota observation when both Sites `OWNER_HF_QUOTA_PREFLIGHT_ENABLED`
 and adapter `OWNER_HF_QUOTA_READ_ENABLED` are explicitly enabled. Both default
-off. The read shares the existing provider-call cooldown; adapter control
-function charges can still apply. The adapter also requires a configured
+off. The read uses a separate HF workspace limit of five calls per 24-hour
+window and a 60-second cooldown, so it cannot consume Kaggle status slots.
+This is a call limit, not a dollar cap; adapter control-function charges can
+still apply. The adapter also requires a configured
 `OWNER_HF_EXPECTED_ACCOUNT` and checks the read token identity against it before
 reading quota. This configuration match is not proof of linkage to the Sites
 owner. The result is only a point-in-time observation,

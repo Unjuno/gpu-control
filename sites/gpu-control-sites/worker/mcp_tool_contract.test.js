@@ -62,6 +62,10 @@ test("advertises the bounded registered inference contract", async () => {
   assert.match(githubStatus.description, /without asking the user to log in again/);
   const githubRepositories = tools.find((tool) => tool.name === "github_repositories");
   assert.match(githubRepositories.description, /All-repository installations include current and future repositories/);
+  const capabilities = tools.find((tool) => tool.name === "experiment_capabilities");
+  assert.equal(capabilities.annotations.readOnlyHint,true);
+  assert.deepEqual(capabilities.inputSchema.properties,{});
+  assert.equal(validToolArguments("experiment_capabilities", {check_hf_quota:true}, {}), false);
   const trainingPreview = tools.find((tool) => tool.name === "training_preview");
   const trainingPrepare = tools.find((tool) => tool.name === "training_prepare");
   const trainingSubmit = tools.find((tool) => tool.name === "training_submit");
