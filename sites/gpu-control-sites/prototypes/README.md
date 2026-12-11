@@ -31,12 +31,14 @@ production scheduler or automatic recovery yet. The earlier standalone
 page-cache prototype is not fenced and must not be used as a production write
 path.
 
-Full verification currently uses one R2 read per page in a single invocation.
-The chosen page limit must account for the actual Worker plan, its internal
-subrequest limit and CPU budget. For example, a 1 GiB artifact needs 1,093 page
-reads and can exceed the free Worker's 1,000 internal-subrequest limit. Large
-artifacts need resumable or differently staged verification before claiming
-support. See [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
+Full verification currently uses one R2 read per cache page in a single
+invocation. Each cache page combines at most two separately validated 960 KiB
+provider reads. A 1 GiB artifact therefore needs 547 R2 page reads for the
+hash pass, plus database and other requests. This is still unverified on the
+deployed Sites runtime: its actual subrequest, CPU and wall-time limits must be
+tested before claiming large-artifact support. Provider fetches remain counted
+individually, and an interrupted second fetch does not save a partial page. See
+[Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
 
 Run the offline prototype tests with:
 

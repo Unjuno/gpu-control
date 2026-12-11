@@ -1,7 +1,7 @@
 import { sha256Hex } from '../worker/sha256.js';
 import { loadOwnerKaggleChunkContext, loadOwnerKagglePartialCheckpointContext } from '../worker/owner_kaggle_receipt.js';
 import { reserveVerifiedKaggleCache } from './kaggle_cache_reservation.js';
-import { KAGGLE_ARTIFACT_PAGE_BYTES } from './kaggle_artifact_cache.js';
+import { KAGGLE_ARTIFACT_PAGE_BYTES, KAGGLE_CACHE_LAYOUT } from './kaggle_artifact_cache.js';
 
 function pageKey(runId, binding, generation, page) { return `kaggle-cache/${runId}/${binding}/${generation}/${page}`; }
 // Leave room for D1 and other R2 calls within a single Worker invocation.
@@ -90,7 +90,7 @@ async function contextBinding(env, owner, runId, selection, partial = false) {
   const context = partial ? await loadOwnerKagglePartialCheckpointContext(env.DB, owner, runId, Math.floor(Date.now() / 1000))
     : await loadOwnerKaggleChunkContext(env.DB, owner, runId, selection, Math.floor(Date.now() / 1000));
   const { descriptor, fingerprint } = context;
-  const binding = await sha256Hex(JSON.stringify([owner, runId, fingerprint, descriptor.sha256, descriptor.size_bytes]));
+  const binding = await sha256Hex(JSON.stringify([owner, runId, fingerprint, descriptor.sha256, descriptor.size_bytes, KAGGLE_CACHE_LAYOUT]));
   return { context, binding };
 }
 

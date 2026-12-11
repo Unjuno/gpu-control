@@ -1,7 +1,10 @@
 import { sha256Hex } from '../worker/sha256.js';
 
 // Internal transfer page; the public MCP range remains at most 24 KiB.
-export const KAGGLE_ARTIFACT_PAGE_BYTES = 960 * 1024;
+// Store two independently authenticated provider pages in one cache page so a
+// 1 GiB artifact needs fewer than 1,000 R2 reads for its full SHA-256 pass.
+export const KAGGLE_ARTIFACT_PAGE_BYTES = 2 * 960 * 1024;
+export const KAGGLE_CACHE_LAYOUT = 'pages-v2-1920k';
 const HEX32 = /^[a-f0-9]{32}$/, HEX64 = /^[a-f0-9]{64}$/;
 
 async function artifactBinding({ owner, runId, fingerprint, descriptor }) {
@@ -10,7 +13,7 @@ async function artifactBinding({ owner, runId, fingerprint, descriptor }) {
       !Number.isSafeInteger(descriptor.size_bytes) || descriptor.size_bytes < 1 || descriptor.size_bytes > 1024 ** 3) {
     throw new Error('ARTIFACT_CACHE_INVALID');
   }
-  return sha256Hex(JSON.stringify([owner, runId, fingerprint, descriptor.sha256, descriptor.size_bytes]));
+  return sha256Hex(JSON.stringify([owner, runId, fingerprint, descriptor.sha256, descriptor.size_bytes, KAGGLE_CACHE_LAYOUT]));
 }
 
 /** Caller must stop concurrent cache writers before invalidating this exact artifact. */

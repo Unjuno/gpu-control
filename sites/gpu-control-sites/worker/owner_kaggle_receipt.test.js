@@ -346,7 +346,7 @@ test('partial checkpoint transport assembles and verifies multiple bounded provi
         checkpoint_reported_size_bytes:bytes.length,checkpoint_reported_sha256:hash,
         partial_result_reason:'CHECKPOINT_EXCEEDS_READ_LIMIT'}),f.runId);
     Date.now=()=>200000;
-    const env={DB:f.db,BUCKET:bucket,KAGGLE_CACHE_MAX_BYTES:String(bytes.length),KAGGLE_CACHE_FETCH_DAILY_PAGES:'2',
+    const env={DB:f.db,BUCKET:bucket,KAGGLE_CACHE_MAX_BYTES:String(bytes.length),KAGGLE_CACHE_FETCH_DAILY_PAGES:'3',
       KAGGLE_CACHE_VERIFY_MAX_PAGES:'2',KAGGLE_CACHE_VERIFY_DAILY_PAGES:'2'};
     let calls=0;
     const delegate=async (receipt,{offset,max_bytes,kaggle_page})=>{
@@ -361,12 +361,42 @@ test('partial checkpoint transport assembles and verifies multiple bounded provi
     const second=await cachePartialKaggleCheckpointPage(env,f.owner,f.runId,1,delegate);
     assert.equal(first.bytes.length,KAGGLE_ARTIFACT_PAGE_BYTES);assert.equal(second.bytes.length,19);
     await cachePartialKaggleCheckpointPage(env,f.owner,f.runId,0,delegate);
-    assert.equal(calls,2);
+    assert.equal(calls,3);
     assert.deepEqual(await verifyCachedKaggleArtifact(env,f.owner,f.runId,'checkpoint',{partial:true}),
       {state:'matches_provider_report',sha256:hash,size_bytes:bytes.length});
     assert.equal((await cleanupOwnedKaggleCacheBinding(env,f.owner,f.runId,first.binding)).state,'cleaned');
     assert.equal(objects.size,0);
   } finally {Date.now=originalNow;restoreDigest();f.sqlite.close();}
+});
+
+test('a failed second provider page consumes both fetch allowances without caching partial bytes', async () => {
+  const f=await setup(), originalNow=Date.now, objects=new Map();
+  const bucket={async put(key,bytes,options){objects.set(key,{bytes,customMetadata:options.customMetadata});},
+    async get(key){return objects.get(key) ?? null;}, async delete() {}};
+  try {
+    f.sqlite.exec(readFileSync(new URL('../drizzle/0058_owner_kaggle_checkpoint_cache.sql', import.meta.url),'utf8'));
+    const bytes=new Uint8Array(KAGGLE_ARTIFACT_PAGE_BYTES), hash=await sha256Hex(bytes);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL,provider_observation_json=? WHERE id=?')
+      .run(JSON.stringify({state:'cleanup_pending',observed_at:190,checkpoint_state:'unverified',
+        checkpoint_reported_size_bytes:bytes.length,checkpoint_reported_sha256:hash,
+        partial_result_reason:'CHECKPOINT_EXCEEDS_READ_LIMIT'}),f.runId);
+    Date.now=()=>200000;
+    const env={DB:f.db,BUCKET:bucket,KAGGLE_CACHE_MAX_BYTES:String(bytes.length),KAGGLE_CACHE_FETCH_DAILY_PAGES:'2'};
+    let calls=0;
+    const delegate=async (_receipt,{offset,max_bytes})=>{
+      calls++;
+      if (calls===2) throw Error('response lost');
+      const part=bytes.subarray(offset,offset+max_bytes);
+      return {state:'succeeded',kernel_id:`example/gc-run-${f.runId}`,version:1,runner_sha256:'2'.repeat(64),
+        private:true,binding_verified:true,chunk:{offset,next_offset:offset+part.length,eof:false,size_bytes:bytes.length,
+          sha256:hash,integrity:'unverified_until_full_file_sha256_matches',data:Buffer.from(part).toString('base64')}};
+    };
+    await assert.rejects(cachePartialKaggleCheckpointPage(env,f.owner,f.runId,0,delegate),/PROVIDER_READBACK_UNAVAILABLE/);
+    assert.equal(calls,2); assert.equal(objects.size,0);
+    assert.equal(f.sqlite.prepare("SELECT used_pages FROM cache_verification_budget WHERE scope='provider_fetch'").get().used_pages,2);
+    await assert.rejects(cachePartialKaggleCheckpointPage(env,f.owner,f.runId,0,delegate),/CACHE_FETCH_BUDGET_EXCEEDED/);
+    assert.equal(calls,2);
+  } finally {Date.now=originalNow;f.sqlite.close();}
 });
 
 test('cleanup fences new writers and retains capacity until an in-flight write is finished and removed', async () => {
@@ -650,7 +680,7 @@ test('multi-page verification hashes exact ordered bytes and honors the server p
       CREATE TABLE cache_page_writers (binding TEXT, generation TEXT, page INTEGER, writer_id TEXT, state TEXT, PRIMARY KEY(binding,generation,page));
       CREATE TABLE cache_verification_budget (scope TEXT PRIMARY KEY, window_started_at INTEGER, used_pages INTEGER);`);
     Date.now = () => 200000;
-    const bytes = Uint8Array.from({ length: 960 * 1024 + 13 }, (_, i) => i % 251);
+    const bytes = Uint8Array.from({ length: KAGGLE_ARTIFACT_PAGE_BYTES + 13 }, (_, i) => i % 251);
     f.checkpoint.size_bytes = bytes.length; f.checkpoint.sha256 = await sha256Hex(bytes);
     f.sqlite.prepare('UPDATE training_plans SET provider_result_json=? WHERE id=?').run(JSON.stringify(f.result), f.runId);
     const env = { DB: f.db, BUCKET: bucket, KAGGLE_CACHE_MAX_BYTES: String(bytes.length), KAGGLE_CACHE_VERIFY_MAX_PAGES: '2', KAGGLE_CACHE_VERIFY_DAILY_PAGES: '3' };

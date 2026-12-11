@@ -1,5 +1,6 @@
 import { sha256Hex } from '../worker/sha256.js';
 import { loadOwnerKaggleChunkContext, loadOwnerKagglePartialCheckpointContext } from '../worker/owner_kaggle_receipt.js';
+import { KAGGLE_CACHE_LAYOUT } from './kaggle_artifact_cache.js';
 
 const HEX32 = /^[a-f0-9]{32}$/, HEX64 = /^[a-f0-9]{64}$/;
 const DAY_SECONDS = 86400, MAX_WORKSPACE_BYTES = 10 * 1024 ** 3;
@@ -28,7 +29,7 @@ async function reserveKaggleCache(db, context, { now, maxBytes, partial, expecte
     throw new Error('CACHE_RESERVATION_INVALID');
   }
   const size = descriptor.size_bytes;
-  const binding = await sha256Hex(JSON.stringify([owner, runId, fingerprint, descriptor.sha256, size]));
+  const binding = await sha256Hex(JSON.stringify([owner, runId, fingerprint, descriptor.sha256, size, KAGGLE_CACHE_LAYOUT]));
   if (expectedBinding !== null && binding !== expectedBinding) throw new Error('CACHE_VERIFICATION_STALE');
   const generation = crypto.randomUUID().replaceAll('-', '');
   const eligible = partial ? `provider_result_json IS NULL AND json_valid(provider_observation_json)

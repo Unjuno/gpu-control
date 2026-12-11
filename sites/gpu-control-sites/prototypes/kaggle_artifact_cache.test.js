@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { KAGGLE_ARTIFACT_PAGE_BYTES, readCachedKaggleArtifact, invalidateCachedKaggleArtifact } from './kaggle_artifact_cache.js';
+import { sha256Hex } from '../worker/sha256.js';
 
 function bucket() {
   const objects = new Map();
@@ -12,6 +13,25 @@ function bucket() {
         async arrayBuffer() { return data.slice().buffer; } });
     } };
 }
+
+test('a maximum checkpoint fits below the one-invocation page-read budget', () => {
+  assert.equal(Math.ceil(1024 ** 3 / KAGGLE_ARTIFACT_PAGE_BYTES),547);
+  assert.ok(Math.ceil(1024 ** 3 / KAGGLE_ARTIFACT_PAGE_BYTES) < 950);
+});
+
+test('new page geometry uses a distinct binding and does not overwrite old cache', async () => {
+  const store=bucket(), runId='1'.repeat(32), fingerprint='2'.repeat(64), data=Uint8Array.from([1,2,3]);
+  const descriptor={size_bytes:data.length,sha256:'a'.repeat(64)};
+  const oldBinding=await sha256Hex(JSON.stringify(['owner',runId,fingerprint,descriptor.sha256,descriptor.size_bytes]));
+  const oldKey=`kaggle-cache/${runId}/${oldBinding}/0`;
+  await store.put(oldKey,data,{customMetadata:{binding:oldBinding,page:'0',sha256:await sha256Hex(data)}});
+  const options={bucket:store,owner:'owner',runId,fingerprint,descriptor,offset:0,length:3,fetchPage:async()=>data};
+  assert.deepEqual(await readCachedKaggleArtifact(options),data);
+  assert.equal(store.objects.size,2);
+  await invalidateCachedKaggleArtifact(options);
+  assert.equal(store.objects.size,1);
+  assert.ok(store.objects.has(oldKey));
+});
 
 test('one provider page serves repeated and adjacent ranges without repeating the provider read', async () => {
   const data = Uint8Array.from({ length: 80000 }, (_, i) => i % 251), store = bucket();
