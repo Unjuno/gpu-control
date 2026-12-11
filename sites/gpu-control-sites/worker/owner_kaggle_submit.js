@@ -115,7 +115,23 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
     plan.monthly_budget_microusd, auth, OWNER_TRAINING_MAX_MONTHLY_MICROUSD,
     { kind: 'owner_kaggle_stage', source: 'owner_selected_training', requestedMicrousd: budget,
       kaggleStoppedFenceReady: env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED === 'true' });
-  if (!claimed) return blocked(runId, 'TRAINING_DISPATCH_NOT_RESERVED', '実験または準備費用の枠を確保できませんでした。');
+  if (!claimed) {
+    // A previous owner run is a possible reason, not proof that the budget or
+    // another gate passed. Give the agent a handle to inspect without another
+    // run submission or asking the user to copy an internal identifier.
+    let previous = null;
+    try {
+      previous = await env.DB.prepare(`SELECT id FROM training_plans WHERE owner_id=? AND id<>?
+        AND dispatch_claimed_at IS NOT NULL AND dispatch_rejection IS NULL AND cleanup_confirmed_at IS NULL
+        ORDER BY dispatch_claimed_at,id LIMIT 1`).bind(owner,runId).first();
+    } catch { /* The generic blocked result remains safe if lookup fails. */ }
+    return { ...blocked(runId, 'TRAINING_DISPATCH_NOT_RESERVED', previous
+      ? '実験または準備費用の枠を確保できませんでした。前の実験の状態も確認してください。'
+      : '実験または準備費用の枠を確保できませんでした。'),
+      ...(previous && /^[0-9a-f]{32}$/.test(previous.id) ? {
+        machine_state: {run_id:runId,possible_previous_run_id:previous.id},
+        next_allowed_actions:['training_status','training_list'] } : {}) };
+  }
   const authorization = { ...auth, owner, run_id: runId, plan_fingerprint: fingerprint };
   delete authorization.consumed_at;
   let state = 'uncertain';

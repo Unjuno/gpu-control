@@ -325,6 +325,26 @@ test('ambiguous stage dispatch retains its budget and does not launch a second s
   } finally {f.close();}
 });
 
+test('a prior owner run is surfaced for recovery without starting another stage or exposing another owner', async()=>{
+  const f=await fixture(), sent=[];
+  try {
+    const previous='f'.repeat(32), other='0'.repeat(32);
+    f.sql.prepare('INSERT INTO training_plans(id,owner_id,fingerprint,plan_json,expires_at,dispatch_claimed_at) VALUES(?,?,?,?,?,?)')
+      .run(previous,f.owner,'1'.repeat(64),JSON.stringify({max_cost_microusd:100000}),f.plan.quote_expires_at,1);
+    f.sql.prepare('INSERT INTO training_plans(id,owner_id,fingerprint,plan_json,expires_at,dispatch_claimed_at) VALUES(?,?,?,?,?,?)')
+      .run(other,'other','2'.repeat(64),JSON.stringify({max_cost_microusd:100000}),f.plan.quote_expires_at,0);
+    const delegate=async (_env,_owner,tool)=>{sent.push(tool);return {machine_state:{owner_kaggle_stage:f.readiness}};};
+    const result=await submitTrainingPlan(f.env,f.owner,args(f),delegate,()=>true,async()=>null);
+    assert.equal(result.blocking_reason,'TRAINING_DISPATCH_NOT_RESERVED');
+    assert.equal(result.machine_state.possible_previous_run_id,previous);
+    assert.equal(result.machine_state.run_id,f.runId);
+    assert.ok(result.next_allowed_actions.includes('training_status'));
+    assert.deepEqual(sent,['experiment_capabilities']);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    assert.equal(f.sql.prepare('SELECT dispatch_claimed_at FROM training_plans WHERE id=?').get(f.runId).dispatch_claimed_at,null);
+  } finally {f.close();}
+});
+
 test('modified source, stage image, paid fallback or low budget cannot reserve resources', async()=>{
   for(const [key,value] of [['commit','9'.repeat(40)],['image_digest','im-OtherImage12345'],
     ['paid_fallback_allowed',true],['max_cost_microusd',1],['command',['python','other.py']]]) {
