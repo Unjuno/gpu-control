@@ -17,6 +17,17 @@ from custom_training_backend import CustomTrainingBackend
 from custom_training_dependencies import MAX_PACKAGES, MAX_WHEELHOUSE_BYTES
 from custom_training_plan import validate_custom_command, validate_output_paths
 from owner_source_bundle import build_owner_source_bundle
+from owner_hf_checkpoint import owned_modal_checkpoint
+
+
+def assemble_owner_hf_inputs_from_modal(*, owner, objects, wheelhouse, plan, stage_binding,
+                                        source_plan, source_receipt, checkpoint_root, reload_output):
+    """Package a verified Modal checkpoint from a trusted owner-bound receipt."""
+    with owned_modal_checkpoint(owner=owner, evaluation_plan=plan, source_plan=source_plan,
+                                source_receipt=source_receipt, checkpoint_root=checkpoint_root,
+                                reload_output=reload_output) as (checkpoint, descriptor):
+        return assemble_owner_hf_inputs(objects=objects, wheelhouse=wheelhouse, plan=plan,
+            stage_binding=stage_binding, checkpoint_stream=checkpoint, checkpoint_descriptor=descriptor)
 
 
 def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding, checkpoint_stream=None, checkpoint_descriptor=None):

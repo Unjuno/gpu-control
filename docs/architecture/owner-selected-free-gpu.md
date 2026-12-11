@@ -110,6 +110,12 @@ fingerprint, fixed commit, size and digest are persisted in the evaluation plan;
 only successful, cleanup-confirmed runs are accepted. A Kaggle result whose GPU
 use is unverified keeps that distinction. This is plan binding only: the
 checkpoint transfer and actual ZeroGPU execution remain unconnected.
+An offline adapter helper can now read a Modal checkpoint from the fixed
+run-owned Volume path using a signed-channel caller's saved terminal receipt,
+then stream it into the evaluation input while checking the entire digest.
+It neither authenticates that caller by itself nor dispatches a Space. Kaggle
+checkpoint transfer and a provider-enforced ZeroGPU isolation boundary remain
+unimplemented.
 
 The branch includes local-only source bundle, safe extraction, run-scoped
 Kaggle metadata, mounted input digest verification and a source runner. They
