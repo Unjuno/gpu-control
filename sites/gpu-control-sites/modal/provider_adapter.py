@@ -168,7 +168,9 @@ def _service():
         max_output_bytes=65536,
     )
     settings.validate()
-    artifact_store = HuggingFaceArtifactStore(settings) if hf_write or hf_artifact_read else None
+    # The existing shared adapter store also publishes Kaggle artifacts, so a
+    # read credential alone must never make it appear write-capable.
+    artifact_store = HuggingFaceArtifactStore(settings) if hf_write else None
     kaggle = KaggleBackend(settings, artifact_store=artifact_store) if kaggle_token else None
     huggingface = HuggingFaceSpaceBackend(settings) if hf_read else None
     owner_training_config = owner_training_profile_settings(os.environ)

@@ -56,7 +56,7 @@ def assemble_owner_hf_inputs_from_kaggle_export(*, owner, objects, wheelhouse, p
     check_deadline(deadline)
     with owned_kaggle_hub_checkpoint(owner=owner,evaluation_plan=plan,source_plan=source_plan,
             source_receipt=source_receipt,account=account,export_receipt=export_receipt,
-            artifact_store=artifact_store) as (checkpoint,descriptor):
+            artifact_store=artifact_store,deadline=deadline) as (checkpoint,descriptor):
         return assemble_owner_hf_inputs(objects=objects,wheelhouse=wheelhouse,plan=plan,
             stage_binding=stage_binding,checkpoint_stream=checkpoint,checkpoint_descriptor=descriptor,
             temporary_parent=temporary_parent,deadline=deadline)

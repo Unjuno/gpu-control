@@ -118,7 +118,7 @@ def owned_kaggle_checkpoint(*, owner, evaluation_plan, source_plan, source_recei
 
 @contextmanager
 def owned_kaggle_hub_checkpoint(*, owner, evaluation_plan, source_plan, source_receipt,
-                                account, export_receipt, artifact_store):
+                                account, export_receipt, artifact_store, deadline):
     """Read an exact owned Kaggle checkpoint already exported to private Hub.
 
     Both receipts must be loaded from the authenticated owner's durable run;
@@ -148,5 +148,5 @@ def owned_kaggle_hub_checkpoint(*, owner, evaluation_plan, source_plan, source_r
           'approved_plan':source_plan,'kaggle_receipt':source_receipt,'offset':0,
           'max_bytes':min(PAGE_BYTES,size),'kaggle_page':True}
     validate_kaggle_chunk_request(owner,'training_checkpoint',args,account=account)
-    with artifact_store.open_verified_checkpoint(export_receipt) as stream:
+    with artifact_store.open_verified_checkpoint(export_receipt,deadline=deadline) as stream:
         yield stream, {'size_bytes':size,'sha256':reference['sha256']}

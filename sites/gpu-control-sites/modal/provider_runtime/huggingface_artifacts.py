@@ -9,6 +9,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import stat
+import time
 from typing import Any, Callable
 
 from .settings import ProviderSettings
@@ -189,7 +190,7 @@ class HuggingFaceArtifactStore:
                 'size_bytes':expected_size, 'run_id':run_id, 'source_sha':source_sha, 'private':True}
 
     @contextmanager
-    def open_verified_checkpoint(self, reference: object):
+    def open_verified_checkpoint(self, reference: object, *, deadline: float):
         """Open one immutable private checkpoint after full size/hash verification.
 
         The caller must derive the reference from an authenticated owned run,
@@ -197,7 +198,9 @@ class HuggingFaceArtifactStore:
         """
         required={'service','repo_id','repo_type','path_in_repo','revision','sha256',
                   'size_bytes','run_id','source_sha','private'}
-        if not isinstance(reference,dict) or set(reference)!=required:
+        if (not isinstance(reference,dict) or set(reference)!=required or
+                not isinstance(deadline,(int,float)) or isinstance(deadline,bool) or
+                not time.monotonic() < deadline <= time.monotonic()+3600):
             raise ValueError('invalid_checkpoint_reference')
         repo=reference['repo_id']; run=reference['run_id']; revision=reference['revision']
         size=reference['size_bytes']; digest=reference['sha256']; source=reference['source_sha']
@@ -216,16 +219,22 @@ class HuggingFaceArtifactStore:
         self._verify_private_revision(repo,revision,token=token)
         path=Path(self.downloader(repo_id=repo,filename=reference['path_in_repo'],repo_type='model',
             revision=revision,token=token)).resolve(strict=True)
+        if time.monotonic() >= deadline:
+            raise TimeoutError('checkpoint_read_deadline_exceeded')
         with path.open('rb') as stream:
             info=os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_size!=size:
                 raise RuntimeError('checkpoint_reconciliation_mismatch')
             checksum=hashlib.sha256()
             for chunk in iter(lambda:stream.read(1024*1024),b''):
+                if time.monotonic() >= deadline:
+                    raise TimeoutError('checkpoint_read_deadline_exceeded')
                 checksum.update(chunk)
             if checksum.hexdigest()!=digest:
                 raise RuntimeError('checkpoint_reconciliation_mismatch')
             self._verify_private_revision(repo,revision,token=token)
+            if time.monotonic() >= deadline:
+                raise TimeoutError('checkpoint_read_deadline_exceeded')
             stream.seek(0)
             yield stream
 

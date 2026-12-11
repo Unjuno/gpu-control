@@ -239,15 +239,18 @@ def test_provider_adapter_imports_with_no_local_credentials(tmp_path: Path) -> N
                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=True)
 
 
-def test_adapter_loads_dedicated_artifact_read_token_without_write_token(monkeypatch) -> None:
+def test_adapter_loads_dedicated_artifact_read_token_separately(monkeypatch) -> None:
     import provider_adapter
     monkeypatch.setenv('HF_ARTIFACT_READ_TOKEN','test-read-only')
-    for name in ('HF_ARTIFACT_WRITE_TOKEN','HF_SPACE_READ_TOKEN','KAGGLE_API_TOKEN'):
+    for name in ('HF_SPACE_READ_TOKEN','KAGGLE_API_TOKEN'):
         monkeypatch.delenv(name,raising=False)
+    monkeypatch.setenv('HF_ARTIFACT_WRITE_TOKEN','test-write-only')
     service=provider_adapter._service()
     assert service.artifact_store.settings.hf_artifact_read_token=='test-read-only'
-    assert service.artifact_store.settings.hf_artifact_write_token==''
+    assert service.artifact_store.settings.hf_artifact_write_token=='test-write-only'
     assert 'test-read-only' not in repr(service.artifact_store.settings)
+    monkeypatch.delenv('HF_ARTIFACT_WRITE_TOKEN')
+    assert provider_adapter._service().artifact_store is None
 
 
 def test_modal_import_cycle_check_reports_the_dependency_path() -> None:

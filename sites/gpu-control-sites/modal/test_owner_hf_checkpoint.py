@@ -168,6 +168,13 @@ def test_private_hub_export_is_bound_to_kaggle_owner_and_evaluation(tmp_path):
         assemble_owner_hf_inputs_from_kaggle_export(**{**args,'owner':'other'})
     with pytest.raises(ValueError,match='invalid_hf_work_limits'):
         assemble_owner_hf_inputs_from_kaggle_export(**{**args,'deadline':time.monotonic()-1})
+    def slow_download(**kwargs):
+        time.sleep(.03)
+        return str(path)
+    slow=HuggingFaceArtifactStore(ProviderSettings(hf_artifact_read_token='read',
+        hf_artifact_repositories=('example/private',)),api=api,downloader=slow_download)
+    with pytest.raises(TimeoutError,match='checkpoint_read_deadline_exceeded'):
+        assemble_owner_hf_inputs_from_kaggle_export(**{**args,'artifact_store':slow,'deadline':time.monotonic()+.01})
     store.api.repo_info=lambda **kw: SimpleNamespace(private=False,sha=revision)
     with pytest.raises(RuntimeError,match='revision is not exact and private'):
         assemble_owner_hf_inputs_from_kaggle_export(**args)
