@@ -132,7 +132,7 @@ def test_created_directory_with_unreadable_identity_is_reported_unknown(tmp_path
     target = source / plan['run_id']
     original = Path.lstat
     def fail_identity(path, *args, **kwargs):
-        if path == target:
+        if path == target and path.exists():
             raise OSError('simulated identity failure')
         return original(path, *args, **kwargs)
     monkeypatch.setattr(Path, 'lstat', fail_identity)

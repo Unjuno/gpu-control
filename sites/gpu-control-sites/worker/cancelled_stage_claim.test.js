@@ -17,6 +17,8 @@ function fixture({failAt=-1}={}) {
     INSERT INTO modal_compute_budget_policy VALUES('workspace',1000000,30000000);
     CREATE TABLE modal_gpu_admission_policy(scope TEXT,admission_enabled INTEGER);
     INSERT INTO modal_gpu_admission_policy VALUES('workspace',1);
+    CREATE TABLE provider_free_policies(provider TEXT,max_cost_microusd INTEGER,paid_fallback_allowed INTEGER);
+    INSERT INTO provider_free_policies VALUES('kaggle',0,0);
     CREATE TABLE modal_compute_budget_reservations(run_id TEXT PRIMARY KEY,source TEXT,plan_fingerprint TEXT,
       period_key TEXT,reserved_microusd INTEGER,created_at INTEGER);`);
   const db={prepare(sql){return {bind(...values){return {sql,values};}};},async batch(statements){
@@ -51,6 +53,10 @@ test("cancelled CPU-stage evidence permits one active new plan while preserving 
   assert.equal(raw.prepare("SELECT cleanup_confirmed_at FROM training_plans WHERE id=?").get(old).cleanup_confirmed_at,null);
   assert.equal(raw.prepare("SELECT count(*) n FROM training_cancelled_stage_admissions").get().n,1);
   assert.equal(raw.prepare("SELECT count(*) n FROM modal_compute_budget_reservations").get().n,2);
+  assert.equal(await claimTrainingDispatch(db,owner,one,one[0].repeat(64),now+1,30000000,
+    auth[one],30000000,{source:"owner_selected_training",requestedMicrousd:500000,legacyFenceReady:true}),null);
+  assert.equal(raw.prepare("SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?").get(one).reserved_microusd,
+    500000,"retrying an existing Modal run must preserve its reservation");
   raw.prepare("UPDATE training_plans SET cleanup_confirmed_at=? WHERE id=?").run(now+1,one);
   assert.ok(await attempt(db,two,auth[two]));
   assert.equal(raw.prepare("SELECT count(*) n FROM modal_compute_budget_reservations").get().n,3);
@@ -71,4 +77,54 @@ test("a failed D1 transaction rolls back the new claim and budget reservation",a
   assert.equal(raw.prepare("SELECT count(*) n FROM training_cancelled_stage_admissions").get().n,1);
   assert.equal(raw.prepare("SELECT dispatch_claimed_at FROM training_plans WHERE id=?").get(one).dispatch_claimed_at,null);
   assert.equal(raw.prepare("SELECT count(*) n FROM modal_compute_budget_reservations").get().n,1);raw.close();
+});
+
+test("Kaggle CPU staging reserves the shared Modal budget without enabling Modal GPU", async () => {
+  const {raw,db}=fixture(), auth=setup(raw), run="b".repeat(32);
+  raw.prepare("DELETE FROM training_plans WHERE id=?").run(old);
+  raw.prepare("DELETE FROM modal_compute_budget_reservations WHERE run_id=?").run(old);
+  raw.prepare("UPDATE modal_gpu_admission_policy SET admission_enabled=0").run();
+  const plan={execution_kind:"owner_selected_python",provider:"kaggle",max_cost_microusd:500000,
+    staging_max_cost_microusd:500000,provider_max_cost_microusd:0,paid_fallback_allowed:false};
+  const update=raw.prepare("UPDATE training_plans SET plan_json=? WHERE id=?");
+  update.run(JSON.stringify(plan),run);
+  const reserve=(overrides={})=>claimTrainingDispatch(db,owner,run,run[0].repeat(64),now,30000000,
+    auth[run],30000000,{kind:"owner_kaggle_stage",source:"owner_selected_training",requestedMicrousd:500000,...overrides});
+  for(const change of [{provider:"modal"},{provider_max_cost_microusd:1},{provider_max_cost_microusd:false},
+    {paid_fallback_allowed:true},{paid_fallback_allowed:0},{staging_max_cost_microusd:499999}]) {
+    update.run(JSON.stringify({...plan,...change}),run);
+    assert.equal(await reserve(),null);
+    assert.equal(raw.prepare("SELECT count(*) n FROM modal_compute_budget_reservations").get().n,0);
+  }
+  update.run(JSON.stringify(plan),run);
+  raw.prepare("UPDATE provider_free_policies SET paid_fallback_allowed=1 WHERE provider='kaggle'").run();
+  assert.equal(await reserve(),null,"free provider policy must remain enabled without paid fallback");
+  raw.prepare("UPDATE provider_free_policies SET paid_fallback_allowed=0 WHERE provider='kaggle'").run();
+  assert.equal(await reserve({requestedMicrousd:1}),null, "the reservation must equal the approved staging ceiling");
+  assert.ok(await reserve());
+  assert.equal(raw.prepare("SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?").get(run).reserved_microusd,500000);
+  assert.equal(raw.prepare("SELECT admission_enabled FROM modal_gpu_admission_policy").get().admission_enabled,0);
+  assert.equal(await reserve(),null,"a repeated claim cannot create a second stage");
+  assert.equal(await claimTrainingDispatch(db,owner,run,run[0].repeat(64),now+1,30000000,
+    auth[run],30000000,{kind:"owner_kaggle_stage",source:"owner_selected_training",requestedMicrousd:500000}),null);
+  assert.equal(raw.prepare("SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?").get(run).reserved_microusd,
+    500000, "a retry in a later second must not release an existing reservation");
+  const otherAuth={...auth[run],authorized_by:'other'};
+  assert.equal(await claimTrainingDispatch(db,'other',run,run[0].repeat(64),now+2,30000000,
+    otherAuth,30000000,{kind:'owner_kaggle_stage',source:'owner_selected_training',requestedMicrousd:500000}),null);
+  assert.equal(raw.prepare("SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?").get(run).reserved_microusd,
+    500000, "another owner must not release the run reservation");
+  raw.close();
+});
+
+test("Kaggle stage cannot use the legacy Modal cancelled-stage exception", async () => {
+  const {raw,db}=fixture(), auth=setup(raw), run="b".repeat(32);
+  const plan={execution_kind:'owner_selected_python',provider:'kaggle',max_cost_microusd:500000,
+    staging_max_cost_microusd:500000,provider_max_cost_microusd:0,paid_fallback_allowed:false};
+  raw.prepare('UPDATE training_plans SET plan_json=? WHERE id=?').run(JSON.stringify(plan),run);
+  assert.equal(await claimTrainingDispatch(db,owner,run,run[0].repeat(64),now,30000000,auth[run],30000000,
+    {kind:'owner_kaggle_stage',source:'owner_selected_training',requestedMicrousd:500000,legacyFenceReady:true}),null);
+  assert.equal(raw.prepare('SELECT dispatch_claimed_at FROM training_plans WHERE id=?').get(run).dispatch_claimed_at,null);
+  assert.equal(raw.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,1);
+  raw.close();
 });
