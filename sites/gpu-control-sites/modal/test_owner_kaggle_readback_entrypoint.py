@@ -24,7 +24,11 @@ def test_read_only_token_rejects_write_scope_and_wrong_identity():
         config_values={'auth_method': 'ACCESS_TOKEN', 'username': 'example', 'token': 'secret'},
         build_kaggle_client=Context)
     assert _read_only_personal_scopes(api, 'example') is True
-    for scope in ('datasets.get:* kernels.get:* kernels.execute:*', 'resources.admin:*', 'datasets.get:*'):
+    # A live provider check showed that a short-lived resources.admin:<id>
+    # token could still read a different private dataset. Never infer a safe
+    # per-resource boundary from that scope's spelling alone.
+    for scope in ('datasets.get:* kernels.get:* kernels.execute:*', 'resources.admin:*',
+                  'resources.admin:12345', 'datasets.get:*'):
         response.scope = scope
         assert _read_only_personal_scopes(api, 'example') is False
     response.scope = 'datasets.get:* kernels.get:*'
@@ -264,6 +268,7 @@ def test_quota_requires_active_unexpired_explicit_personal_scopes(capsys):
     assert call() is True and seen == ['private-test-token']
     for field, invalid in [('scope', ''), ('scope', 'dataset_versions.create:123'),
                            ('scope', ' '.join(required) + ' resources.admin:*'),
+                           ('scope', 'resources.admin:12345'),
                            ('scope', ' '.join(required) + ' malformed'), ('active', False),
                            ('username', 'organization'), ('exp', 1)]:
         old = getattr(response, field)
@@ -291,7 +296,8 @@ def test_kernel_token_preflight_only_accepts_exact_active_personal_scope(capsys)
         return json.loads(output)['personal_kernel_scopes_verified']
     assert call() is True
     for field, value in [('username','other'),('active',False),('exp',1),
-                         ('scope',response.scope+' dataset_versions.create:*')]:
+                         ('scope',response.scope+' dataset_versions.create:*'),
+                         ('scope','resources.admin:12345')]:
         old=getattr(response,field);setattr(response,field,value)
         assert call() is False
         setattr(response,field,old)
