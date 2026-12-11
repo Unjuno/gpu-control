@@ -2111,6 +2111,22 @@ test('large-input run recovers one verifier and advances the same dataset before
     assert.equal(conflict.machine_state.phase,'dataset_version_conflict');
     assert.equal(conflict.machine_state.verified_dataset_version,2);
     assert.equal(conflict.machine_state.cleanup_state,'unknown');
+    assert.equal(conflict.machine_state.state,'uncertain');
+    assert.equal(JSON.parse(f.sqlite.prepare('SELECT provider_observation_json FROM training_plans WHERE id=?')
+      .get(f.runId).provider_observation_json).state,'uncertain');
+    const restored=await trainingPlanState(env,f.owner,f.runId,false,()=>true);
+    assert.equal(restored.machine_state.state,'uncertain');
+    assert.equal(restored.machine_state.cleanup_state,'unknown');
+    f.sqlite.prepare('UPDATE training_plans SET provider_observation_json=? WHERE id=?')
+      .run(JSON.stringify({state:'running',observed_at:now}),f.runId);
+    assert.equal(await persistTrainingProviderObservation(f.db,f.owner,f.runId,fingerprint,
+      {state:'uncertain',observed_at:now+1},{requireNoKaggleKernelOnly:true,requireNotRunning:true}),false);
+    const runningConflict=await status();
+    assert.equal(runningConflict.machine_state.state,'running');
+    assert.equal(JSON.parse(f.sqlite.prepare('SELECT provider_observation_json FROM training_plans WHERE id=?')
+      .get(f.runId).provider_observation_json).state,'running');
+    f.sqlite.prepare('UPDATE training_plans SET provider_observation_json=? WHERE id=?')
+      .run(JSON.stringify({state:'uncertain',observed_at:now}),f.runId);
     assert.equal(kernelSends,0);
     f.sqlite.prepare("UPDATE owner_provider_operation_claims SET provider_version=1 WHERE plan_id=? AND operation='kaggle_dataset_create'").run(f.runId);
     f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();

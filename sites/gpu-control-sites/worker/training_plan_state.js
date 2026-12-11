@@ -142,7 +142,7 @@ function readProviderObservation(value) {
 }
 
 export async function persistTrainingProviderObservation(db, owner, runId, fingerprint, observation,
-  { requireNoKaggleKernelClaim = false, requireNoKaggleKernelOnly = false, allowReplacePartial = false } = {}) {
+  { requireNoKaggleKernelClaim = false, requireNoKaggleKernelOnly = false, requireNotRunning = false, allowReplacePartial = false } = {}) {
   if (!observation || !["staging", "running", "cleanup_pending", "cancel_requested", "cancelled",
     "succeeded", "completed_gpu_unverified", "failed", "uncertain"].includes(observation.state) ||
       !Number.isInteger(observation.observed_at)) return false;
@@ -168,6 +168,9 @@ export async function persistTrainingProviderObservation(db, owner, runId, finge
         AND json_valid(provider_observation_json) AND json_extract(provider_observation_json, '$.state')='cleanup_pending'` : allowReplacePartial ? '' : `AND CASE WHEN json_valid(provider_observation_json)
           THEN COALESCE(json_extract(provider_observation_json, '$.partial_result_reason'), '') != 'CHECKPOINT_EXCEEDS_READ_LIMIT'
           ELSE 1 END`}
+      ${requireNotRunning ? `AND provider_result_json IS NULL AND cleanup_confirmed_at IS NULL
+        AND CASE WHEN json_valid(provider_observation_json)
+          THEN COALESCE(json_extract(provider_observation_json, '$.state'), '') <> 'running' ELSE 1 END` : ""}
       ${requireNoKaggleKernelClaim ? `AND NOT EXISTS (SELECT 1 FROM owner_provider_operation_claims c
         WHERE c.plan_id=training_plans.id AND c.owner_id=training_plans.owner_id
           AND c.fingerprint=training_plans.fingerprint AND c.operation IN ('kaggle_dataset_create','kaggle_kernel_push'))` : ""}

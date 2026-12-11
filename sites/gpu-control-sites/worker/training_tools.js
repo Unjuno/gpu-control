@@ -369,9 +369,19 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
               // The one-shot sender accepts only the new private Dataset's v1.
               // Preserve the resource and reservation; neither cleanup nor a
               // safe replacement is established by this observation.
+              // Persist the ambiguous state for list/reconnect, but do not
+              // overwrite evidence that a run was already observed running.
+              const preserveRunning = local.machine_state.state === 'running';
+              if (!preserveRunning && !await persistTrainingProviderObservation(env.DB, owner,
+                  args.run_id, local.machine_state.plan_fingerprint,
+                  {state:'uncertain', observed_at:now}, {requireNoKaggleKernelOnly:true,requireNotRunning:true})) {
+                return { ...local, human_summary:'Datasetの状態を保存できず、資源の状態は未確定です。',
+                  machine_state:{...local.machine_state,cleanup_state:'unknown'},
+                  next_allowed_actions:['training_status'],blocking_reason:'SUBMISSION_OUTCOME_UNCONFIRMED' };
+              }
               return { ...local, status:'blocked',
                 human_summary:'Datasetの版が想定した1と一致しないため、この経路からGPU実験を投入しません。既存資源とcleanupの状態を確認する必要があります。',
-                machine_state:{...local.machine_state,phase:'dataset_version_conflict',
+                machine_state:{...local.machine_state,state:preserveRunning ? 'running' : 'uncertain',phase:'dataset_version_conflict',
                   verified_dataset_version:verifiedDatasetVersion,cleanup_state:'unknown'},
                 next_allowed_actions:[],blocking_reason:'KAGGLE_DATASET_VERSION_CONFLICT' };
             }
