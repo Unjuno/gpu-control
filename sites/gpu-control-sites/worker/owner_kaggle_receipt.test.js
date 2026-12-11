@@ -665,7 +665,7 @@ test('terminal status retrieves and saves the same Kaggle output without claimin
     assert.equal(status.machine_state.gpu_used,null);
     assert.equal(status.machine_state.cleanup_state,'unknown');
     assert.equal(status.machine_state.metrics.values.loss,0.5);
-    assert.deepEqual(status.next_allowed_actions,['training_status']);
+    assert.deepEqual(status.next_allowed_actions,['training_checkpoint','training_artifact','training_status']);
     const row=f.sqlite.prepare('SELECT provider_result_json,cleanup_confirmed_at FROM training_plans').get();
     assert.equal(JSON.parse(row.provider_result_json).state,'completed_gpu_unverified');
     assert.equal(row.cleanup_confirmed_at,null);
@@ -860,6 +860,39 @@ test('saved unverified GPU output remains unavailable for artifact reads until c
   } finally { f.sqlite.close(); }
 });
 
+test('owner can read terminal Kaggle checkpoint with cleanup unknown when readback is enabled', async () => {
+  const f = await setup();
+  try {
+    const result = { ...f.result, state: 'completed_gpu_unverified', gpu_used: null, exit_code: 0 };
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=?,cleanup_confirmed_at=NULL')
+      .run(JSON.stringify(result));
+    const env = { DB: f.db, OWNER_KAGGLE_OUTPUT_READ_ENABLED: 'true' };
+    let calls = 0;
+    const services = { env, owner:f.owner, isConfigured:()=>true, delegate:async (_env, _owner, name, args) => {
+      calls++;
+      assert.equal(name, 'training_checkpoint');
+      assert.deepEqual(args.kaggle_receipt.descriptor, f.checkpoint);
+      return { state:'succeeded', kernel_id:`example/gc-run-${f.runId}`, version:1,
+        runner_sha256:'2'.repeat(64), private:true, binding_verified:true,
+        chunk:{ offset:0, next_offset:3, eof:true, data:'YWJj', size_bytes:3,
+          sha256:f.checkpoint.sha256, integrity:'unverified_until_full_file_sha256_matches' } };
+    }};
+    const chunk = await handleTrainingTool('training_checkpoint', {run_id:f.runId,offset:0,max_bytes:3}, services);
+    assert.equal(chunk.machine_state.data, 'YWJj');
+    assert.equal(chunk.machine_state.cleanup_state, 'unknown');
+    assert.equal(f.sqlite.prepare('SELECT cleanup_confirmed_at FROM training_plans').get().cleanup_confirmed_at, null);
+    await assert.rejects(handleTrainingTool('training_checkpoint', {run_id:f.runId,offset:0,max_bytes:3}, services),
+      /PROVIDER_STATUS_RATE_LIMITED/);
+    assert.equal(calls, 1);
+    await assert.rejects(handleTrainingTool('training_checkpoint', {run_id:f.runId,offset:0,max_bytes:3},
+      {...services,owner:'other'}), /RUN_NOT_FOUND/);
+    await assert.rejects(handleTrainingTool('training_checkpoint', {run_id:f.runId,offset:0,max_bytes:3},
+      {...services,env:{DB:f.db}}), /RESULT_NOT_READY/);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=?').run(JSON.stringify({...result,state:'failed'}));
+    await assert.rejects(loadOwnerKaggleChunkContext(f.db,f.owner,f.runId,'checkpoint',200,true), /RESULT_NOT_READY/);
+  } finally { f.sqlite.close(); }
+});
+
 test('an unavailable adapter cannot erase an already saved unverified terminal result', async () => {
   const f = await setup();
   try {
@@ -915,6 +948,7 @@ test('delegates only the owner-bound saved receipt and validates the returned ra
     assert.equal(chunk.data, 'YWJj');
     await assert.rejects(readOwnerKaggleChunk(f.db, 'other', f.runId, 'checkpoint', 0, 3, 200, delegate), /RUN_NOT_FOUND/);
     assert.equal(called, 1);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
     await assert.rejects(readOwnerKaggleChunk(f.db, f.owner, f.runId, 'checkpoint', 0, 3, 200,
       async (...args) => ({ ...await delegate(...args), runner_sha256: '0'.repeat(64) })), /PROVIDER_RESULT_INVALID/);
   } finally { f.sqlite.close(); }
@@ -940,6 +974,7 @@ test('rejects provider data that does not match the saved chunk receipt', async 
         sha256: f.checkpoint.sha256, integrity: 'unverified_until_full_file_sha256_matches' } };
     for (const change of [{ data: 'YWJjAA==' }, { data: 'YWJj=' }, { offset: 1 },
       { sha256: '0'.repeat(64) }, { integrity: 'verified' }, { eof: false }]) {
+      f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
       await assert.rejects(readOwnerKaggleChunk(f.db, f.owner, f.runId, 'checkpoint', 0, 3, 200,
         async () => ({ ...base, chunk: { ...base.chunk, ...change } })), /PROVIDER_RESULT_INVALID/);
     }

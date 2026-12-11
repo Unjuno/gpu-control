@@ -29,10 +29,14 @@ async function readKaggleTrainingChunk(name, args, local, approvedPlan, { env, o
   const chunk = await readOwnerKaggleChunk(env.DB, owner, args.run_id, selection,
     args.offset, args.max_bytes, Math.floor(Date.now() / 1000), async (receipt, range) =>
       delegate(env, owner, name, { run_id: args.run_id, plan_fingerprint: local.machine_state.plan_fingerprint,
-        approved_plan: approvedPlan, kaggle_receipt: receipt, ...range }));
+        approved_plan: approvedPlan, kaggle_receipt: receipt, ...range }),
+    env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true');
   return { schema_version: 2, status: 'ok',
-    human_summary: '成果物の一部です。全chunkを結合し、サイズとSHA-256を照合してください。',
-    machine_state: { run_id: args.run_id, ...chunk,
+    human_summary: '成果物の一部です。全chunkを結合し、サイズとSHA-256を照合してください。' +
+      (local.machine_state.cleanup_state === 'unknown'
+        ? ' 資源解放は未確認です。この段階の読取は状態確認と合わせて全体で24時間60回まで、5秒間隔です。'
+        : ''),
+    machine_state: { run_id: args.run_id, ...chunk, cleanup_state: local.machine_state.cleanup_state,
       ...(name === 'training_checkpoint' ? { checkpoint_completeness: 'unknown' } : {}) },
     next_allowed_actions: chunk.eof ? [] : [name], blocking_reason: null };
 }
@@ -425,7 +429,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           remote.legacy_cleanup_evidence, observedAt);
     }
     if (state === "completed_gpu_unverified" && !cleanupConfirmed) {
-      nextActions.splice(0, nextActions.length, "training_status");
+      if (approvedPlan.provider === 'kaggle' && env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true')
+        nextActions.push('training_status');
+      else nextActions.splice(0, nextActions.length, "training_status");
     } else if (["succeeded", "failed", "cancelled"].includes(state) && !cleanupConfirmed) nextActions.push("training_status");
     const persistedResult = ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(state) ? { ...remote,
       execution_kind: local.machine_state.execution_kind || "map_training",

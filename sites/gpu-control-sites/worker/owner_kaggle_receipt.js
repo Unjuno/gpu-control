@@ -167,7 +167,7 @@ export async function readOwnerKaggleOutput(db, owner, runId, now, delegate) {
     ...(value.failure_code ? { failure_code:value.failure_code } : {}), cleanup:'unknown' };
 }
 
-export async function loadOwnerKaggleChunkContext(db, owner, runId, selection, now) {
+export async function loadOwnerKaggleChunkContext(db, owner, runId, selection, now, allowUnconfirmedCleanup = false) {
   if (typeof owner !== 'string' || owner.length < 1 || owner.length > 256 ||
       typeof runId !== 'string' || !HEX32.test(runId) ||
       typeof selection !== 'string' || selection !== 'checkpoint' && !HEX64.test(selection) ||
@@ -176,8 +176,9 @@ export async function loadOwnerKaggleChunkContext(db, owner, runId, selection, n
       dispatch_rejection, cleanup_confirmed_at FROM training_plans WHERE owner_id=? AND id=?`)
     .bind(owner, runId).first();
   if (!row) throw new Error('RUN_NOT_FOUND');
+  const cleanupConfirmed = Number.isSafeInteger(row.cleanup_confirmed_at) && row.cleanup_confirmed_at >= 1;
   if (row.dispatch_claimed_at == null || row.dispatch_rejection != null ||
-      !Number.isSafeInteger(row.cleanup_confirmed_at) || row.cleanup_confirmed_at < 1 ||
+      (!cleanupConfirmed && !(allowUnconfirmedCleanup === true && row.cleanup_confirmed_at === null)) ||
       typeof row.provider_result_json !== 'string' || row.provider_result_json.length > 65536) {
     throw new Error('RESULT_NOT_READY');
   }
@@ -207,6 +208,8 @@ export async function loadOwnerKaggleChunkContext(db, owner, runId, selection, n
   const successful = result?.state === 'succeeded' && result.gpu_used === true ||
     result?.state === 'completed_gpu_unverified' && result.gpu_used === null && result.exit_code === 0;
   const recoverable = result?.state === 'failed' && RECOVERABLE_CHECKPOINT_FAILURES.has(result.failure_code);
+  if (!cleanupConfirmed && !(result?.state === 'completed_gpu_unverified' && result.gpu_used === null && result.exit_code === 0))
+    throw new Error('RESULT_NOT_READY');
   if ((!successful && !recoverable) || !savedCheckpoint) throw new Error('RESULT_NOT_READY');
   let selected = savedCheckpoint;
   if (selection !== 'checkpoint') {
@@ -236,14 +239,21 @@ export async function loadOwnerKaggleChunkContext(db, owner, runId, selection, n
 }
 
 /** Read one range using only the saved owner-bound receipt and a trusted delegate. */
-export async function readOwnerKaggleChunk(db, owner, runId, selection, offset, maxBytes, now, delegate) {
+export async function readOwnerKaggleChunk(db, owner, runId, selection, offset, maxBytes, now, delegate, allowUnconfirmedCleanup = false) {
   if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(maxBytes) ||
       maxBytes < 1 || maxBytes > MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES || typeof delegate !== 'function')
     throw new Error('INVALID_ARGUMENTS');
-  const context = await loadOwnerKaggleChunkContext(db, owner, runId, selection, now);
+  const context = await loadOwnerKaggleChunkContext(db, owner, runId, selection, now, allowUnconfirmedCleanup);
   const descriptor = context.descriptor;
   if (offset >= descriptor.size_bytes) throw new Error('INVALID_ARGUMENTS');
   const end = Math.min(offset + maxBytes, descriptor.size_bytes);
+  // The unreleased early-read lane has a conservative shared call limit; it
+  // is not a dollar ceiling. Do not throttle the existing post-cleanup lane.
+  if (allowUnconfirmedCleanup === true) {
+    const row = await db.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE owner_id=? AND id=?')
+      .bind(owner, runId).first();
+    if (row?.cleanup_confirmed_at === null) await reserveOwnerKaggleStatus(db, now);
+  }
   let response;
   try { response = await delegate(context, { offset, max_bytes: maxBytes }); }
   catch { throw new Error('PROVIDER_READBACK_UNAVAILABLE'); }

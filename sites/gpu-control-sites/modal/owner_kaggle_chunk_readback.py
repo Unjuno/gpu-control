@@ -1,8 +1,9 @@
 """Read bounded byte ranges from a previously verified private Kaggle output.
 
 The trusted caller must authenticate the owner, bind the exact plan, verify
-the kernel/runner and obtain the descriptor from an immutable approved result
-after provider cleanup. A chunk is untrusted until the full assembled file's
+the kernel/runner and obtain the descriptor from an immutable approved result.
+Provider cleanup can remain unconfirmed; the caller must report that separately.
+A chunk is untrusted until the full assembled file's
 size and SHA-256 match that saved descriptor. No URL comes from the MCP client.
 """
 import base64

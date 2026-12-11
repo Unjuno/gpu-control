@@ -61,7 +61,9 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     : !admission ? (ownerSelected ? "OWNER_TRAINING_ADMISSION_DISABLED" : "MAP_TRAINING_ADMISSION_DISABLED")
     : !providerConfigured ? "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED" : null;
   const nextAllowedActions = providerResult?.state === "completed_gpu_unverified" && row.cleanup_confirmed_at === null
-    ? ["training_status"]
+    ? kaggleDraft && env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true'
+      ? ["training_status", "training_checkpoint", ...(Array.isArray(providerResult.artifacts) && providerResult.artifacts.length ? ["training_artifact"] : [])]
+      : ["training_status"]
     : providerResult
     ? [...(["succeeded", "completed_gpu_unverified"].includes(providerResult.state) ? ["training_checkpoint",
       ...(Array.isArray(providerResult.artifacts) && providerResult.artifacts.length ? ["training_artifact"] : [])]
