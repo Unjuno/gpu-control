@@ -178,3 +178,27 @@ def test_mounted_wheelhouse_rejects_symlink_and_overflow(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match='wheelhouse_too_large'):
         copy_mounted_wheelhouse(dataset, '0' * 64, tmp_path / 'bad-size')
     assert not (tmp_path / 'bad-size').exists()
+
+
+def test_wrong_mounted_wheel_never_installs_or_executes_user_code(tmp_path, monkeypatch):
+    dataset = tmp_path / 'dataset'
+    dataset.mkdir()
+    (dataset / 'source.zip').write_bytes(b'source')
+    (dataset / 'example-1-py3-none-any.whl').write_bytes(b'tampered-wheel')
+    manifest = {'schema_version': 1, 'task': 'evaluate', 'entrypoint': 'train.py',
+        'python_version': f'{sys.version_info.major}.{sys.version_info.minor}',
+        'dependencies_lock': 'requirements.lock', 'outputs': ['metrics.json', 'checkpoint/checkpoint.pt']}
+    manifest_bytes = json.dumps(manifest).encode()
+    lock = ('example==1.0 --hash=sha256:' + 'c' * 64 + '\n').encode()
+    def extract(_archive, _digest, destination, **_kwargs):
+        destination.mkdir()
+        (destination / '.gpu-control').mkdir()
+        (destination / '.gpu-control/experiment.json').write_bytes(manifest_bytes)
+        (destination / 'requirements.lock').write_bytes(lock)
+    monkeypatch.setattr('owner_kaggle_input.extract_owner_source_bundle', extract)
+    monkeypatch.setattr('owner_kaggle_input.install_locked_dependencies', lambda *a, **k: pytest.fail('must not install'))
+    monkeypatch.setattr('owner_kaggle_input.run_owner_source', lambda *a, **k: pytest.fail('must not execute'))
+    with pytest.raises(ValueError, match='wheelhouse_digest_mismatch'):
+        run_mounted_owner_source(dataset, hashlib.sha256(b'source').hexdigest(), 'train.py',
+            manifest_sha256=hashlib.sha256(manifest_bytes).hexdigest(), lock_sha256=hashlib.sha256(lock).hexdigest(),
+            wheelhouse_sha256='0' * 64, work_root=tmp_path, checkpoint_dir=tmp_path, runtime_seconds=60)

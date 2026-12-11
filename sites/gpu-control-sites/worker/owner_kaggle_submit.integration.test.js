@@ -60,7 +60,7 @@ async function fixture({ task = 'train' } = {}) {
     gpu_count:1,runtime_seconds:300,provider_max_cost_microusd:0,paid_fallback_allowed:false,
     max_cost_microusd:100000,staging_max_cost_microusd:100000,staging_runtime_seconds:600,staging_cpu_cores:1,
     staging_memory_mib:1024,staging_hourly_microusd:360000,estimated_staging_cost_microusd:Math.ceil(360000*600/3240),
-    dataset_upload_runtime_seconds:60,estimated_total_sandbox_cost_microusd:Math.ceil(360000*660/3240),
+    dataset_upload_runtime_seconds:60,kernel_push_runtime_seconds:60,estimated_total_sandbox_cost_microusd:Math.ceil(360000*720/3240),
     monthly_budget_microusd:30000000,quote_expires_at:expires};
   const text=JSON.stringify(plan), fingerprint=await sha256Hex(JSON.stringify([owner,text]));
   sql.prepare('INSERT INTO training_registrations VALUES(?,?,?,?,?)').run(registration,owner,plan.repository,commit,plan.execution_kind);
@@ -339,7 +339,8 @@ test('Kaggle plan includes upload Sandbox estimate and rejects inadequate combin
     const input={provider:'kaggle',registration_id:f.plan.registration_id,idempotency_key:'total-budget'};
     const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
     assert.equal(prepared.approved_plan.dataset_upload_runtime_seconds,60);
-    assert.equal(prepared.approved_plan.estimated_total_sandbox_cost_microusd,Math.ceil(360000*660/3240));
+    assert.equal(prepared.approved_plan.kernel_push_runtime_seconds,60);
+    assert.equal(prepared.approved_plan.estimated_total_sandbox_cost_microusd,Math.ceil(360000*720/3240));
     assert.match(prepared.human_summary,/制御関数・通信・保存/);
     f.env.OWNER_TRAINING_MAX_COST_MICROUSD='70000';
     const insufficient=await prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'too-low'},async()=>null,()=>true);

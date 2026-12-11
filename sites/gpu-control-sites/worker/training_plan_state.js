@@ -91,6 +91,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         : row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
       ...(providerResult || providerObservation || {}),
       state,
+      ...(kaggleDraft ? { provider_dataset_version: 'unverified',
+        input_integrity: 'runner_checks_before_execution_not_independently_verified' } : {}),
       ...(state === "completed_gpu_unverified" ? { gpu_used: null, gpu_usage_evidence: "unverified" } : {}),
       authorization_state: state !== "prepared" ? "none" : !submitAdmissionReady ? "unavailable" : authorized ? "authorized" : "required",
       ...(!mcpSubmitAuthorization && submitAdmissionReady && providerConfigured && !authorized && state === "prepared"

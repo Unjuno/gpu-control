@@ -6,7 +6,7 @@ import { advanceOwnerProviderOperation, claimOwnerProviderOperation } from './ow
 
 const plan = {provider:'kaggle',execution_kind:'owner_selected_python',kaggle_owner:'example',
   provider_max_cost_microusd:0,paid_fallback_allowed:false,staging_max_cost_microusd:100,max_cost_microusd:100,staging_runtime_seconds:600,staging_cpu_cores:1,staging_memory_mib:1024,staging_hourly_microusd:100,
-  dataset_upload_runtime_seconds:60,estimated_total_sandbox_cost_microusd:21};
+  dataset_upload_runtime_seconds:60,kernel_push_runtime_seconds:60,estimated_total_sandbox_cost_microusd:23};
 function setup() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(`CREATE TABLE training_plans (id TEXT PRIMARY KEY, owner_id TEXT, fingerprint TEXT,
@@ -162,8 +162,8 @@ test('legacy plan or budget that excludes upload cannot create or send a claim',
   for (const patch of [
     { dataset_upload_runtime_seconds: undefined, estimated_total_sandbox_cost_microusd: undefined },
     { dataset_upload_runtime_seconds: 61 },
-    { estimated_total_sandbox_cost_microusd: 20 },
-    { staging_hourly_microusd: 1000, estimated_total_sandbox_cost_microusd: 204 },
+    { estimated_total_sandbox_cost_microusd: 22 },
+    { staging_hourly_microusd: 1000, estimated_total_sandbox_cost_microusd: 223 },
   ]) {
     const { sqlite, db, identity } = setup();
     try {

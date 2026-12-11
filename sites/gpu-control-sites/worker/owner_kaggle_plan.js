@@ -1,4 +1,4 @@
-import { OWNER_TRAINING_MAX_COST_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_KAGGLE_UPLOAD_SECONDS, ownerKaggleSandboxEstimates } from './training_policy.js';
+import { OWNER_TRAINING_MAX_COST_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_KAGGLE_UPLOAD_SECONDS, OWNER_KAGGLE_KERNEL_PUSH_SECONDS, ownerKaggleSandboxEstimates } from './training_policy.js';
 import { ownerTrainingExecutionConfig } from './training_runtime_profile.js';
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from './provider_budget_policy.js';
 
@@ -51,7 +51,7 @@ export async function buildOwnerKagglePlan(env, preview, now) {
     runtime_seconds: c.runtime_seconds, provider_max_cost_microusd: 0, paid_fallback_allowed: false,
     max_cost_microusd: cost, staging_max_cost_microusd: cost, staging_runtime_seconds: 600,
     staging_cpu_cores: 1, staging_memory_mib: 1024, staging_hourly_microusd: config.staging_hourly_microusd,
-    estimated_staging_cost_microusd: estimate, dataset_upload_runtime_seconds: OWNER_KAGGLE_UPLOAD_SECONDS,
+    estimated_staging_cost_microusd: estimate, dataset_upload_runtime_seconds: OWNER_KAGGLE_UPLOAD_SECONDS, kernel_push_runtime_seconds: OWNER_KAGGLE_KERNEL_PUSH_SECONDS,
     estimated_total_sandbox_cost_microusd: estimates.total, monthly_budget_microusd: config.monthly_microusd,
     quote_expires_at: config.quote_expires_at };
 }

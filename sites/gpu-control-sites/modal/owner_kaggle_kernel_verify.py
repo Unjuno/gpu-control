@@ -2,7 +2,9 @@
 
 The caller must authenticate the provider account and supply trusted, bounded
 exact-version status and pull functions. This verifies submission identity,
-not GPU usage, success, isolation, provider cleanup, or artifact integrity.
+not a mounted dataset version, GPU usage, success, isolation, provider cleanup,
+or artifact integrity. A matching runner contains input hash checks but does not
+independently attest that those checks were executed.
 """
 import hashlib
 import json

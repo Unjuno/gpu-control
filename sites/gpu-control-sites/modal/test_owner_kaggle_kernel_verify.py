@@ -24,6 +24,8 @@ def test_private_exact_kernel_is_attested_only_after_two_status_checks(tmp_path)
     _root, args, calls = fixture(tmp_path)
     result = verify_private_kernel_contents(**args)
     assert result['binding_verified'] is True and result['private'] is True
+    # Version 1 is the kernel version, not an attested Dataset version.
+    assert result['version'] == 1 and 'dataset_version' not in result
     assert calls == ['example/gc-run-' + 'a' * 32 + '/1'] * 2
 
 

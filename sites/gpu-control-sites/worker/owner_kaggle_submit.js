@@ -1,7 +1,7 @@
 import { authorizeTrainingMcpSubmit, getTrainingAuthorization } from './training_authorization.js';
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from './provider_budget_policy.js';
 import { claimTrainingDispatch } from './training_dispatch_claim.js';
-import { OWNER_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_KAGGLE_UPLOAD_SECONDS, ownerKaggleSandboxEstimates } from './training_policy.js';
+import { OWNER_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_KAGGLE_UPLOAD_SECONDS, OWNER_KAGGLE_KERNEL_PUSH_SECONDS, ownerKaggleSandboxEstimates } from './training_policy.js';
 import { ownerTrainingExecutionConfig } from './training_runtime_profile.js';
 import { previewTrainingPlan } from './training_preview.js';
 import { canonicalJson } from './canonical_json.js';
@@ -37,6 +37,7 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
       plan.staging_hourly_microusd !== config.staging_hourly_microusd ||
       !Number.isSafeInteger(plan.estimated_staging_cost_microusd) || plan.estimated_staging_cost_microusd !== expectedEstimate ||
       plan.dataset_upload_runtime_seconds !== OWNER_KAGGLE_UPLOAD_SECONDS ||
+      plan.kernel_push_runtime_seconds !== OWNER_KAGGLE_KERNEL_PUSH_SECONDS ||
       !Number.isSafeInteger(plan.estimated_total_sandbox_cost_microusd) ||
       plan.estimated_total_sandbox_cost_microusd !== estimates?.total || estimates.total > budget || plan.quote_expires_at !== config.quote_expires_at ||
       !Number.isSafeInteger(plan.quote_expires_at) || plan.quote_expires_at <= now || plan.quote_expires_at > now + 30 * 86400 ||

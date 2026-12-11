@@ -31,7 +31,7 @@ async function setup(checkpointPath = 'checkpoint/checkpoint.pt') {
     manifest_sha256: '3'.repeat(64), lock_sha256: '4'.repeat(64), dependencies_lock: 'requirements.lock',
     command: ['python', 'train.py'], runtime_seconds: 300, provider_max_cost_microusd:0,
     paid_fallback_allowed:false, staging_max_cost_microusd:100, max_cost_microusd:100,
-    staging_runtime_seconds:600,staging_cpu_cores:1,staging_memory_mib:1024,staging_hourly_microusd:100,dataset_upload_runtime_seconds:60,estimated_total_sandbox_cost_microusd:21,
+    staging_runtime_seconds:600,staging_cpu_cores:1,staging_memory_mib:1024,staging_hourly_microusd:100,dataset_upload_runtime_seconds:60,kernel_push_runtime_seconds:60,estimated_total_sandbox_cost_microusd:23,
     manifest: { outputs: ['metrics.json', checkpointPath, 'artifacts/report.txt'] } };
   const planJson = JSON.stringify(plan), fingerprint = await sha256Hex(JSON.stringify([owner, planJson]));
   const checkpoint = { filename: 'checkpoint.pt', size_bytes: 3, sha256: 'd'.repeat(64) };
@@ -103,6 +103,8 @@ test('completed output remains readable after cleanup without claiming GPU use',
         delegate: async () => assert.fail('completed run must not be re-submitted or polled') });
     assert.equal(status.machine_state.state, 'completed_gpu_unverified');
     assert.equal(status.machine_state.gpu_used, null);
+    assert.equal(status.machine_state.provider_dataset_version, 'unverified');
+    assert.equal(status.machine_state.input_integrity, 'runner_checks_before_execution_not_independently_verified');
     assert.match(status.human_summary, /実GPUの使用は確認できていません/);
     assert.ok(status.next_allowed_actions.includes('training_checkpoint'));
     f.sqlite.prepare('UPDATE training_plans SET cleanup_confirmed_at=NULL').run();

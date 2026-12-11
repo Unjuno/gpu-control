@@ -90,7 +90,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
     human_summary: hfDraft
       ? "ZeroGPU評価計画を保存しました。無料quota、秘密情報の隔離、成果物とcleanupの経路は未確認のため送信できません。準備・制御処理の費用も未確認です。"
       : kaggleDraft
-      ? "Kaggle計画を保存しました。sourceと依存wheelは合計64 MiBまでです。実サイズはCPU準備時に確定し、超過時は投入前に停止します。CPU準備と60秒の送信用Sandboxを同じ予算枠で見積もります。制御関数・通信・保存等の料金は別です。quota・権限・実行経路が未確認のため、まだ送信できません。"
+      ? "Kaggle計画を保存しました。sourceと依存wheelは合計64 MiBまでです。実サイズはCPU準備時に確定し、超過時は投入前に停止します。CPU準備とDataset送信・kernel投入それぞれ最大60秒のSandboxを同じ予算枠で見積もります。制御関数・通信・保存等の料金は別です。quota・権限・実行経路が未確認のため、まだ送信できません。"
       : !admission
       ? "学習計画は保存しましたが、現在この条件の実行受付は停止中です。"
       : !gpuBudgetReady

@@ -300,6 +300,8 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         ? "処理は終了しましたが、実GPUの使用は確認できていません。"
         : "学習実行状態です。",
       machine_state: { ...local.machine_state, ...publicRemote, state, observed_at: observedAt,
+        ...(approvedPlan.provider === 'kaggle' && approvedPlan.execution_kind === 'owner_selected_python'
+          ? { provider_dataset_version: 'unverified', input_integrity: 'runner_checks_before_execution_not_independently_verified' } : {}),
         ...(state === "completed_gpu_unverified" ? { gpu_used: null, gpu_usage_evidence: "unverified" } : {}),
         ...(adapterOutcomeUnknown ? { provider_resource_created: "unknown", cleanup_state: "unknown" } : {}),
         ...(cleanupConfirmed ? { cleanup_state: "confirmed" } : {}) },

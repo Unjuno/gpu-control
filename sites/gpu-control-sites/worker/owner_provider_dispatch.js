@@ -50,6 +50,9 @@ function validObservation(identity, descriptor, response) {
       response.source_sha256 === descriptor.source_sha256 && response.wheelhouse_sha256 === descriptor.wheelhouse_sha256 &&
       Number.isSafeInteger(response.version) && response.version >= 1;
   }
+  // completed here means the kernel identity was recovered. Kaggle's pulled
+  // metadata supplies a dataset slug but does not prove its mounted version.
+  // The fixed runner checks source/lock/wheel hashes before running user code.
   return response.state === 'submitted' && response.kernel_id === descriptor.resource &&
     response.dataset_id === descriptor.dataset_id && response.runner_sha256 === descriptor.runner_sha256 &&
     response.private === true && response.version === 1;
