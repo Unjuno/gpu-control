@@ -349,8 +349,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
               await reserveOwnerKaggleStatus(env.DB, now);
               if (Number.isSafeInteger(approvedPlan.dataset_verification_runtime_seconds)) {
                 if (name === 'training_status') {
+                  const current=ownerTrainingExecutionConfig(env);
                   const allowStart = local.machine_state.cancel_requested_at === null &&
-                    env.OWNER_KAGGLE_VERIFY_SENDER_ENABLED === 'true' && ownerKaggleAdmissionConfigured(env);
+                    env.OWNER_KAGGLE_VERIFY_SENDER_ENABLED === 'true' && ownerKaggleAdmissionConfigured(env) &&
+                    current.staging_hourly_microusd===approvedPlan.staging_hourly_microusd &&
+                    current.quote_expires_at===approvedPlan.quote_expires_at && current.quote_expires_at>now;
                   reconciled = await progressKaggleDatasetVerification(env.DB,dataset.identity,dataset.descriptor,
                     (ticket) => delegate(env,owner,'training_submit',{run_id:args.run_id,
                       plan_fingerprint:local.machine_state.plan_fingerprint,approved_plan:approvedPlan,kaggle_verify_ticket:ticket}),

@@ -2057,7 +2057,9 @@ test('large-input run recovers one verifier and advances the same dataset before
   try {
     for (const file of ['0062_kaggle_dataset_verification.sql','0063_kaggle_verification_observations.sql'])
       f.sqlite.exec(readFileSync(new URL(`../drizzle/${file}`,import.meta.url),'utf8'));
-    f.sqlite.exec('ALTER TABLE modal_compute_budget_reservations ADD COLUMN period_key TEXT');
+    f.sqlite.exec(`ALTER TABLE modal_compute_budget_reservations ADD COLUMN period_key TEXT;
+      CREATE TABLE modal_compute_budget_policy(scope TEXT,per_run_limit_microusd INTEGER,monthly_limit_microusd INTEGER);
+      INSERT INTO modal_compute_budget_policy VALUES('workspace',1000000,30000000);`);
     f.sqlite.prepare('DELETE FROM owner_provider_operation_claims WHERE plan_id=?').run(f.runId);
     f.sqlite.prepare('DELETE FROM owner_kaggle_stage_receipts WHERE plan_id=?').run(f.runId);
     const plan={...f.plan,dataset_upload_runtime_seconds:300,dataset_verification_runtime_seconds:300,
@@ -2079,7 +2081,9 @@ test('large-input run recovers one verifier and advances the same dataset before
     await dispatchOwnerProviderOperation(f.db,dataset,descriptor,async()=>{throw Error('lost dataset send');});
     f.sqlite.prepare(`INSERT INTO owner_kaggle_sandboxes(plan_id,owner_id,fingerprint,operation,binding_sha256,sandbox_id,stopped_at)
       VALUES(?,?,?,'kaggle_dataset_create',?,'sb-12345678',?)`).run(f.runId,f.owner,fingerprint,dataset.bindingSha256,now);
-    const env={...enabledKaggleEnv(f.db),OWNER_KAGGLE_ADMISSION_ENABLED:'false',OWNER_KAGGLE_VERIFY_SENDER_ENABLED:'true'};
+    const env={...enabledKaggleEnv(f.db),OWNER_KAGGLE_ADMISSION_ENABLED:'false',OWNER_KAGGLE_VERIFY_SENDER_ENABLED:'true',
+      OWNER_TRAINING_STAGING_HOURLY_MICROUSD:String(plan.staging_hourly_microusd),
+      OWNER_TRAINING_QUOTE_EXPIRES_AT:String(plan.quote_expires_at)};
     let verifySends=0, inspections=0, kernelSends=0;
     const delegate=async (_env,owner,tool,args)=>{
       assert.equal(owner,f.owner);
@@ -2103,6 +2107,11 @@ test('large-input run recovers one verifier and advances the same dataset before
     assert.equal(verifySends,0); assert.equal(inspections,0); assert.equal(kernelSends,0);
     f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
     env.OWNER_KAGGLE_VERIFY_SENDER_ENABLED='true';
+    env.OWNER_TRAINING_STAGING_HOURLY_MICROUSD='101';
+    assert.equal((await status()).machine_state.phase,'dataset_unconfirmed');
+    assert.equal(verifySends,0);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    env.OWNER_TRAINING_STAGING_HOURLY_MICROUSD=String(plan.staging_hourly_microusd);
     assert.equal((await status()).machine_state.phase,'dataset_unconfirmed');
     f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
     env.OWNER_KAGGLE_VERIFY_SENDER_ENABLED='false';

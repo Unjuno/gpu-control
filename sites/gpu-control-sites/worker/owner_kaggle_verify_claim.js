@@ -96,6 +96,7 @@ function verificationEligibilitySql() {
       AND s.fingerprint=c.fingerprint AND s.operation=c.operation AND s.binding_sha256=c.binding_sha256
     JOIN modal_compute_budget_reservations b ON b.run_id=p.id AND b.source='owner_selected_training'
       AND b.plan_fingerprint=p.fingerprint AND b.period_key=?
+    JOIN modal_compute_budget_policy lim ON lim.scope='workspace'
     WHERE p.id=? AND p.owner_id=? AND p.fingerprint=? AND c.binding_sha256=? AND c.dataset_id=?
       AND c.state IN ('sending','completed') AND (c.provider_version IS NULL OR c.provider_version=1)
       AND s.sandbox_id IS NOT NULL AND s.stopped_at IS NOT NULL AND s.not_created_at IS NULL
@@ -129,6 +130,9 @@ function verificationEligibilitySql() {
       AND json_extract(p.plan_json,'$.staging_max_cost_microusd')=json_extract(p.plan_json,'$.max_cost_microusd')
       AND json_extract(p.plan_json,'$.estimated_total_sandbox_cost_microusd') <= json_extract(p.plan_json,'$.max_cost_microusd')
       AND b.reserved_microusd=json_extract(p.plan_json,'$.max_cost_microusd')
+      AND b.reserved_microusd<=lim.per_run_limit_microusd
+      AND (SELECT COALESCE(SUM(x.reserved_microusd),0) FROM modal_compute_budget_reservations x
+        WHERE x.period_key=b.period_key)<=lim.monthly_limit_microusd
       AND EXISTS (SELECT 1 FROM owner_kaggle_stage_receipts r WHERE r.plan_id=p.id
         AND r.owner_id=p.owner_id AND r.fingerprint=p.fingerprint
         AND r.dataset_binding_sha256=c.binding_sha256 AND json_valid(r.binding_json)

@@ -16,6 +16,8 @@ function fixture() {
     CREATE TABLE owner_kaggle_sandboxes(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,
       binding_sha256 TEXT,sandbox_id TEXT,stopped_at INTEGER,not_created_at INTEGER);
     CREATE TABLE modal_compute_budget_reservations(run_id TEXT,source TEXT,plan_fingerprint TEXT,period_key TEXT,reserved_microusd INTEGER);
+    CREATE TABLE modal_compute_budget_policy(scope TEXT,per_run_limit_microusd INTEGER,monthly_limit_microusd INTEGER);
+    INSERT INTO modal_compute_budget_policy VALUES('workspace',100,100);
     CREATE TABLE owner_kaggle_stage_receipts(plan_id TEXT,owner_id TEXT,fingerprint TEXT,dataset_binding_sha256 TEXT,binding_json TEXT);
     CREATE TABLE provider_free_policies(provider TEXT,max_cost_microusd INTEGER,paid_fallback_allowed INTEGER);
     INSERT INTO provider_free_policies VALUES ('kaggle',0,0);`);
@@ -167,6 +169,8 @@ test('verification needs a stopped exact sender, free policy and budget includin
     "UPDATE owner_kaggle_sandboxes SET binding_sha256='" + 'd'.repeat(64) + "'",
     'DELETE FROM modal_compute_budget_reservations',
     "UPDATE modal_compute_budget_reservations SET period_key='1969-12'",
+    'UPDATE modal_compute_budget_policy SET per_run_limit_microusd=99',
+    'UPDATE modal_compute_budget_policy SET monthly_limit_microusd=99',
     'DELETE FROM owner_kaggle_stage_receipts',
     'UPDATE provider_free_policies SET paid_fallback_allowed=1',
     'UPDATE training_plans SET cancel_requested_at=99',
@@ -212,6 +216,8 @@ test('begin rechecks cancellation, sender stop, monthly budget, receipt and free
     'UPDATE training_plans SET cancel_requested_at=100',
     'UPDATE owner_kaggle_sandboxes SET stopped_at=NULL',
     "UPDATE modal_compute_budget_reservations SET period_key='1969-12'",
+    'UPDATE modal_compute_budget_policy SET per_run_limit_microusd=99',
+    'UPDATE modal_compute_budget_policy SET monthly_limit_microusd=99',
     'DELETE FROM owner_kaggle_stage_receipts',
     'UPDATE provider_free_policies SET paid_fallback_allowed=1',
     "UPDATE training_plans SET plan_json=json_set(plan_json,'$.quote_expires_at',100)",
