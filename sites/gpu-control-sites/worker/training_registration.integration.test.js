@@ -282,6 +282,17 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       assert.equal((await getOwnedTrainingSource(env.DB,'selected-owner',selectedBranch.machine_state.registration_id)).commit,'e'.repeat(40));
       assert.equal((await call('selected-owner','training_register',
         {repository:'Sample-Owner/Sample-Model',branch:'feat/experiment',commit:'e'.repeat(40)})).error,'INVALID_ARGUMENTS');
+      // Exercise the advertised MCP input through authentication and the real
+      // GitHub App access checks, not only the internal registration handler.
+      for (const provider of ['kaggle', 'huggingface_space']) {
+        const registeredForProvider = await call('selected-owner', 'training_register',
+          {repository:'sample-owner/sample-model',provider});
+        assert.equal(registeredForProvider.status,'ok');
+        assert.equal(registeredForProvider.machine_state.registration_id,selectedRepo.machine_state.registration_id);
+        assert.equal(registeredForProvider.machine_state.commit,'d'.repeat(40));
+      }
+      assert.equal((await call('other-owner','training_register',
+        {repository:'sample-owner/sample-model',provider:'kaggle'})).error,'SITE_USER_NOT_AUTHORIZED');
       const kaggleCandidate = await call("selected-owner", "training_prepare", {
         registration_id: selectedRepo.machine_state.registration_id, provider: "kaggle", runtime_seconds: 60, max_cost_microusd: 0 });
       assert.equal(kaggleCandidate.blocking_reason, "OWNER_SELECTED_PROVIDER_NOT_READY");
