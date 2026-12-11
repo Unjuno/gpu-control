@@ -19,8 +19,14 @@ from custom_training_plan import validate_custom_command, validate_output_paths
 from owner_source_bundle import build_owner_source_bundle
 
 
-def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding):
-    """Return a seekable private input stream and its owner-plan-bound descriptor."""
+def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding, checkpoint_stream=None, checkpoint_descriptor=None):
+    """Return private inputs; caller binds any checkpoint to an owned run.
+
+    The optional checkpoint digest is checked against streamed bytes here. It
+    does not establish who owns the checkpoint or whether it is safe to load.
+    The trusted caller must supply a run-bound descriptor, private scratch with
+    a size quota, and a hard deadline before using this helper in a provider.
+    """
     if (not isinstance(plan, dict) or plan.get('provider') != 'huggingface_space' or
             plan.get('execution_kind') != 'owner_selected_python' or
             not isinstance(plan.get('run_id'), str) or re.fullmatch(r'[a-f0-9]{32}', plan['run_id']) is None or
@@ -40,6 +46,15 @@ def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding):
     validate_output_paths(manifest.get('outputs'), require_checkpoint=False)
     if not CustomTrainingBackend._valid_stage_binding(stage_binding, plan):
         raise ValueError('training_source_binding_mismatch')
+    if (checkpoint_stream is None) != (checkpoint_descriptor is None):
+        raise ValueError('invalid_hf_checkpoint_descriptor')
+    if checkpoint_descriptor is not None and (not isinstance(checkpoint_descriptor, dict) or
+            set(checkpoint_descriptor) != {'size_bytes', 'sha256'} or
+            type(checkpoint_descriptor['size_bytes']) is not int or
+            not 1 <= checkpoint_descriptor['size_bytes'] <= 1024**3 or
+            not isinstance(checkpoint_descriptor['sha256'], str) or
+            re.fullmatch(r'[a-f0-9]{64}', checkpoint_descriptor['sha256']) is None):
+        raise ValueError('invalid_hf_checkpoint_descriptor')
     bundle = build_owner_source_bundle(objects, plan['commit'])
     with zipfile.ZipFile(io.BytesIO(bundle['archive'])) as archive:
         lock_path = plan['dependencies_lock']
@@ -69,6 +84,19 @@ def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding):
         hashes, total = [], 0
         with zipfile.ZipFile(stream, 'w', compression=zipfile.ZIP_STORED, allowZip64=True) as output:
             output.writestr('source.zip', bundle['archive'])
+            if checkpoint_descriptor is not None:
+                digest, checkpoint_size = hashlib.sha256(), 0
+                with output.open('checkpoint.pt', 'w', force_zip64=True) as destination:
+                    while chunk := checkpoint_stream.read(1024 * 1024):
+                        if not isinstance(chunk, bytes) or len(chunk) > 1024 * 1024:
+                            raise ValueError('invalid_hf_checkpoint')
+                        checkpoint_size += len(chunk)
+                        if checkpoint_size > checkpoint_descriptor['size_bytes']:
+                            raise ValueError('hf_checkpoint_size_mismatch')
+                        digest.update(chunk)
+                        destination.write(chunk)
+                if checkpoint_size != checkpoint_descriptor['size_bytes'] or digest.hexdigest() != checkpoint_descriptor['sha256']:
+                    raise ValueError('hf_checkpoint_digest_mismatch')
             for name in names:
                 fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=wheel_fd)
                 with os.fdopen(fd, 'rb') as source:
@@ -97,6 +125,8 @@ def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding):
                   'source_size_bytes':len(bundle['archive']), 'input_size_bytes':size,
                   'manifest_sha256':plan['manifest_sha256'], 'lock_sha256':plan['lock_sha256'],
                   'wheelhouse_sha256':actual, 'wheelhouse_bytes':total, 'wheelhouse_packages':len(names)}
+        if checkpoint_descriptor is not None:
+            result['checkpoint'] = dict(checkpoint_descriptor)
         completed, stream = stream, None
         return completed, result
     finally:

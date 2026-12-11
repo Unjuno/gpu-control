@@ -96,6 +96,15 @@ networked workload installation or arbitrary shell interface is implied.
 
 ## Integration status
 
+The offline Hugging Face input assembler and verifier can carry an optional
+checkpoint (up to 1 GiB) alongside the pinned source and locked wheels. They
+stream and compare its size and SHA-256 before exposing the input directory.
+The caller must bind that descriptor to the authenticated owner's saved run,
+provide quota-limited private scratch and a hard deadline, and establish the
+workload isolation described above. A digest match does not prove that a model
+file is safe to deserialize. This helper is not connected to a Space, a live
+provider call, or MCP, and does not establish current quota or costs.
+
 The branch includes local-only source bundle, safe extraction, run-scoped
 Kaggle metadata, mounted input digest verification and a source runner. They
 are not imported by the deployed adapter and do not make either new route
