@@ -324,6 +324,10 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
           assert.equal(options.headers.authorization, "Bearer single-repo-token");
           return new Response(JSON.stringify({ sha: parsed.pathname.split("/").at(-1) }), { status: 200 });
         }
+        if (parsed.pathname === '/repos/unjuno/model-as-a-paper') {
+          assert.equal(options.headers.authorization, 'Bearer single-repo-token');
+          return new Response(JSON.stringify({private:true}), {status:200});
+        }
         if (parsed.pathname.startsWith("/repos/unjuno/model-as-a-paper/contents/")) {
           assert.equal(options.headers.authorization, "Bearer single-repo-token");
           parsed.pathname = parsed.pathname.replace("/repos/unjuno/model-as-a-paper/", "/repos/sample-owner/sample-model/");

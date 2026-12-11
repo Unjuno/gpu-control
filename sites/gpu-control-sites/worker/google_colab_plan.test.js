@@ -129,6 +129,8 @@ test("Colab prepare retries resolve the same owner-bound plan and key conflicts 
 test("Colab prepare rejects private sources, unentitled runtimes, and malformed input", async () => {
   const state = setup();
   state.options.fetchImpl = async (url) => {
+    if (new URL(url).pathname === '/repos/research/map44m') return new Response(JSON.stringify({
+      private: true, archived: false, default_branch: 'main' }), {status:200});
     if (new URL(url).pathname.endsWith(`/git/commits/${commit}`)) return new Response(JSON.stringify({ sha: commit,
       repository: { private: true } }), { status: 200 });
     return state.fetchImpl(url);

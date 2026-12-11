@@ -43,19 +43,33 @@ test("resolves only a public repository default branch to a pinned immutable com
 
 test("verifies an explicitly selected custom commit with the exact-repository GitHub token", async () => {
   const token = "installation-token-never-return-this";
-  let requested;
+  const requested = [];
   const result = await verifyGithubCommit("Owner/Project", "a".repeat(40), async (url, options) => {
-    requested = { url: String(url), options };
-    return new Response(JSON.stringify({ sha: "a".repeat(40) }), { status: 200 });
+    requested.push({ url: String(url), options });
+    return new Response(JSON.stringify(requested.length === 1 ? { sha: "a".repeat(40) } : {private:true}), { status: 200 });
   }, token);
   assert.equal(result.repository, "owner/project");
   assert.equal(result.commit, "a".repeat(40));
-  assert.equal(requested.url, `https://api.github.com/repos/owner/project/git/commits/${"a".repeat(40)}`);
-  assert.equal(requested.options.headers.authorization, `Bearer ${token}`);
+  assert.equal(result.visibility, 'private');
+  assert.equal(requested[0].url, `https://api.github.com/repos/owner/project/git/commits/${"a".repeat(40)}`);
+  assert.equal(requested[1].url, 'https://api.github.com/repos/owner/project');
+  for (const call of requested) {
+    assert.equal(call.options.headers.authorization, `Bearer ${token}`);
+    assert.equal(call.options.redirect, 'manual');
+  }
   assert.equal(JSON.stringify(result).includes(token), false);
   await assert.rejects(verifyGithubCommit("owner/project", "b".repeat(40), async () =>
     new Response(JSON.stringify({ sha: "c".repeat(40) }), { status: 200 })),
   { message: "TRAINING_GITHUB_COMMIT_UNAVAILABLE" });
+});
+
+test('explicit commit fails closed if repository visibility cannot be verified', async () => {
+  for (const metadata of [{}, {private:'false'}, {private:true}]) {
+    let calls=0;
+    await assert.rejects(verifyGithubCommit('owner/project','a'.repeat(40),async () =>
+      new Response(JSON.stringify(++calls === 1 ? {sha:'a'.repeat(40)} : metadata),{status:200})),
+      {message:metadata.private === true ? 'TRAINING_GITHUB_PRIVATE_REQUIRES_APP' : 'TRAINING_GITHUB_RESPONSE_INVALID'});
+  }
 });
 
 test("fails closed for private, archived, and malformed GitHub source metadata", async () => {

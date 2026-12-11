@@ -108,7 +108,21 @@ export async function verifyGithubCommit(repository, commit, fetchImpl = fetch, 
   } catch { throw new Error("TRAINING_GITHUB_LOOKUP_FAILED"); }
   const value = await readGithubJson(response);
   if (value?.sha !== source.commit) throw new Error("TRAINING_GITHUB_COMMIT_UNAVAILABLE");
-  return { ...source, visibility: value.repository?.private === true ? "private" : "public" };
+  // Git's commit endpoint does not include repository visibility. Fetch the
+  // repository itself; missing metadata must never turn a private source into
+  // an assumed public one.
+  let metadataResponse;
+  try {
+    metadataResponse = await fetchImpl(`https://api.github.com/repos/${source.repository}`, {
+      method: "GET", redirect: "manual", headers: { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites",
+        "x-github-api-version": "2022-11-28", ...(installationToken ? { authorization: `Bearer ${installationToken}` } : {}) },
+      signal: AbortSignal.timeout(5_000),
+    });
+  } catch { throw new Error("TRAINING_GITHUB_LOOKUP_FAILED"); }
+  const metadata = await readGithubJson(metadataResponse);
+  if (typeof metadata?.private !== "boolean") throw new Error("TRAINING_GITHUB_RESPONSE_INVALID");
+  if (metadata.private && !installationToken) throw new Error("TRAINING_GITHUB_PRIVATE_REQUIRES_APP");
+  return { ...source, visibility: metadata.private ? "private" : "public" };
 }
 
 export async function registerTrainingSource(db, owner, input, { resolveCommit = resolvePublicDefaultBranchCommit,
