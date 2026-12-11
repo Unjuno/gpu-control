@@ -1,6 +1,10 @@
 # Kaggle artifact page cache prototype
 
-This is an offline prototype and is not included in the deployed Worker.
+The page transport is included in the Worker but its partial-checkpoint route
+always rejects before provider or storage operations, including when flags are
+set. It must remain closed until the unresolved cost, expiry and cleanup
+controls below have been addressed. The
+full-file verifier remains an internal operation, not a public MCP action.
 It batches adjacent small reads into bounded pages and binds cached objects to
 the owner, run, plan fingerprint and expected full-artifact checksum. A page
 checksum only checks the cached page against its stored metadata: it does not
@@ -13,8 +17,8 @@ verification and recovery; and an authenticated, bounded provider-page
 transport. Account for Modal calls, R2 storage and operations, and network
 charges. Do not enable the route based on these tests.
 
-`kaggle_cache_reservation.js` is a separate SQLite-backed reservation
-experiment. Its input context must already have been authenticated and
+The SQLite-backed reservation module is an experimental implementation.
+Its input context must already have been authenticated and
 resolved from the persisted owner-bound result. Expired reservations continue
 to consume capacity. `kaggle_cache_lifecycle.js` prototypes per-generation
 writer claims and deletion verification before capacity release. It can stream

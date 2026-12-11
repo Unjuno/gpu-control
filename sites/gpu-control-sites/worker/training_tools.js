@@ -8,8 +8,11 @@ import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, 
   resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";
 import { inspectTrainingSource } from "./training_inspection.js";
 import { recordCancelledStageAdmission } from "./cancelled_stage_proof.js";
-import { readOwnerKaggleChunk, readOwnerKaggleStatus, readOwnerKaggleOutput, reserveOwnerKaggleStatus,
+import { readOwnerKaggleChunk, readOwnerKaggleStatus, readOwnerKaggleOutput, reserveOwnerKaggleStatus, loadOwnerKagglePartialCheckpointContext,
   recordOwnerKaggleKernelObservation } from "./owner_kaggle_receipt.js";
+import { cachePartialKaggleCheckpointPage } from './kaggle_partial_page.js';
+import { KAGGLE_ARTIFACT_PAGE_BYTES } from './kaggle_cache_protocol.js';
+import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from './artifact_transfer_policy.js';
 import { recordOwnerKaggleStageRejection } from "./owner_kaggle_rejection.js";
 import { restoreOwnerProviderOperation, reconcileOwnerProviderOperation, dispatchOwnerProviderOperation, ownerProviderBindingDigest } from "./owner_provider_dispatch.js";
 import { recordOwnerKagglePrecreateBlock, recordOwnerKaggleSandboxIntent, recordOwnerKaggleSandboxObservation } from "./owner_provider_claims.js";
@@ -34,7 +37,33 @@ async function readKaggleTrainingChunk(name, args, local, approvedPlan, { env, o
   const partial = name === 'training_checkpoint' && local.machine_state.state === 'cleanup_pending' &&
     local.machine_state.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT' &&
     env.OWNER_KAGGLE_PARTIAL_CHECKPOINT_READ_ENABLED === 'true';
-  const chunk = await readOwnerKaggleChunk(env.DB, owner, args.run_id, selection,
+  const cached = partial && env.OWNER_KAGGLE_PARTIAL_CACHE_ENABLED === 'true';
+  let chunk;
+  if (cached) {
+    // The page cache has no deployed expiration sweeper or monetary cap yet.
+    // A flag alone must not leave indefinitely billed objects or dispatch
+    // unbounded paid control calls. Keep this path closed until both exist.
+    if (!cacheLifecycleEnforced()) throw new Error('CACHE_LIFECYCLE_NOT_READY');
+    if (!Number.isSafeInteger(args.offset) || args.offset < 0 || !Number.isSafeInteger(args.max_bytes) ||
+        args.max_bytes < 1 || args.max_bytes > MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES) throw new Error('INVALID_ARGUMENTS');
+    const context = await loadOwnerKagglePartialCheckpointContext(env.DB, owner, args.run_id, Math.floor(Date.now()/1000));
+    if (args.offset >= context.descriptor.size_bytes) throw new Error('INVALID_ARGUMENTS');
+    const end = Math.min(args.offset + args.max_bytes, context.descriptor.size_bytes);
+    const result = new Uint8Array(end - args.offset);
+    for (let cursor=args.offset; cursor<end;) {
+      const page=Math.floor(cursor/KAGGLE_ARTIFACT_PAGE_BYTES), start=page*KAGGLE_ARTIFACT_PAGE_BYTES;
+      const cachedPage=await cachePartialKaggleCheckpointPage(env,owner,args.run_id,page,async (receipt,range) =>
+        delegate(env,owner,name,{run_id:args.run_id,plan_fingerprint:local.machine_state.plan_fingerprint,
+          approved_plan:approvedPlan,kaggle_receipt:receipt,...range}));
+      const count=Math.min(end-cursor,cachedPage.bytes.length-(cursor-start));
+      if (count < 1) throw new Error('CACHE_PAGE_INVALID');
+      result.set(cachedPage.bytes.subarray(cursor-start,cursor-start+count),cursor-args.offset);
+      cursor+=count;
+    }
+    chunk={offset:args.offset,next_offset:end,eof:end===context.descriptor.size_bytes,
+      size_bytes:context.descriptor.size_bytes,sha256:context.descriptor.sha256,
+      integrity:'unverified_until_full_file_sha256_matches',data:btoa(String.fromCharCode(...result))};
+  } else chunk = await readOwnerKaggleChunk(env.DB, owner, args.run_id, selection,
     args.offset, args.max_bytes, Math.floor(Date.now() / 1000), async (receipt, range) =>
       delegate(env, owner, name, { run_id: args.run_id, plan_fingerprint: local.machine_state.plan_fingerprint,
         approved_plan: approvedPlan, kaggle_receipt: receipt, ...range }),
@@ -42,13 +71,18 @@ async function readKaggleTrainingChunk(name, args, local, approvedPlan, { env, o
   return { schema_version: 2, status: 'ok',
     human_summary: (partial ? '大きなcheckpointの未検証の一部です。サイズとSHA-256はproviderの申告値で、全データの照合はまだ済んでいません。' :
       '成果物の一部です。全chunkを結合し、サイズとSHA-256を照合してください。') +
-      (local.machine_state.cleanup_state === 'unknown'
+      (cached ? ' 資源解放は未確認です。キャッシュの新規取得にはproviderの制御処理と保存・通信の費用が発生する可能性があり、回数上限は金額上限ではありません。期限後の自動削除は未対応です。' :
+        local.machine_state.cleanup_state === 'unknown'
         ? ' 資源解放は未確認です。この段階の読取は状態確認と合わせて全体で24時間60回まで、5秒間隔です。'
         : ''),
     machine_state: { run_id: args.run_id, ...chunk, cleanup_state: local.machine_state.cleanup_state,
       ...(name === 'training_checkpoint' ? { checkpoint_completeness: 'unknown' } : {}) },
     next_allowed_actions: chunk.eof ? [] : [name], blocking_reason: null };
 }
+
+// No scheduler/monetary accounting is connected to this cache yet. An
+// environment flag is not evidence that expired objects will be removed.
+function cacheLifecycleEnforced() { return false; }
 
 /** Route the owner training lifecycle behind one domain boundary. */
 export async function handleTrainingTool(name, args, { env, owner, delegate, isConfigured, getSourceToken }) {

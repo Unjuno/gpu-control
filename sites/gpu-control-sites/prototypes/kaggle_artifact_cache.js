@@ -3,8 +3,8 @@ import { sha256Hex } from '../worker/sha256.js';
 // Internal transfer page; the public MCP range remains at most 24 KiB.
 // Store two independently authenticated provider pages in one cache page so a
 // 1 GiB artifact needs fewer than 1,000 R2 reads for its full SHA-256 pass.
-export const KAGGLE_ARTIFACT_PAGE_BYTES = 2 * 960 * 1024;
-export const KAGGLE_CACHE_LAYOUT = 'pages-v2-1920k';
+import { KAGGLE_ARTIFACT_PAGE_BYTES, KAGGLE_CACHE_LAYOUT } from '../worker/kaggle_cache_protocol.js';
+export { KAGGLE_ARTIFACT_PAGE_BYTES, KAGGLE_CACHE_LAYOUT } from '../worker/kaggle_cache_protocol.js';
 const HEX32 = /^[a-f0-9]{32}$/, HEX64 = /^[a-f0-9]{64}$/;
 
 async function artifactBinding({ owner, runId, fingerprint, descriptor }) {

@@ -1,9 +1,39 @@
 import { sha256Hex } from "./sha256.js";
 import { GOOGLE_COLAB_MAX_ARTIFACT_BYTES } from "./google_colab_execution_limits.js";
 import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
+import { KAGGLE_ARTIFACT_PAGE_BYTES } from './kaggle_cache_protocol.js';
 
 const RUN_ARTIFACT_ID = "result-json-v1";
 const RUN_ARTIFACT_MAX_BYTES = 8 * 1024;
+
+function kaggleCacheKeyParts(key) {
+  if (typeof key !== 'string') throw new Error('CACHE_INVALID');
+  const match=/^kaggle-cache\/([a-f0-9]{32})\/([a-f0-9]{64})\/([a-f0-9]{32})\/(0|[1-9][0-9]{0,3})$/.exec(key);
+  if (!match || Number(match[4]) >= 1200) throw new Error('CACHE_INVALID');
+  return {binding:match[2],generation:match[3],page:match[4]};
+}
+
+// R2 access remains centralized here; callers own the D1 lifecycle fence.
+export async function getKaggleCacheObject(env,key) {
+  kaggleCacheKeyParts(key);
+  if (typeof env?.BUCKET?.get !== 'function') throw new Error('CACHE_INVALID');
+  return env.BUCKET.get(key);
+}
+export async function putKaggleCacheObject(env,key,bytes,metadata) {
+  const parts=kaggleCacheKeyParts(key);
+  if (typeof env?.BUCKET?.put !== 'function' || !(bytes instanceof Uint8Array) ||
+      bytes.length < 1 || bytes.length > KAGGLE_ARTIFACT_PAGE_BYTES || !metadata ||
+      Object.keys(metadata).sort().join(',') !== 'binding,generation,page,sha256' ||
+      metadata.binding !== parts.binding || metadata.generation !== parts.generation || metadata.page !== parts.page ||
+      !/^[a-f0-9]{64}$/.test(metadata.sha256 || '')) throw new Error('CACHE_INVALID');
+  return env.BUCKET.put(key,bytes,{customMetadata:metadata});
+}
+export async function deleteKaggleCacheObjects(env,keys) {
+  if (typeof env?.BUCKET?.delete !== 'function' || !Array.isArray(keys) || keys.length < 1 || keys.length > 64)
+    throw new Error('CACHE_INVALID');
+  for (const key of keys) kaggleCacheKeyParts(key);
+  return env.BUCKET.delete(keys);
+}
 
 function base64(bytes) {
   let binary = "";
