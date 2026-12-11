@@ -49,6 +49,20 @@ def test_streams_a_locked_compatible_wheel_without_intermediate_copy(tmp_path):
     assert deps._NoRedirect().redirect_request(None, None, 302, "", {}, "https://example.invalid") is None
 
 
+def test_caller_limit_rejects_large_wheel_before_fetching_its_bytes(tmp_path):
+    data = b'wheel bytes'
+    lock = tmp_path / 'requirements.lock'
+    lock_for(lock, {'demo': data})
+    item = wheel('demo', data)
+    calls = []
+    destination = tmp_path / 'wheels'
+    with pytest.raises(ValueError, match='training_wheelhouse_too_large'):
+        deps.download_locked_wheels(lock, destination, python_version='3.12',
+            max_total_bytes=len(data) - 1, open_url=fake_opener([item], {item['filename']: data}, calls))
+    assert len(calls) == 1 and urlsplit(calls[0]).hostname == 'pypi.org'
+    assert not destination.exists()
+
+
 def test_chooses_matching_python_abi(tmp_path):
     data = b"same locked content"
     lock = tmp_path / "requirements.lock"
@@ -60,6 +74,19 @@ def test_chooses_matching_python_abi(tmp_path):
     deps.download_locked_wheels(lock, tmp_path / "wheels", python_version="3.11",
         open_url=fake_opener([cp312, cp311], {cp311["filename"]: data}, calls))
     assert calls[-1].endswith(cp311["filename"])
+
+
+def test_selects_python_313_wheel_for_kaggle_target(tmp_path):
+    data = b'locked 313 wheel'
+    lock = tmp_path / 'requirements.lock'
+    lock_for(lock, {'demo': data})
+    platform = next(platform_tags())
+    wrong = wheel('demo', data, tag=f'cp312-cp312-{platform}')
+    right = wheel('demo', data, tag=f'cp313-cp313-{platform}')
+    calls = []
+    result = deps.download_locked_wheels(lock, tmp_path / 'wheels', python_version='3.13',
+        open_url=fake_opener([wrong, right], {right['filename']: data}, calls))
+    assert result['packages'] == 1 and calls[-1].endswith(right['filename'])
 
 
 @pytest.mark.parametrize("requirement, expected", [

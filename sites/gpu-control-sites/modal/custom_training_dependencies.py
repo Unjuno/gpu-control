@@ -87,7 +87,8 @@ def _supports_entire_python_minor(requirement, python_version):
                for patch in (0, 1, 999999))
 
 
-def download_locked_wheels(lock_path, destination, *, python_version, timeout=220, open_url=None):
+def download_locked_wheels(lock_path, destination, *, python_version, timeout=220, open_url=None,
+                           max_total_bytes=None):
     """Stream locked PyPI wheels under a process-wide hard deadline.
 
     The dedicated trusted staging process is single-threaded and owns SIGALRM.
@@ -95,6 +96,9 @@ def download_locked_wheels(lock_path, destination, *, python_version, timeout=22
     """
     if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not 0 < timeout <= 300:
         raise ValueError("training_download_timeout_invalid")
+    if max_total_bytes is not None and (type(max_total_bytes) is not int or
+            not 1 <= max_total_bytes <= MAX_WHEELHOUSE_BYTES):
+        raise ValueError("training_wheelhouse_limit_invalid")
     if threading.current_thread() is not threading.main_thread() or signal.getitimer(signal.ITIMER_REAL)[0] != 0:
         raise ValueError("training_download_deadline_unavailable")
     previous = signal.getsignal(signal.SIGALRM)
@@ -104,14 +108,14 @@ def download_locked_wheels(lock_path, destination, *, python_version, timeout=22
     try:
         signal.setitimer(signal.ITIMER_REAL, timeout)
         return _download_locked_wheels(lock_path, destination, python_version=python_version,
-                                       timeout=timeout, open_url=open_url)
+                                       timeout=timeout, open_url=open_url, max_total_bytes=max_total_bytes)
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous)
 
 
-def _download_locked_wheels(lock_path, destination, *, python_version, timeout, open_url):
-    if python_version not in {"3.11", "3.12"}:
+def _download_locked_wheels(lock_path, destination, *, python_version, timeout, open_url, max_total_bytes):
+    if python_version not in {"3.11", "3.12", "3.13"}:
         raise ValueError("training_python_version_invalid")
     lock_path = Path(lock_path)
     expected = validate_hashed_lock(lock_path)
@@ -133,7 +137,7 @@ def _download_locked_wheels(lock_path, destination, *, python_version, timeout, 
                 raise TimeoutError("training_download_timeout")
             return min(remaining, 30)
         for requested_name, record in expected.items():
-            remaining = MAX_WHEELHOUSE_BYTES - total
+            remaining = (MAX_WHEELHOUSE_BYTES if max_total_bytes is None else max_total_bytes) - total
             if remaining <= 0:
                 raise ValueError("training_wheelhouse_too_large")
             index_url = f"https://pypi.org/pypi/{quote(requested_name, safe='')}/{quote(record['version'], safe='')}/json"
@@ -150,6 +154,7 @@ def _download_locked_wheels(lock_path, destination, *, python_version, timeout, 
             if not isinstance(urls, list) or len(urls) > 10_000:
                 raise ValueError("training_package_index_invalid")
             candidates = []
+            oversized = False
             for item in urls:
                 if not isinstance(item, dict) or item.get("packagetype") != "bdist_wheel" or item.get("yanked") is True:
                     continue
@@ -157,7 +162,7 @@ def _download_locked_wheels(lock_path, destination, *, python_version, timeout, 
                 digest = item.get("digests", {}).get("sha256") if isinstance(item.get("digests"), dict) else None
                 if (not isinstance(filename, str) or len(filename) > 255 or Path(filename).name != filename or
                         not _trusted_url(url, "files.pythonhosted.org") or type(size) is not int or
-                        size <= 0 or size > remaining or digest not in record["hashes"]):
+                        size <= 0 or digest not in record["hashes"]):
                     continue
                 try:
                     package, version, _build, wheel_tags = parse_wheel_filename(filename)
@@ -170,8 +175,13 @@ def _download_locked_wheels(lock_path, destination, *, python_version, timeout, 
                     continue
                 matching = [rank[tag] for tag in wheel_tags if tag in rank]
                 if matching:
-                    candidates.append((min(matching), filename, url, size, digest))
+                    if size > remaining:
+                        oversized = True
+                    else:
+                        candidates.append((min(matching), filename, url, size, digest))
             if not candidates:
+                if oversized:
+                    raise ValueError("training_wheelhouse_too_large")
                 raise ValueError("training_locked_wheel_unavailable")
             _, filename, url, size, expected_digest = min(candidates)
             digest = hashlib.sha256()

@@ -28,7 +28,7 @@ function validManifest(value) {
       Object.keys(value).sort().join(",") !== keys.join(",") || value.schema_version !== 1 ||
       !["train", "evaluate"].includes(value.task) ||
       !validRelativePythonPath(value.entrypoint) ||
-      !["3.11", "3.12"].includes(value.python_version) ||
+      !["3.11", "3.12", "3.13"].includes(value.python_version) ||
       typeof value.dependencies_lock !== "string" || value.dependencies_lock.length > 240 ||
       value.dependencies_lock.startsWith("/") ||
       !value.dependencies_lock.split("/").every((part) =>
@@ -82,7 +82,7 @@ function sourceManifestReadiness(manifest, lockfile) {
   const checks = {
     immutable_source: true,
     entrypoint: validRelativePythonPath(manifest.entrypoint),
-    supported_python: ["3.11", "3.12"].includes(manifest.python_version),
+    supported_python: ["3.11", "3.12", "3.13"].includes(manifest.python_version),
     dependency_lock_path: typeof manifest.dependencies_lock === "string" && manifest.dependencies_lock.endsWith(".lock"),
     dependency_lock_present_at_commit: Boolean(lockfile),
     dependency_lock_has_exact_versions_and_hashes: validateDependencyLock(lockfile),

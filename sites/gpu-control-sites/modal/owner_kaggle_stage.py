@@ -10,6 +10,7 @@ from pathlib import Path
 from custom_training_stage import remove_created_stage_tree, stage_to_mounts
 from owner_kaggle_assembly import assemble_owner_kaggle_inputs
 from owner_kaggle_stage_contract import validate_stage_inputs
+from owner_kaggle_metadata import OWNER_KAGGLE_RECOVERY_MAX_BYTES
 
 
 def stage_owner_kaggle_to_mounts(plan, *, account, accelerator, source_token=None,
@@ -25,7 +26,8 @@ def stage_owner_kaggle_to_mounts(plan, *, account, accelerator, source_token=Non
     source_identity = checkpoint_identity = target_identity = None
     try:
         binding = stage(plan['repository'], plan['commit'], run_id, source_root=str(source_root),
-                        checkpoint_root=str(checkpoint_root), source_token=source_token)
+                        checkpoint_root=str(checkpoint_root), source_token=source_token,
+                        max_dataset_bytes=OWNER_KAGGLE_RECOVERY_MAX_BYTES)
         staged = True
         info = source.lstat()
         source_identity = (info.st_dev, info.st_ino)

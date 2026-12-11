@@ -12,10 +12,10 @@ from owner_kaggle_stage import stage_owner_kaggle_to_mounts
 from test_custom_training_source import git, make_repo
 
 
-def fixture(tmp_path):
+def fixture(tmp_path, python_version='3.11'):
     repo, _ = make_repo(tmp_path)
     (repo / '.gpu-control').mkdir()
-    manifest = {'schema_version': 1, 'task': 'train', 'entrypoint': 'train.py', 'python_version': '3.11',
+    manifest = {'schema_version': 1, 'task': 'train', 'entrypoint': 'train.py', 'python_version': python_version,
                 'dependencies_lock': 'requirements.lock', 'gpu_profiles': ['T4'], 'outputs': ['metrics.json', 'checkpoints']}
     raw = json.dumps(manifest).encode()
     lock = ('example==1.0 --hash=sha256:' + 'c' * 64 + '\n').encode()
@@ -33,8 +33,9 @@ def fixture(tmp_path):
     def fetch(_repo, requested, target, *, source_token):
         assert requested == commit and source_token == 'fixture-token-' + 'x' * 32
         subprocess.run(['git', 'clone', '--bare', str(repo), str(target)], check=True, capture_output=True)
-    def download(_lock, destination, *, python_version):
-        assert python_version == '3.11'
+    def download(_lock, destination, *, python_version, max_total_bytes=None):
+        assert python_version in {'3.11', '3.13'}
+        assert max_total_bytes == 64 * 1024 * 1024
         destination.mkdir()
         wheel = b'locked wheel fixture'
         (destination / 'example-1.0-py3-none-any.whl').write_bytes(wheel)
@@ -61,6 +62,13 @@ def test_source_stage_assembles_private_kaggle_inputs_at_exact_commit(tmp_path):
         assert bundle.read('.gpu-control/experiment.json')
     assert 'fixture-token' not in json.dumps(marker)
     assert (checkpoints / plan['run_id']).is_dir()
+
+
+def test_source_stage_accepts_python_313_manifest(tmp_path):
+    plan, source, checkpoints, stage = fixture(tmp_path, python_version='3.13')
+    result = stage_owner_kaggle_to_mounts(plan, account='example', accelerator='NvidiaTeslaT4',
+        source_token='fixture-token-' + 'x' * 32, source_root=source, checkpoint_root=checkpoints, stage=stage)
+    assert result['commit'] == plan['commit']
 
 
 def test_failed_assembly_cleans_only_this_new_stage(tmp_path):
@@ -113,7 +121,7 @@ def test_checkpoint_created_by_another_writer_is_never_deleted(tmp_path):
             collision.mkdir()
             (collision / 'keep').write_text('other writer')
             subprocess.run(['git', 'clone', '--bare', str(tmp_path / 'repo'), str(target)], check=True, capture_output=True)
-        def download(_lock, destination, *, python_version):
+        def download(_lock, destination, *, python_version, max_total_bytes=None):
             destination.mkdir()
             wheel = b'locked wheel fixture'
             (destination / 'example-1.0-py3-none-any.whl').write_bytes(wheel)

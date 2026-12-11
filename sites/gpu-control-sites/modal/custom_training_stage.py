@@ -72,7 +72,7 @@ def stage_to_volumes(repository, commit, run_id, *, source_volume, checkpoint_vo
                 not script_file.resolve().is_relative_to(verification.resolve())):
             raise ValueError("training_source_file_missing")
         wheelhouse = root / "wheelhouse"
-        if python_version not in {"3.11", "3.12"}:
+        if python_version not in {"3.11", "3.12", "3.13"}:
             raise ValueError("training_manifest_invalid")
         wheels = download(lock_file, wheelhouse, python_version=python_version)
         _make_wheelhouse_readable(wheelhouse)
@@ -99,7 +99,7 @@ def stage_to_volumes(repository, commit, run_id, *, source_volume, checkpoint_vo
 def stage_to_mounts(repository, commit, run_id, *, source_root="/source-store",
                     checkpoint_root="/checkpoint-store", source_token=None,
                     fetch=fetch_public_commit, download=download_locked_wheels,
-                    materialize=stage_commit):
+                    materialize=stage_commit, max_dataset_bytes=None):
     """Stage only through this fixed trusted CPU entrypoint inside a bounded Sandbox."""
     if not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None:
         raise ValueError("invalid_run_id")
@@ -143,8 +143,16 @@ def stage_to_mounts(repository, commit, run_id, *, source_root="/source-store",
                     not script_file.is_file() or not lock_file.resolve().is_relative_to(verification.resolve()) or
                     not script_file.resolve().is_relative_to(verification.resolve())):
                 raise ValueError("training_source_file_missing")
-            if python_version not in {"3.11", "3.12"}:
+            if python_version not in {"3.11", "3.12", "3.13"}:
                 raise ValueError("training_manifest_invalid")
+            wheel_limit = None
+            if max_dataset_bytes is not None:
+                if type(max_dataset_bytes) is not int or max_dataset_bytes < 2:
+                    raise ValueError("training_dataset_limit_invalid")
+                # A wheelhouse larger than the entire Dataset limit cannot fit.
+                # The assembly step checks the exact combined source + wheel
+                # size; do not rebuild the source bundle merely to estimate it.
+                wheel_limit = max_dataset_bytes
             # Stream verified wheels directly to the run-scoped source Volume;
             # avoid a second full wheelhouse on ephemeral disk.
             # Claim each target with an exclusive mkdir. A collision after the
@@ -155,7 +163,8 @@ def stage_to_mounts(repository, commit, run_id, *, source_root="/source-store",
             source_identity = (info.st_dev, info.st_ino)
             shutil.copytree(objects, source_target, dirs_exist_ok=True)
             wheelhouse = source_target / "wheelhouse"
-            wheels = download(lock_file, wheelhouse, python_version=python_version)
+            wheels = download(lock_file, wheelhouse, python_version=python_version,
+                **({'max_total_bytes': wheel_limit} if wheel_limit is not None else {}))
             _make_wheelhouse_readable(wheelhouse)
             binding = {"commit": staged["commit"],
                        "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
