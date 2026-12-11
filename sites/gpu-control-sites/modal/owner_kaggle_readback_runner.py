@@ -112,6 +112,33 @@ def _valid_output_result(value, *, owner, run_id, version, runner_sha256, artifa
     return value['exit_code'] != 0 or 'failure_code' in value
 
 
+def _valid_partial_output_result(value, *, owner, run_id, version, runner_sha256):
+    required = {'state','provider_state','metrics','checkpoint_state','checkpoint_reported_size_bytes',
+                'partial_result_reason','gpu_used','kernel_id','version','runner_sha256','binding_verified','private'}
+    if (not isinstance(value, dict) or set(value) != required or value['state'] != 'cleanup_pending' or
+            value['provider_state'] != 'complete' or value['checkpoint_state'] != 'unverified' or
+            value['partial_result_reason'] != 'CHECKPOINT_EXCEEDS_READ_LIMIT' or value['gpu_used'] is not None or
+            type(value['checkpoint_reported_size_bytes']) is not int or
+            not 1 <= value['checkpoint_reported_size_bytes'] <= 1024**3 or
+            value['kernel_id'] != f'{owner}/gc-run-{run_id}' or type(value['version']) is not int or
+            value['version'] != version or value['runner_sha256'] != runner_sha256 or
+            value['binding_verified'] is not True or value['private'] is not True):
+        return False
+    metrics = value['metrics']
+    if (not isinstance(metrics, dict) or set(metrics) != {'filename','size_bytes','sha256','values'} or
+            metrics['filename'] != 'metrics.json' or type(metrics['size_bytes']) is not int or
+            not 1 <= metrics['size_bytes'] <= 8192 or not isinstance(metrics['sha256'], str) or
+            re.fullmatch(r'[a-f0-9]{64}', metrics['sha256']) is None or
+            not isinstance(metrics['values'], dict) or not 1 <= len(metrics['values']) <= 64):
+        return False
+    for key, item in metrics['values'].items():
+        if (not isinstance(key, str) or re.fullmatch(r'[A-Za-z][A-Za-z0-9_.-]{0,63}', key) is None or
+                not (type(item) in (int,float,bool) or isinstance(item,str) and len(item.encode('utf-8')) <= 256) or
+                type(item) is float and not math.isfinite(item)):
+            return False
+    return True
+
+
 def _stop_group(process):
     try:
         os.killpg(process.pid, signal.SIGKILL)
@@ -279,8 +306,10 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                     return value if valid else {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
                 if operation == 'output':
                     try:
-                        valid = _valid_output_result(value, owner=owner, run_id=run_id, version=version,
-                            runner_sha256=runner_sha256, artifact_paths=artifact_paths, require_checkpoint=require_checkpoint)
+                        valid = (_valid_partial_output_result(value, owner=owner, run_id=run_id, version=version,
+                            runner_sha256=runner_sha256) if isinstance(value, dict) and value.get('state') == 'cleanup_pending'
+                            else _valid_output_result(value, owner=owner, run_id=run_id, version=version,
+                                runner_sha256=runner_sha256, artifact_paths=artifact_paths, require_checkpoint=require_checkpoint))
                     except (ValueError, UnicodeError, TypeError, KeyError, OverflowError):
                         valid = False
                     return value if valid else {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}

@@ -977,7 +977,7 @@ def _dispatch_owner_kaggle_output(owner, arguments):
     if os.environ.get('OWNER_KAGGLE_OUTPUT_READ_ENABLED') != 'true':
         raise RuntimeError('output_read_disabled')
     result = _isolated_owner_kaggle_readback(**options)
-    if result.get('state') not in {'completed_gpu_unverified', 'failed'}:
+    if result.get('state') not in {'completed_gpu_unverified', 'failed', 'cleanup_pending'}:
         raise RuntimeError('owner_kaggle_readback_failed')
     return result
 

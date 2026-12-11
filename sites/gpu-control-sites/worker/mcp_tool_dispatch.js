@@ -121,6 +121,10 @@ async function dispatchMcpToolCore(name, args, request, env, context, principal,
         delegate: services.trainingDelegate || callProviderAdapterTool,
         isConfigured: services.trainingAdapterConfigured || providerAdapterConfigured,
         getSourceToken: async (repository) => (await createOwnedRepositoryReadToken(env, env.DB, owner, repository)).token });
+      if (name === "experiment_result" && status.machine_state?.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT') {
+        return { ...status, status:'pending', human_summary:'metricsは取得済みです。checkpointの完全性、GPU使用、cleanupは未確認です。',
+          next_allowed_actions:['experiment_status'], blocking_reason:'CHECKPOINT_VERIFICATION_PENDING' };
+      }
       if (name === "experiment_result" && !["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(status.machine_state?.state)) {
         return { schema_version: 2, status: "blocked", human_summary: "Training result is not ready yet.",
           machine_state: status.machine_state, next_allowed_actions: ["experiment_status"],

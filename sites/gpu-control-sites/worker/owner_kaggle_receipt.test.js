@@ -6,7 +6,7 @@ import { sha256Hex } from './sha256.js';
 import { dispatchOwnerProviderOperation, ownerProviderBindingDigest } from './owner_provider_dispatch.js';
 import { loadOwnerKaggleChunkContext, loadOwnerKaggleStatusContext, readOwnerKaggleChunk, readOwnerKaggleStatus } from './owner_kaggle_receipt.js';
 import { handleTrainingTool } from './training_tools.js';
-import { persistTrainingTerminalResult, trainingPlanState } from './training_plan_state.js';
+import { persistTrainingProviderObservation, persistTrainingTerminalResult, trainingPlanState } from './training_plan_state.js';
 import { recordOwnerKaggleStageReceipt } from './owner_kaggle_stage_receipt.js';
 import { reserveVerifiedKaggleCache } from '../prototypes/kaggle_cache_reservation.js';
 import * as cacheReservationModule from '../prototypes/kaggle_cache_reservation.js';
@@ -722,6 +722,51 @@ test('terminal status retrieves and saves the same Kaggle output without claimin
     assert.equal(chatResult.machine_state.metrics.values.loss,0.5);
     assert.equal(chatResult.machine_state.cleanup_state,'unknown');
   } finally { f.sqlite.close(); }
+});
+
+test('large checkpoint preserves verified metrics without claiming checkpoint, GPU or cleanup', async () => {
+  const f=await setup();
+  try {
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL,provider_observation_json=?')
+      .run(JSON.stringify({state:'cleanup_pending',observed_at:190}));
+    const partial={state:'cleanup_pending',provider_state:'complete',checkpoint_state:'unverified',
+      checkpoint_reported_size_bytes:200_000_000,partial_result_reason:'CHECKPOINT_EXCEEDS_READ_LIMIT',gpu_used:null,
+      metrics:{filename:'metrics.json',size_bytes:10,sha256:'a'.repeat(64),values:{loss:0.5}},
+      kernel_id:`example/gc-run-${f.runId}`,version:1,runner_sha256:'2'.repeat(64),binding_verified:true,private:true};
+    const env={DB:f.db,OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true'};
+    const status=await handleTrainingTool('training_status',{run_id:f.runId},{env,owner:f.owner,isConfigured:()=>true,
+      delegate:async()=>partial});
+    assert.equal(status.machine_state.state,'cleanup_pending');
+    assert.equal(status.machine_state.metrics.values.loss,0.5);
+    assert.equal(status.machine_state.checkpoint_state,'unverified');
+    assert.equal(status.machine_state.cleanup_state,'unknown');
+    assert.equal(status.machine_state.gpu_used,null);
+    assert.ok(!status.next_allowed_actions.includes('training_checkpoint'));
+    const saved=await trainingPlanState(env,f.owner,f.runId);
+    assert.equal(saved.machine_state.metrics.values.loss,0.5);
+    assert.equal(saved.machine_state.checkpoint_state,'unverified');
+    assert.equal(saved.machine_state.gpu_usage_evidence,'unverified');
+    assert.equal(await persistTrainingProviderObservation(f.db,f.owner,f.runId,saved.machine_state.plan_fingerprint,
+      {state:'cleanup_pending',observed_at:191}),false);
+    assert.equal((await trainingPlanState(env,f.owner,f.runId)).machine_state.metrics.values.loss,0.5);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    const rechecked=await handleTrainingTool('training_status',{run_id:f.runId},{env,owner:f.owner,isConfigured:()=>true,
+      delegate:async (_env,_owner,_tool,args)=>{
+        assert.ok(args.kaggle_status_receipt);
+        assert.equal(args.kaggle_output_receipt,undefined);
+        return {state:'cleanup_pending',provider_state:'complete',kernel_id:`example/gc-run-${f.runId}`,
+          version:1,runner_sha256:'2'.repeat(64),binding_verified:true,private:true};
+      }});
+    assert.equal(rechecked.machine_state.metrics.values.loss,0.5);
+    assert.equal((await trainingPlanState(env,f.owner,f.runId)).machine_state.metrics.values.loss,0.5);
+    const chat=await dispatchMcpTool('experiment_result',{run_id:f.runId},new Request('https://site.invalid/mcp'),
+      env,{}, {owner_id:f.owner},{trainingAdapterConfigured:()=>true,trainingDelegate:async()=>assert.fail('rate limited')});
+    assert.equal(chat.status,'pending');
+    assert.equal(chat.blocking_reason,'CHECKPOINT_VERIFICATION_PENDING');
+    assert.equal(chat.machine_state.metrics.values.loss,0.5);
+    assert.equal(f.sqlite.prepare('SELECT provider_result_json,cleanup_confirmed_at FROM training_plans').get().provider_result_json,null);
+    assert.equal(f.sqlite.prepare('SELECT cleanup_confirmed_at FROM training_plans').get().cleanup_confirmed_at,null);
+  } finally {f.sqlite.close();}
 });
 
 test('unavailable terminal output retains the known run without submitting again', async () => {

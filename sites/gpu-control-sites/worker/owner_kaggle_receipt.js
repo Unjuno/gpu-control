@@ -123,6 +123,30 @@ export async function readOwnerKaggleOutput(db, owner, runId, now, delegate) {
   let value;
   try { value = await delegate({ ...context, artifact_paths: paths }); }
   catch { throw new Error('PROVIDER_READBACK_UNAVAILABLE'); }
+  if (value?.state === 'cleanup_pending') {
+    const expected = ['state','provider_state','metrics','checkpoint_state','checkpoint_reported_size_bytes',
+      'partial_result_reason','gpu_used','kernel_id','version','runner_sha256','binding_verified','private'];
+    const metric = value.metrics;
+    if (Object.keys(value).length !== expected.length || expected.some((key) => !Object.hasOwn(value,key)) ||
+        value.provider_state !== 'complete' || value.checkpoint_state !== 'unverified' ||
+        value.partial_result_reason !== 'CHECKPOINT_EXCEEDS_READ_LIMIT' || value.gpu_used !== null ||
+        !Number.isSafeInteger(value.checkpoint_reported_size_bytes) || value.checkpoint_reported_size_bytes < 1 ||
+        value.checkpoint_reported_size_bytes > 1024 ** 3 || value.kernel_id !== `${context.account}/gc-run-${runId}` ||
+        value.version !== 1 || value.runner_sha256 !== context.runner_sha256 || value.private !== true || value.binding_verified !== true ||
+        !metric || typeof metric !== 'object' || Array.isArray(metric) ||
+        Object.keys(metric).sort().join(',') !== 'filename,sha256,size_bytes,values' || metric.filename !== 'metrics.json' ||
+        !Number.isSafeInteger(metric.size_bytes) || metric.size_bytes < 1 || metric.size_bytes > 8192 ||
+        typeof metric.sha256 !== 'string' || !HEX64.test(metric.sha256) || !metric.values ||
+        typeof metric.values !== 'object' || Array.isArray(metric.values) ||
+        Object.keys(metric.values).length < 1 || Object.keys(metric.values).length > 64 ||
+        Object.entries(metric.values).some(([key,item]) => !/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(key) ||
+          !(typeof item === 'boolean' || typeof item === 'number' && Number.isFinite(item) ||
+            typeof item === 'string' && new TextEncoder().encode(item).length <= 256)))
+      throw new Error('PROVIDER_RESULT_INVALID');
+    return {state:'cleanup_pending', provider_state:'complete', metrics:metric, checkpoint_state:'unverified',
+      checkpoint_reported_size_bytes:value.checkpoint_reported_size_bytes,
+      partial_result_reason:'CHECKPOINT_EXCEEDS_READ_LIMIT', gpu_used:null, cleanup:'unknown'};
+  }
   const keys = ['state','gpu_used','exit_code','checkpoint','metrics','artifacts','output','output_truncated',
     'kernel_id','version','runner_sha256','binding_verified','private'];
   if (!value || typeof value !== 'object' || Array.isArray(value) ||

@@ -7,6 +7,7 @@ This code does not submit work or prove owner authorization or cleanup.
 """
 import hashlib
 import os
+import re
 import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -92,6 +93,32 @@ def read_owner_kaggle_output_streamed(api, *, owner, run_id, version, artifact_p
         value = parse_owner_kaggle_report(raw)
         checkpoint = metrics = None
         artifacts = []
+        reported_checkpoint = value['checkpoint']
+        if (isinstance(reported_checkpoint, dict) and
+                set(reported_checkpoint) == {'filename', 'size_bytes', 'sha256'} and
+                reported_checkpoint['filename'] == 'checkpoint.pt' and
+                type(reported_checkpoint['size_bytes']) is int and
+                1 <= reported_checkpoint['size_bytes'] <= 1024**3 and
+                isinstance(reported_checkpoint['sha256'], str) and
+                re.fullmatch(r'[a-f0-9]{64}', reported_checkpoint['sha256']) and
+                reported_checkpoint['size_bytes'] > max_total_bytes - total):
+            # Do not download or assert the checkpoint hash here. Return only
+            # independently checked metrics and an explicitly unverified size.
+            if (value['state'] != 'succeeded' or value['exit_code'] != 0 or
+                    'failure_code' in value or value['metrics'] is None or
+                    'checkpoint/checkpoint.pt' not in entries):
+                raise ValueError('invalid_output_snapshot')
+            _, _, raw_metrics = consume('checkpoint/metrics.json', retain=True)
+            with tempfile.TemporaryDirectory(dir=root, prefix='metrics-') as temp:
+                (Path(temp) / 'metrics.json').write_bytes(raw_metrics)
+                metrics = metrics_manifest(temp)
+            if (metrics != value['metrics'] or
+                    _terminal_status(observe_exact, owner, run_id, version, ref) != 'complete' or
+                    observed_status != 'complete'):
+                raise ValueError('output_identity_unverified')
+            return {'state':'cleanup_pending', 'provider_state':'complete', 'metrics':metrics,
+                    'checkpoint_state':'unverified', 'checkpoint_reported_size_bytes':reported_checkpoint['size_bytes'],
+                    'partial_result_reason':'CHECKPOINT_EXCEEDS_READ_LIMIT', 'gpu_used':None}
         if value['checkpoint'] is not None:
             size, digest, _ = consume('checkpoint/checkpoint.pt')
             checkpoint = {'filename': 'checkpoint.pt', 'size_bytes': size, 'sha256': digest}

@@ -113,7 +113,7 @@ def test_streamed_evaluation_accepts_metrics_without_checkpoint_only_when_bound(
             destination=dest,observe_exact=observe,fetch=fetch)
 
 
-def test_streamed_output_rejects_declared_download_over_control_transfer_limit(tmp_path):
+def test_streamed_output_returns_verified_metrics_without_downloading_large_checkpoint(tmp_path):
     import json
     source = tmp_path / 'source'; source.mkdir()
     (source / 'checkpoint.pt').write_bytes(b'x' * 2048)
@@ -131,13 +131,22 @@ def test_streamed_output_rejects_declared_download_over_control_transfer_limit(t
         def iter_content(self, chunk_size):
             consumed.append(len(self.body)); yield self.body
     dest = tmp_path / 'out'; dest.mkdir()
-    with pytest.raises(ValueError):
-        read_owner_kaggle_output_streamed(SimpleNamespace(build_kaggle_client=lambda: nullcontext(client)),
-            owner='example', run_id=RUN, version=1, artifact_paths=[], destination=dest, max_total_bytes=1024,
-            observe_exact=lambda owner, run_id, version: {'kernel_id': f'{owner}/gc-run-{run_id}',
+    result = read_owner_kaggle_output_streamed(SimpleNamespace(build_kaggle_client=lambda: nullcontext(client)),
+        owner='example', run_id=RUN, version=1, artifact_paths=[], destination=dest, max_total_bytes=1024,
+        observe_exact=lambda owner, run_id, version: {'kernel_id': f'{owner}/gc-run-{run_id}',
+            'private':True,'versionNumber':version,'status':'complete'},
+        fetch=lambda url, **_: ObservedResponse(bodies[url.split('/example/', 1)[1]]))
+    assert consumed == [len(bodies['gpu-control-result.json']), len(bodies['checkpoint/metrics.json'])]
+    assert result['state'] == 'cleanup_pending' and result['checkpoint_state'] == 'unverified'
+    assert result['metrics']['values']['loss'] == 0.5 and result['gpu_used'] is None
+    assert result['checkpoint_reported_size_bytes'] == 2048 and 'checkpoint' not in result
+    bodies['checkpoint/metrics.json'] = b'{"loss":0.9}'
+    with pytest.raises(ValueError, match='output_identity_unverified'):
+        read_owner_kaggle_output_streamed(SimpleNamespace(build_kaggle_client=lambda:nullcontext(client)),
+            owner='example',run_id=RUN,version=1,artifact_paths=[],destination=dest,max_total_bytes=1024,
+            observe_exact=lambda owner,run_id,version:{'kernel_id':f'{owner}/gc-run-{run_id}',
                 'private':True,'versionNumber':version,'status':'complete'},
-            fetch=lambda url, **_: ObservedResponse(bodies[url.split('/example/', 1)[1]]))
-    assert consumed == [len(bodies['gpu-control-result.json'])]
+            fetch=lambda url,**_:Response(bodies[url.split('/example/',1)[1]]))
 
 
 def test_streamed_output_hashes_checkpoint_and_artifact_without_disk_copies(tmp_path):
