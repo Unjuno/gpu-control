@@ -77,6 +77,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const ownerSelected = plan.execution_kind === "owner_selected_python";
   const kaggleDraft = ownerSelected && plan.provider === 'kaggle';
   const hfDraft = ownerSelected && plan.provider === 'huggingface_space';
+  const largeKaggleDraft = kaggleDraft && Object.hasOwn(plan, 'dataset_verification_runtime_seconds');
   const ownerConfig = ownerTrainingExecutionConfig(env);
   const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? false : ownerSelected
     ? ownerTrainingAdmissionEnabled(env) &&
@@ -91,14 +92,14 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const planMonthlyBudget = plan.monthly_budget_microusd ?? mapConfig.monthly_microusd;
   const gpuBudgetReady = assessModalTrainingBudget(currentBudgetPolicy, { maxCostMicrousd: plan.max_cost_microusd,
     monthlyLimitMicrousd: planMonthlyBudget, requireRemaining:true, requireGpuAdmission: !kaggleDraft }).ready;
-  const executableNow = state === "prepared" && admission && gpuBudgetReady && providerConfigured &&
+  const executableNow = state === "prepared" && !largeKaggleDraft && admission && gpuBudgetReady && providerConfigured &&
     (authorized || mcpSubmitAuthorization);
   if (executableNow) actions.unshift("training_submit");
   return { ...preview, approved_plan: plan, next_allowed_actions: actions,
     human_summary: hfDraft
       ? "ZeroGPU評価計画を保存しました。無料quota、秘密情報の隔離、成果物とcleanupの経路は未確認のため送信できません。準備・制御処理の費用も未確認です。"
       : kaggleDraft
-      ? "Kaggle計画を保存しました。sourceと依存wheelは合計64 MiBまでです。GPUセッションの時間上限には、結果の保存に最大60秒を確保します。準備と実験に使える時間はそれより短くなります。CPU準備は最大600秒、Dataset送信とkernel投入は各最大60秒として同じ予算枠で見積もります。制御関数・通信・保存等の料金は別です。" +
+      ? `Kaggle計画を保存しました。sourceと依存wheelは合計${largeKaggleDraft ? '1 GiB' : '64 MiB'}までです。GPUセッションの時間上限には、結果の保存に最大60秒を確保します。準備と実験に使える時間はそれより短くなります。CPU準備は最大600秒、Dataset送信は最大${plan.dataset_upload_runtime_seconds}秒、kernel投入は最大60秒${largeKaggleDraft ? '、Dataset照合は最大300秒' : ''}として同じ予算枠で見積もります。制御関数・通信・保存等の料金は別です。` +
         (plan.experiment_overlay ? "実験設定と依存lockはこの計画に保存し、リポジトリは変更しません。" : "") +
         (plan.manifest?.kaggle_runtime_packages || plan.kaggle_runtime_packages ? "指定された組み込みパッケージはバージョン確認のみでハッシュ固定されず、他の組み込みパッケージも参照できます。" : "") +
         (executableNow ? "送信時にquota・権限・実行経路を再確認します。" : "quota・権限・実行経路が未確認のため、まだ送信できません。")
@@ -113,7 +114,9 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       : mcpSubmitAuthorization
       ? "学習計画を保存しました。このMCPクライアントから送信するときに、固定commit・GPU・予算上限を1回だけ確認します。"
       : "学習計画を保存しました。送信前にauthorization_urlを開き、このplanの有料実行を確認してください。Modalへのログインは不要です。",
-    machine_state: { ...plan, ...(kaggleDraft ? { dataset_limit: ownerKaggleDatasetLimit(),
+    machine_state: { ...plan, ...(kaggleDraft ? { dataset_limit: largeKaggleDraft
+        ? {...ownerKaggleDatasetLimit(),max_source_and_wheel_bytes:plan.dataset_source_wheel_bytes_limit,
+          readback_timeout_seconds:plan.dataset_verification_runtime_seconds} : ownerKaggleDatasetLimit(),
       result_collection_reserve_seconds: Math.min(60, Math.floor(plan.runtime_seconds / 3)),
       setup_and_execution_max_seconds: plan.runtime_seconds - Math.min(60, Math.floor(plan.runtime_seconds / 3)) } : {}),
       ...(hfDraft ? { execution_blockers: ['source_transport_unverified', 'isolation_unverified',

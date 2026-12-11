@@ -11,7 +11,12 @@ export async function buildOwnerKagglePlan(env, preview, now) {
   const image = env.OWNER_KAGGLE_STAGE_IMAGE_ID;
   const account = env.OWNER_KAGGLE_ACCOUNT;
   const cost = config.max_cost_microusd;
-  const estimates = ownerKaggleSandboxEstimates(config.staging_hourly_microusd);
+  // Opt-in draft only: submission remains closed until storage and full
+  // provider readiness are enforceable. Never derive these bounds from MCP.
+  const largeDraft = env.OWNER_KAGGLE_LARGE_INPUT_DRAFT_ENABLED === 'true';
+  const verificationSeconds = largeDraft ? 300 : 0;
+  const uploadSeconds = largeDraft ? 300 : OWNER_KAGGLE_UPLOAD_SECONDS;
+  const estimates = ownerKaggleSandboxEstimates(config.staging_hourly_microusd, verificationSeconds, uploadSeconds);
   const estimate = estimates?.staging;
   if (preview?.blocking_reason !== 'OWNER_SELECTED_PROVIDER_NOT_READY' ||
       preview?.machine_state?.provider !== 'kaggle' || !c || c.execution_kind !== 'owner_selected_python' ||
@@ -54,7 +59,9 @@ export async function buildOwnerKagglePlan(env, preview, now) {
       kaggle_runtime_packages:c.runtime_packages} : {}),
     max_cost_microusd: cost, staging_max_cost_microusd: cost, staging_runtime_seconds: 600,
     staging_cpu_cores: 1, staging_memory_mib: 1024, staging_hourly_microusd: config.staging_hourly_microusd,
-    estimated_staging_cost_microusd: estimate, dataset_upload_runtime_seconds: OWNER_KAGGLE_UPLOAD_SECONDS, kernel_push_runtime_seconds: OWNER_KAGGLE_KERNEL_PUSH_SECONDS,
+    estimated_staging_cost_microusd: estimate, dataset_upload_runtime_seconds: uploadSeconds, kernel_push_runtime_seconds: OWNER_KAGGLE_KERNEL_PUSH_SECONDS,
+    ...(largeDraft ? {dataset_verification_runtime_seconds:verificationSeconds,
+      dataset_source_wheel_bytes_limit:1024 * 1024 * 1024} : {}),
     estimated_total_sandbox_cost_microusd: estimates.total, monthly_budget_microusd: config.monthly_microusd,
     quote_expires_at: config.quote_expires_at };
 }

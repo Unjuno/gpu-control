@@ -43,6 +43,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const mcpSubmitAuthorization = supportsMcpTrainingSubmit(plan);
   const ownerSelected = plan.execution_kind === "owner_selected_python";
   const kaggleDraft = ownerSelected && plan.provider === "kaggle";
+  const largeKaggleDraft = kaggleDraft && Object.hasOwn(plan, 'dataset_verification_runtime_seconds');
   const hfDraft = ownerSelected && plan.provider === "huggingface_space";
   const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? false : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
   const providerConfigured = isConfigured(env);
@@ -55,8 +56,9 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const modalPolicyReady = budgetAssessment?.policyAvailable === true;
   const gpuAdmissionReady = kaggleDraft || budgetAssessment?.gpuAdmissionEnabled === true;
   const budgetWithinPolicy = budgetAssessment?.limitsSatisfied === true;
-  const submitAdmissionReady = admission && gpuAdmissionReady && budgetWithinPolicy;
+  const submitAdmissionReady = !largeKaggleDraft && admission && gpuAdmissionReady && budgetWithinPolicy;
   const readinessBlocker = state !== "prepared" ? null
+    : largeKaggleDraft ? "OWNER_KAGGLE_VERIFIER_NOT_READY"
     : hfDraft || kaggleDraft && !admission ? "OWNER_SELECTED_PROVIDER_NOT_READY"
     : !modalPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE"
     : !gpuAdmissionReady ? "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
@@ -75,7 +77,9 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         : providerResult.failure_code === "TRAINING_RUNTIME_LIMIT") ? ["training_checkpoint"] : [])]
     : state === "prepared" ? [...(submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization) ? ["training_submit"] : []), "training_cancel"] : [];
   return { schema_version: 2, status: "ok",
-    human_summary: readinessBlocker === "OWNER_SELECTED_PROVIDER_NOT_READY"
+    human_summary: readinessBlocker === "OWNER_KAGGLE_VERIFIER_NOT_READY"
+      ? "大きなDatasetの照合経路はまだ準備中です。この計画は送信できません。"
+      : readinessBlocker === "OWNER_SELECTED_PROVIDER_NOT_READY"
       ? (hfDraft ? "ZeroGPU評価計画は保存済みですが、quota、秘密情報の隔離と実行経路はまだ確認されていません。"
         : "Kaggle計画は保存済みですが、quota、アカウント権限と実行経路はまだ確認されていません。")
       : readinessBlocker === "OWNER_TRAINING_ADMISSION_DISABLED"

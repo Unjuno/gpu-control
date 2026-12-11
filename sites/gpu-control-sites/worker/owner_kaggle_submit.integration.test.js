@@ -709,6 +709,42 @@ test('verification-inclusive plans cannot start before the verification pipeline
   } finally {f.close();}
 });
 
+test('large-input draft binds capacity and all Sandbox time without advertising submit', async()=>{
+  const f=await fixture();
+  try {
+    f.env.OWNER_KAGGLE_LARGE_INPUT_DRAFT_ENABLED='true';
+    f.env.OWNER_TRAINING_MAX_COST_MICROUSD='200000';
+    const input={provider:'kaggle',registration_id:f.plan.registration_id,idempotency_key:'large-draft'};
+    const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(prepared.approved_plan.dataset_source_wheel_bytes_limit,1024**3);
+    assert.equal(prepared.approved_plan.dataset_upload_runtime_seconds,300);
+    assert.equal(prepared.approved_plan.dataset_verification_runtime_seconds,300);
+    assert.equal(prepared.approved_plan.estimated_total_sandbox_cost_microusd,Math.ceil(360000*1260/3240));
+    assert.equal(prepared.machine_state.dataset_limit.max_source_and_wheel_bytes,1024**3);
+    assert.equal(prepared.machine_state.submission_preflight_available,false);
+    assert.equal(prepared.machine_state.executable,false);
+    assert.ok(!prepared.next_allowed_actions.includes('training_submit'));
+    const stored=f.sql.prepare('SELECT plan_json,fingerprint FROM training_plans WHERE id=?').get(prepared.machine_state.run_id);
+    assert.equal(stored.fingerprint,await sha256Hex(JSON.stringify([f.owner,stored.plan_json])));
+    assert.deepEqual(JSON.parse(stored.plan_json),prepared.approved_plan);
+    const status=await handleTrainingTool('training_status',{run_id:prepared.machine_state.run_id},
+      {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async()=>assert.fail('no provider call for prepared draft')});
+    assert.equal(status.machine_state.submission_preflight_available,false);
+    assert.ok(!status.next_allowed_actions.includes('training_submit'));
+    assert.equal(status.blocking_reason,'OWNER_KAGGLE_VERIFIER_NOT_READY');
+    const submitted=await submitTrainingPlan(f.env,f.owner,{run_id:prepared.machine_state.run_id,
+      plan_fingerprint:stored.fingerprint,approved_plan:prepared.approved_plan},
+      async()=>assert.fail('draft cannot contact provider'),()=>true,async()=>assert.fail('draft cannot read a token'));
+    assert.equal(submitted.blocking_reason,'OWNER_KAGGLE_VERIFIER_NOT_READY');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    assert.match(prepared.human_summary,/1 GiB/);
+    assert.match(prepared.human_summary,/保存等の料金は別/);
+    f.env.OWNER_TRAINING_MAX_COST_MICROUSD='100000';
+    const insufficient=await prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'large-no-budget'},async()=>null,()=>true);
+    assert.equal(insufficient.status,'blocked');
+  } finally {f.close();}
+});
+
 test('old Kaggle plan remains readable but cannot start under new budget conditions', async()=>{
   const f=await fixture();
   try {
