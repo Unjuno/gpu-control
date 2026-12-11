@@ -59,7 +59,14 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
         JOIN owner_kaggle_sandboxes k ON k.plan_id=c.plan_id AND k.operation=c.operation
           AND k.owner_id=c.owner_id AND k.fingerprint=c.fingerprint AND k.binding_sha256=c.binding_sha256
         WHERE c.plan_id=s.plan_id AND c.owner_id=s.owner_id AND c.fingerprint=s.fingerprint
-          AND c.operation='kaggle_dataset_create' AND (
+          AND c.operation='kaggle_dataset_create'
+          AND (json_type(p.plan_json,'$.dataset_verification_runtime_seconds') IS NULL OR
+            (c.state='preflight_blocked' AND NOT EXISTS (SELECT 1 FROM owner_kaggle_dataset_verifications v WHERE v.plan_id=p.id)) OR
+            EXISTS (SELECT 1 FROM owner_kaggle_dataset_verifications v
+              WHERE v.plan_id=c.plan_id AND v.owner_id=c.owner_id AND v.fingerprint=c.fingerprint
+                AND v.binding_sha256=c.binding_sha256 AND v.dataset_id=c.dataset_id AND v.dataset_version=1
+                AND v.state='verified' AND v.sandbox_id IS NOT NULL AND v.sandbox_stopped_at IS NOT NULL
+                AND v.verified_at IS NOT NULL AND v.not_created_at IS NULL)) AND (
             (c.state='preflight_blocked' AND k.sandbox_id IS NULL AND k.stopped_at IS NULL
               AND k.not_created_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM owner_provider_operation_claims g
                 WHERE g.plan_id=p.id AND g.operation='kaggle_kernel_push'))
