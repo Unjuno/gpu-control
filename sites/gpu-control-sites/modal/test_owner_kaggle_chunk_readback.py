@@ -54,6 +54,21 @@ def test_reads_exact_bounded_checkpoint_range():
     assert calls[0]['allow_redirects'] is False
 
 
+def test_internal_page_read_can_fetch_one_bounded_page_without_changing_public_limit():
+    data = b'x' * (960 * 1024)
+    options = dict(owner='example', run_id=RUN, version=1, artifact_paths=[],
+        descriptor={'filename': 'checkpoint.pt', 'size_bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()},
+        offset=0, max_bytes=len(data), observe_exact=observation,
+        fetch=lambda *_args, **_kw: Response(data, f'bytes 0-{len(data)-1}/{len(data)}'))
+    with pytest.raises(ValueError):
+        read_owner_kaggle_chunk(api_for('checkpoint/checkpoint.pt'), **options)
+    result = read_owner_kaggle_chunk(api_for('checkpoint/checkpoint.pt'), **options, internal_page=True)
+    assert base64.b64decode(result['data']) == data and result['eof'] is True
+    for change in ({'offset': 1, 'max_bytes': len(data) - 1}, {'max_bytes': len(data) + 1}, {'max_bytes': 1}):
+        with pytest.raises(ValueError):
+            read_owner_kaggle_chunk(api_for('checkpoint/checkpoint.pt'), **{**options, **change}, internal_page=True)
+
+
 def test_reads_only_declared_artifact_with_matching_id():
     path = 'artifacts/report.txt'
     descriptor = {'path': path, 'artifact_id': hashlib.sha256(path.encode()).hexdigest(),

@@ -14,7 +14,10 @@ from owner_kaggle_metadata import make_owner_kaggle_metadata
 from owner_kaggle_output_readback import _list_allowed_urls, _terminal_status
 
 
-def validate_chunk_binding(*, owner, run_id, version, artifact_paths, descriptor, offset, max_bytes):
+PAGE_BYTES = 960 * 1024
+
+
+def validate_chunk_binding(*, owner, run_id, version, artifact_paths, descriptor, offset, max_bytes, internal_page=False):
     ref = make_owner_kaggle_metadata(owner, run_id, 'NvidiaTeslaT4')['id']
     if (type(version) is not int or version != 1 or not isinstance(artifact_paths, list) or
             any(not isinstance(path, str) for path in artifact_paths) or not isinstance(descriptor, dict)):
@@ -24,7 +27,9 @@ def validate_chunk_binding(*, owner, run_id, version, artifact_paths, descriptor
     size = descriptor.get('size_bytes')
     if (not isinstance(sha, str) or re.fullmatch(r'[a-f0-9]{64}', sha) is None or
             type(size) is not int or type(offset) is not int or type(max_bytes) is not int or
-            not 1 <= max_bytes <= 24576 or not 0 <= offset < size):
+            type(internal_page) is not bool or not 0 <= offset < size or
+            (internal_page and (offset % PAGE_BYTES != 0 or max_bytes != min(PAGE_BYTES, size - offset))) or
+            (not internal_page and not 1 <= max_bytes <= 24576)):
         raise ValueError('invalid_artifact_binding')
     extra = {}
     if set(descriptor) == {'filename', 'size_bytes', 'sha256'} and descriptor['filename'] == 'checkpoint.pt':
@@ -44,9 +49,9 @@ def validate_chunk_binding(*, owner, run_id, version, artifact_paths, descriptor
 
 
 def read_owner_kaggle_chunk(api, *, owner, run_id, version, artifact_paths, descriptor,
-                            offset, max_bytes, observe_exact, fetch=None):
+                            offset, max_bytes, observe_exact, fetch=None, internal_page=False):
     ref, name, size, sha, extra = validate_chunk_binding(owner=owner, run_id=run_id, version=version,
-        artifact_paths=artifact_paths, descriptor=descriptor, offset=offset, max_bytes=max_bytes)
+        artifact_paths=artifact_paths, descriptor=descriptor, offset=offset, max_bytes=max_bytes, internal_page=internal_page)
     status = _terminal_status(observe_exact, owner, run_id, version, ref)
     entries = _list_allowed_urls(api, ref, version, {name})
     if name not in entries:
