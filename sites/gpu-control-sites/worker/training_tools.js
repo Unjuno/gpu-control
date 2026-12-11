@@ -10,7 +10,7 @@ import { inspectTrainingSource } from "./training_inspection.js";
 import { recordCancelledStageAdmission } from "./cancelled_stage_proof.js";
 import { readOwnerKaggleChunk, readOwnerKaggleStatus, reserveOwnerKaggleStatus } from "./owner_kaggle_receipt.js";
 import { recordOwnerKaggleStageRejection } from "./owner_kaggle_rejection.js";
-import { restoreOwnerProviderOperation, reconcileOwnerProviderOperation } from "./owner_provider_dispatch.js";
+import { restoreOwnerProviderOperation, reconcileOwnerProviderOperation, dispatchOwnerProviderOperation } from "./owner_provider_dispatch.js";
 import { recordOwnerKaggleStageReceipt } from "./owner_kaggle_stage_receipt.js";
 
 const trainingTools = new Set([
@@ -164,15 +164,44 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
                   local.machine_state.plan_fingerprint, remote.reason)) {
               return trainingPlanState(env, owner, args.run_id, false, isConfigured);
             }
-            if (!remote || Object.keys(remote).some((key) => !['state', 'phase', 'stage_binding'].includes(key)) ||
+            if (!remote || Object.keys(remote).some((key) => !['state', 'phase', 'stage_binding', 'dataset_upload_ready'].includes(key)) ||
                 !(remote.state === 'staging' && (remote.phase === undefined || remote.phase === 'source_ready') ||
                   remote.state === 'uncertain' && (remote.phase === undefined || remote.phase === 'source_failed'))) {
               throw new Error('PROVIDER_RESULT_INVALID');
             }
             if (remote.phase === 'source_ready') {
-              await recordOwnerKaggleStageReceipt(env.DB, owner, args.run_id, local.machine_state.plan_fingerprint,
-                approvedPlan, remote.stage_binding, now);
+              const binding = remote.stage_binding;
+              const uploadReady = remote.dataset_upload_ready === true;
+              const stageReceipt = await recordOwnerKaggleStageReceipt(env.DB, owner, args.run_id, local.machine_state.plan_fingerprint,
+                approvedPlan, binding, now);
               remote = { state: remote.state, phase: remote.phase };
+              // Admission requires an explicit local flag AND a signed adapter
+              // readiness response. Current adapters report false until the
+              // fixed isolated worker is deployed and independently verified.
+              if (env.OWNER_KAGGLE_DATASET_ADMISSION_ENABLED === 'true' &&
+                  uploadReady) {
+                {
+                  const identity = { owner, runId: args.run_id, fingerprint: local.machine_state.plan_fingerprint,
+                    operation: 'kaggle_dataset_create', datasetId: binding.dataset_id, datasetVersion: null,
+                    bindingSha256: stageReceipt.dataset_binding_sha256, now };
+                  const descriptor = { resource: binding.dataset_id, source_sha256: binding.source_sha256,
+                    wheelhouse_sha256: binding.wheelhouse_sha256 };
+                  const result = await dispatchOwnerProviderOperation(env.DB, identity, descriptor, async () => {
+                    const issuedAt = Math.floor(Date.now() / 1000);
+                    return delegate(env, owner, 'training_submit', { run_id: args.run_id,
+                      plan_fingerprint: identity.fingerprint, approved_plan: approvedPlan,
+                      kaggle_dataset_send_ticket: { owner, run_id: args.run_id, fingerprint: identity.fingerprint,
+                        binding_sha256: identity.bindingSha256, dataset_id: descriptor.resource,
+                        source_sha256: descriptor.source_sha256, wheelhouse_sha256: descriptor.wheelhouse_sha256,
+                        issued_at: issuedAt, expires_at: issuedAt + 30 } });
+                  });
+                  // A missing worker, ambiguous response or rejection never
+                  // triggers a second send; status must use read-only recovery.
+                  remote = { state: result.state === 'completed' ? 'staging' : 'uncertain',
+                    phase: result.state === 'completed' ? 'dataset_ready' : 'dataset_unconfirmed' };
+                  datasetObservation = true; stageObservation = false;
+                }
+              }
             } else if (remote.stage_binding !== undefined) throw new Error('PROVIDER_RESULT_INVALID');
           }
         }

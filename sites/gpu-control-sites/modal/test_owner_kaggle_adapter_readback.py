@@ -292,3 +292,67 @@ def test_dataset_recovery_receipt_requires_owner_plan_and_exact_dataset():
     receipt['dataset_id'] = 'UnjunoOrg/other'
     with pytest.raises(ValueError):
         validate_kaggle_dataset_recovery_request('owner', args, account='UnjunoOrg')
+
+
+def test_dataset_send_ticket_is_owner_bound_short_lived_and_single_use(monkeypatch):
+    args = request_args()
+    run, fingerprint, plan = args['run_id'], args['plan_fingerprint'], args['approved_plan']
+    descriptor = {'resource': 'UnjunoOrg/gc-source-' + run, 'source_sha256': 'd' * 64, 'wheelhouse_sha256': 'e' * 64}
+    digest = hashlib.sha256(canonical_json_bytes({'owner': 'owner', 'run_id': run, 'fingerprint': fingerprint,
+        'operation': 'kaggle_dataset_create', 'dataset_version': None, 'descriptor': descriptor})).hexdigest()
+    now = int(time.time())
+    ticket = {'owner': 'owner', 'run_id': run, 'fingerprint': fingerprint, 'binding_sha256': digest,
+        'dataset_id': descriptor['resource'], 'source_sha256': descriptor['source_sha256'],
+        'wheelhouse_sha256': descriptor['wheelhouse_sha256'], 'issued_at': now, 'expires_at': now + 30}
+    args = {'run_id': run, 'plan_fingerprint': fingerprint, 'approved_plan': plan, 'kaggle_dataset_send_ticket': ticket}
+    items = {}
+    class Store:
+        def put(self, key, value, skip_if_exists):
+            assert skip_if_exists
+            if key in items: return False
+            items[key] = value
+            return True
+    monkeypatch.setattr(adapter, 'submission_store', Store())
+    with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_dataset_ticket('other', args)
+    expired = dict(ticket, expires_at=now - 1)
+    with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_dataset_ticket('owner', {**args, 'kaggle_dataset_send_ticket': expired})
+    modified = dict(ticket, source_sha256='f' * 64)
+    with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_dataset_ticket('owner', {**args, 'kaggle_dataset_send_ticket': modified})
+    assert not items
+    assert adapter._dispatch_owner_kaggle_dataset_ticket('owner', args)['reason'] == 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'
+    with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_dataset_ticket('owner', args)
+
+
+def test_signed_dataset_ticket_route_blocks_nonce_and_new_nonce_replay(monkeypatch):
+    args0 = request_args()
+    run, fp, plan = args0['run_id'], args0['plan_fingerprint'], args0['approved_plan']
+    desc = {'resource': 'UnjunoOrg/gc-source-' + run, 'source_sha256': 'd' * 64, 'wheelhouse_sha256': 'e' * 64}
+    digest = hashlib.sha256(canonical_json_bytes({'owner': 'owner', 'run_id': run, 'fingerprint': fp,
+        'operation': 'kaggle_dataset_create', 'dataset_version': None, 'descriptor': desc})).hexdigest()
+    now, key = int(time.time()), b'x' * 32
+    ticket = {'owner': 'owner', 'run_id': run, 'fingerprint': fp, 'binding_sha256': digest,
+        'dataset_id': desc['resource'], 'source_sha256': desc['source_sha256'],
+        'wheelhouse_sha256': desc['wheelhouse_sha256'], 'issued_at': now, 'expires_at': now + 30}
+    args = {'run_id': run, 'plan_fingerprint': fp, 'approved_plan': plan, 'kaggle_dataset_send_ticket': ticket}
+    class Store:
+        def __init__(self): self.items = {}
+        def put(self, key, value, skip_if_exists=True):
+            if key in self.items: return False
+            self.items[key] = value
+            return True
+    monkeypatch.setattr(adapter, '_auth_key', lambda: ('test-key', key))
+    monkeypatch.setattr(adapter, 'nonce_store', Store())
+    monkeypatch.setattr(adapter, 'submission_store', Store())
+    monkeypatch.setattr(adapter, '_dispatch_custom_training', lambda *a, **k: pytest.fail('must not launch'))
+    def invoke(nonce):
+        payload = {'version': 1, 'key_id': 'test-key', 'owner': 'owner', 'tool': 'training_submit',
+            'arguments': args, 'nonce': nonce, 'issued_at': now, 'expires_at': now + 60}
+        raw = canonical_json_bytes(payload)
+        signature = hmac.new(key, raw, hashlib.sha256).hexdigest()
+        async def receive(): return {'type': 'http.request', 'body': raw, 'more_body': False}
+        request = Request({'type': 'http', 'method': 'POST', 'path': '/internal/sites/v1/tools/training_submit',
+            'headers': [(b'x-gpu-control-sites-signature', signature.encode())]}, receive)
+        return asyncio.run(adapter.invoke('training_submit', request))
+    assert invoke('3' * 32)['reason'] == 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'
+    assert getattr(invoke('3' * 32), 'status_code', None) in (400, 403, 409)
+    assert getattr(invoke('4' * 32), 'status_code', None) in (400, 403, 409)

@@ -910,6 +910,46 @@ def _dispatch_owner_kaggle_dataset_recovery(owner, arguments):
     return result
 
 
+def _dispatch_owner_kaggle_dataset_ticket(owner, arguments):
+    """Consume one short-lived Sites/D1 send grant; no Sandbox exists yet."""
+    if (not isinstance(arguments, dict) or set(arguments) !=
+            {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_dataset_send_ticket'}):
+        raise ValueError('invalid_dataset_send_ticket')
+    ticket, plan = arguments['kaggle_dataset_send_ticket'], arguments['approved_plan']
+    if not isinstance(ticket, dict) or set(ticket) != {
+            'owner', 'run_id', 'fingerprint', 'binding_sha256', 'dataset_id',
+            'source_sha256', 'wheelhouse_sha256', 'issued_at', 'expires_at'}:
+        raise ValueError('invalid_dataset_send_ticket')
+    # Reuse the strict plan/owner/account/resource and hash validation.
+    from owner_kaggle_adapter_readback import validate_kaggle_dataset_recovery_request
+    validate_kaggle_dataset_recovery_request(owner, {
+        'run_id': arguments['run_id'], 'plan_fingerprint': arguments['plan_fingerprint'],
+        'approved_plan': plan, 'kaggle_dataset_receipt': {
+            'owner': ticket['owner'], 'run_id': ticket['run_id'], 'fingerprint': ticket['fingerprint'],
+            'commit': plan.get('commit') if isinstance(plan, dict) else None, 'account': KAGGLE_ACCOUNT,
+            'dataset_id': ticket['dataset_id'], 'source_sha256': ticket['source_sha256'],
+            'wheelhouse_sha256': ticket['wheelhouse_sha256']}}, account=KAGGLE_ACCOUNT)
+    now = int(time.time())
+    if (type(ticket['issued_at']) is not int or type(ticket['expires_at']) is not int or
+            ticket['issued_at'] > now + 5 or ticket['issued_at'] < now - 30 or
+            not now <= ticket['expires_at'] <= ticket['issued_at'] + 30 or
+            ticket['expires_at'] <= ticket['issued_at']):
+        raise ValueError('invalid_dataset_send_ticket')
+    expected = {'owner': owner, 'run_id': ticket['run_id'], 'fingerprint': ticket['fingerprint'],
+        'operation': 'kaggle_dataset_create', 'dataset_version': None,
+        'descriptor': {'resource': ticket['dataset_id'], 'source_sha256': ticket['source_sha256'],
+                       'wheelhouse_sha256': ticket['wheelhouse_sha256']}}
+    digest = hashlib.sha256(canonical_json_bytes(expected)).hexdigest()
+    if not isinstance(ticket['binding_sha256'], str) or not hmac.compare_digest(ticket['binding_sha256'], digest):
+        raise ValueError('invalid_dataset_send_ticket')
+    # A different signed envelope/nonce must not reissue a ticket for this run.
+    if submission_store.put('owner-kaggle-dataset-ticket:' + ticket['run_id'],
+                            {'owner': owner, 'fingerprint': ticket['fingerprint'], 'binding_sha256': digest},
+                            skip_if_exists=True) is not True:
+        raise ValueError('dataset_ticket_already_consumed')
+    return {'state': 'blocked', 'reason': 'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'}
+
+
 def _dispatch_owner_kaggle_readiness(arguments):
     if (not isinstance(arguments, dict) or set(arguments) != {'owner_kaggle_readiness'} or
             not isinstance(arguments['owner_kaggle_readiness'], dict) or
@@ -968,7 +1008,9 @@ async def invoke(tool: str, request: Request):
             if "/root/site-modal" not in sys.path:
                 sys.path.insert(0, "/root/site-modal")
             approved_plan = arguments.get('approved_plan')
-            if (verified_tool == 'training_status' and isinstance(approved_plan, dict) and
+            if (verified_tool == 'training_submit' and 'kaggle_dataset_send_ticket' in arguments):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_dataset_ticket, owner, arguments)
+            elif (verified_tool == 'training_status' and isinstance(approved_plan, dict) and
                     approved_plan.get('provider') == 'kaggle' and 'kaggle_dataset_receipt' in arguments):
                 result = await asyncio.to_thread(_dispatch_owner_kaggle_dataset_recovery, owner, arguments)
             elif (verified_tool == 'training_status' and isinstance(approved_plan, dict) and

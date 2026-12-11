@@ -645,3 +645,41 @@ test('failed kernel-claim lookup never replaces durable running status', async (
       .get(f.runId).provider_observation_json).state, 'running');
   } finally { f.sqlite.close(); }
 });
+
+test('only a durable sending claim can produce the short-lived dataset grant', async () => {
+  const f=await setup();
+  try {
+    f.sqlite.prepare('DELETE FROM owner_provider_operation_claims WHERE plan_id=?').run(f.runId);
+    f.sqlite.prepare('DELETE FROM owner_kaggle_stage_receipts WHERE plan_id=?').run(f.runId);
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    const binding={commit:f.plan.commit,repository:f.plan.repository,manifest_sha256:f.plan.manifest_sha256,
+      lock_sha256:f.plan.lock_sha256,dependencies_lock:f.plan.dependencies_lock,entrypoint:f.plan.command[1],
+      runtime_seconds:f.plan.runtime_seconds,source_sha256:'f'.repeat(64),wheelhouse_sha256:'1'.repeat(64),
+      runner_sha256:'2'.repeat(64),dataset_id:`example/gc-source-${f.runId}`,kernel_id:`example/gc-run-${f.runId}`};
+    let grants=0;
+    const delegate=async (_env, owner, tool, args) => {
+      if (tool === 'training_status') return {state:'staging',phase:'source_ready',stage_binding:binding,dataset_upload_ready:true};
+      assert.equal(tool,'training_submit'); assert.equal(owner,f.owner);
+      const row=f.sqlite.prepare("SELECT state FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_dataset_create'").get(f.runId);
+      assert.equal(row.state,'sending');
+      assert.equal(args.kaggle_dataset_send_ticket.owner,f.owner);
+      assert.equal(args.kaggle_dataset_send_ticket.expires_at-args.kaggle_dataset_send_ticket.issued_at,30);
+      assert.equal(args.kaggle_dataset_send_ticket.binding_sha256,
+        f.sqlite.prepare('SELECT dataset_binding_sha256 FROM owner_kaggle_stage_receipts WHERE plan_id=?').get(f.runId).dataset_binding_sha256);
+      grants++; return {state:'blocked',reason:'OWNER_KAGGLE_DATASET_WORKER_NOT_DEPLOYED'};
+    };
+    const result=await handleTrainingTool('training_status',{run_id:f.runId},{env:{DB:f.db,OWNER_KAGGLE_DATASET_ADMISSION_ENABLED:'true'},owner:f.owner,isConfigured:()=>true,delegate});
+    assert.equal(grants,1); assert.equal(result.machine_state.state,'uncertain');
+    assert.equal(f.sqlite.prepare("SELECT state FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_dataset_create'").get(f.runId).state,'sending');
+    // Adapter rejection is not sufficient proof to release an in-flight claim.
+    // A later status may only reconcile; it may never emit a second grant.
+    f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    const observed=[];
+    const again=await handleTrainingTool('training_status',{run_id:f.runId},{env:{DB:f.db,OWNER_KAGGLE_DATASET_ADMISSION_ENABLED:'true'},
+      owner:f.owner,isConfigured:()=>true,delegate:async (_env,_owner,tool)=>{observed.push(tool);return {state:'not_found'};}});
+    assert.equal(again.machine_state.state,'uncertain');
+    assert.deepEqual(observed,['training_status']);
+    assert.equal(f.sqlite.prepare("SELECT state FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_dataset_create'").get(f.runId).state,'sending');
+    assert.equal(grants,1);
+  } finally {f.sqlite.close();}
+});

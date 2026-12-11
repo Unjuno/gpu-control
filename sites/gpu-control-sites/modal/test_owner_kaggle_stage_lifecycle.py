@@ -68,7 +68,7 @@ def test_owner_submission_claims_once_and_recovers_without_secret_storage():
     assert args['source_token'] not in repr(store) and args['authorization']['authorization_reference'] not in repr(store)
     status = {'run_id': RUN, 'plan_fingerprint': FP, 'approved_plan': args['plan']}
     assert call(store, backend, 'training_status', status) == {'state': 'staging', 'phase': 'source_ready',
-        'stage_binding': {'private': 'never returned'}}
+        'stage_binding': {'private': 'never returned'}, 'dataset_upload_ready': False}
     assert len(backend.creates) == 1 and len(backend.inspections) == 1
 
 
@@ -134,7 +134,7 @@ def test_adapter_dispatch_reaches_owner_stage_with_default_admission_closed(monk
     assert len(backend.creates) == 1
     status = {'run_id': RUN, 'plan_fingerprint': FP, 'approved_plan': args['plan']}
     assert adapter._dispatch_custom_training(OWNER, 'training_status', status,
-        holder_id='fc-12345678') == {'state': 'staging', 'phase': 'source_ready', 'stage_binding': {'private': 'never returned'}}
+        holder_id='fc-12345678') == {'state': 'staging', 'phase': 'source_ready', 'stage_binding': {'private': 'never returned'}, 'dataset_upload_ready': False}
 
 
 def test_stage_binding_envelope_is_private_and_owner_run_bound(monkeypatch):
