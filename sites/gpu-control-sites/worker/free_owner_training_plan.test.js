@@ -106,3 +106,19 @@ test('ZeroGPU rejects evaluations longer than its currently supported 60 second 
   assert.equal(result.blocking_reason, 'FREE_PROVIDER_PLAN_INVALID');
   assert.equal('candidate_plan' in result.machine_state, false);
 });
+
+test('ZeroGPU rejects manifest Python versions outside its documented overlap before creating a candidate', async () => {
+  for (const version of ['3.11', '3.13']) {
+    const evaluate = { ...manifest, task:'evaluate', python_version:version, outputs:['metrics.json'] };
+    const fetcher = async (url) => new URL(url).pathname.endsWith('requirements.lock')
+      ? file('requirements.lock', Buffer.from(`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`))
+      : file('.gpu-control/experiment.json', Buffer.from(JSON.stringify(evaluate)));
+    const result = await inspectOwnerKagglePlan(source, {provider:'huggingface_space'}, async()=>null, fetcher);
+    assert.equal(result.blocking_reason, 'ZERO_GPU_PYTHON_VERSION_UNSUPPORTED');
+    assert.deepEqual(result.machine_state.supported_manifest_python_versions, ['3.12']);
+    assert.equal(result.machine_state.provider_runtime_version, 'unverified');
+    assert.equal('candidate_plan' in result.machine_state, false);
+    const kaggle = await inspectOwnerKagglePlan(source, {provider:'kaggle'}, async()=>null, fetcher);
+    assert.notEqual(kaggle.blocking_reason, 'ZERO_GPU_PYTHON_VERSION_UNSUPPORTED');
+  }
+});

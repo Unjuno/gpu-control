@@ -42,6 +42,16 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
   if (provider === 'huggingface_space' && contract.manifest.task !== 'evaluate') return {
     schema_version: 2, status: 'blocked', human_summary: 'ZeroGPU候補は短時間の評価用です。学習へ切り替えていません。',
     machine_state: common, next_allowed_actions: [], blocking_reason: 'ZERO_GPU_EVALUATION_ONLY' };
+  // The current source manifest supports 3.11–3.13, while ZeroGPU currently
+  // documents 3.10.13 and 3.12.12 (checked 2026-12-11). Only 3.12 overlaps:
+  // https://huggingface.co/docs/hub/spaces-zerogpu#supported-versions
+  // This is not proof that a Space has the right Python or can execute the code.
+  if (provider === 'huggingface_space' && contract.manifest.python_version !== '3.12') return {
+    schema_version: 2, status: 'blocked',
+    human_summary: 'ZeroGPUの現在の対応Pythonと実験設定が一致しません。manifestではPython 3.12を指定してください。',
+    machine_state: { ...common, supported_manifest_python_versions: ['3.12'],
+      provider_runtime_version: 'unverified' }, next_allowed_actions: [],
+    blocking_reason: 'ZERO_GPU_PYTHON_VERSION_UNSUPPORTED' };
   const runtime = args.runtime_seconds ?? (provider === 'kaggle' ? 300 : 60);
   if (!Number.isSafeInteger(runtime) || runtime < 1 || runtime > (provider === 'huggingface_space' ? 60 : 3000) ||
       args.max_cost_microusd !== undefined && args.max_cost_microusd !== 0) {
