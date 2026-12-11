@@ -20,6 +20,10 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
   const config = ownerTrainingExecutionConfig(env);
   if (env.OWNER_KAGGLE_ADMISSION_ENABLED !== 'true' || !isConfigured(env))
     return blocked(runId, 'OWNER_KAGGLE_ADMISSION_DISABLED', 'Kaggle実験の受付はまだ有効ではありません。');
+  if (env.OWNER_KAGGLE_DATASET_ADMISSION_ENABLED !== 'true' ||
+      env.OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED !== 'true' ||
+      env.OWNER_KAGGLE_OUTPUT_READ_ENABLED !== 'true')
+    return blocked(runId, 'OWNER_KAGGLE_PIPELINE_NOT_READY', 'Kaggleの送信または結果取得が未準備のため、ソース準備も開始しません。');
   const stageImage = env.OWNER_KAGGLE_STAGE_IMAGE_ID;
   const budget = plan.max_cost_microusd;
   const estimates = ownerKaggleSandboxEstimates(config.staging_hourly_microusd);
@@ -75,6 +79,9 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
       canonicalJson(preview.machine_state.manifest) !== canonicalJson(plan.manifest)) {
     return blocked(runId, 'TRAINING_PLAN_EXPIRED', '固定commitの実験条件が計画と一致しません。');
   }
+  if (readiness?.dataset_sender_ready !== true || readiness?.kernel_sender_ready !== true ||
+      readiness?.output_reader_ready !== true)
+    return blocked(runId, 'OWNER_KAGGLE_PIPELINE_NOT_READY', 'Kaggleの送信または結果取得が未準備のため、ソース準備も開始しません。');
   if (readiness?.quota_state === 'insufficient') return blocked(runId, 'KAGGLE_GPU_QUOTA_INSUFFICIENT',
     'KaggleのGPU利用枠が指定時間に足りません。実験は開始していません。');
   if (readiness?.quota_state === 'unknown') return blocked(runId, 'KAGGLE_GPU_QUOTA_UNAVAILABLE',
@@ -117,9 +124,9 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
       plan: { ...plan, run_id: runId }, authorization, authorization_expires_at: auth.expires_at,
       ...(token ? { source_token: token } : {}) });
     if (value?.state === 'staging') state = 'staging';
-    else if (value?.state === 'blocked' && value.reason === 'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH' &&
+    else if (value?.state === 'blocked' && ['OWNER_KAGGLE_STAGE_IMAGE_MISMATCH', 'OWNER_KAGGLE_PIPELINE_NOT_READY'].includes(value.reason) &&
         await recordOwnerKaggleStageRejection(env.DB, owner, runId, fingerprint, value.reason)) {
-      return blocked(runId, value.reason, '準備環境が計画と一致しないため、実験を開始せず予算枠を戻しました。');
+      return blocked(runId, value.reason, '準備環境または後続経路が利用できないため、実験を開始せず予算枠を戻しました。');
     }
   } catch { /* Stage creation may have succeeded; recover the same run. */ }
   return { schema_version: 2, status: 'pending', human_summary: 'ソース準備の状態を確認します。',

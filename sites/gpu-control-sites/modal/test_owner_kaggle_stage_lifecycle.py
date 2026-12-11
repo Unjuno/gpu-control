@@ -121,12 +121,15 @@ def test_adapter_dispatch_reaches_owner_stage_with_default_admission_closed(monk
     monkeypatch.setattr(adapter, 'submission_store', store)
     monkeypatch.setattr(adapter, 'KAGGLE_ACCOUNT', 'example')
     monkeypatch.setattr(adapter, '_owner_kaggle_stage_backend', lambda: backend)
+    monkeypatch.setattr(adapter, '_owner_kaggle_upload_worker_ready', lambda: True)
+    monkeypatch.setattr(adapter, '_owner_kaggle_kernel_worker_ready', lambda: True)
+    monkeypatch.setattr(adapter, 'owner_kaggle_readback_worker', object())
+    monkeypatch.setenv('OWNER_KAGGLE_OUTPUT_READ_ENABLED', 'true')
     monkeypatch.setenv('MODAL_IMAGE_ID', 'im-12345678')
     monkeypatch.delenv('OWNER_KAGGLE_ADMISSION_ENABLED', raising=False)
     result = adapter._dispatch_custom_training(OWNER, 'training_submit', args, holder_id='fc-12345678')
     assert result == {'state': 'blocked', 'reason': 'TRAINING_ADMISSION_DISABLED'}
     assert not backend.creates and not store
-    # Reusing the existing signed training route does not require a new MCP tool.
     monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
     monkeypatch.setattr('owner_kaggle_stage_lifecycle.time.time', lambda: NOW)
     assert adapter._dispatch_custom_training(OWNER, 'training_submit', args,
@@ -134,7 +137,23 @@ def test_adapter_dispatch_reaches_owner_stage_with_default_admission_closed(monk
     assert len(backend.creates) == 1
     status = {'run_id': RUN, 'plan_fingerprint': FP, 'approved_plan': args['plan']}
     assert adapter._dispatch_custom_training(OWNER, 'training_status', status,
-        holder_id='fc-12345678') == {'state': 'staging', 'phase': 'source_ready', 'stage_binding': {'private': 'never returned'}, 'dataset_upload_ready': False}
+        holder_id='fc-12345678') == {'state': 'staging', 'phase': 'source_ready', 'stage_binding': {'private': 'never returned'}, 'dataset_upload_ready': True}
+
+
+def test_adapter_fences_unready_pipeline_before_stage_creation_and_recovers_status(monkeypatch):
+    import provider_adapter as adapter
+    args = inputs()
+    store, backend = Store(), Backend()
+    monkeypatch.setattr(adapter, 'submission_store', store)
+    monkeypatch.setattr(adapter, 'KAGGLE_ACCOUNT', 'example')
+    monkeypatch.setattr(adapter, '_owner_kaggle_stage_backend', lambda: backend)
+    monkeypatch.setattr(adapter, '_owner_kaggle_upload_worker_ready', lambda: False)
+    monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
+    rejected = adapter._dispatch_custom_training(OWNER, 'training_submit', args, holder_id='fc-12345678')
+    assert rejected == {'state':'blocked', 'reason':'OWNER_KAGGLE_PIPELINE_NOT_READY'}
+    status_args = {'run_id':RUN, 'plan_fingerprint':FP, 'approved_plan':args['plan']}
+    assert adapter._dispatch_custom_training(OWNER, 'training_status', status_args, holder_id='fc-12345678') == rejected
+    assert backend.creates == [] and backend.inspections == []
 
 
 def test_stage_binding_envelope_is_private_and_owner_run_bound(monkeypatch):
@@ -181,6 +200,10 @@ def test_stage_rejects_different_runtime_image_before_creating_or_claiming(monke
     monkeypatch.setattr(adapter, 'submission_store', store)
     monkeypatch.setattr(adapter, 'KAGGLE_ACCOUNT', 'example')
     monkeypatch.setattr(adapter, '_owner_kaggle_stage_backend', lambda: backend)
+    monkeypatch.setattr(adapter, '_owner_kaggle_upload_worker_ready', lambda: True)
+    monkeypatch.setattr(adapter, '_owner_kaggle_kernel_worker_ready', lambda: True)
+    monkeypatch.setattr(adapter, 'owner_kaggle_readback_worker', object())
+    monkeypatch.setenv('OWNER_KAGGLE_OUTPUT_READ_ENABLED', 'true')
     monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
     monkeypatch.setenv('MODAL_IMAGE_ID', 'im-OtherImage12345')
     assert adapter._dispatch_custom_training(OWNER, 'training_submit', args, holder_id='fc-12345678') == {

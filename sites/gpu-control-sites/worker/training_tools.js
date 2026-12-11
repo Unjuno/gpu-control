@@ -288,7 +288,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             stageObservation = true;
             remote = await delegate(env, owner, 'training_status', { run_id: args.run_id,
               plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan });
-            if (remote?.state === 'blocked' && remote.reason === 'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH' &&
+            if (remote?.state === 'blocked' && ['OWNER_KAGGLE_STAGE_IMAGE_MISMATCH', 'OWNER_KAGGLE_PIPELINE_NOT_READY'].includes(remote.reason) &&
                 Object.keys(remote).sort().join(',') === 'reason,state' &&
                 await recordOwnerKaggleStageRejection(env.DB, owner, args.run_id,
                   local.machine_state.plan_fingerprint, remote.reason)) {

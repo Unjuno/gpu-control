@@ -65,7 +65,8 @@ async function fixture({ task = 'train' } = {}) {
   const text=JSON.stringify(plan), fingerprint=await sha256Hex(JSON.stringify([owner,text]));
   sql.prepare('INSERT INTO training_registrations VALUES(?,?,?,?,?)').run(registration,owner,plan.repository,commit,plan.execution_kind);
   sql.prepare('INSERT INTO training_plans(id,owner_id,fingerprint,plan_json,expires_at) VALUES(?,?,?,?,?)').run(runId,owner,fingerprint,text,expires);
-  const env={DB:db,OWNER_KAGGLE_ADMISSION_ENABLED:'true',OWNER_KAGGLE_STAGE_IMAGE_ID:stageImage,
+  const env={DB:db,OWNER_KAGGLE_ADMISSION_ENABLED:'true',OWNER_KAGGLE_DATASET_ADMISSION_ENABLED:'true',
+    OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED:'true',OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true',OWNER_KAGGLE_STAGE_IMAGE_ID:stageImage,
     OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'360000',OWNER_TRAINING_QUOTE_EXPIRES_AT:String(expires),
     OWNER_TRAINING_MONTHLY_MICROUSD:'30000000',MAP_TRAINING_CONTROL_PLANE_SHA:control,
     OWNER_TRAINING_MAX_COST_MICROUSD:'100000',OWNER_KAGGLE_ACCOUNT:'example'};
@@ -74,7 +75,8 @@ async function fixture({ task = 'train' } = {}) {
     const bytes=path==='requirements.lock'?lockBytes:manifestBytes;
     return new Response(JSON.stringify({type:'file',path,size:bytes.length,encoding:'base64',content:bytes.toString('base64')})); };
   const readiness={admission_enabled:true,free_quota_available:true,account:'example',account_authorized:false,
-    personal_namespace_verified:true,personal_scopes_verified:true,stage_image_digest:stageImage,control_plane_sha:control};
+    personal_namespace_verified:true,personal_scopes_verified:true,stage_image_digest:stageImage,control_plane_sha:control,
+    dataset_sender_ready:true,kernel_sender_ready:true,output_reader_ready:true};
   return {sql,db,env,owner,runId,fingerprint,plan,readiness,close(){globalThis.fetch=oldFetch;sql.close();}};
 }
 const args=(f)=>({run_id:f.runId,plan_fingerprint:f.fingerprint,approved_plan:f.plan});
@@ -186,6 +188,23 @@ test('owner Kaggle submission reserves CPU budget once and forwards only the app
     assert.ok(auth.consumed_at);
     assert.equal(JSON.stringify(auth).includes('source-token-private-0123456789'),false);
   } finally {f.close();}
+});
+
+test('Kaggle source staging never starts when a downstream lane is unavailable', async()=>{
+  for (const field of ['dataset_sender_ready','kernel_sender_ready','output_reader_ready',
+    'OWNER_KAGGLE_DATASET_ADMISSION_ENABLED','OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED','OWNER_KAGGLE_OUTPUT_READ_ENABLED']) {
+    const f=await fixture(), calls=[];
+    try {
+      if (field.startsWith('OWNER_')) f.env[field]='false'; else f.readiness[field]=false;
+      const result=await submitTrainingPlan(f.env,f.owner,args(f),async (_env,_owner,tool)=>{
+        calls.push(tool);return {machine_state:{owner_kaggle_stage:f.readiness}};
+      },()=>true,async()=>null);
+      assert.equal(result.blocking_reason,'OWNER_KAGGLE_PIPELINE_NOT_READY',field);
+      assert.ok(!calls.includes('training_submit'));
+      assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+      assert.equal(f.sql.prepare('SELECT count(*) n FROM training_authorizations').get().n,0);
+    } finally {f.close();}
+  }
 });
 
 test('unknown quota, closed admission and different owner never allocate a stage', async()=>{
@@ -318,6 +337,30 @@ test('status recovers a lost pre-create image rejection and releases the reserva
     assert.equal(result.machine_state.cleanup_state,'not_required');
     assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
   } finally {f.close();}
+});
+
+test('pipeline readiness lost before dispatch releases reservation, including after response loss', async()=>{
+  for (const loseResponse of [false,true]) {
+    const f=await fixture();
+    try {
+      const delegate=async (_env,_owner,tool)=>{
+        if(tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:f.readiness}};
+        if(loseResponse) throw new Error('lost response');
+        return {state:'blocked',reason:'OWNER_KAGGLE_PIPELINE_NOT_READY'};
+      };
+      let result=await submitTrainingPlan(f.env,f.owner,args(f),delegate,()=>true,async()=>null);
+      if (loseResponse) {
+        assert.equal(result.machine_state.state,'uncertain');
+        f.sql.prepare('UPDATE owner_kaggle_status_limits SET last_checked_at=last_checked_at-10').run();
+        result=await handleTrainingTool('training_status',{run_id:f.runId},{env:f.env,owner:f.owner,isConfigured:()=>true,
+          delegate:async()=>({state:'blocked',reason:'OWNER_KAGGLE_PIPELINE_NOT_READY'})});
+        assert.equal(result.machine_state.state,'blocked');
+      } else assert.equal(result.blocking_reason,'OWNER_KAGGLE_PIPELINE_NOT_READY');
+      assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+      assert.equal(f.sql.prepare('SELECT dispatch_rejection FROM training_plans WHERE id=?').get(f.runId).dispatch_rejection,
+        'OWNER_KAGGLE_PIPELINE_NOT_READY');
+    } finally {f.close();}
+  }
 });
 
 test('quota shortage and unavailable quota report distinct blockers without launching', async()=>{

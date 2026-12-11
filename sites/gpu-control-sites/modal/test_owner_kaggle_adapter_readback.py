@@ -341,6 +341,10 @@ def test_signed_readiness_reads_user_quota_but_does_not_claim_org_or_image_verif
     monkeypatch.setattr(adapter, '_linux_readback_ready', lambda: True)
     monkeypatch.setattr(adapter, 'bounded_chunk_scratch', lambda: str(tmp_path))
     monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
+    monkeypatch.setenv('OWNER_KAGGLE_OUTPUT_READ_ENABLED', 'true')
+    monkeypatch.setattr(adapter, '_owner_kaggle_upload_worker_ready', lambda: True)
+    monkeypatch.setattr(adapter, '_owner_kaggle_kernel_worker_ready', lambda: True)
+    monkeypatch.setattr(adapter, 'owner_kaggle_readback_worker', object())
     monkeypatch.delenv('MODAL_IMAGE_ID', raising=False)
     calls = []
     monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', lambda **kw: calls.append(kw) or
@@ -356,8 +360,19 @@ def test_signed_readiness_reads_user_quota_but_does_not_claim_org_or_image_verif
     assert readiness['quota_state'] == 'sufficient'
     assert readiness['personal_namespace_verified'] is True
     assert readiness['personal_scopes_verified'] is True
+    assert readiness['dataset_sender_ready'] is True
+    assert readiness['kernel_sender_ready'] is True
+    assert readiness['output_reader_ready'] is True
     assert readiness['account_authorized'] is False and readiness['stage_image_digest'] is None
     assert 'token' not in json.dumps(result)
+
+
+def test_readiness_skips_quota_if_any_downstream_worker_is_not_ready(monkeypatch):
+    monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
+    monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', lambda **_: pytest.fail('must not incur quota call'))
+    result = adapter._dispatch_owner_kaggle_readiness({'owner_kaggle_readiness': {'runtime_seconds': 300}})
+    assert result['machine_state']['owner_kaggle_stage']['quota_state'] == 'unknown'
+    assert result['machine_state']['owner_kaggle_stage']['dataset_sender_ready'] is False
 
 
 def test_readiness_handles_unknown_quota_and_rejects_invalid_request(monkeypatch, tmp_path):

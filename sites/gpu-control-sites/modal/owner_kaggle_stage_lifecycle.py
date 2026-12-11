@@ -50,13 +50,15 @@ def _valid_authorization(auth, owner, run_id, fingerprint, plan, now):
             type(auth.get('expires_at')) is int and now < auth['expires_at'] <= now + 900)
 
 
-def reject_owner_kaggle_stage_image(store, owner, args, *, account):
-    """Fence this exact run before reporting that image validation rejected it."""
+def reject_owner_kaggle_stage_image(store, owner, args, *, account, reason='OWNER_KAGGLE_STAGE_IMAGE_MISMATCH'):
+    """Fence this exact run before reporting a pre-create rejection."""
+    if reason not in {'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH', 'OWNER_KAGGLE_PIPELINE_NOT_READY'}:
+        raise ValueError('invalid_kaggle_stage_rejection')
     run_id, fingerprint, plan = args.get('run_id'), args.get('plan_fingerprint'), args.get('plan')
     _validate_identity(owner, run_id, fingerprint, plan, account)
     key = 'owner-kaggle-stage:' + run_id
     rejected = {'owner': owner, 'fingerprint': fingerprint, 'plan': plan,
-                'stage_rejection': 'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH'}
+                'stage_rejection': reason}
     if store.put(key, rejected, skip_if_exists=True) is True or store.get(key) == rejected:
         return {'state': 'blocked', 'reason': rejected['stage_rejection']}
     # A stage may already have been claimed. Never certify no allocation.
@@ -91,9 +93,9 @@ def dispatch_owner_kaggle_stage(store, backend, owner, tool, args, *, account, a
             raise ValueError('kaggle_stage_identity_mismatch')
         return result
     existing = store.get(key)
-    rejected = {**identity, 'stage_rejection': 'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH'}
-    if existing == rejected:
-        return {'state': 'blocked', 'reason': rejected['stage_rejection']}
+    for reason in ('OWNER_KAGGLE_STAGE_IMAGE_MISMATCH', 'OWNER_KAGGLE_PIPELINE_NOT_READY'):
+        if existing == {**identity, 'stage_rejection': reason}:
+            return {'state': 'blocked', 'reason': reason}
     if existing is not None and existing != identity:
         raise ValueError('kaggle_stage_identity_mismatch')
     # A signed, D1-derived status request can recover an expired adapter

@@ -325,15 +325,26 @@ def _dispatch_custom_training(owner, tool, arguments, *, holder_id):
         raise ValueError("custom_training_plan_missing")
     if plan.get("provider") == "kaggle":
         if tool == "training_submit":
+            if (not _owner_kaggle_upload_worker_ready() or not _owner_kaggle_kernel_worker_ready() or
+                    os.environ.get('OWNER_KAGGLE_OUTPUT_READ_ENABLED') != 'true' or
+                    owner_kaggle_readback_worker is None):
+                from owner_kaggle_stage_lifecycle import reject_owner_kaggle_stage_image
+                return reject_owner_kaggle_stage_image(submission_store, owner, arguments, account=KAGGLE_ACCOUNT,
+                                                      reason='OWNER_KAGGLE_PIPELINE_NOT_READY')
             image_id = os.environ.get("MODAL_IMAGE_ID", "")
             if (re.fullmatch(r"im-[A-Za-z0-9]{8,128}", image_id) is None or
                     plan.get("image_digest") != image_id):
                 from owner_kaggle_stage_lifecycle import reject_owner_kaggle_stage_image
                 return reject_owner_kaggle_stage_image(submission_store, owner, arguments, account=KAGGLE_ACCOUNT)
         from owner_kaggle_stage_lifecycle import dispatch_owner_kaggle_stage
-        return dispatch_owner_kaggle_stage(submission_store, _owner_kaggle_stage_backend(),
+        result = dispatch_owner_kaggle_stage(submission_store, _owner_kaggle_stage_backend(),
             owner, tool, arguments, account=KAGGLE_ACCOUNT,
             admission_enabled=os.environ.get("OWNER_KAGGLE_ADMISSION_ENABLED") == "true")
+        if tool == 'training_status' and result.get('phase') == 'source_ready':
+            # Do not advertise the next step until the separately isolated
+            # uploader is available in this exact running adapter.
+            result = {**result, 'dataset_upload_ready': _owner_kaggle_upload_worker_ready()}
+        return result
 
     def validate(plan_owner, fingerprint, candidate):
         profile = owner_training_profile_settings(os.environ)
@@ -450,10 +461,14 @@ def _run_custom_training_worker(envelope_input):
             if tool != 'training_status' or result.get('phase') != 'source_ready':
                 raise ValueError('invalid_stage_binding')
             result['sealed_stage_binding'] = _seal_stage_binding(owner, arguments, stage_binding)
+        if 'dataset_upload_ready' in result and (tool != 'training_status' or
+                result.get('phase') != 'source_ready' or stage_binding is None or
+                type(result['dataset_upload_ready']) is not bool):
+            raise ValueError('invalid_stage_readiness')
         # FunctionCall results can be retained by Modal. Do not copy private
         # metrics, logs, checkpoints or artifact metadata into that store.
         return {**envelope, "result": {key: result[key] for key in
-            ("state", "phase", "execution_state", "reason", "cancelled_stage_proof", "sealed_stage_binding") if key in result}}
+            ("state", "phase", "execution_state", "reason", "cancelled_stage_proof", "sealed_stage_binding", "dataset_upload_ready") if key in result}}
     except ValueError as exc:
         # Never print exception text or inputs: they may contain credentials.
         # Only fixed labels derived from an allowlisted source location are
@@ -1113,7 +1128,12 @@ def _dispatch_owner_kaggle_readiness(arguments):
             not 1 <= arguments['owner_kaggle_readiness']['runtime_seconds'] <= 3000):
         raise ValueError('invalid_kaggle_readiness')
     remaining, personal_namespace_verified, personal_scopes_verified = None, False, False
-    if os.environ.get('OWNER_KAGGLE_ADMISSION_ENABLED') == 'true':
+    dataset_ready = _owner_kaggle_upload_worker_ready()
+    kernel_ready = _owner_kaggle_kernel_worker_ready()
+    output_ready = (os.environ.get('OWNER_KAGGLE_OUTPUT_READ_ENABLED') == 'true'
+                    and owner_kaggle_readback_worker is not None)
+    if (os.environ.get('OWNER_KAGGLE_ADMISSION_ENABLED') == 'true' and
+            dataset_ready and kernel_ready and output_ready):
         try:
             quota = _isolated_owner_kaggle_readback(operation='quota', owner=KAGGLE_ACCOUNT)
             if (quota.get('state') == 'ok' and type(quota.get('remaining_seconds')) is int and
@@ -1131,6 +1151,10 @@ def _dispatch_owner_kaggle_readiness(arguments):
             # username match are accepted; organizations remain unsupported.
             'personal_namespace_verified': personal_namespace_verified,
             'personal_scopes_verified': personal_scopes_verified,
+            # Configuration/readiness evidence only, not proof of live provider access.
+            'dataset_sender_ready': dataset_ready,
+            'kernel_sender_ready': kernel_ready,
+            'output_reader_ready': output_ready,
             # Scopes do not prove resource IAM or every fine-grained permission.
             'account_authorized': False,
             'quota_scope': 'authenticated_user', 'quota_remaining_seconds': remaining,

@@ -130,6 +130,24 @@ def test_worker_retains_only_bounded_cancelled_stage_proof(monkeypatch):
     assert 'must-not-be-retained' not in repr(response)
 
 
+def test_worker_preserves_only_boolean_readiness_bound_to_sealed_source_stage(monkeypatch):
+    monkeypatch.setattr(adapter.modal, 'current_function_call_id', lambda: 'fc-12345678')
+    monkeypatch.setattr(adapter, '_open_custom_worker', lambda _: ('owner', 'training_status', {}))
+    monkeypatch.setattr(adapter, '_seal_stage_binding', lambda *_: {'sealed': True})
+    result = {'state': 'staging', 'phase': 'source_ready', 'stage_binding': {'private': 'secret'},
+              'dataset_upload_ready': True, 'source_token': 'secret'}
+    monkeypatch.setattr(adapter, '_dispatch_custom_training', lambda *_, **__: dict(result))
+    response = adapter._run_custom_training_worker({})
+    assert response['result'] == {'state': 'staging', 'phase': 'source_ready',
+                                  'sealed_stage_binding': {'sealed': True}, 'dataset_upload_ready': True}
+    assert 'secret' not in repr(response)
+    for bad in ({**result, 'dataset_upload_ready': 'true'},
+                {**result, 'phase': 'running'},
+                {key: value for key, value in result.items() if key != 'stage_binding'}):
+        monkeypatch.setattr(adapter, '_dispatch_custom_training', lambda *_, value=bad, **__: dict(value))
+        assert adapter._run_custom_training_worker({})['error'] == 'invalid_delegation'
+
+
 def test_cancelled_stage_attestation_uses_cross_language_signature_vector(monkeypatch):
     monkeypatch.setattr(adapter, '_auth_key', lambda: ('key1', bytes([7]) * 32))
     payload = {'kind': 'cancelled_stage_no_gpu_v1', 'owner': 'owner',
