@@ -3,6 +3,7 @@ import base64
 import time
 from contextlib import contextmanager
 import io
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -150,11 +151,17 @@ def test_private_hub_export_is_bound_to_kaggle_owner_and_evaluation(tmp_path,mon
         hf_artifact_repositories=('example/private',)),api=api,downloader=download)
     for key in ('read_page','consume_page_budget'):
         args.pop(key)
-    args.update(export_receipt=export,artifact_store=store)
+    args.update(export_receipt=export,artifact_store=store,max_scratch_bytes=256*1024**2)
+    with pytest.raises(ValueError,match='invalid_hf_work_limits'):
+        assemble_owner_hf_inputs_from_kaggle_export(**{**args,'max_scratch_bytes':1})
+    assert seen==[]
     stream,descriptor=assemble_owner_hf_inputs_from_kaggle_export(**args)
     try:
         with verified_owner_hf_input(stream,descriptor,temporary_parent=tmp_path) as root:
             assert (root/'checkpoint.pt').read_bytes()==data
+            stream.close()
+            with pytest.raises(ValueError,match='hf_scratch_busy'):
+                assemble_owner_hf_inputs_from_kaggle_export(**args)
     finally: stream.close()
     assert seen==[('info','read'),('example/private',export['path_in_repo'],revision,'read'),('info','read')]
     import owner_hf_checkpoint_download
@@ -167,6 +174,13 @@ def test_private_hub_export_is_bound_to_kaggle_owner_and_evaluation(tmp_path,mon
     store._default_checkpoint_downloader=True
     stream,descriptor=assemble_owner_hf_inputs_from_kaggle_export(**args)
     stream.close()
+    stream.close()  # closing twice must not affect a later owner's lock
+    lock_path=tmp_path/'.owner-hf-checkpoint.lock'
+    lock_path.unlink()
+    lock_path.symlink_to(tmp_path/'some-other-file')
+    with pytest.raises(OSError):
+        assemble_owner_hf_inputs_from_kaggle_export(**args)
+    lock_path.unlink()
     assert calls==[(export,'read',tmp_path,args['deadline'])]
     store._default_checkpoint_downloader=False
     for read_token in ('','write'):
@@ -199,3 +213,32 @@ def test_private_hub_export_is_bound_to_kaggle_owner_and_evaluation(tmp_path,mon
     path.write_bytes(b'z'*len(data))
     with pytest.raises(RuntimeError,match='checkpoint_reconciliation_mismatch'):
         assemble_owner_hf_inputs_from_kaggle_export(**args)
+
+
+def test_failed_download_cleanup_closes_archive_and_keeps_scratch_fenced(tmp_path,monkeypatch):
+    import owner_hf_source as module
+    args,data,_=kaggle_case(tmp_path)
+    for key in ('read_page','consume_page_budget'):
+        args.pop(key)
+    args.update(export_receipt={'size_bytes':len(data)},artifact_store=object(),max_scratch_bytes=256*1024**2)
+    @contextmanager
+    def source(**_kwargs):
+        yield io.BytesIO(data),{'size_bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()}
+        raise OSError('cleanup failed')
+    streams=[]
+    original=module.assemble_owner_hf_inputs
+    def capture(**kwargs):
+        stream,result=original(**kwargs); streams.append(stream); return stream,result
+    monkeypatch.setattr(module,'owned_kaggle_hub_checkpoint',source)
+    monkeypatch.setattr(module,'assemble_owner_hf_inputs',capture)
+    before=len(module._fenced_scratch_fds)
+    try:
+        with pytest.raises(OSError,match='cleanup failed'):
+            module.assemble_owner_hf_inputs_from_kaggle_export(**args)
+        assert streams and streams[0].closed
+        with pytest.raises(ValueError,match='hf_scratch_busy'):
+            module.assemble_owner_hf_inputs_from_kaggle_export(**args)
+        assert len(module._fenced_scratch_fds)==before+1
+    finally:
+        for fd in module._fenced_scratch_fds[before:]: os.close(fd)
+        del module._fenced_scratch_fds[before:]

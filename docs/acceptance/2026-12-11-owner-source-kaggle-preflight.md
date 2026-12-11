@@ -99,6 +99,12 @@ helper is routed. The checkpoint is streamed directly to one bounded file
 instead of creating a Hub cache copy. It still coexists with the evaluation
 input archive. Modal documents a default 512 GiB
 container disk quota; this is not a suitably small application-level bound.
+The assembly helper now rejects a configured scratch budget smaller than its
+archive-plus-extracted-input worst case, caps ZIP writes, and holds a local scratch
+lock until the returned archive closes. The lock coordinates only processes
+sharing that filesystem; it is not a multi-container limit or an operating
+system filesystem quota. Existing staged source/wheel storage and worker
+overhead must also be covered by deployment-level resource controls.
 An opt-in Sites candidate can resolve a completed, owner-bound verified export
 as a checkpoint source for a saved Hugging Face evaluation plan, without
 claiming that GPU execution or whole-run cleanup succeeded. The flag is off by

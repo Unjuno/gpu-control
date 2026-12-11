@@ -3,7 +3,7 @@
 This is not an execution interface or an isolation boundary. A trusted caller
 must authenticate the owner and bind the descriptor to the exact saved plan.
 """
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import hashlib
 import os
 from pathlib import Path
@@ -56,7 +56,9 @@ def verified_owner_hf_input(stream, descriptor, *, temporary_parent=None, deadli
                 end_record[zipfile._ECD_ENTRIES_TOTAL] != descriptor['wheelhouse_packages'] + 1 + (checkpoint is not None)):
             raise ValueError('invalid_hf_input_archive')
         stream.seek(0)
-        with zipfile.ZipFile(stream) as archive, tempfile.TemporaryDirectory(
+        scratch_lease=getattr(stream,'scratch_lease',None)
+        lease=scratch_lease() if callable(scratch_lease) else nullcontext()
+        with lease, zipfile.ZipFile(stream) as archive, tempfile.TemporaryDirectory(
                 prefix='gpu-control-hf-input-', dir=temporary_parent) as temporary:
             entries = archive.infolist()
             names = [entry.filename for entry in entries]

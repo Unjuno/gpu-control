@@ -5,7 +5,7 @@ import zipfile
 
 import pytest
 
-from owner_hf_source import assemble_owner_hf_inputs
+from owner_hf_source import _BoundedArchive, assemble_owner_hf_inputs
 from test_owner_source_bundle import repository_with_commit
 
 
@@ -76,3 +76,15 @@ def test_rejects_modified_and_symlinked_wheelhouse(tmp_path):
     (wheels / 'example-1.0-py3-none-any.whl').write_bytes(b'changed')
     with pytest.raises(ValueError):
         assemble_owner_hf_inputs(objects=repo, wheelhouse=wheels, plan=plan, stage_binding=binding)
+
+
+def test_archive_writer_caps_forward_and_seeked_writes():
+    stream=io.BytesIO()
+    bounded=_BoundedArchive(stream,4)
+    bounded.write(b'abcd')
+    bounded.seek(1)
+    bounded.write(b'z')
+    bounded.seek(4)
+    with pytest.raises(ValueError,match='hf_input_scratch_limit_exceeded'):
+        bounded.write(b'x')
+    assert stream.getvalue()==b'azcd'
