@@ -123,8 +123,11 @@ file is safe to deserialize. This helper is not connected to a Space, a live
 provider call, or MCP, and does not establish current quota or costs.
 The non-executable Hugging Face preview/prepare candidate can also bind an
 optional checkpoint from an owner's saved Modal or Kaggle run. The source plan
-fingerprint, fixed commit, size and digest are persisted in the evaluation plan;
-only successful, cleanup-confirmed runs are accepted. A Kaggle result whose GPU
+fingerprint, fixed commit, size and digest are persisted in the evaluation plan.
+Modal checkpoints require confirmed cleanup. When early Kaggle output reads
+are configured, a successful Kaggle result may be bound with cleanup still
+unknown, only after resolving its exact owner-bound Dataset and kernel claims;
+the plan explicitly records the cleanup state. A Kaggle result whose GPU
 use is unverified keeps that distinction. This is plan binding only: the
 checkpoint transfer and actual ZeroGPU execution remain unconnected.
 An offline adapter helper can now read a Modal checkpoint from the fixed

@@ -127,6 +127,7 @@ test('ZeroGPU plan pins an owned cleanup-confirmed checkpoint without starting e
     const first=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
     assert.deepEqual(first.approved_plan.checkpoint_source,{run_id:f.runId,provider:'kaggle',plan_fingerprint:f.fingerprint,
       source_commit:f.plan.commit,size_bytes:1234,sha256:'f'.repeat(64)});
+    assert.equal(first.approved_plan.checkpoint_source_cleanup,'confirmed');
     assert.equal(first.machine_state.executable,false);
     assert.equal((await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true)).machine_state.run_id,first.machine_state.run_id);
     const modalPlan={...f.plan,provider:'modal'}, modalJson=JSON.stringify(modalPlan);

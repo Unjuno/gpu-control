@@ -8,6 +8,7 @@ import { loadOwnerKaggleChunkContext, loadOwnerKagglePartialCheckpointContext, l
 import { handleTrainingTool } from './training_tools.js';
 import { persistTrainingProviderObservation, persistTrainingTerminalResult, trainingPlanState } from './training_plan_state.js';
 import { recordOwnerKaggleStageReceipt, recordOwnerKaggleStageStop } from './owner_kaggle_stage_receipt.js';
+import { resolveOwnerEvaluationCheckpoint } from './owner_evaluation_checkpoint.js';
 import { reserveVerifiedKaggleCache } from '../prototypes/kaggle_cache_reservation.js';
 import * as cacheReservationModule from '../prototypes/kaggle_cache_reservation.js';
 import { cacheVerifiedKagglePage, cleanupOwnedKaggleCacheBinding, cleanupVerifiedKaggleCache, verifyCachedKaggleArtifact } from '../prototypes/kaggle_cache_lifecycle.js';
@@ -1128,6 +1129,23 @@ test('saved unverified GPU output remains unavailable for artifact reads until c
     assert.equal(stored.gpu_used, null);
     assert.equal(stored.gpu_usage_evidence, undefined);
   } finally { f.sqlite.close(); }
+});
+
+test('HF evaluation can bind a successful owner Kaggle checkpoint without misreporting cleanup', async () => {
+  const f=await setup();
+  try {
+    const result={...f.result,state:'completed_gpu_unverified',gpu_used:null,exit_code:0};
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=?,cleanup_confirmed_at=NULL').run(JSON.stringify(result));
+    await assert.rejects(resolveOwnerEvaluationCheckpoint(f.db,f.owner,f.runId),/CHECKPOINT_SOURCE_NOT_READY/);
+    const bound=await resolveOwnerEvaluationCheckpoint(f.db,f.owner,f.runId,{allowKaggleEarlyRead:true,now:200});
+    assert.equal(bound.cleanup_state,'unknown');
+    assert.equal(bound.reference.plan_fingerprint,f.fingerprint);
+    assert.equal(bound.reference.sha256,f.checkpoint.sha256);
+    await assert.rejects(resolveOwnerEvaluationCheckpoint(f.db,'other',f.runId,{allowKaggleEarlyRead:true,now:200}),/CHECKPOINT_SOURCE_NOT_FOUND/);
+    f.sqlite.prepare("UPDATE owner_provider_operation_claims SET state='sending',provider_version=NULL WHERE operation='kaggle_kernel_push'").run();
+    await assert.rejects(resolveOwnerEvaluationCheckpoint(f.db,f.owner,f.runId,{allowKaggleEarlyRead:true,now:200}),/CHECKPOINT_SOURCE_NOT_READY/);
+    assert.equal(f.sqlite.prepare('SELECT cleanup_confirmed_at FROM training_plans').get().cleanup_confirmed_at,null);
+  } finally {f.sqlite.close();}
 });
 
 test('owner can read terminal Kaggle checkpoint with cleanup unknown when readback is enabled', async () => {

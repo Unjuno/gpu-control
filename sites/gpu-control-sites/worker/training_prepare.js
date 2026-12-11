@@ -41,7 +41,8 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
         accelerator: 'ZeroGPU', gpu_count: 1, runtime_seconds: candidate.runtime_seconds,
         provider_max_cost_microusd: 0, paid_fallback_allowed: false,
         staging_and_control_cost: 'unknown', quota_state: 'unverified', isolation_state: 'unverified',
-        ...(candidate.checkpoint_source ? { checkpoint_source:candidate.checkpoint_source } : {}) };
+        ...(candidate.checkpoint_source ? { checkpoint_source:candidate.checkpoint_source,
+          checkpoint_source_cleanup:candidate.checkpoint_source_cleanup } : {}) };
       preview = { ...preview, status: 'ok', blocking_reason: null, machine_state: plan };
     }
   }

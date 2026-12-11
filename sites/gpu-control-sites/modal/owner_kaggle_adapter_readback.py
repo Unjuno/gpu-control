@@ -2,7 +2,9 @@
 
 Only call after the transport authenticates its HMAC, owner and nonce. The
 signed Sites receipt is produced from the persisted owner-bound plan, completed
-provider claims and cleanup-confirmed result; this module does not query D1.
+provider claims and an eligible terminal result. The Sites caller may allow a
+successful early read while cleanup is unknown; this module does not query D1
+or infer cleanup.
 """
 import re
 import os

@@ -22,7 +22,7 @@ export const schemas = {
   training_preview: {
     type: "object", properties: {
       registration_id: { type: "string", pattern: "^[0-9a-f]{32}$" },
-      source_run_id: { type: "string", pattern: "^[0-9a-f]{32}$", description: "Optional owner-run checkpoint for a Hugging Face evaluation plan. Resolve the run from the user's history; do not ask the user to supply an internal ID." },
+      source_run_id: { type: "string", pattern: "^[0-9a-f]{32}$", description: "Optional owner-run checkpoint for an owner-selected Hugging Face evaluation draft. With configured Kaggle early reads, a completed Kaggle source may have cleanup unknown; the plan reports this explicitly. Resolve the run from the user's history; do not ask the user to supply an internal ID." },
       provider: { type: "string", enum: ["modal", "kaggle", "huggingface_space"],
         description: "Requested provider. Owner-selected Kaggle and Hugging Face are not available yet; specifying either fails closed without Modal fallback." },
       execution_spec_id: { type: "string", pattern: "^[0-9a-f]{32}$" },
