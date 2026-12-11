@@ -41,11 +41,28 @@ def test_stage_recovered_after_completion_and_bound_to_plan(tmp_path):
     value, reloads = backend(source, lambda name: stage if name == 'owner-kaggle-stage-' + plan['run_id'] else None)
     result = value.inspect(plan, ACCOUNT, ACCELERATOR)
     assert result == {'state': 'ready', 'binding': binding, 'cleanup': 'pending'}
-    assert stage.terminated == 1 and reloads == ['source', 'output']
+    assert stage.terminated == 0 and reloads == ['source', 'output']
     with pytest.raises(ValueError, match='invalid_kaggle_stage_binding'):
         read_verified_kaggle_stage(source, {**plan, 'manifest_sha256': 'f' * 64}, ACCOUNT, ACCELERATOR)
     with pytest.raises(ValueError, match='invalid_kaggle_stage'):
         read_verified_kaggle_stage(source, {**plan, 'runtime_seconds': True}, ACCOUNT, ACCELERATOR)
+
+
+def test_stage_stop_evidence_requires_exact_tags_id_and_terminal_poll(tmp_path):
+    plan, source, _ = prepare(tmp_path)
+    class TaggedStage(Stage):
+        object_id = 'sb-abcdefgh1234'
+        def get_tags(self):
+            return {'gpu-control-run':plan['run_id'],'gpu-control-operation':'kaggle_source_stage',
+                    'gpu-control-commit':plan['commit']}
+    stage = TaggedStage(0)
+    value, _ = backend(source, lambda _:stage)
+    result=value.inspect(plan, ACCOUNT, ACCELERATOR)
+    assert result['stage_stop'] == {'sandbox_id':stage.object_id,'commit':plan['commit'],'exit_code':0}
+    assert stage.terminated == 1
+    stage.get_tags=lambda:{'gpu-control-run':'wrong'}
+    assert 'stage_stop' not in value.inspect(plan,ACCOUNT,ACCELERATOR)
+    assert stage.terminated == 1  # An unrelated or legacy resource is never terminated.
 
 
 @pytest.mark.parametrize('path', ['dataset/source.zip', 'kernel/runner.py', 'kernel/kernel-metadata.json'])

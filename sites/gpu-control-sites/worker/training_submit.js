@@ -168,7 +168,8 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
   const claimed = await claimTrainingDispatch(env.DB, owner, runId, fingerprint, now,
     monthlyLimit, authorization, ownerSelected ? OWNER_TRAINING_MAX_MONTHLY_MICROUSD : MAP_TRAINING_MAX_MONTHLY_MICROUSD,
     { source: ownerSelected ? "owner_selected_training" : "map_training",
-      requestedMicrousd: plan.max_cost_microusd, legacyFenceReady });
+      requestedMicrousd: plan.max_cost_microusd, legacyFenceReady,
+      kaggleStoppedFenceReady: env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED === 'true' });
   if (!claimed) {
     const active = await env.DB.prepare(`SELECT id FROM training_plans WHERE owner_id=? AND id<>?
       AND dispatch_claimed_at IS NOT NULL AND dispatch_rejection IS NULL AND cleanup_confirmed_at IS NULL

@@ -287,10 +287,18 @@ plan preparation, exact MCP-client write confirmation, owner/monthly and
 per-run reservation, authenticated Modal adapter dispatch, trusted source
 staging, isolated GPU execution, bounded result retrieval and cleanup evidence.
 The source manifest contract is `.gpu-control/experiment.json`; the workload
-does not provide a Dockerfile or arbitrary shell command. The owner-selected
-custom-code route implemented by this candidate is Modal-only. Fixed RunPod,
-Kaggle and Hugging Face workloads remain distinct and do not imply support for
-arbitrary repositories on those providers.
+does not provide a Dockerfile or arbitrary shell command. This branch also
+contains an owner-selected Kaggle route, using a bounded Modal CPU staging step
+before a free Kaggle GPU job. That is a candidate implementation, not proof of
+a live end-to-end run; staging can incur Modal charges. Hugging Face and RunPod
+fixed workloads do not imply arbitrary-repository support.
+
+Kaggle stage-stop evidence and the sender precreation fence preserve the prior
+run's reserved budget and leave cleanup unconfirmed. The optional
+`OWNER_KAGGLE_STOPPED_FENCE_ENABLED=true` active-lease exception must remain off
+until the matching adapter, sender fence and D1 migrations through 0060 have
+been deployed and verified together. Older runs without exact stop evidence
+remain blocked; this mechanism does not delete retained private volumes.
 
 This is candidate source, not a live capability. The code may report
 `CUSTOM_TRAINING_RUNTIME_NOT_CONNECTED` when runtime image/quote settings are

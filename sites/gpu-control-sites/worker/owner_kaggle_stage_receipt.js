@@ -44,3 +44,24 @@ export async function recordOwnerKaggleStageReceipt(db, owner, runId, fingerprin
     throw new Error('OWNER_PROVIDER_BINDING_INVALID');
   return { dataset_binding_sha256: digest };
 }
+
+/** Record only a stopped stage reported with the already-bound stage result. */
+export async function recordOwnerKaggleStageStop(db, owner, runId, fingerprint, plan, stageStop, now) {
+  if (!stageStop || typeof stageStop !== 'object' || Array.isArray(stageStop) ||
+      Object.keys(stageStop).sort().join(',') !== 'commit,exit_code,sandbox_id' ||
+      typeof stageStop.sandbox_id !== 'string' || !/^sb-[A-Za-z0-9]{8,128}$/.test(stageStop.sandbox_id) ||
+      stageStop.commit !== plan?.commit || stageStop.exit_code !== 0 || !Number.isSafeInteger(now) || now < 0)
+    throw new Error('STAGE_STOP_INVALID');
+  await db.prepare(`INSERT INTO owner_kaggle_stage_stops(plan_id,owner_id,fingerprint,sandbox_id,source_commit,observed_at)
+    SELECT p.id,p.owner_id,p.fingerprint,?,?,? FROM training_plans p JOIN owner_kaggle_stage_receipts r
+      ON r.plan_id=p.id AND r.owner_id=p.owner_id AND r.fingerprint=p.fingerprint
+    WHERE p.id=? AND p.owner_id=? AND p.fingerprint=? AND p.dispatch_claimed_at IS NOT NULL
+      AND p.dispatch_rejection IS NULL AND json_extract(p.plan_json,'$.provider')='kaggle'
+      AND json_extract(p.plan_json,'$.commit')=?
+    ON CONFLICT(plan_id) DO NOTHING`).bind(stageStop.sandbox_id,stageStop.commit,now,runId,owner,fingerprint,stageStop.commit).run();
+  const row=await db.prepare(`SELECT sandbox_id,source_commit FROM owner_kaggle_stage_stops
+    WHERE plan_id=? AND owner_id=? AND fingerprint=?`).bind(runId,owner,fingerprint).first();
+  if (!row || row.sandbox_id !== stageStop.sandbox_id || row.source_commit !== stageStop.commit)
+    throw new Error('STAGE_STOP_INVALID');
+  return true;
+}

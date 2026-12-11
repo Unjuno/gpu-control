@@ -99,6 +99,8 @@ def create_owner_kaggle_stage_sandbox(plan, *, account, accelerator, app, image,
         env['GPU_CONTROL_SOURCE_TOKEN'] = source_token
     return create('python', '/root/site-modal/owner_kaggle_stage_entrypoint.py',
                   app=app, image=image, name=f"owner-kaggle-stage-{plan['run_id']}",
+                  tags={'gpu-control-run':plan['run_id'], 'gpu-control-operation':'kaggle_source_stage',
+                        'gpu-control-commit':plan['commit']},
                   runtime='gvisor', cpu=(1, 1), memory=(1024, 1024), timeout=600,
                   outbound_domain_allowlist=['github.com', 'pypi.org', 'files.pythonhosted.org'],
                   volumes={'/source-store': source_volume, '/checkpoint-store': checkpoint_volume}, env=env)

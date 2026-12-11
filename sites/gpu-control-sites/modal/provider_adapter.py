@@ -466,10 +466,19 @@ def _run_custom_training_worker(envelope_input):
                 result.get('phase') != 'source_ready' or stage_binding is None or
                 type(result['dataset_upload_ready']) is not bool):
             raise ValueError('invalid_stage_readiness')
+        stage_stop = result.get('stage_stop')
+        if stage_stop is not None and (tool != 'training_status' or result.get('phase') != 'source_ready' or
+                stage_binding is None or not isinstance(stage_stop, dict) or
+                set(stage_stop) != {'sandbox_id','commit','exit_code'} or
+                not isinstance(stage_stop['sandbox_id'], str) or
+                re.fullmatch(r'sb-[A-Za-z0-9]{8,128}',stage_stop['sandbox_id']) is None or
+                stage_stop['commit'] != stage_binding.get('commit') or
+                type(stage_stop['exit_code']) is not int or stage_stop['exit_code'] != 0):
+            raise ValueError('invalid_stage_stop')
         # FunctionCall results can be retained by Modal. Do not copy private
         # metrics, logs, checkpoints or artifact metadata into that store.
         return {**envelope, "result": {key: result[key] for key in
-            ("state", "phase", "execution_state", "reason", "cancelled_stage_proof", "sealed_stage_binding", "dataset_upload_ready") if key in result}}
+            ("state", "phase", "execution_state", "reason", "cancelled_stage_proof", "sealed_stage_binding", "dataset_upload_ready", "stage_stop") if key in result}}
     except ValueError as exc:
         # Never print exception text or inputs: they may contain credentials.
         # Only fixed labels derived from an allowlisted source location are

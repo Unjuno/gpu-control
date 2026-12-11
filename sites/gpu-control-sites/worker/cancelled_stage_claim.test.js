@@ -128,3 +128,23 @@ test("Kaggle stage cannot use the legacy Modal cancelled-stage exception", async
   assert.equal(raw.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,1);
   raw.close();
 });
+
+test('stopped source and fenced sender release only the active lease, retaining budget and cleanup', async () => {
+  for (const defect of ['none','disabled','wrong_owner','wrong_commit','sender_created','missing_tombstone','kernel_claim']) {
+    const {raw,db}=fixture(), auth=setup(raw,{proof:false}), next='b'.repeat(32), commit='d'.repeat(40), digest='e'.repeat(64);
+    raw.exec(`CREATE TABLE owner_kaggle_stage_stops(plan_id TEXT,owner_id TEXT,fingerprint TEXT,source_commit TEXT,observed_at INTEGER);
+      CREATE TABLE owner_provider_operation_claims(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,state TEXT);
+      CREATE TABLE owner_kaggle_sandboxes(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,sandbox_id TEXT,stopped_at INTEGER,not_created_at INTEGER);`);
+    raw.prepare('UPDATE training_plans SET plan_json=? WHERE id=?').run(JSON.stringify({provider:'kaggle',commit,max_cost_microusd:500000}),old);
+    raw.prepare('INSERT INTO owner_kaggle_stage_stops VALUES(?,?,?,?,?)').run(old,defect==='wrong_owner'?'other':owner,oldFp,defect==='wrong_commit'?'a'.repeat(40):commit,now);
+    raw.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?)').run(old,owner,oldFp,'kaggle_dataset_create',digest,'preflight_blocked');
+    raw.prepare('INSERT INTO owner_kaggle_sandboxes VALUES(?,?,?,?,?,?,?,?)').run(old,owner,oldFp,'kaggle_dataset_create',digest,defect==='sender_created'?'sb-created':null,null,defect==='missing_tombstone'?null:now);
+    if(defect==='kernel_claim') raw.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?)').run(old,owner,oldFp,'kaggle_kernel_push',digest,'sending');
+    const result=await claimTrainingDispatch(db,owner,next,next[0].repeat(64),now,30000000,auth[next],30000000,
+      {source:'owner_selected_training',requestedMicrousd:500000,kaggleStoppedFenceReady:defect!=='disabled'});
+    assert.equal(Boolean(result),defect==='none',defect);
+    assert.equal(raw.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(old).cleanup_confirmed_at,null);
+    assert.equal(raw.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(old).reserved_microusd,500000);
+    raw.close();
+  }
+});

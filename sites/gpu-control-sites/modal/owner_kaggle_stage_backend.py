@@ -99,12 +99,25 @@ class OwnerKaggleStageBackend:
                 return {'state': 'staging'}
             if type(code) is not int:
                 return {'state': 'uncertain', 'cleanup': 'unknown'}
-            stage.terminate(wait=True)
+            stopped = None
+            try:
+                tags, sandbox_id = stage.get_tags(), stage.object_id
+                if (isinstance(tags, dict) and tags.get('gpu-control-run') == plan['run_id'] and
+                        tags.get('gpu-control-operation') == 'kaggle_source_stage' and
+                        tags.get('gpu-control-commit') == plan['commit'] and
+                        isinstance(sandbox_id, str) and re.fullmatch(r'sb-[A-Za-z0-9]{8,128}', sandbox_id)):
+                    stage.terminate(wait=True)
+                    terminal_code = stage.poll()
+                    if type(terminal_code) is int and terminal_code == code:
+                        stopped = {'sandbox_id':sandbox_id, 'commit':plan['commit'], 'exit_code':terminal_code}
+            except Exception:
+                pass  # Older or unavailable provider metadata is not stop evidence.
             self.reload_source()
             self.reload_output()
             if code != 0:
                 return {'state': 'failed', 'cleanup': 'pending'}
             binding = read_verified_kaggle_stage(self.source_root, plan, account, accelerator)
-            return {'state': 'ready', 'binding': binding, 'cleanup': 'pending'}
+            return {'state': 'ready', 'binding': binding, 'cleanup': 'pending',
+                    **({'stage_stop':stopped} if stopped is not None else {})}
         except Exception:
             return {'state': 'uncertain', 'cleanup': 'unknown'}

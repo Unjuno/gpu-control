@@ -113,7 +113,8 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
   }
   const claimed = await claimTrainingDispatch(env.DB, owner, runId, fingerprint, now,
     plan.monthly_budget_microusd, auth, OWNER_TRAINING_MAX_MONTHLY_MICROUSD,
-    { kind: 'owner_kaggle_stage', source: 'owner_selected_training', requestedMicrousd: budget });
+    { kind: 'owner_kaggle_stage', source: 'owner_selected_training', requestedMicrousd: budget,
+      kaggleStoppedFenceReady: env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED === 'true' });
   if (!claimed) return blocked(runId, 'TRAINING_DISPATCH_NOT_RESERVED', '実験または準備費用の枠を確保できませんでした。');
   const authorization = { ...auth, owner, run_id: runId, plan_fingerprint: fingerprint };
   delete authorization.consumed_at;

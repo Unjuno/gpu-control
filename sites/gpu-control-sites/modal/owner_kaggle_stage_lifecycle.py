@@ -103,7 +103,8 @@ def dispatch_owner_kaggle_stage(store, backend, owner, tool, args, *, account, a
     result = backend.inspect(plan, account, plan['accelerator'])
     if result.get('state') == 'ready':
         return {'state': 'staging', 'phase': 'source_ready', 'stage_binding': result['binding'],
-                'dataset_upload_ready': False}
+                'dataset_upload_ready': False,
+                **({'stage_stop':result['stage_stop']} if 'stage_stop' in result else {})}
     if result.get('state') == 'failed':
         return {'state': 'uncertain', 'phase': 'source_failed', 'cleanup': 'pending'}
     return {key: result[key] for key in ('state', 'phase', 'cleanup') if key in result}

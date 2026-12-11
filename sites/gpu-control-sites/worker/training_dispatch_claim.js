@@ -45,6 +45,22 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
       AND f.observed_at BETWEEN p.dispatch_claimed_at AND p.dispatch_claimed_at+3600
       AND p.cancel_requested_at IS NOT NULL AND p.cancel_requested_at<=f.observed_at
       AND p.provider_result_json IS NULL)` : "";
+  // Only a stopped, identified source stage followed by an atomically fenced
+  // dataset sender may stop holding the active-run lease. Its cost reservation,
+  // retained volumes, and unresolved cleanup are deliberately unchanged.
+  const stoppedKaggleGate = modalReservation?.kaggleStoppedFenceReady === true ? `AND NOT EXISTS (
+    SELECT 1 FROM owner_kaggle_stage_stops s
+    JOIN owner_provider_operation_claims c ON c.plan_id=s.plan_id AND c.owner_id=s.owner_id
+      AND c.fingerprint=s.fingerprint AND c.operation='kaggle_dataset_create'
+    JOIN owner_kaggle_sandboxes k ON k.plan_id=c.plan_id AND k.operation=c.operation
+      AND k.owner_id=c.owner_id AND k.fingerprint=c.fingerprint AND k.binding_sha256=c.binding_sha256
+    WHERE s.plan_id=p.id AND s.owner_id=p.owner_id AND s.fingerprint=p.fingerprint
+      AND s.source_commit=json_extract(p.plan_json,'$.commit') AND s.observed_at>=p.dispatch_claimed_at
+      AND json_extract(p.plan_json,'$.provider')='kaggle'
+      AND c.state='preflight_blocked' AND k.sandbox_id IS NULL AND k.stopped_at IS NULL
+      AND k.not_created_at IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM owner_provider_operation_claims g
+        WHERE g.plan_id=p.id AND g.operation='kaggle_kernel_push'))` : "";
   const modalBudgetClaimGate = budgetReservation ? `
       ${kaggleStage ? `AND json_extract(plan_json, '$.provider')='kaggle'
         AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'
@@ -67,7 +83,7 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
       AND cancelled_at IS NULL AND dispatch_claimed_at IS NULL AND expires_at>?
       AND NOT EXISTS (SELECT 1 FROM training_plans p WHERE p.owner_id=training_plans.owner_id
         AND p.id<>training_plans.id AND p.dispatch_claimed_at IS NOT NULL
-        AND p.dispatch_rejection IS NULL AND p.cleanup_confirmed_at IS NULL ${cancelledStageGate})
+        AND p.dispatch_rejection IS NULL AND p.cleanup_confirmed_at IS NULL ${cancelledStageGate} ${stoppedKaggleGate})
       AND EXISTS (SELECT 1 FROM training_authorizations a WHERE a.plan_id=training_plans.id
         AND a.owner_id=training_plans.owner_id AND a.fingerprint=training_plans.fingerprint
         AND a.authorization_id=? AND a.authorization_reference=? AND a.control_plane_sha=?

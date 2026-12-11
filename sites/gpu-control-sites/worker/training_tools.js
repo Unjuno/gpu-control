@@ -12,7 +12,7 @@ import { readOwnerKaggleChunk, readOwnerKaggleStatus, readOwnerKaggleOutput, res
 import { recordOwnerKaggleStageRejection } from "./owner_kaggle_rejection.js";
 import { restoreOwnerProviderOperation, reconcileOwnerProviderOperation, dispatchOwnerProviderOperation, ownerProviderBindingDigest } from "./owner_provider_dispatch.js";
 import { recordOwnerKagglePrecreateBlock, recordOwnerKaggleSandboxIntent, recordOwnerKaggleSandboxObservation } from "./owner_provider_claims.js";
-import { recordOwnerKaggleStageReceipt } from "./owner_kaggle_stage_receipt.js";
+import { recordOwnerKaggleStageReceipt, recordOwnerKaggleStageStop } from "./owner_kaggle_stage_receipt.js";
 import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
 
 const trainingTools = new Set([
@@ -315,7 +315,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
                   local.machine_state.plan_fingerprint, remote.reason)) {
               return trainingPlanState(env, owner, args.run_id, false, isConfigured);
             }
-            if (!remote || Object.keys(remote).some((key) => !['state', 'phase', 'stage_binding', 'dataset_upload_ready'].includes(key)) ||
+            if (!remote || Object.keys(remote).some((key) => !['state', 'phase', 'stage_binding', 'dataset_upload_ready', 'stage_stop'].includes(key)) ||
                 !(remote.state === 'staging' && (remote.phase === undefined || remote.phase === 'source_ready') ||
                   remote.state === 'uncertain' && (remote.phase === undefined || remote.phase === 'source_failed'))) {
               throw new Error('PROVIDER_RESULT_INVALID');
@@ -325,6 +325,8 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
               const uploadReady = remote.dataset_upload_ready === true;
               const stageReceipt = await recordOwnerKaggleStageReceipt(env.DB, owner, args.run_id, local.machine_state.plan_fingerprint,
                 approvedPlan, binding, now);
+              if (remote.stage_stop !== undefined) await recordOwnerKaggleStageStop(env.DB,owner,args.run_id,
+                local.machine_state.plan_fingerprint,approvedPlan,remote.stage_stop,now);
               remote = { state: remote.state, phase: remote.phase };
               // Continue only while all local admission flags remain enabled
               // and the signed adapter reports its sender configuration.
@@ -360,7 +362,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
                   datasetObservation = true; stageObservation = false;
                 }
               }
-            } else if (remote.stage_binding !== undefined) throw new Error('PROVIDER_RESULT_INVALID');
+            } else if (remote.stage_binding !== undefined || remote.stage_stop !== undefined) throw new Error('PROVIDER_RESULT_INVALID');
           }
         }
       } catch (error) {

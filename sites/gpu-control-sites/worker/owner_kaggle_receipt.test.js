@@ -7,7 +7,7 @@ import { dispatchOwnerProviderOperation, ownerProviderBindingDigest } from './ow
 import { loadOwnerKaggleChunkContext, loadOwnerKagglePartialCheckpointContext, loadOwnerKaggleStatusContext, readOwnerKaggleChunk, readOwnerKaggleStatus } from './owner_kaggle_receipt.js';
 import { handleTrainingTool } from './training_tools.js';
 import { persistTrainingProviderObservation, persistTrainingTerminalResult, trainingPlanState } from './training_plan_state.js';
-import { recordOwnerKaggleStageReceipt } from './owner_kaggle_stage_receipt.js';
+import { recordOwnerKaggleStageReceipt, recordOwnerKaggleStageStop } from './owner_kaggle_stage_receipt.js';
 import { reserveVerifiedKaggleCache } from '../prototypes/kaggle_cache_reservation.js';
 import * as cacheReservationModule from '../prototypes/kaggle_cache_reservation.js';
 import { cacheVerifiedKagglePage, cleanupOwnedKaggleCacheBinding, cleanupVerifiedKaggleCache, verifyCachedKaggleArtifact } from '../prototypes/kaggle_cache_lifecycle.js';
@@ -43,7 +43,7 @@ async function setup(checkpointPath = 'checkpoint/checkpoint.pt', task = 'train'
     CREATE TABLE provider_free_policies(provider TEXT,max_cost_microusd INTEGER,paid_fallback_allowed INTEGER);
     INSERT INTO provider_free_policies VALUES('kaggle',0,0);
     CREATE TABLE modal_compute_budget_reservations(run_id TEXT,source TEXT,plan_fingerprint TEXT,reserved_microusd INTEGER);`);
-  for (const file of ['0053_owner_provider_operation_claims.sql', '0054_owner_provider_descriptors.sql', '0055_owner_kaggle_status_limit.sql', '0056_owner_kaggle_stage_receipts.sql', '0057_owner_kaggle_sandbox_tracking.sql', '0059_kaggle_precreate_rejection.sql'])
+  for (const file of ['0053_owner_provider_operation_claims.sql', '0054_owner_provider_descriptors.sql', '0055_owner_kaggle_status_limit.sql', '0056_owner_kaggle_stage_receipts.sql', '0057_owner_kaggle_sandbox_tracking.sql', '0059_kaggle_precreate_rejection.sql', '0060_kaggle_source_stage_stop.sql'])
     sqlite.exec(readFileSync(new URL(`../drizzle/${file}`, import.meta.url), 'utf8'));
   const runId = 'a'.repeat(32), owner = 'owner';
   const plan = { provider: 'kaggle', execution_kind: 'owner_selected_python', kaggle_owner: 'example',
@@ -1304,7 +1304,8 @@ test('status before kernel submission inspects the same owner-bound source stage
           lock_sha256:f.plan.lock_sha256, dependencies_lock:f.plan.dependencies_lock,
           entrypoint:f.plan.command[1], runtime_seconds:f.plan.runtime_seconds,
           source_sha256:'f'.repeat(64), wheelhouse_sha256:'1'.repeat(64), runner_sha256:'2'.repeat(64),
-          dataset_id:`example/gc-source-${f.runId}`, kernel_id:`example/gc-run-${f.runId}` } };
+          dataset_id:`example/gc-source-${f.runId}`, kernel_id:`example/gc-run-${f.runId}` },
+          stage_stop:{sandbox_id:'sb-12345678',commit:f.plan.commit,exit_code:0} };
       },
     });
     assert.equal(result.machine_state.state, 'staging');
@@ -1318,6 +1319,8 @@ test('status before kernel submission inspects the same owner-bound source stage
     assert.deepEqual(calls[0].args.approved_plan, { ...f.plan, run_id: f.runId });
     assert.equal('kaggle_status_receipt' in calls[0].args, false);
     assert.equal(f.sqlite.prepare('SELECT count(*) n FROM owner_kaggle_stage_receipts WHERE plan_id=?').get(f.runId).n, 1);
+    assert.deepEqual({...f.sqlite.prepare('SELECT sandbox_id,source_commit FROM owner_kaggle_stage_stops WHERE plan_id=?').get(f.runId)},
+      {sandbox_id:'sb-12345678',source_commit:f.plan.commit});
     assert.equal(f.sqlite.prepare('SELECT count(*) n FROM owner_provider_operation_claims WHERE plan_id=?').get(f.runId).n, 0);
     assert.equal('stage_binding' in result.machine_state, false);
     await assert.rejects(handleTrainingTool('training_status', { run_id: f.runId }, {
@@ -1347,6 +1350,21 @@ test('stage receipt is owner-bound, immutable and never creates a provider claim
     assert.equal(f.sqlite.prepare('SELECT count(*) n FROM owner_provider_operation_claims').get().n,0);
     f.sqlite.prepare('UPDATE training_plans SET cancel_requested_at=201 WHERE id=?').run(f.runId);
     await assert.rejects(record(f.owner,binding),/OWNER_PROVIDER_BINDING_INVALID/);
+  } finally { f.sqlite.close(); }
+});
+
+test('stage stop evidence is owner-bound, exact and immutable', async () => {
+  const f=await setup();
+  try {
+    const evidence={sandbox_id:'sb-12345678',commit:f.plan.commit,exit_code:0};
+    const record=(owner,value)=>recordOwnerKaggleStageStop(f.db,owner,f.runId,f.fingerprint,f.plan,value,200);
+    await assert.rejects(record('other',evidence),/STAGE_STOP_INVALID/);
+    await assert.rejects(record(f.owner,{...evidence,exit_code:1}),/STAGE_STOP_INVALID/);
+    await assert.rejects(record(f.owner,{...evidence,commit:'9'.repeat(40)}),/STAGE_STOP_INVALID/);
+    await assert.rejects(record(f.owner,{...evidence,extra:true}),/STAGE_STOP_INVALID/);
+    assert.equal(await record(f.owner,evidence),true);
+    assert.equal(await record(f.owner,evidence),true);
+    await assert.rejects(record(f.owner,{...evidence,sandbox_id:'sb-87654321'}),/STAGE_STOP_INVALID/);
   } finally { f.sqlite.close(); }
 });
 
