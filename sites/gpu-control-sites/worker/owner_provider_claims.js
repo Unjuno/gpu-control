@@ -36,6 +36,16 @@ export async function claimOwnerProviderOperation(db, identity, descriptorJson =
       AND json_type(plan_json, '$.max_cost_microusd')='integer'
       AND json_extract(plan_json, '$.staging_max_cost_microusd')>0
       AND json_extract(plan_json, '$.staging_max_cost_microusd')=json_extract(plan_json, '$.max_cost_microusd')
+      AND json_type(plan_json, '$.staging_runtime_seconds')='integer' AND json_extract(plan_json, '$.staging_runtime_seconds')=600
+      AND json_type(plan_json, '$.staging_cpu_cores')='integer' AND json_extract(plan_json, '$.staging_cpu_cores')=1
+      AND json_type(plan_json, '$.staging_memory_mib')='integer' AND json_extract(plan_json, '$.staging_memory_mib')=1024
+      AND json_type(plan_json, '$.dataset_upload_runtime_seconds')='integer'
+      AND json_extract(plan_json, '$.dataset_upload_runtime_seconds')=60
+      AND json_type(plan_json, '$.staging_hourly_microusd')='integer'
+      AND json_extract(plan_json, '$.staging_hourly_microusd') BETWEEN 1 AND 1000000000
+      AND json_type(plan_json, '$.estimated_total_sandbox_cost_microusd')='integer'
+      AND json_extract(plan_json, '$.estimated_total_sandbox_cost_microusd')=(json_extract(plan_json, '$.staging_hourly_microusd')*660+3239)/3240
+      AND json_extract(plan_json, '$.estimated_total_sandbox_cost_microusd')<=json_extract(plan_json, '$.max_cost_microusd')
       AND EXISTS (SELECT 1 FROM provider_free_policies f WHERE f.provider='kaggle'
         AND f.max_cost_microusd=0 AND f.paid_fallback_allowed=0)
       AND EXISTS (SELECT 1 FROM modal_compute_budget_reservations b
@@ -100,6 +110,16 @@ export async function advanceOwnerProviderOperation(db, identity, nextState, pro
           AND json_type(p.plan_json,'$.max_cost_microusd')='integer'
           AND json_extract(p.plan_json,'$.staging_max_cost_microusd')>0
           AND json_extract(p.plan_json,'$.staging_max_cost_microusd')=json_extract(p.plan_json,'$.max_cost_microusd')
+          AND json_type(p.plan_json,'$.staging_runtime_seconds')='integer' AND json_extract(p.plan_json,'$.staging_runtime_seconds')=600
+          AND json_type(p.plan_json,'$.staging_cpu_cores')='integer' AND json_extract(p.plan_json,'$.staging_cpu_cores')=1
+          AND json_type(p.plan_json,'$.staging_memory_mib')='integer' AND json_extract(p.plan_json,'$.staging_memory_mib')=1024
+          AND json_type(p.plan_json,'$.dataset_upload_runtime_seconds')='integer'
+          AND json_extract(p.plan_json,'$.dataset_upload_runtime_seconds')=60
+          AND json_type(p.plan_json,'$.staging_hourly_microusd')='integer'
+          AND json_extract(p.plan_json,'$.staging_hourly_microusd') BETWEEN 1 AND 1000000000
+          AND json_type(p.plan_json,'$.estimated_total_sandbox_cost_microusd')='integer'
+          AND json_extract(p.plan_json,'$.estimated_total_sandbox_cost_microusd')=(json_extract(p.plan_json,'$.staging_hourly_microusd')*660+3239)/3240
+          AND json_extract(p.plan_json,'$.estimated_total_sandbox_cost_microusd')<=json_extract(p.plan_json,'$.max_cost_microusd')
           AND EXISTS (SELECT 1 FROM provider_free_policies f WHERE f.provider='kaggle'
             AND f.max_cost_microusd=0 AND f.paid_fallback_allowed=0)
           AND EXISTS (SELECT 1 FROM modal_compute_budget_reservations b

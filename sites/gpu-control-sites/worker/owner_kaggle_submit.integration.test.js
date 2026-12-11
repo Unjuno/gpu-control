@@ -60,6 +60,7 @@ async function fixture({ task = 'train' } = {}) {
     gpu_count:1,runtime_seconds:300,provider_max_cost_microusd:0,paid_fallback_allowed:false,
     max_cost_microusd:100000,staging_max_cost_microusd:100000,staging_runtime_seconds:600,staging_cpu_cores:1,
     staging_memory_mib:1024,staging_hourly_microusd:360000,estimated_staging_cost_microusd:Math.ceil(360000*600/3240),
+    dataset_upload_runtime_seconds:60,estimated_total_sandbox_cost_microusd:Math.ceil(360000*660/3240),
     monthly_budget_microusd:30000000,quote_expires_at:expires};
   const text=JSON.stringify(plan), fingerprint=await sha256Hex(JSON.stringify([owner,text]));
   sql.prepare('INSERT INTO training_registrations VALUES(?,?,?,?,?)').run(registration,owner,plan.repository,commit,plan.execution_kind);
@@ -329,4 +330,34 @@ test('quota shortage and unavailable quota report distinct blockers without laun
       assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
     } finally {f.close();}
   }
+});
+
+test('Kaggle plan includes upload Sandbox estimate and rejects inadequate combined budget', async()=>{
+  const f=await fixture();
+  try {
+    const input={provider:'kaggle',registration_id:f.plan.registration_id,idempotency_key:'total-budget'};
+    const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(prepared.approved_plan.dataset_upload_runtime_seconds,60);
+    assert.equal(prepared.approved_plan.estimated_total_sandbox_cost_microusd,Math.ceil(360000*660/3240));
+    assert.match(prepared.human_summary,/制御関数・通信・保存/);
+    f.env.OWNER_TRAINING_MAX_COST_MICROUSD='70000';
+    const insufficient=await prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'too-low'},async()=>null,()=>true);
+    assert.equal(insufficient.status,'blocked');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM training_plans WHERE idempotency_key=?').get('too-low').n,0);
+  } finally { f.close(); }
+});
+
+test('old Kaggle plan remains readable but cannot start under new budget conditions', async()=>{
+  const f=await fixture();
+  try {
+    const legacy={...f.plan}; delete legacy.dataset_upload_runtime_seconds; delete legacy.estimated_total_sandbox_cost_microusd;
+    const fingerprint=await sha256Hex(JSON.stringify([f.owner,JSON.stringify(legacy)]));
+    f.sql.prepare('UPDATE training_plans SET plan_json=?,fingerprint=? WHERE id=?').run(JSON.stringify(legacy),fingerprint,f.runId);
+    const state=await trainingPlanState(f.env,f.owner,f.runId,false,()=>true);
+    assert.equal(state.machine_state.run_id,f.runId);
+    const submitted=await submitTrainingPlan(f.env,f.owner,{run_id:f.runId,plan_fingerprint:fingerprint,approved_plan:legacy},
+      async()=>assert.fail('legacy plan must not contact a provider'),()=>true,async()=>null);
+    assert.equal(submitted.blocking_reason,'OWNER_KAGGLE_PLAN_INVALID');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+  } finally { f.close(); }
 });

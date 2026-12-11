@@ -5,7 +5,8 @@ import test from 'node:test';
 import { advanceOwnerProviderOperation, claimOwnerProviderOperation } from './owner_provider_claims.js';
 
 const plan = {provider:'kaggle',execution_kind:'owner_selected_python',kaggle_owner:'example',
-  provider_max_cost_microusd:0,paid_fallback_allowed:false,staging_max_cost_microusd:100,max_cost_microusd:100};
+  provider_max_cost_microusd:0,paid_fallback_allowed:false,staging_max_cost_microusd:100,max_cost_microusd:100,staging_runtime_seconds:600,staging_cpu_cores:1,staging_memory_mib:1024,staging_hourly_microusd:100,
+  dataset_upload_runtime_seconds:60,estimated_total_sandbox_cost_microusd:21};
 function setup() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(`CREATE TABLE training_plans (id TEXT PRIMARY KEY, owner_id TEXT, fingerprint TEXT,
@@ -155,4 +156,26 @@ test('kernel claim and send are bound to stage runner and kernel identity', asyn
       assert.equal(sqlite.prepare("SELECT state FROM owner_provider_operation_claims WHERE operation='kaggle_kernel_push'").get().state,'claimed');
     } finally {sqlite.close();}
   }
+});
+
+test('legacy plan or budget that excludes upload cannot create or send a claim', async () => {
+  for (const patch of [
+    { dataset_upload_runtime_seconds: undefined, estimated_total_sandbox_cost_microusd: undefined },
+    { dataset_upload_runtime_seconds: 61 },
+    { estimated_total_sandbox_cost_microusd: 20 },
+    { staging_hourly_microusd: 1000, estimated_total_sandbox_cost_microusd: 204 },
+  ]) {
+    const { sqlite, db, identity } = setup();
+    try {
+      sqlite.prepare('UPDATE training_plans SET plan_json=?').run(JSON.stringify({ ...plan, ...patch }));
+      assert.equal(await claimOwnerProviderOperation(db, identity), null);
+    } finally { sqlite.close(); }
+  }
+  const { sqlite, db, identity } = setup();
+  try {
+    assert.equal((await claimOwnerProviderOperation(db, identity)).state, 'claimed');
+    const legacy = { ...plan }; delete legacy.dataset_upload_runtime_seconds;
+    sqlite.prepare('UPDATE training_plans SET plan_json=?').run(JSON.stringify(legacy));
+    assert.equal(await advanceOwnerProviderOperation(db, identity, 'sending'), null);
+  } finally { sqlite.close(); }
 });

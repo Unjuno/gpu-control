@@ -22,7 +22,8 @@ function setup() {
   sqlite.prepare('INSERT INTO training_plans VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL)')
     .run(identity.runId, identity.owner, identity.fingerprint,
       JSON.stringify({ provider: 'kaggle', execution_kind: 'owner_selected_python',kaggle_owner:'example',
-        provider_max_cost_microusd:0,paid_fallback_allowed:false,staging_max_cost_microusd:100,max_cost_microusd:100 }), 99);
+        provider_max_cost_microusd:0,paid_fallback_allowed:false,staging_max_cost_microusd:100,max_cost_microusd:100,staging_runtime_seconds:600,staging_cpu_cores:1,staging_memory_mib:1024,staging_hourly_microusd:100,
+  dataset_upload_runtime_seconds:60,estimated_total_sandbox_cost_microusd:21 }), 99);
   sqlite.prepare('INSERT INTO owner_kaggle_stage_receipts VALUES(?,?,?,?,?,?)').run(identity.runId,identity.owner,
     identity.fingerprint,identity.bindingSha256,JSON.stringify({dataset_id:identity.datasetId,
       kernel_id:`example/gc-run-${identity.runId}`,runner_sha256:'f'.repeat(64)}),100);

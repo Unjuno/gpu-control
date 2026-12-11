@@ -1,7 +1,7 @@
 import { authorizeTrainingMcpSubmit, getTrainingAuthorization } from './training_authorization.js';
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from './provider_budget_policy.js';
 import { claimTrainingDispatch } from './training_dispatch_claim.js';
-import { OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from './training_policy.js';
+import { OWNER_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_KAGGLE_UPLOAD_SECONDS, ownerKaggleSandboxEstimates } from './training_policy.js';
 import { ownerTrainingExecutionConfig } from './training_runtime_profile.js';
 import { previewTrainingPlan } from './training_preview.js';
 import { canonicalJson } from './canonical_json.js';
@@ -22,7 +22,8 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
     return blocked(runId, 'OWNER_KAGGLE_ADMISSION_DISABLED', 'Kaggle実験の受付はまだ有効ではありません。');
   const stageImage = env.OWNER_KAGGLE_STAGE_IMAGE_ID;
   const budget = plan.max_cost_microusd;
-  const expectedEstimate = Math.ceil(config.staging_hourly_microusd * 600 / 3240);
+  const estimates = ownerKaggleSandboxEstimates(config.staging_hourly_microusd);
+  const expectedEstimate = estimates?.staging;
   if (plan.execution_kind !== 'owner_selected_python' || plan.provider !== 'kaggle' ||
       plan.control_plane_sha !== controlPlaneSha || plan.provider_resource_id !== 'gpu-control-provider-adapter/owner_kaggle_stage' ||
       typeof stageImage !== 'string' || !/^im-[A-Za-z0-9]{8,128}$/.test(stageImage) || plan.image_digest !== stageImage ||
@@ -35,7 +36,9 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
       !Number.isSafeInteger(config.staging_hourly_microusd) || config.staging_hourly_microusd < 1 ||
       plan.staging_hourly_microusd !== config.staging_hourly_microusd ||
       !Number.isSafeInteger(plan.estimated_staging_cost_microusd) || plan.estimated_staging_cost_microusd !== expectedEstimate ||
-      expectedEstimate > budget || plan.quote_expires_at !== config.quote_expires_at ||
+      plan.dataset_upload_runtime_seconds !== OWNER_KAGGLE_UPLOAD_SECONDS ||
+      !Number.isSafeInteger(plan.estimated_total_sandbox_cost_microusd) ||
+      plan.estimated_total_sandbox_cost_microusd !== estimates?.total || estimates.total > budget || plan.quote_expires_at !== config.quote_expires_at ||
       !Number.isSafeInteger(plan.quote_expires_at) || plan.quote_expires_at <= now || plan.quote_expires_at > now + 30 * 86400 ||
       !Number.isSafeInteger(plan.monthly_budget_microusd) || plan.monthly_budget_microusd !== config.monthly_microusd ||
       plan.monthly_budget_microusd < 1 || plan.monthly_budget_microusd > OWNER_TRAINING_MAX_MONTHLY_MICROUSD) {

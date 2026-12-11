@@ -1,4 +1,4 @@
-import { OWNER_TRAINING_MAX_COST_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from './training_policy.js';
+import { OWNER_TRAINING_MAX_COST_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_KAGGLE_UPLOAD_SECONDS, ownerKaggleSandboxEstimates } from './training_policy.js';
 import { ownerTrainingExecutionConfig } from './training_runtime_profile.js';
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from './provider_budget_policy.js';
 
@@ -11,7 +11,8 @@ export async function buildOwnerKagglePlan(env, preview, now) {
   const image = env.OWNER_KAGGLE_STAGE_IMAGE_ID;
   const account = env.OWNER_KAGGLE_ACCOUNT;
   const cost = config.max_cost_microusd;
-  const estimate = Math.ceil(config.staging_hourly_microusd * 600 / 3240);
+  const estimates = ownerKaggleSandboxEstimates(config.staging_hourly_microusd);
+  const estimate = estimates?.staging;
   if (preview?.blocking_reason !== 'OWNER_SELECTED_PROVIDER_NOT_READY' ||
       preview?.machine_state?.provider !== 'kaggle' || !c || c.execution_kind !== 'owner_selected_python' ||
       c.paid_fallback_allowed !== false || c.requested_gpu_cost_ceiling_microusd !== 0 ||
@@ -31,7 +32,7 @@ export async function buildOwnerKagglePlan(env, preview, now) {
       !/^[a-f0-9]{40}$/.test(config.control_plane_sha || '') ||
       !Number.isSafeInteger(cost) || cost < 1 || cost > OWNER_TRAINING_MAX_COST_MICROUSD ||
       !Number.isSafeInteger(config.staging_hourly_microusd) || config.staging_hourly_microusd < 1 ||
-      !Number.isSafeInteger(estimate) || estimate > cost ||
+      !Number.isSafeInteger(estimate) || !Number.isSafeInteger(estimates?.total) || estimates.total > cost ||
       !Number.isSafeInteger(config.monthly_microusd) || config.monthly_microusd < 1 ||
       config.monthly_microusd > OWNER_TRAINING_MAX_MONTHLY_MICROUSD ||
       !Number.isSafeInteger(config.quote_expires_at) || config.quote_expires_at <= now ||
@@ -50,6 +51,7 @@ export async function buildOwnerKagglePlan(env, preview, now) {
     runtime_seconds: c.runtime_seconds, provider_max_cost_microusd: 0, paid_fallback_allowed: false,
     max_cost_microusd: cost, staging_max_cost_microusd: cost, staging_runtime_seconds: 600,
     staging_cpu_cores: 1, staging_memory_mib: 1024, staging_hourly_microusd: config.staging_hourly_microusd,
-    estimated_staging_cost_microusd: estimate, monthly_budget_microusd: config.monthly_microusd,
+    estimated_staging_cost_microusd: estimate, dataset_upload_runtime_seconds: OWNER_KAGGLE_UPLOAD_SECONDS,
+    estimated_total_sandbox_cost_microusd: estimates.total, monthly_budget_microusd: config.monthly_microusd,
     quote_expires_at: config.quote_expires_at };
 }
