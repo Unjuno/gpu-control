@@ -15,6 +15,7 @@ import { restoreOwnerProviderOperation, reconcileOwnerProviderOperation, dispatc
 import { recordOwnerKagglePrecreateBlock, recordOwnerKaggleSandboxIntent, recordOwnerKaggleSandboxObservation } from "./owner_provider_claims.js";
 import { recordOwnerKaggleStageReceipt, recordOwnerKaggleStageStop } from "./owner_kaggle_stage_receipt.js";
 import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
+import { loadOwnerHfExecutionContext } from "./owner_hf_execution_context.js";
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -112,6 +113,17 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         (local.machine_state.state !== "dispatching" && local.machine_state.cleanup_state === "confirmed")) return local;
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint);
+    if (approvedPlan.provider === 'huggingface_space' && approvedPlan.execution_kind === 'owner_selected_python') {
+      // No owner-HF provider transport is connected yet. Never send an HF
+      // request to the generic Modal route or infer cleanup from its response.
+      let bound = false;
+      try { await loadOwnerHfExecutionContext(env.DB,owner,args.run_id,local.machine_state.plan_fingerprint); bound = true; }
+      catch { /* Missing or invalid authorization remains unavailable. */ }
+      return { ...local, status:'blocked',
+        human_summary:bound ? 'この評価のZeroGPU実行経路はまだ接続されていません。' : 'この評価の実行許可と保存済み計画の一致を確認できません。',
+        machine_state:{...local.machine_state,cleanup_state:'unknown'},next_allowed_actions:['training_status'],
+        blocking_reason:bound ? 'OWNER_HF_EXECUTION_NOT_CONNECTED' : 'HF_EXECUTION_BINDING_INVALID' };
+    }
     // A control Sandbox intent is persisted before each create call. Reconcile
     // it by deterministic name before reporting or releasing any cleanup.
     if (name === 'training_status' && approvedPlan.provider === 'kaggle' &&

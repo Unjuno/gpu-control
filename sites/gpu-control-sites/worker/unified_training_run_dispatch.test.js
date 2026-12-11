@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createHash } from "node:crypto";
 import { dispatchMcpTool } from "./mcp_tool_dispatch.js";
 
 test("experiment_status routes a listed owner training run through the same run id", async () => {
   const runId = "a".repeat(32);
-  const fingerprint = "b".repeat(64);
   const plan = { execution_kind: "owner_selected_python", run_id: runId, provider: "modal_gpu" };
+  const fingerprint = createHash('sha256').update(JSON.stringify(['owner',JSON.stringify(plan)])).digest('hex');
   const planRow = { fingerprint, plan_json: JSON.stringify(plan), expires_at: Math.floor(Date.now() / 1000) + 300,
     cancelled_at: null, dispatch_claimed_at: 1, dispatch_rejection: null,
     cleanup_confirmed_at: null, provider_result_json: null, provider_observation_json: null };

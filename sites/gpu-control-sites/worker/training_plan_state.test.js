@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { loadApprovedTrainingPlan, persistTrainingTerminalResult } from "./training_plan_state.js";
 
@@ -25,10 +26,11 @@ test("terminal provider result is owner/fingerprint bound, write-once, and size 
       provider_result_json TEXT CHECK (provider_result_json IS NULL OR length(provider_result_json) <= 65536)
     )`);
     const runId = "a".repeat(32);
-    const fingerprint = "b".repeat(64);
+    const planJson=JSON.stringify({ repository: "owner/project", commit: "c".repeat(40) });
+    const fingerprint = createHash('sha256').update(JSON.stringify(['owner',planJson])).digest('hex');
     db.prepare(`INSERT INTO training_plans (owner_id,id,fingerprint,plan_json,dispatch_claimed_at)
       VALUES (?,?,?,?,?)`).run("owner", runId, fingerprint,
-        JSON.stringify({ repository: "owner/project", commit: "c".repeat(40) }), 1);
+        planJson, 1);
     const DB = dbBinding(db);
     const result = { state: "succeeded", cleanup: "confirmed", gpu_used: true, exit_code: 0,
       checkpoint: { filename: "checkpoint.pt", size_bytes: 5, sha256: "d".repeat(64) },
@@ -54,6 +56,8 @@ test("terminal provider result is owner/fingerprint bound, write-once, and size 
     assert.equal((await loadApprovedTrainingPlan(DB, "owner", runId, fingerprint)).run_id, runId);
     await assert.rejects(loadApprovedTrainingPlan(DB, "other-owner", runId, fingerprint),
       { message: "RUN_NOT_FOUND" });
+    db.prepare('UPDATE training_plans SET plan_json=? WHERE id=?').run(' '.repeat(65537),runId);
+    await assert.rejects(loadApprovedTrainingPlan(DB,'owner',runId,fingerprint),{message:'TRAINING_PLAN_INVALID'});
   } finally {
     db.close();
   }

@@ -6,6 +6,8 @@ import { handleTrainingTool } from "./training_tools.js";
 import { dispatchMcpTool } from "./mcp_tool_dispatch.js";
 import { listTrainingSources } from "./training_source.js";
 
+const planFingerprint = (plan) => createHash('sha256').update(JSON.stringify(['owner',JSON.stringify(plan)])).digest('hex');
+
 for (const failureCode of ["TRAINING_RUNTIME_LIMIT", "TRAINING_OUTPUT_INVALID", "TRAINING_METRICS_MISSING", "TRAINING_PROCESS_SIGNALED"]) {
 test(`owner training ${failureCode} recovers checkpoint only after cleanup and requires assembled hash verification`, async () => {
   const db = new DatabaseSync(":memory:");
@@ -21,8 +23,9 @@ test(`owner training ${failureCode} recovers checkpoint only after cleanup and r
       gpu_count INTEGER, runtime_seconds INTEGER, max_cost_microusd INTEGER, authorized_at INTEGER,
       expires_at INTEGER, consumed_at INTEGER
     );`);
-    const runId = "a".repeat(32), fingerprint = "b".repeat(64);
+    const runId = "a".repeat(32);
     const plan = { execution_kind: "owner_selected_python", run_id: runId, commit: "c".repeat(40), image_id: "im-12345678" };
+    const fingerprint = planFingerprint(plan);
     db.prepare(`INSERT INTO training_plans (owner_id,id,fingerprint,plan_json,expires_at,dispatch_claimed_at)
       VALUES (?,?,?,?,?,?)`).run("owner", runId, fingerprint, JSON.stringify(plan), 2000000000, 1);
     const DB = { prepare(sql) { return { bind(...values) { const statement = db.prepare(sql); return {
@@ -83,8 +86,8 @@ test(`owner training ${failureCode} recovers checkpoint only after cleanup and r
 
 test("missing owner-training adapter journal stays uncertain and cannot resubmit", async () => {
   const runId = "a".repeat(32);
-  const fingerprint = "b".repeat(64);
   const plan = { execution_kind: "owner_selected_python", run_id: runId };
+  const fingerprint = planFingerprint(plan);
   const row = {
     fingerprint,
     plan_json: JSON.stringify(plan),
@@ -136,8 +139,8 @@ test("missing owner-training adapter journal stays uncertain and cannot resubmit
 });
 
 test("checkpoint read during dispatching still warns that it may be partial", async () => {
-  const runId = "a".repeat(32), fingerprint = "b".repeat(64);
-  const row = { fingerprint, plan_json: JSON.stringify({ execution_kind: "owner_selected_python", run_id: runId }),
+  const runId = "a".repeat(32), plan = { execution_kind: "owner_selected_python", run_id: runId }, fingerprint=planFingerprint(plan);
+  const row = { fingerprint, plan_json: JSON.stringify(plan),
     expires_at: 2000000000, cancelled_at: null, dispatch_claimed_at: 1, dispatch_rejection: null,
     cleanup_confirmed_at: null, provider_result_json: null, provider_observation_json: null };
   const env = { DB: { prepare(sql) { return { bind() { return {
@@ -191,11 +194,11 @@ test("MAP terminal status persists the adapter cleanup_state and native checkpoi
       expires_at INTEGER, consumed_at INTEGER
     );`);
     const runId = "a".repeat(32);
-    const fingerprint = "b".repeat(64);
+    const plan={ execution_kind: "map_training" }, fingerprint=planFingerprint(plan);
     db.prepare(`INSERT INTO training_plans
       (owner_id,id,fingerprint,plan_json,expires_at,dispatch_claimed_at)
       VALUES (?,?,?,?,?,?)`).run("owner", runId, fingerprint,
-        JSON.stringify({ execution_kind: "map_training" }), Math.floor(Date.now() / 1000) + 300, 1);
+        JSON.stringify(plan), Math.floor(Date.now() / 1000) + 300, 1);
     const DB = { prepare(sql) { return { bind(...values) { const statement = db.prepare(sql); return {
       first: async () => statement.get(...values),
       run: async () => { const result = statement.run(...values); return { meta: { changes: Number(result.changes) } }; },
@@ -238,11 +241,11 @@ test("provider success is durable while cleanup remains unconfirmed", async () =
       expires_at INTEGER, consumed_at INTEGER
     );`);
     const runId = "9".repeat(32);
-    const fingerprint = "8".repeat(64);
+    const plan={ execution_kind: "map_training", run_id: runId }, fingerprint=planFingerprint(plan);
     db.prepare(`INSERT INTO training_plans
       (owner_id,id,fingerprint,plan_json,expires_at,dispatch_claimed_at)
       VALUES (?,?,?,?,?,?)`).run("owner", runId, fingerprint,
-        JSON.stringify({ execution_kind: "map_training", run_id: runId }), Math.floor(Date.now() / 1000) + 300, 1);
+        JSON.stringify(plan), Math.floor(Date.now() / 1000) + 300, 1);
     const DB = { prepare(sql) { return { bind(...values) { const statement = db.prepare(sql); return {
       first: async () => statement.get(...values),
       run: async () => { const result = statement.run(...values); return { meta: { changes: Number(result.changes) } }; },
@@ -280,8 +283,8 @@ test("MAP runtime-limit failures keep one checkpoint-recovery action available",
       expires_at INTEGER, consumed_at INTEGER
     );`);
     const runId = "f".repeat(32);
-    const fingerprint = "e".repeat(64);
     const plan = { execution_kind: "map_training", run_id: runId };
+    const fingerprint = planFingerprint(plan);
     const result = { state: "failed", cleanup: "confirmed", failure_code: "TRAINING_RUNTIME_LIMIT" };
     db.prepare(`INSERT INTO training_plans
       (owner_id,id,fingerprint,plan_json,expires_at,dispatch_claimed_at,cleanup_confirmed_at,provider_result_json)
@@ -310,8 +313,9 @@ test("MAP runtime-limit failures keep one checkpoint-recovery action available",
 });
 
 test("artifact chunks require assembled SHA-256 verification", async () => {
-  const runId = 'a'.repeat(32), fingerprint = 'b'.repeat(64);
+  const runId = 'a'.repeat(32);
   const plan = { execution_kind: 'owner_selected_python', run_id: runId, commit: 'c'.repeat(40), image_id: 'im-12345678' };
+  const fingerprint = planFingerprint(plan);
   const row = { fingerprint, plan_json: JSON.stringify(plan), expires_at: 2000000000, cancelled_at: null,
     dispatch_claimed_at: 1, dispatch_rejection: null, cleanup_confirmed_at: 2,
     provider_result_json: JSON.stringify({state:'succeeded', checkpoint:{filename:'checkpoint.pt',size_bytes:5,sha256:'d'.repeat(64)}, artifacts:[]}),
@@ -347,9 +351,9 @@ test("cancel intent survives provider failure and forces future status to cancel
     ); CREATE TABLE training_registrations(id TEXT, owner_id TEXT, repository TEXT, source_sha TEXT,
       created_at INTEGER, execution_kind TEXT);
     CREATE TABLE training_execution_specs(id TEXT, owner_id TEXT, registration_id TEXT, spec_json TEXT, created_at INTEGER);`);
-    const run = "a".repeat(32), fp = "b".repeat(64);
+    const run = "a".repeat(32), plan={execution_kind:"owner_selected_python",run_id:run}, fp=planFingerprint(plan);
     db.prepare(`INSERT INTO training_plans (owner_id,id,fingerprint,plan_json,expires_at,dispatch_claimed_at)
-      VALUES (?,?,?,?,?,?)`).run("owner",run,fp,JSON.stringify({execution_kind:"owner_selected_python",run_id:run}),2000000000,1);
+      VALUES (?,?,?,?,?,?)`).run("owner",run,fp,JSON.stringify(plan),2000000000,1);
     db.prepare("INSERT INTO training_registrations VALUES (?,?,?,?,?,?)")
       .run("reg", "owner", "owner/project", "c".repeat(40), 1, "owner_selected_python");
     db.prepare("UPDATE training_plans SET registration_id=? WHERE id=?").run("reg", run);

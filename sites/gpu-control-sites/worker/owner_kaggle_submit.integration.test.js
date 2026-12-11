@@ -115,6 +115,35 @@ test('owner ZeroGPU evaluation plan is saved and cannot trigger another provider
   } finally {f.close();}
 });
 
+test('a dispatched HF draft without a bound authorization cannot reach the Modal delegate', async()=>{
+  const f=await fixture({task:'evaluate'}),calls=[];
+  try {
+    const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'huggingface_space',registration_id:f.plan.registration_id,
+      idempotency_key:'hf-no-fallback'},async()=>null,()=>true);
+    f.sql.prepare('UPDATE training_plans SET dispatch_claimed_at=1 WHERE id=?').run(prepared.machine_state.run_id);
+    const result=await handleTrainingTool('training_status',{run_id:prepared.machine_state.run_id},
+      {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (...args)=>calls.push(args)});
+    assert.equal(result.blocking_reason,'HF_EXECUTION_BINDING_INVALID');
+    assert.equal(result.machine_state.cleanup_state,'unknown');
+    assert.deepEqual(calls,[]);
+  } finally {f.close();}
+});
+
+test('a corrupted HF plan cannot be routed as a different provider or execution kind', async()=>{
+  for (const change of [{provider:'modal'},{provider:'modal',execution_kind:'map_training'}]) {
+    const f=await fixture({task:'evaluate'}),calls=[];
+    try {
+      const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'huggingface_space',registration_id:f.plan.registration_id,
+        idempotency_key:'hf-tamper-check'},async()=>null,()=>true);
+      f.sql.prepare('UPDATE training_plans SET dispatch_claimed_at=1,plan_json=? WHERE id=?')
+        .run(JSON.stringify({...prepared.approved_plan,...change}),prepared.machine_state.run_id);
+      await assert.rejects(handleTrainingTool('training_status',{run_id:prepared.machine_state.run_id},
+        {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (...args)=>calls.push(args)}),/TRAINING_PLAN_INVALID/);
+      assert.deepEqual(calls,[]);
+    } finally {f.close();}
+  }
+});
+
 test('ZeroGPU plan pins an owned cleanup-confirmed checkpoint without starting evaluation', async()=>{
   const f=await fixture({task:'evaluate'});
   try {

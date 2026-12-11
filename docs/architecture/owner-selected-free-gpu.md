@@ -158,6 +158,10 @@ checks the owner and fingerprint against the exact saved plan JSON and checks
 the supplied plan contents before execution. The caller must still authenticate
 the request and bind the saved plan to the run ID; the receipt is not a
 provider-signed attestation and requires an authenticated transport.
+An internal Sites context loader binds an existing dispatched run to its exact
+owner, persisted plan fingerprint and consumed matching authorization. It is
+read-only and cannot dispatch. Current non-executable HF drafts lack required
+runtime and authorization fields, so this loader does not enable them.
 The caller must provide an isolated worker and private bounded storage. This
 source-level composition does not isolate a Space process, establish GPU use,
 enforce quota, or make the Hugging Face route executable.
