@@ -1524,11 +1524,23 @@ def _dispatch_owner_hf_readiness(arguments):
     if (os.environ.get('OWNER_HF_QUOTA_READ_ENABLED') == 'true' and
             re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}', expected)):
         try:
-            backend = _service().huggingface
-            identity = backend.api.whoami(token=backend.settings.hf_space_read_token) if backend is not None else None
+            if os.environ.get('OWNER_HF_SEPARATE_SECRET_ENABLED') == 'true':
+                # This read-only token belongs to the owner's private Space;
+                # do not replace the legacy registered-workload credential.
+                from huggingface_hub import HfApi
+                token = os.environ.get('HF_TOKEN', '')
+                if not token or token != token.strip() or len(token) > 4096 or any(c.isspace() for c in token):
+                    raise ValueError('owner_hf_credential_unavailable')
+                api = HfApi(token=token)
+                identity = api.whoami(token=token)
+                read_quota = lambda: api.get_zero_gpu_quota(token=token)
+            else:
+                backend = _service().huggingface
+                identity = backend.api.whoami(token=backend.settings.hf_space_read_token) if backend is not None else None
+                read_quota = backend.quota_snapshot if backend is not None else lambda: None
             account_match = (isinstance(identity, dict) and identity.get('type') == 'user' and
                 isinstance(identity.get('name'), str) and identity['name'].lower() == expected.lower())
-            quota = backend.quota_snapshot() if account_match else None
+            quota = read_quota() if account_match else None
             remaining = getattr(quota, 'remaining', None)
             used = getattr(quota, 'overquota_used', None)
             if (isinstance(remaining, (int, float)) and not isinstance(remaining, bool) and
@@ -1676,6 +1688,7 @@ def _training_environment():
         "OWNER_KAGGLE_PAGE_READ_ENABLED",
         "OWNER_KAGGLE_OUTPUT_READ_ENABLED",
         "OWNER_RUNPOD_SOURCE_STAGE_ENABLED", "OWNER_HF_QUOTA_READ_ENABLED", "OWNER_HF_EXPECTED_ACCOUNT",
+        "OWNER_HF_SEPARATE_SECRET_ENABLED",
     ) if key in os.environ}
 
 
@@ -1688,8 +1701,12 @@ def custom_training_worker(envelope: dict[str, str]) -> dict[str, Any]:
     return _run_custom_training_worker(envelope)
 
 
+_owner_hf_api_secrets = ([modal.Secret.from_name('gpu-control-hf-owner-eval', required_keys=['HF_TOKEN'])]
+                         if os.environ.get('OWNER_HF_SEPARATE_SECRET_ENABLED') == 'true' else [])
+
+
 @app.function(
-    image=adapter_image, secrets=[provider_secret, adapter_auth_secret],
+    image=adapter_image, secrets=[provider_secret, adapter_auth_secret, *_owner_hf_api_secrets],
     env=_training_environment(),
     volumes={"/data": data_volume, "/source-store": custom_source_volume,
              "/checkpoint-store": custom_checkpoint_volume}, timeout=120, cpu=1, memory=1024,

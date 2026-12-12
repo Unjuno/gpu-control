@@ -869,7 +869,7 @@ def test_training_environment_passes_explicit_sender_flags_without_credentials(m
 
 
 def test_training_environment_passes_only_explicit_runpod_and_hf_configuration(monkeypatch):
-    values={'OWNER_RUNPOD_SOURCE_STAGE_ENABLED':'true','OWNER_HF_QUOTA_READ_ENABLED':'true',
+    values={'OWNER_RUNPOD_SOURCE_STAGE_ENABLED':'true','OWNER_HF_QUOTA_READ_ENABLED':'true','OWNER_HF_SEPARATE_SECRET_ENABLED':'true',
             'OWNER_HF_EXPECTED_ACCOUNT':'Unjuno'}
     for name,value in values.items(): monkeypatch.setenv(name,value)
     monkeypatch.setenv('HF_TOKEN','sensitive-fixture')

@@ -48,6 +48,43 @@ def test_mismatched_account_never_reads_quota(monkeypatch):
     assert state['configured_account_match'] is False
 
 
+def test_separate_owner_space_credential_is_used_only_for_readiness(monkeypatch):
+    import huggingface_hub
+    token='owner-private-fixture'
+    monkeypatch.setenv('OWNER_HF_QUOTA_READ_ENABLED','true')
+    monkeypatch.setenv('OWNER_HF_SEPARATE_SECRET_ENABLED','true')
+    monkeypatch.setenv('OWNER_HF_EXPECTED_ACCOUNT','Unjuno')
+    monkeypatch.setenv('HF_TOKEN',token)
+    monkeypatch.setattr(adapter,'_service',lambda:pytest.fail('legacy backend must not be used'))
+    calls=[]
+    class Api:
+        def __init__(self,*,token): calls.append(('create',token))
+        def whoami(self,*,token): calls.append(('whoami',token));return {'type':'user','name':'Unjuno'}
+        def get_zero_gpu_quota(self,*,token): calls.append(('quota',token));return SimpleNamespace(remaining=300,overquota_used=0)
+    monkeypatch.setattr(huggingface_hub,'HfApi',Api)
+    result=adapter._dispatch_owner_hf_readiness({'owner_hf_readiness':{'runtime_seconds':30}})
+    state=result['machine_state']['owner_hf_readiness']
+    assert state['quota_state']=='sufficient' and state['configured_account_match'] is True
+    assert state['execution_available'] is False and state['isolation_verified'] is False
+    assert [name for name,_ in calls]==['create','whoami','quota']
+    assert token not in repr(result)
+
+
+def test_separate_owner_space_credential_mismatch_does_not_read_quota(monkeypatch):
+    import huggingface_hub
+    monkeypatch.setenv('OWNER_HF_QUOTA_READ_ENABLED','true')
+    monkeypatch.setenv('OWNER_HF_SEPARATE_SECRET_ENABLED','true')
+    monkeypatch.setenv('OWNER_HF_EXPECTED_ACCOUNT','Unjuno')
+    monkeypatch.setenv('HF_TOKEN','owner-private-fixture')
+    class Api:
+        def __init__(self,*,token): pass
+        def whoami(self,*,token): return {'type':'user','name':'other'}
+        def get_zero_gpu_quota(self,*,token): pytest.fail('wrong account must not read quota')
+    monkeypatch.setattr(huggingface_hub,'HfApi',Api)
+    state=adapter._dispatch_owner_hf_readiness({'owner_hf_readiness':{'runtime_seconds':30}})['machine_state']['owner_hf_readiness']
+    assert state['quota_state']=='unknown' and state['configured_account_match'] is False
+
+
 def test_readiness_does_not_expose_errors(monkeypatch):
     monkeypatch.setenv('OWNER_HF_QUOTA_READ_ENABLED', 'true')
     monkeypatch.setenv('OWNER_HF_EXPECTED_ACCOUNT', 'Unjuno')
