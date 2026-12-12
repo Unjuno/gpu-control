@@ -4,16 +4,18 @@ Only the trusted adapter uses this cache. It must never be mounted into a
 notebook or owner-code sandbox, persisted, logged, or returned to a client.
 """
 import hashlib
+import math
 import threading
 import time
 
-from owner_kaggle_token_guard import MAX_EPHEMERAL_ADMIN_SECONDS
+from owner_kaggle_token_guard import KaggleTokenRateLimited, MAX_EPHEMERAL_ADMIN_SECONDS
 
 
 class EphemeralControlTokenCache:
     def __init__(self):
         self._lock = threading.Lock()
         self._entry = None
+        self._cooldown = None
 
     def get(self, root, owner, required_seconds, mint):
         if (not isinstance(root, str) or not root or not isinstance(owner, str) or not owner or
@@ -22,6 +24,12 @@ class EphemeralControlTokenCache:
             raise ValueError('kaggle_ephemeral_token_unavailable')
         binding = (hashlib.sha256(root.encode('utf-8')).digest(), owner)
         with self._lock:
+            now = time.monotonic()
+            if self._cooldown is not None and self._cooldown[0] == owner:
+                remaining = math.ceil(self._cooldown[1] - now)
+                if remaining > 0:
+                    raise KaggleTokenRateLimited(remaining)
+            self._cooldown = None
             entry = self._entry
             if (entry is not None and entry['binding'] == binding and
                     entry['deadline'] - time.monotonic() >= required_seconds and
@@ -46,5 +54,8 @@ class EphemeralControlTokenCache:
                 self._entry = {'binding': binding, 'token': token,
                                'expires_at': expires_at - 10, 'deadline': deadline}
                 return token
+            except KaggleTokenRateLimited as error:
+                self._cooldown = (owner, time.monotonic() + error.retry_after_seconds)
+                raise KaggleTokenRateLimited(error.retry_after_seconds) from None
             except Exception:
                 raise ValueError('kaggle_ephemeral_token_unavailable') from None

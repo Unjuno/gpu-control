@@ -98,3 +98,10 @@ it remains an account-wide credential during that period. Container restarts
 and separate adapter processes do not share the cache, and a provider rate
 limit can still block issuance. Offline concurrency, expiry and rotation tests
 are not evidence that this fix resolves the live rate limit.
+
+An issuer HTTP 429 is now classified separately from unknown quota. Concurrent
+requests in the same adapter process share a bounded cooldown; its delay is a
+retry suggestion, not a guarantee that Kaggle's limit has reset. When observed
+during readiness, Sites returns `KAGGLE_CREDENTIAL_RATE_LIMITED` before a stage
+or budget reservation is created. This does not automatically retry an
+ambiguous sender or undo its one-shot claim.

@@ -840,6 +840,21 @@ test('quota shortage and unavailable quota report distinct blockers without laun
   }
 });
 
+test('Kaggle credential rate limiting is reported before any stage or reservation', async()=>{
+  const f=await fixture(), sent=[];
+  try {
+    const result=await submitTrainingPlan(f.env,f.owner,args(f),async (_env,_owner,tool)=>{
+      sent.push(tool);return {machine_state:{owner_kaggle_stage:{...f.readiness,quota_state:'unknown',
+        credential_state:'rate_limited',credential_retry_after_seconds:120,free_quota_available:false}}};
+    },()=>true,async()=>null);
+    assert.equal(result.blocking_reason,'KAGGLE_CREDENTIAL_RATE_LIMITED');
+    assert.equal(result.machine_state.retry_after_seconds,120);
+    assert.deepEqual(sent,['experiment_capabilities']);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    assert.equal(f.sql.prepare('SELECT dispatch_claimed_at FROM training_plans WHERE id=?').get(f.runId).dispatch_claimed_at,null);
+  } finally {f.close();}
+});
+
 test('Kaggle plan includes upload Sandbox estimate and rejects inadequate combined budget', async()=>{
   const f=await fixture();
   try {

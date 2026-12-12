@@ -418,6 +418,22 @@ def test_readiness_skips_quota_if_any_downstream_worker_is_not_ready(monkeypatch
     assert result['machine_state']['owner_kaggle_stage']['dataset_sender_ready'] is False
 
 
+def test_readiness_reports_rate_limit_without_provider_details(monkeypatch):
+    monkeypatch.setenv('OWNER_KAGGLE_ADMISSION_ENABLED', 'true')
+    monkeypatch.setenv('OWNER_KAGGLE_OUTPUT_READ_ENABLED', 'true')
+    monkeypatch.setattr(adapter, '_owner_kaggle_upload_worker_ready', lambda: True)
+    monkeypatch.setattr(adapter, '_owner_kaggle_kernel_worker_ready', lambda: True)
+    monkeypatch.setattr(adapter, 'owner_kaggle_readback_worker', object())
+    def limited(**_):
+        raise adapter.KaggleTokenRateLimited(45)
+    monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', limited)
+    result = adapter._dispatch_owner_kaggle_readiness({'owner_kaggle_readiness': {'runtime_seconds': 300}})
+    state = result['machine_state']['owner_kaggle_stage']
+    assert state['credential_state'] == 'rate_limited'
+    assert state['credential_retry_after_seconds'] == 45
+    assert state['quota_state'] == 'unknown' and state['free_quota_available'] is False
+
+
 def test_sender_readiness_requires_explicit_release_flags_and_runtime_prerequisites(monkeypatch):
     monkeypatch.setattr(adapter, 'custom_source_volume', object())
     monkeypatch.setattr(adapter, 'modal', SimpleNamespace(

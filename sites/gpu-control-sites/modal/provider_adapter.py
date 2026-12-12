@@ -28,6 +28,7 @@ from custom_training_tool_args import uses_custom_training_lane
 from owner_kaggle_adapter_readback import bounded_chunk_scratch, validate_kaggle_chunk_request, validate_kaggle_status_request, validate_kaggle_output_request, validate_kaggle_dataset_recovery_request
 from owner_kaggle_readback_runner import readback_owner_kaggle
 from owner_kaggle_token_cache import EphemeralControlTokenCache
+from owner_kaggle_token_guard import KaggleTokenRateLimited
 from provider_image_manifest import ignore_provider_image_path, provider_source_root
 
 
@@ -1389,6 +1390,7 @@ def _dispatch_owner_kaggle_readiness(arguments):
         raise ValueError('invalid_kaggle_readiness')
     remaining, personal_namespace_verified, personal_dataset_scopes_verified, personal_kernel_scopes_verified = None, False, False, False
     trusted_ephemeral_admin_verified = False
+    credential_retry_after = None
     dataset_ready = _owner_kaggle_upload_worker_ready()
     kernel_ready = _owner_kaggle_kernel_worker_ready()
     output_ready = (os.environ.get('OWNER_KAGGLE_OUTPUT_READ_ENABLED') == 'true'
@@ -1412,6 +1414,8 @@ def _dispatch_owner_kaggle_readiness(arguments):
                 trusted_ephemeral_admin_verified = (os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true' and
                     personal_namespace_verified and quota.get('trusted_ephemeral_admin_verified') is True and
                     kernel.get('state') == 'ok' and kernel.get('trusted_ephemeral_admin_verified') is True)
+        except KaggleTokenRateLimited as error:
+            credential_retry_after = error.retry_after_seconds
         except Exception:
             pass
     return {'schema_version': 2, 'status': 'ok', 'human_summary': 'Kaggle GPU利用枠の確認結果です。' if remaining is not None else 'Kaggle GPU利用枠を確認できません。',
@@ -1426,6 +1430,10 @@ def _dispatch_owner_kaggle_readiness(arguments):
             'trusted_ephemeral_admin_verified': trusted_ephemeral_admin_verified,
             'credential_mode': ('trusted_ephemeral_admin' if
                 os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true' else 'separate_scopes'),
+            'credential_state': ('rate_limited' if credential_retry_after is not None else 'verified'
+                if trusted_ephemeral_admin_verified or personal_dataset_scopes_verified and personal_kernel_scopes_verified
+                else 'unknown'),
+            'credential_retry_after_seconds': credential_retry_after,
             # Configuration/readiness evidence only, not proof of live provider access.
             'dataset_sender_ready': dataset_ready,
             'kernel_sender_ready': kernel_ready,

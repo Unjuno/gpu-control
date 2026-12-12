@@ -6,6 +6,7 @@ import requests
 
 from owner_kaggle_token_guard import (
     DATASET_WRITE_SCOPES,
+    KaggleTokenRateLimited,
     _guard_issuer_session,
     is_trusted_ephemeral_admin,
     mint_trusted_ephemeral_admin,
@@ -87,6 +88,29 @@ def test_issuer_network_is_bounded_and_fixed_to_kaggle():
                 'https://api.kaggle.com/v1/users.AccountService/GenerateAccessToken?redirect=1'):
         with pytest.raises(ValueError, match='kaggle_token_target_invalid'):
             client._session.send(requests.Request('POST', url).prepare())
+
+
+def test_rate_limit_is_a_sanitized_bounded_signal():
+    client = Client()
+    closed = []
+    client._session.send = lambda request, **kwargs: SimpleNamespace(
+        status_code=429, headers={'retry-after': '45'}, close=lambda: closed.append(True))
+    _guard_issuer_session(client)
+    request = requests.Request('POST', 'https://api.kaggle.com/v1/users.AccountService/GenerateAccessToken').prepare()
+    with pytest.raises(KaggleTokenRateLimited, match='^kaggle_token_rate_limited$') as error:
+        client._session.send(request)
+    assert error.value.retry_after_seconds == 45 and closed == [True]
+    assert KaggleTokenRateLimited(999999).retry_after_seconds == 120
+
+
+def test_rate_limit_survives_the_issuer_without_provider_details():
+    client = Client()
+    def limited(_request):
+        raise KaggleTokenRateLimited(45)
+    client.users.account_client.generate_access_token = limited
+    with pytest.raises(KaggleTokenRateLimited, match='^kaggle_token_rate_limited$') as error:
+        mint(client)
+    assert error.value.retry_after_seconds == 45
 
 
 def test_broad_role_is_accepted_only_for_opted_in_isolated_worker():

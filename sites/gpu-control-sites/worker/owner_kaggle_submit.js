@@ -94,6 +94,14 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
   if (readiness?.dataset_sender_ready !== true || readiness?.kernel_sender_ready !== true ||
       readiness?.output_reader_ready !== true || largeInput && readiness?.verifier_sender_ready !== true)
     return blocked(runId, 'OWNER_KAGGLE_PIPELINE_NOT_READY', 'Kaggleの送信または結果取得が未準備のため、ソース準備も開始しません。');
+  if (readiness?.credential_state === 'rate_limited') {
+    const result = blocked(runId, 'KAGGLE_CREDENTIAL_RATE_LIMITED',
+      'Kaggleの認証要求が一時的に制限されています。実験は開始していません。時間を置いて同じ計画を再確認してください。');
+    if (Number.isSafeInteger(readiness.credential_retry_after_seconds) &&
+        readiness.credential_retry_after_seconds >= 1 && readiness.credential_retry_after_seconds <= 3600)
+      result.machine_state.retry_after_seconds = readiness.credential_retry_after_seconds;
+    return result;
+  }
   if (readiness?.quota_state === 'insufficient') return blocked(runId, 'KAGGLE_GPU_QUOTA_INSUFFICIENT',
     'KaggleのGPU利用枠が指定時間に足りません。実験は開始していません。');
   if (readiness?.quota_state === 'unknown') return blocked(runId, 'KAGGLE_GPU_QUOTA_UNAVAILABLE',

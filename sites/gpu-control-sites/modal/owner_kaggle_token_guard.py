@@ -10,6 +10,14 @@ EPHEMERAL_ADMIN_SCOPE = frozenset({'resources.admin:*'})
 MAX_EPHEMERAL_ADMIN_SECONDS = 900
 
 
+class KaggleTokenRateLimited(Exception):
+    """A fixed, bounded signal; never include a provider response or token."""
+    def __init__(self, retry_after_seconds=120):
+        super().__init__('kaggle_token_rate_limited')
+        self.retry_after_seconds = (retry_after_seconds if type(retry_after_seconds) is int and
+                                    1 <= retry_after_seconds <= 3600 else 120)
+
+
 def active_personal_token(response, *, now=None):
     """Validate a fresh Kaggle introspection response's active/expiry claims.
 
@@ -72,6 +80,11 @@ def _guard_issuer_session(client):
             raise ValueError('kaggle_token_target_invalid')
         kwargs.update(timeout=(5, 5), allow_redirects=False, proxies={})
         response = original(request, **kwargs)
+        if response.status_code == 429:
+            raw_retry = getattr(response, 'headers', {}).get('retry-after', '')
+            retry = int(raw_retry) if isinstance(raw_retry, str) and raw_retry.isascii() and raw_retry.isdigit() and len(raw_retry) <= 4 else 120
+            response.close()
+            raise KaggleTokenRateLimited(min(3600, max(1, retry)))
         if not 200 <= response.status_code < 300:
             response.close()
             raise ValueError('kaggle_token_request_failed')
@@ -135,6 +148,8 @@ def mint_trusted_ephemeral_admin(root_token, owner, ttl_seconds, *, client_facto
                     not now + 15 < verified.exp <= now + ttl_seconds + 5):
                 raise ValueError('invalid_child')
             return (child, verified.exp) if include_expiration else child
+    except KaggleTokenRateLimited as error:
+        raise KaggleTokenRateLimited(error.retry_after_seconds) from None
     except Exception:
         raise ValueError('kaggle_ephemeral_token_unavailable') from None
 

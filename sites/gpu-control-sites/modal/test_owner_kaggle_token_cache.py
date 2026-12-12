@@ -56,3 +56,27 @@ def test_shorter_actual_expiration_is_never_cached(monkeypatch):
     with pytest.raises(ValueError, match='^kaggle_ephemeral_token_unavailable$'):
         cache.get('root', 'owner', 180, lambda *args, **kwargs: ('child', 1100))
     assert cache._entry is None
+
+
+def test_rate_limit_coalesces_concurrent_calls_and_keeps_the_same_owner_backoff(monkeypatch):
+    clock = SimpleNamespace(wall=1000, mono=2000)
+    monkeypatch.setattr(module, 'time', SimpleNamespace(time=lambda: clock.wall, monotonic=lambda: clock.mono))
+    cache = module.EphemeralControlTokenCache()
+    calls = []
+    def limited(*args, **kwargs):
+        calls.append('mint')
+        raise module.KaggleTokenRateLimited(120)
+    def request(_):
+        try:
+            cache.get('root', 'owner', 180, limited)
+        except module.KaggleTokenRateLimited as error:
+            return error.retry_after_seconds
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        assert list(pool.map(request, range(16))) == [120] * 16
+    assert calls == ['mint'] and cache._entry is None
+    with pytest.raises(module.KaggleTokenRateLimited):
+        cache.get('rotated-root', 'owner', 180, limited)
+    assert calls == ['mint']
+    clock.wall += 120
+    clock.mono += 120
+    assert cache.get('root', 'owner', 180, lambda *a, **k: ('child', clock.wall + 900)) == 'child'
