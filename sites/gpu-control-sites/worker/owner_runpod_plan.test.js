@@ -37,3 +37,14 @@ test('inline overlay remains attached to the exact draft',()=>{
   const plan=buildOwnerRunpodDraft(env,{...preview,machine_state:{...preview.machine_state,experiment_overlay:overlay}},now);
   assert.deepEqual(plan.experiment_overlay,overlay);
 });
+
+test('preparation CPU and GPU estimates share the requested ceiling',()=>{
+  const priced={...env,OWNER_TRAINING_RUNTIME_IMAGE_ID:'im-12345678',
+    OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'10000',OWNER_TRAINING_QUOTE_EXPIRES_AT:'1500'};
+  const plan=buildOwnerRunpodDraft(priced,preview,now);
+  assert.equal(plan.staging_max_seconds,1800);
+  assert.equal(plan.estimated_staging_cost_microusd,5556);
+  assert.equal(plan.estimated_total_compute_microusd,plan.estimated_provider_cost_microusd+5556);
+  assert.equal(buildOwnerRunpodDraft({...priced,OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'50000'},preview,now),null);
+  assert.equal(buildOwnerRunpodDraft(env,preview,now).estimated_staging_cost_microusd,null);
+});

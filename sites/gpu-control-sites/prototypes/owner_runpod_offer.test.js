@@ -8,6 +8,8 @@ function fixture() {
     plan:{provider:'runpod_gpu',execution_kind:'owner_selected_python',gpu_profile:'T4',gpu_count:1,
       provider_resource_id:'owner_123',image,image_digest:digest,quote_expires_at:1100,runtime_seconds:120,
       max_cost_microusd:100000,configured_max_hourly_microusd:500000,paid:true,paid_fallback_allowed:false,
+      staging_image_id:'im-12345678',staging_hourly_microusd:10000,staging_quote_expires_at:1100,
+      staging_max_seconds:1800,estimated_staging_cost_microusd:5556,
       provider_charge_hard_capped:false,estimated_billable_seconds:545},
     endpoint:{id:'owner_123',type:'QUEUE',image,gpu:{count:1,pools:['T4_POOL']},
       workers:{min:0,max:1,idleTimeout:5},timeout:30000,ports:[],networkVolumes:[],
@@ -39,4 +41,12 @@ test('rejects stale or mismatched plans, missing or excessive prices and ambiguo
     x=>x.catalog.gpus.push({id:'unknown',price:{serverless:0.4}}),
     x=>x.plan.estimated_billable_seconds=120,
   ]) {const input=fixture();modify(input);assert.throws(()=>verifyOwnerRunpodOffer(input),/OFFER_UNVERIFIED/);}
+});
+
+test('includes CPU preparation in the same ceiling and refuses unknown preparation costs',()=>{
+  const input=fixture();
+  input.plan.max_cost_microusd=65000;
+  assert.throws(()=>verifyOwnerRunpodOffer(input),/OFFER_UNVERIFIED/);
+  const missing=fixture();missing.plan.staging_hourly_microusd=null;
+  assert.throws(()=>verifyOwnerRunpodOffer(missing),/OFFER_UNVERIFIED/);
 });

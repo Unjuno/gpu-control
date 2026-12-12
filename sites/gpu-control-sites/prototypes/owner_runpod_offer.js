@@ -1,4 +1,5 @@
 import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS, RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS } from '../worker/runpod_execution_policy.js';
+import { OWNER_RUNPOD_PREPARATION_SECONDS } from '../worker/owner_runpod_plan.js';
 
 /** Validate freshly authenticated RunPod endpoint and catalog responses against
  * the saved owner plan. This does not submit work, prove GPU availability, or
@@ -17,6 +18,12 @@ export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,no
       !Number.isSafeInteger(plan.runtime_seconds) || plan.runtime_seconds<120 || plan.runtime_seconds>3000 ||
       !Number.isSafeInteger(plan.max_cost_microusd) || plan.max_cost_microusd<1 || plan.max_cost_microusd>1000000 ||
       !Number.isSafeInteger(plan.configured_max_hourly_microusd) || plan.configured_max_hourly_microusd<1 ||
+      !/^im-[A-Za-z0-9]{8,128}$/.test(plan.staging_image_id||'') ||
+      !Number.isSafeInteger(plan.staging_hourly_microusd) || plan.staging_hourly_microusd<1 ||
+      plan.staging_hourly_microusd>1000000000 || plan.staging_max_seconds!==OWNER_RUNPOD_PREPARATION_SECONDS ||
+      !Number.isSafeInteger(plan.staging_quote_expires_at) || plan.staging_quote_expires_at<=now ||
+      !Number.isSafeInteger(plan.estimated_staging_cost_microusd) ||
+      plan.estimated_staging_cost_microusd!==Math.ceil(plan.staging_hourly_microusd*OWNER_RUNPOD_PREPARATION_SECONDS/3240) ||
       plan.paid!==true || plan.paid_fallback_allowed!==false || plan.provider_charge_hard_capped!==false) invalid();
   const env=endpoint?.env;
   if (endpoint?.id!==plan.provider_resource_id || endpoint.type!=='QUEUE' || endpoint.image!==plan.image ||
@@ -44,7 +51,7 @@ export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,no
   const billedSeconds=plan.runtime_seconds+RUNPOD_DEFAULT_INITIALIZATION_SECONDS+RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS;
   const estimate=Math.ceil(hourlyMicrousd*billedSeconds/3600);
   if (!Number.isSafeInteger(hourlyMicrousd) || hourlyMicrousd>plan.configured_max_hourly_microusd ||
-      !Number.isSafeInteger(estimate) || estimate>plan.max_cost_microusd ||
+      !Number.isSafeInteger(estimate) || estimate+plan.estimated_staging_cost_microusd>plan.max_cost_microusd ||
       plan.estimated_billable_seconds!==billedSeconds) invalid();
   return {provider:'runpod_gpu',gpu_profile:plan.gpu_profile,hourly_microusd:hourlyMicrousd,
     estimated_cost_microusd:estimate,observed_at:now,provider_charge_hard_capped:false};

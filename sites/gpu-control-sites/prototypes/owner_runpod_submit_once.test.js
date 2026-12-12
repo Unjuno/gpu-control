@@ -25,6 +25,8 @@ async function fixture({externalStaging=false}={}) {
     dependencies_lock:'requirements.lock',gpu_profile:'T4',runtime_seconds:120,max_cost_microusd:10000,
     image_digest:'sha256:'+'d'.repeat(64),image:'ghcr.io/unjuno/owner@sha256:'+'d'.repeat(64),gpu_count:1,
     quote_expires_at:200,configured_max_hourly_microusd:50000,paid:true,paid_fallback_allowed:false,
+    staging_image_id:'im-12345678',staging_hourly_microusd:1000,staging_quote_expires_at:200,
+    staging_max_seconds:1800,estimated_staging_cost_microusd:556,
     provider_charge_hard_capped:false,estimated_billable_seconds:545,manifest:{schema_version:1,task:'train',python_version:'3.12',
       entrypoint:'train.py',dependencies_lock:'requirements.lock',outputs:['metrics.json','checkpoints'],gpu_profiles:['T4']}};
   const json=JSON.stringify(plan),planFingerprint=await sha256Hex(JSON.stringify([owner,json]));

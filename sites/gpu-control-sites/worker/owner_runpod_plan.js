@@ -1,5 +1,10 @@
 import { readOwnerRunpodDraftConfiguration } from './runpod_configuration.js';
 import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS,RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS } from './runpod_execution_policy.js';
+import { ownerTrainingExecutionConfig } from './training_runtime_profile.js';
+
+// Fixed source, describe and upload CPU stages, each capped at 600 seconds.
+// This is a 10% buffered compute estimate, not a provider billing guarantee.
+export const OWNER_RUNPOD_PREPARATION_SECONDS=1800;
 
 /** Build an inspectable exact draft; no provider call or admission is implied. */
 export function buildOwnerRunpodDraft(env,preview,now=Math.floor(Date.now()/1000)) {
@@ -18,6 +23,13 @@ export function buildOwnerRunpodDraft(env,preview,now=Math.floor(Date.now()/1000
   const billedSeconds=runtime+RUNPOD_DEFAULT_INITIALIZATION_SECONDS+RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS;
   const estimate=Math.ceil(config.hourlyMicrousd*billedSeconds/3600);
   if (!Number.isSafeInteger(estimate) || estimate<1 || estimate>ceiling) return null;
+  const staging=ownerTrainingExecutionConfig(env);
+  const stagingKnown=/^im-[A-Za-z0-9]{8,128}$/.test(staging.image_id||'') &&
+    Number.isSafeInteger(staging.staging_hourly_microusd) && staging.staging_hourly_microusd>0 &&
+    staging.staging_hourly_microusd<=1_000_000_000 && Number.isSafeInteger(staging.quote_expires_at) &&
+    staging.quote_expires_at>now && staging.quote_expires_at<=now+30*86400;
+  const stagingEstimate=stagingKnown ? Math.ceil(staging.staging_hourly_microusd*OWNER_RUNPOD_PREPARATION_SECONDS/3240) : null;
+  if (stagingKnown && (!Number.isSafeInteger(stagingEstimate) || estimate+stagingEstimate>ceiling)) return null;
   return {execution_kind:'owner_selected_python',provider:'runpod_gpu',registration_id:s.registration_id,
     execution_spec_id:s.execution_spec_id,repository:s.repository,commit:s.commit,control_plane_sha:config.controlPlaneSha,
     manifest:m,manifest_sha256:s.manifest_sha256,lock_sha256:s.dependency_lock.sha256,
@@ -27,6 +39,11 @@ export function buildOwnerRunpodDraft(env,preview,now=Math.floor(Date.now()/1000
     provider_resource_id:config.endpointId,gpu_profile:config.gpuProfile,gpu_count:1,runtime_seconds:runtime,
     max_cost_microusd:ceiling,configured_max_hourly_microusd:config.hourlyMicrousd,
     estimated_provider_cost_microusd:estimate,estimated_billable_seconds:billedSeconds,
+    staging_image_id:stagingKnown ? staging.image_id : null,
+    staging_hourly_microusd:stagingKnown ? staging.staging_hourly_microusd : null,
+    staging_quote_expires_at:stagingKnown ? staging.quote_expires_at : null,
+    staging_max_seconds:OWNER_RUNPOD_PREPARATION_SECONDS,estimated_staging_cost_microusd:stagingEstimate,
+    estimated_total_compute_microusd:stagingKnown ? estimate+stagingEstimate : null,
     quote_expires_at:config.quoteExpiresAt,price_source:'operator_configured_maximum',
     provider_charge_hard_capped:false,paid:true,paid_fallback_allowed:false};
 }

@@ -11,6 +11,8 @@ async function fixture() {
   const plan={provider:'runpod_gpu',execution_kind:'owner_selected_python',gpu_profile:'T4',gpu_count:1,
     provider_resource_id:'owner_123',image,image_digest:digest,quote_expires_at:1100,runtime_seconds:120,
     max_cost_microusd:100000,configured_max_hourly_microusd:500000,paid:true,paid_fallback_allowed:false,
+    staging_image_id:'im-12345678',staging_hourly_microusd:10000,staging_quote_expires_at:1100,
+    staging_max_seconds:1800,estimated_staging_cost_microusd:5556,
     provider_charge_hard_capped:false,estimated_billable_seconds:545};
   const json=JSON.stringify(plan),planFingerprint=await sha256Hex(JSON.stringify([owner,json]));
   sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,?)').run(owner,runId,planFingerprint,json,100);

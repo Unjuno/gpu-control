@@ -110,7 +110,10 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   if (executableNow) actions.unshift("training_submit");
   return { ...preview, approved_plan: plan, next_allowed_actions: actions,
     human_summary: runpodDraft
-      ? 'RunPodの固定commit・GPU・費用条件を計画として保存しました。表示額は設定上の見積もりで請求の上限保証ではありません。実行経路・料金・資源解放が未確認のため、まだ送信できません。'
+      ? 'RunPodの固定commit・GPU・費用条件を計画として保存しました。' +
+        (plan.estimated_staging_cost_microusd === null ? 'ソース準備用CPUの料金は未確認です。'
+          : `ソース準備用CPUを含む計算費用の見積もりは最大$${(plan.estimated_total_compute_microusd/1_000_000).toFixed(6)}です。`) +
+        '通信・保存・制御処理は別途発生し得て、見積もりは請求の上限保証ではありません。実行経路・料金・資源解放が未確認のため、まだ送信できません。'
       : hfDraft
       ? "ZeroGPU評価計画を保存しました。無料quota、秘密情報の隔離、成果物とcleanupの経路は未確認のため送信できません。一部の契約では無料quota超過後にプリペイド残高を消費し得ます。$0の計画値はプロバイダー側の課金停止を証明しません。準備・制御処理の費用も未確認です。"
       : kaggleDraft
