@@ -1,6 +1,7 @@
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
 import { reserveOwnerKaggleStatus } from './owner_kaggle_receipt.js';
+import { recordOwnerRunpodSourceRejection } from './owner_runpod_rejection.js';
 
 const h64=x=>typeof x==='string' && /^[a-f0-9]{64}$/.test(x);
 const exact=(value,keys)=>value && typeof value==='object' && !Array.isArray(value) &&
@@ -32,6 +33,12 @@ export async function observeOwnerRunpodSource(env,{owner,runId,planFingerprint,
   const result=await delegate(env,owner,'training_status',{run_id:runId,plan_fingerprint:planFingerprint,
     saved_plan_json:row.plan_json,approved_plan:{...plan,run_id:runId}});
   if (exact(result,['state']) && result.state==='preparing') return {state:'staging'};
+  if (exact(result,['state','reason']) && result.state==='blocked' &&
+      result.reason==='OWNER_RUNPOD_SOURCE_ADMISSION_DISABLED') {
+    if (await recordOwnerRunpodSourceRejection(env.DB,owner,runId,planFingerprint,result.reason))
+      return {state:'blocked',reason:result.reason};
+    return {state:'uncertain'};
+  }
   if (result?.state==='uncertain') return {state:'uncertain'};
   if (!exact(result,['state','phase','stage_binding','stage_stop']) || result.state!=='staging' || result.phase!=='source_ready')
     throw new Error('OWNER_RUNPOD_SOURCE_STATUS_INVALID');

@@ -28,9 +28,14 @@ def dispatch_owner_runpod_source(store, backend, owner, tool, args, *, admission
         raise ValueError('invalid_runpod_source_identity')
     identity = {'owner':owner, 'fingerprint':fingerprint, 'plan':plan}
     key = 'owner-runpod-source:' + run
+    rejected = {**identity, 'stage_rejection':'OWNER_RUNPOD_SOURCE_ADMISSION_DISABLED'}
     if tool == 'training_submit':
         if admission_enabled is not True:
-            return {'state':'blocked', 'reason':'OWNER_RUNPOD_SOURCE_ADMISSION_DISABLED'}
+            # Fence the same one-shot key used by source creation. Only the
+            # winner can assert that no sandbox was allocated for this run.
+            if store.put(key, rejected, skip_if_exists=True) is True or store.get(key) == rejected:
+                return {'state':'blocked', 'reason':rejected['stage_rejection']}
+            return {'state':'uncertain'}
         auth, token = args.get('authorization'), args.get('source_token')
         if token is not None and not valid_source_token(token):
             return {'state':'blocked', 'reason':'TRAINING_SOURCE_TOKEN_INVALID'}
@@ -56,6 +61,8 @@ def dispatch_owner_runpod_source(store, backend, owner, tool, args, *, admission
             raise ValueError('runpod_source_identity_mismatch')
         return result
     existing = store.get(key)
+    if existing == rejected:
+        return {'state':'blocked', 'reason':rejected['stage_rejection']}
     if existing is not None and existing != identity:
         raise ValueError('runpod_source_identity_mismatch')
     result = backend.inspect_source(request)

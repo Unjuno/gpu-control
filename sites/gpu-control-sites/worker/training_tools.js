@@ -240,7 +240,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
                 planFingerprint:local.machine_state.plan_fingerprint,now:Math.floor(Date.now()/1000)});}
               catch {submission={state:'unavailable'};}
             }
-            return {...local,status:source.state==='uncertain'?'blocked':'pending',
+            return {...local,status:['uncertain','blocked'].includes(source.state)?'blocked':'pending',
               human_summary:submission?.state==='accepted' ? 'RunPodにGPUジョブを提出しました。実行結果と資源解放を確認します。'
                 : submission?.state==='uncertain' ? 'GPUジョブの提出結果は未確認です。同じ実験を照合します。'
                 : submission ? 'GPUジョブの提出条件を確認できません。新しいジョブは作成していません。'
@@ -250,12 +250,13 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
                 : inputState==='describing' ? 'RunPod向けの実行入力を確認しています。GPU実行はまだ開始していません。'
                 : inputState==='described' ? 'RunPod向けの実行入力を確認しました。GPU実行と資源解放はまだ確認されていません。'
                 : inputState==='uncertain' ? '実行入力の確認状態は未確定です。同じ実験を照合してください。'
+                : source.state==='blocked' ? 'RunPodの準備環境が無効のため開始せず、準備費用の予約を解放しました。'
                 : source.state==='source_ready' ? 'RunPod向けのソース準備が完了しました。GPU実行と資源解放はまだ確認されていません。'
                 : source.state==='staging' ? 'RunPod向けのソースを準備しています。GPU実行はまだ開始していません。'
                 : 'ソース準備の状態は未確認です。同じ実験を照合してください。',
               machine_state:{...local.machine_state,source_stage:source.state,...(inputState?{input_stage:inputState}:{}),
                 ...(uploadState?{input_upload:uploadState}:{}),...(submission?{submission_state:submission.state}:{}),cleanup_state:'unknown'},
-              next_allowed_actions:['training_status'],blocking_reason:source.state==='uncertain'?'SOURCE_STAGE_UNCONFIRMED'
+              next_allowed_actions:['training_status'],blocking_reason:source.state==='blocked'?source.reason:source.state==='uncertain'?'SOURCE_STAGE_UNCONFIRMED'
                 : inputState==='uncertain'?'INPUT_STAGE_UNCONFIRMED':uploadState==='uncertain'?'INPUT_UPLOAD_UNCONFIRMED'
                 : submission?.state==='uncertain'?'SUBMISSION_OUTCOME_UNCONFIRMED'
                 : submission && submission.state!=='accepted'?'RUNPOD_SUBMIT_UNAVAILABLE':null};

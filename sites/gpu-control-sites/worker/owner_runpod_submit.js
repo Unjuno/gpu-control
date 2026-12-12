@@ -8,6 +8,7 @@ import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
 import { readOwnerRunpodOfferForPlan } from './owner_runpod_offer_reader.js';
 import { ownerRunpodPipelineConfigured } from './owner_runpod_admission.js';
+import { recordOwnerRunpodSourceRejection } from './owner_runpod_rejection.js';
 
 const blocked=(runId,reason,summary)=>({schema_version:2,status:'blocked',human_summary:summary,
   machine_state:{run_id:runId,provider:'runpod_gpu'},next_allowed_actions:['training_status'],blocking_reason:reason});
@@ -88,6 +89,9 @@ export async function submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,s
       staging_budget_reservation:{run_id:runId,plan_fingerprint:fingerprint,source:'owner_selected_training',reserved_microusd:cost},
       ...(token ? {source_token:token} : {})});
     if (result?.state==='preparing') state='staging';
+    if (result?.state==='blocked' && result.reason==='OWNER_RUNPOD_SOURCE_ADMISSION_DISABLED' &&
+        await recordOwnerRunpodSourceRejection(env.DB,owner,runId,fingerprint,result.reason))
+      return blocked(runId,result.reason,'RunPodの準備環境が無効のため開始せず、準備費用の予約を解放しました。');
   } catch { /* An ambiguous request may have created the stage. */ }
   return {schema_version:2,status:'pending',human_summary:'RunPodのソース準備を確認します。',
     machine_state:{run_id:runId,provider:'runpod_gpu',state},next_allowed_actions:['training_status'],blocking_reason:null};

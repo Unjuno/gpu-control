@@ -64,11 +64,36 @@ def test_closed_admission_and_unverified_budget_do_not_start(tmp_path):
     def call(value,enabled=True,image='im-12345678'):
         return dispatch_owner_runpod_source(store,backend,f['owner'],'training_submit',value,
             admission_enabled=enabled,image_id=image,now=now)
-    assert call(args,False)['reason']=='OWNER_RUNPOD_SOURCE_ADMISSION_DISABLED'
     assert call({**args,'staging_budget_reservation':None})['reason']=='OWNER_RUNPOD_SOURCE_BUDGET_UNVERIFIED'
     assert call(args,image='im-87654321')['reason']=='OWNER_RUNPOD_SOURCE_BUDGET_UNVERIFIED'
     assert call({**args,'authorization':{**args['authorization'],'authorized_by':'other'}})['reason']=='TRAINING_AUTHORIZATION_EXPIRED'
     assert backend.starts==0 and store.data=={}
+
+
+def test_disabled_admission_fences_creation_and_status_recovers_rejection(tmp_path):
+    f,args,now=setup(tmp_path);store=Store();backend=Backend(f['stage_binding'])
+    def call(tool,value,enabled):
+        return dispatch_owner_runpod_source(store,backend,f['owner'],tool,value,
+            admission_enabled=enabled,image_id='im-12345678',now=now)
+    rejected={'state':'blocked','reason':'OWNER_RUNPOD_SOURCE_ADMISSION_DISABLED'}
+    assert call('training_submit',args,False)==rejected
+    status={k:v for k,v in args.items() if k in ('run_id','plan_fingerprint','saved_plan_json')}
+    status['approved_plan']=args['plan']
+    assert call('training_status',status,True)==rejected
+    import pytest
+    with pytest.raises(ValueError,match='runpod_source_identity_mismatch'):
+        call('training_submit',args,True)
+    assert backend.starts==0
+
+
+def test_disabled_admission_cannot_claim_no_allocation_after_prior_start(tmp_path):
+    f,args,now=setup(tmp_path);store=Store();backend=Backend(f['stage_binding'])
+    def call(enabled):
+        return dispatch_owner_runpod_source(store,backend,f['owner'],'training_submit',args,
+            admission_enabled=enabled,image_id='im-12345678',now=now)
+    assert call(True)=={'state':'preparing'}
+    assert call(False)=={'state':'uncertain'}
+    assert backend.starts==1
 
 
 def test_adapter_routes_runpod_to_the_separate_gated_source_stage(tmp_path, monkeypatch):
@@ -80,4 +105,4 @@ def test_adapter_routes_runpod_to_the_separate_gated_source_stage(tmp_path, monk
     monkeypatch.delenv('OWNER_RUNPOD_SOURCE_STAGE_ENABLED',raising=False)
     result=adapter._dispatch_custom_training(f['owner'],'training_submit',args,holder_id='fc-test')
     assert result=={'state':'blocked','reason':'OWNER_RUNPOD_SOURCE_ADMISSION_DISABLED'}
-    assert backend.starts==0 and store.data=={}
+    assert backend.starts==0 and len(store.data)==1
