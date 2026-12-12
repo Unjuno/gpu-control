@@ -19,7 +19,7 @@ test('owner RunPod status and cancellation never fall through to the Modal deleg
       control_plane_sha TEXT,target_repository TEXT,target_sha TEXT,image_digest TEXT,provider TEXT,
       provider_resource_id TEXT,gpu_count INTEGER,runtime_seconds INTEGER,max_cost_microusd INTEGER,
       authorized_at INTEGER,expires_at INTEGER,consumed_at INTEGER);`);
-    const runId='a'.repeat(32),plan={provider:'runpod_gpu',execution_kind:'owner_selected_python'},fingerprint=planFingerprint(plan);
+    const runId='a'.repeat(32),plan={provider:'runpod_gpu',execution_kind:'owner_selected_python',provider_resource_id:'endpoint_123'},fingerprint=planFingerprint(plan);
     db.prepare('INSERT INTO training_plans(owner_id,id,fingerprint,plan_json,expires_at,dispatch_claimed_at) VALUES(?,?,?,?,?,?)')
       .run('owner',runId,fingerprint,JSON.stringify(plan),2000000000,1);
     const DB={prepare(sql){return {bind(...values){const statement=db.prepare(sql);return {
@@ -28,6 +28,21 @@ test('owner RunPod status and cancellation never fall through to the Modal deleg
     const status=await handleTrainingTool('training_status',{run_id:runId},services);
     assert.equal(status.blocking_reason,'OWNER_RUNPOD_STATUS_NOT_CONNECTED');
     assert.equal(status.machine_state.cleanup_state,'unknown');
+    db.exec(`CREATE TABLE owner_runpod_submissions(plan_id TEXT,owner_id TEXT,plan_fingerprint TEXT,
+      endpoint_id TEXT,state TEXT,provider_job_id TEXT);`);
+    db.prepare('INSERT INTO owner_runpod_submissions VALUES(?,?,?,?,?,?)')
+      .run(runId,'owner',fingerprint,'endpoint_123','accepted','job_1234');
+    Object.assign(services.env,{OWNER_RUNPOD_STATUS_ENABLED:'true',OWNER_RUNPOD_ENDPOINT_ID:'endpoint_123',
+      RUNPOD_API_KEY:'test-runpod-secret-with-enough-length'});
+    const originalFetch=globalThis.fetch;
+    try {
+      globalThis.fetch=async(url,init)=>{
+        assert.equal(url,'https://api.runpod.ai/v2/endpoint_123/status/job_1234');
+        assert.equal(init.method,'GET');return new Response(JSON.stringify({id:'job_1234',status:'IN_PROGRESS'}));};
+      const running=await handleTrainingTool('training_status',{run_id:runId},services);
+      assert.equal(running.machine_state.state,'running');assert.equal(running.machine_state.cleanup_state,'unknown');
+      assert.equal(JSON.stringify(running).includes('job_1234'),false);
+    } finally {globalThis.fetch=originalFetch;}
     const cancelled=await handleTrainingTool('training_cancel',{run_id:runId},services);
     assert.equal(cancelled.machine_state.state,'cancel_requested');
     assert.equal(cancelled.machine_state.cleanup_state,'unknown');assert.equal(calls,0);

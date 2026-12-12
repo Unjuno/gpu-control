@@ -1,4 +1,4 @@
-import { validateJobStatus } from '../worker/runpod_provider.js';
+import { validateJobStatus } from './runpod_provider.js';
 
 /** Read one owner's existing submission. Never creates, cancels, or retries a job.
  * A provider terminal response does not independently establish GPU cleanup.

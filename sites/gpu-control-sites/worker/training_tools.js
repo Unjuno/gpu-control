@@ -23,6 +23,8 @@ import { loadOwnerHfExecutionContext } from "./owner_hf_execution_context.js";
 import { validateOwnerHfResult } from "./owner_hf_result.js";
 import { canonicalJson } from "./canonical_json.js";
 import { readOwnerRunpodArtifact, readOwnerRunpodCheckpoint } from './owner_runpod_artifact_read.js';
+import { observeOwnerRunpodSubmission } from './owner_runpod_observe.js';
+import { createOwnerRunpodStatusReader } from './owner_runpod_status_transport.js';
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -177,10 +179,30 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint);
     if (approvedPlan.provider === 'runpod_gpu' && approvedPlan.execution_kind === 'owner_selected_python') {
-      // The generic training delegate below is the Modal transport. The owner
-      // RunPod status and cancellation candidates are not connected yet.
-      // Preserve any durable observation and cancellation request, but never
-      // infer a RunPod terminal state or cleanup from a different provider.
+      // Only the configured owner endpoint may be observed. A terminal job is
+      // not proof of a verified result or provider resource cleanup.
+      if (name === 'training_status' && env.OWNER_RUNPOD_STATUS_ENABLED === 'true' &&
+          ['dispatching','staging','running','uncertain'].includes(local.machine_state.state) &&
+          local.machine_state.cancel_requested_at === null) {
+        try {
+          const observed=await observeOwnerRunpodSubmission(env.DB,{owner,runId:args.run_id,
+            planFingerprint:local.machine_state.plan_fingerprint,getStatus:createOwnerRunpodStatusReader(env)});
+          const state=observed.state==='queued' ? 'staging' : observed.state==='not_found' ? 'uncertain' : observed.state;
+          if (['staging','running','cleanup_pending','uncertain'].includes(state) &&
+              await persistTrainingProviderObservation(env.DB,owner,args.run_id,local.machine_state.plan_fingerprint,
+                {state,observed_at:Math.floor(Date.now()/1000)})) {
+            const saved=await trainingPlanState(env,owner,args.run_id,false,isConfigured);
+            return {...saved,human_summary:state==='cleanup_pending'
+              ? 'RunPodジョブは終端です。結果と資源解放は未確認です。'
+              : state==='uncertain' ? 'RunPodの状態は未確認です。同じ実行を照合してください。'
+              : 'RunPodジョブの現在の状態です。',
+              machine_state:{...saved.machine_state,cleanup_state:'unknown'},next_allowed_actions:['training_status'],
+              blocking_reason:state==='uncertain' ? 'SUBMISSION_OUTCOME_UNCONFIRMED' : null};
+          }
+        } catch { /* Preserve the durable state on configuration or read failure. */ }
+      }
+      // Never fall through to the generic Modal transport, and never infer a
+      // cancellation or confirmed cleanup from an unavailable RunPod reader.
       return { ...local, status:'blocked',
         human_summary:name === 'training_cancel'
           ? '中止要求を記録しました。RunPodへの中止と資源解放はまだ確認できません。'
