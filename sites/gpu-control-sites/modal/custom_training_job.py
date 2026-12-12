@@ -183,7 +183,11 @@ def install_locked_dependencies(source, lock_relative_path, wheelhouse, runtime_
             raise subprocess.TimeoutExpired("dependency installation", timeout_seconds)
         return value
     runtime_dir = Path(runtime_dir)
-    subprocess.run([sys.executable, "-m", "venv", *(["--system-site-packages"] if runtime_packages else []), str(runtime_dir)], stdin=subprocess.DEVNULL,
+    # Kaggle's Python image can run its system pip but its ensurepip bootstrap
+    # fails. Preserve its declared runtime packages without asking venv to
+    # install pip; use the host pip's explicit --python target below instead.
+    venv_options = ["--system-site-packages", "--without-pip"] if runtime_packages else []
+    subprocess.run([sys.executable, "-m", "venv", *venv_options, str(runtime_dir)], stdin=subprocess.DEVNULL,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=remaining(45), check=True)
     if drop_privileges:
         if os.name != "posix" or os.geteuid() != 0:
@@ -226,7 +230,9 @@ def install_locked_dependencies(source, lock_relative_path, wheelhouse, runtime_
                 os.fchmod(fd, 0o644)
                 with os.fdopen(fd, 'w', encoding='utf-8') as stream:
                     stream.write(filtered_lock)
-            subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check",
+            pip_command = ([sys.executable, "-m", "pip", "--python", str(python)]
+                           if runtime_packages else [str(python), "-m", "pip"])
+            subprocess.run([*pip_command, "install", "--disable-pip-version-check",
                         "--no-index", "--no-cache-dir", "--require-hashes",
                         *(["--ignore-installed", "--no-deps"] if runtime_packages else []),
                         "--find-links", str(wheelhouse), "-r", str(derived or lock)],
