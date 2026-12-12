@@ -14,6 +14,28 @@ from owner_runpod_stage_transport import OwnerRunpodStageTransport
 from owner_source_bundle import check_deadline
 
 
+def describe_owner_runpod_bundle(*, objects, wheelhouse, plan, stage_binding, owner,
+                                 plan_fingerprint, saved_plan_json, temporary_parent=None,
+                                 deadline=None):
+    """Describe the exact inputs before issuing a one-use staging credential.
+
+    This is a trusted CPU-only preparation step. The later upload independently
+    rebuilds and verifies the inputs against the resulting worker plan.
+    """
+    validate_owner_hf_plan_binding(owner, plan_fingerprint, saved_plan_json, plan)
+    source = packaged = None
+    try:
+        source, packaged, metadata = assemble_owner_runpod_inputs(
+            objects=objects, wheelhouse=wheelhouse, plan=plan, stage_binding=stage_binding,
+            temporary_parent=temporary_parent, deadline=deadline)
+        return metadata
+    finally:
+        if source is not None:
+            source.close()
+        if packaged is not None:
+            packaged.close()
+
+
 def stage_owner_runpod_bundle(*,objects,wheelhouse,plan,stage_binding,owner,plan_fingerprint,
                               saved_plan_json,worker_plan,worker_fingerprint,key,temporary_parent=None,
                               deadline=None,transport_factory=OwnerRunpodStageTransport):

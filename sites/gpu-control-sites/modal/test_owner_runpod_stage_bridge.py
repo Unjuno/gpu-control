@@ -5,7 +5,7 @@ import pytest
 
 from canonical_json import canonical_json_bytes
 from owner_runpod_source import assemble_owner_runpod_inputs
-from owner_runpod_stage_bridge import stage_owner_runpod_bundle
+from owner_runpod_stage_bridge import describe_owner_runpod_bundle, stage_owner_runpod_bundle
 from test_owner_runpod_source import fixture as source_fixture
 
 
@@ -61,3 +61,16 @@ def test_mismatched_plan_or_worker_cannot_upload(tmp_path):
     with pytest.raises(ValueError):
         stage_owner_runpod_bundle(**{**args,'plan_fingerprint':'0'*64},transport_factory=Transport)
     assert calls==[]
+
+
+def test_preflight_rebuilds_identical_inputs_and_requires_owner_binding(tmp_path):
+    args=fixture(tmp_path)
+    names=('objects','wheelhouse','plan','stage_binding','owner','plan_fingerprint','saved_plan_json')
+    preflight={name:args[name] for name in names}
+    first=describe_owner_runpod_bundle(**preflight)
+    second=describe_owner_runpod_bundle(**preflight)
+    assert first==second
+    assert first['source']['sha256']==args['worker_plan']['source_sha256']
+    assert first['wheelhouse_digest']==args['worker_plan']['wheelhouse_sha256']
+    with pytest.raises(ValueError):
+        describe_owner_runpod_bundle(**{**preflight,'owner':'another owner'})
