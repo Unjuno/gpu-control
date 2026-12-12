@@ -1,0 +1,36 @@
+# Kaggle owner-repository GPU attempt — 2026-12-12
+
+**Outcome: FAIL, GPU use not established.** This was a separate one-shot
+diagnostic, not a retry of the earlier submission-uncertain kernel.
+
+- Source: `Unjuno/model-as-a-paper`, pinned commit
+  `201099cb37708949cc0531872ede272ab519e70d`, using a private experiment
+  overlay and the repository's ten-step synthetic integration entrypoint.
+- Run ID: `64298867b1bcf84c408c8f39a3f0dfbf`. Kaggle free GPU quota was
+  sufficient for the requested 180-second limit before submission. The private
+  source Dataset and its content hashes were verified.
+- Exact private kernel version 1 was recovered with `enable_gpu=true`,
+  `machine_shape=NvidiaTeslaT4`, internet disabled, matching Dataset and runner
+  hash. The dataset sender and kernel sender Sandboxes both reported stopped.
+- The kernel's terminal status was `error`. The exact output report showed the
+  repository process failed because `torch.cuda.is_available()` was false.
+  The fixed runner's separate `nvidia-smi` observation did not identify a GPU;
+  that observation alone cannot distinguish a missing executable from missing
+  GPU allocation. No checkpoint was produced.
+- The current setup fix got past the prior virtual-environment failure: this
+  run reached the repository's CUDA availability check. Its actual GPU driver,
+  allocation and process environment remain unverified; a configured GPU flag
+  or available free quota is not proof of an allocated GPU.
+- The private Dataset and kernel output were retained for recovery. Provider
+  resource cleanup and any GPU charge or consumption attributable to this run
+  were not independently established.
+
+A separate bounded GPU-driver diagnostic was attempted once under unique slug
+`gc-driver-2a16cb6ca42c43238c046c47bc583ca6`, after a quota check. Its submit
+response was uncertain and exact readback returned 403, which is also returned
+for absent private kernels. Its existence and state are unknown; do not retry
+or assume absence without a definitive provider observation.
+
+Neither diagnostic used the live ChatGPT Sites execution path. Kaggle owner
+source support is still unreleased and not complete. The older independent
+uncertain kernel `0acf6fb70f4d806dad67345e56adcdbf` also remains unresolved.
