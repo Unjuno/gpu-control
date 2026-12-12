@@ -1,6 +1,5 @@
 """Exercise pip against a local hashed wheel without contacting a package index."""
 import hashlib
-import importlib.metadata
 import subprocess
 import zipfile
 
@@ -82,6 +81,15 @@ def test_kaggle_empty_wheelhouse_never_invokes_pip(tmp_path,monkeypatch):
     assert all('install' not in args for args in calls)
 
 
+def test_declared_pip_runtime_retains_legacy_bootstrap(tmp_path,monkeypatch):
+    source=tmp_path/'source';source.mkdir();(source/'requirements.lock').write_text('# provider runtime\n')
+    wheels=tmp_path/'wheels';wheels.mkdir();calls=[]
+    monkeypatch.setattr(subprocess,'run',lambda args,**kwargs:calls.append(args))
+    install_locked_dependencies(source,'requirements.lock',wheels,tmp_path/'runtime',drop_privileges=False,
+        kaggle_runtime_packages={'pip':'1.0'})
+    assert '--system-site-packages' in calls[0] and '--without-pip' not in calls[0]
+
+
 def test_kaggle_system_runtime_and_hashed_wheel_install_without_ensurepip(tmp_path):
     source=tmp_path/'source';source.mkdir();wheels=tmp_path/'wheels';wheels.mkdir()
     wheel=wheels/'gpu_control_fixture-1.0-py3-none-any.whl'
@@ -92,7 +100,14 @@ def test_kaggle_system_runtime_and_hashed_wheel_install_without_ensurepip(tmp_pa
         archive.writestr('gpu_control_fixture-1.0.dist-info/RECORD','')
     digest=hashlib.sha256(wheel.read_bytes()).hexdigest()
     (source/'requirements.lock').write_text(f'gpu-control-fixture==1.0 --hash=sha256:{digest}\n')
+    # packaging is installed in the provider/base interpreter in this local
+    # test; unlike pip it exercises the external-pip path.
+    try:
+        version=subprocess.check_output([__import__('sys')._base_executable,'-I','-c',
+            'import importlib.metadata as m;print(m.version("packaging"))'],stderr=subprocess.DEVNULL,text=True).strip()
+    except subprocess.CalledProcessError:
+        pytest.skip('base interpreter lacks a provider package')
     python=install_locked_dependencies(source,'requirements.lock',wheels,tmp_path/'runtime',drop_privileges=False,
-        kaggle_runtime_packages={'pip':importlib.metadata.version('pip')})
+        kaggle_runtime_packages={'packaging':version})
     result=subprocess.check_output([str(python),'-c','import gpu_control_fixture; print(gpu_control_fixture.VALUE)'])
     assert result.strip()==b'42'
