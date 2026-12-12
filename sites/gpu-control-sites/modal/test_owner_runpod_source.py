@@ -40,6 +40,26 @@ def test_stages_commit_and_locked_wheels_without_using_worktree_changes(tmp_path
         source.close();wheelhouse.close()
 
 
+def test_owner_overlay_is_applied_only_to_the_private_fixed_commit_snapshot(tmp_path):
+    repo,wheels,plan,binding=fixture(tmp_path)
+    manifest={**plan['manifest'],'dependencies_lock':'.gpu-control/generated-requirements.lock'}
+    manifest_json=json.dumps(manifest,separators=(',',':'))
+    lock_text='example==1.0 --hash=sha256:'+'a'*64+'\n'
+    plan.update(manifest=manifest,manifest_sha256=hashlib.sha256(manifest_json.encode()).hexdigest(),
+      lock_sha256=hashlib.sha256(lock_text.encode()).hexdigest(),dependencies_lock=manifest['dependencies_lock'],
+      experiment_overlay={'manifest_json':manifest_json,'lock_text':lock_text})
+    binding.update(manifest_sha256=plan['manifest_sha256'],lock_sha256=plan['lock_sha256'],
+      dependencies_lock=plan['dependencies_lock'])
+    source,packaged,_=assemble_owner_runpod_inputs(objects=repo,wheelhouse=wheels,plan=plan,stage_binding=binding)
+    try:
+        with zipfile.ZipFile(source) as archive:
+            assert archive.read('.gpu-control/experiment.json')==manifest_json.encode()
+            assert archive.read('.gpu-control/generated-requirements.lock')==lock_text.encode()
+        assert not (repo/'.gpu-control/generated-requirements.lock').exists()
+    finally:
+        source.close();packaged.close()
+
+
 @pytest.mark.parametrize('change',[
     {'provider':'kaggle'}, {'commit':'0'*40}, {'manifest_sha256':'0'*64},
     {'lock_sha256':'0'*64}, {'max_cost_microusd':1_000_001}, {'gpu_profile':'A100'},

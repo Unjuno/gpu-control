@@ -67,3 +67,16 @@ test('evaluation does not require producing a new checkpoint',async()=>{
   assert.equal(result.machine_state.source_readiness.ready,true);
   assert.equal(result.machine_state.execution_available,false);
 });
+
+test('inline owner configuration is retained for the exact private staged snapshot',async()=>{
+  const mock=github();
+  const inline={...manifest,dependencies_lock:'.gpu-control/generated-requirements.lock'};
+  const lockText=`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`;
+  const result=await inspectOwnerRunpodSource(source,{experiment_manifest:inline,dependency_lock_text:lockText},
+    async()=>null,mock.fetcher);
+  assert.equal(result.blocking_reason,'OWNER_RUNPOD_ADAPTER_NOT_READY');
+  assert.deepEqual(result.machine_state.experiment_overlay,{manifest_json:JSON.stringify(inline),lock_text:lockText});
+  assert.equal(result.machine_state.manifest_sha256.length,64);
+  assert.equal(result.machine_state.dependency_lock.sha256.length,64);
+  assert.equal(result.machine_state.execution_available,false);
+});

@@ -28,6 +28,7 @@ export async function inspectOwnerRunpodSource(source, args, getSourceToken, fet
   const sourceReadiness={...contract.source_readiness,missing,ready:missing.length===0,
     checkpoint_output_required:contract.manifest.task!=='evaluate'};
   const common = {...basic,manifest:contract.manifest,manifest_sha256:contract.manifest_sha256,
+    ...(contract.experiment_overlay ? {experiment_overlay:contract.experiment_overlay} : {}),
     dependency_lock:dependencyLock,source_readiness:sourceReadiness,
     entrypoint_presence:contract.entrypoint_presence};
   if (!sourceReadiness.ready) return {schema_version:2,status:'blocked',
