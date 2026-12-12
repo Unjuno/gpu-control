@@ -73,6 +73,10 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const nextAllowedActions = providerResult?.state === "completed_gpu_unverified" && row.cleanup_confirmed_at === null
     ? kaggleDraft && env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true'
       ? ["training_status", ...(providerResult.checkpoint ? ["training_checkpoint"] : []), ...(Array.isArray(providerResult.artifacts) && providerResult.artifacts.length ? ["training_artifact"] : [])]
+      : runpodDraft && Array.isArray(providerResult.artifacts)
+        ? ['training_status', ...(providerResult.artifacts.filter(item=>typeof item?.path==='string' &&
+            /(^|\/)(checkpoint|checkpoints)(\/|$)/i.test(item.path)).length===1 ? ['training_checkpoint'] : []),
+          ...(providerResult.artifacts.length ? ['training_artifact'] : [])]
       : ["training_status"]
     : providerResult
     ? [...(["succeeded", "completed_gpu_unverified"].includes(providerResult.state) ? [...(kaggleDraft && plan.manifest?.task === 'evaluate' && !providerResult.checkpoint ? [] : ["training_checkpoint"]),

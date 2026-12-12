@@ -25,6 +25,7 @@ import { canonicalJson } from "./canonical_json.js";
 import { readOwnerRunpodArtifact, readOwnerRunpodCheckpoint } from './owner_runpod_artifact_read.js';
 import { observeOwnerRunpodSubmission, cancelOwnerRunpodSubmission } from './owner_runpod_observe.js';
 import { createOwnerRunpodStatusReader, createOwnerRunpodCancelSender } from './owner_runpod_status_transport.js';
+import { persistOwnerRunpodResult } from './owner_runpod_result.js';
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -185,7 +186,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     if (approvedPlan.provider === 'runpod_gpu' && approvedPlan.execution_kind === 'owner_selected_python') {
       // Only the configured owner endpoint may be observed. A terminal job is
       // not proof of a verified result or provider resource cleanup.
-      if (name === 'training_status' && local.machine_state.provider_terminal_state) {
+      if (local.machine_state.state==='completed_gpu_unverified') return {...local,
+        human_summary:'RunPodの成果物とmetricsを保存しました。実GPU使用と資源解放は未確認です。'};
+      if (name === 'training_status' && local.machine_state.provider_terminal_state &&
+          !(local.machine_state.provider_terminal_state==='completed' && env.OWNER_RUNPOD_RESULT_READ_ENABLED==='true')) {
         return {...local,human_summary:'RunPodジョブの終端を記録済みです。結果と資源解放は未確認です。',
           machine_state:{...local.machine_state,cleanup_state:'unknown'},next_allowed_actions:['training_status']};
       }
@@ -204,11 +208,24 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         } catch { /* Cancellation intent remains durable when outcome is uncertain. */ }
       }
       if (name === 'training_status' && env.OWNER_RUNPOD_STATUS_ENABLED === 'true' &&
-          ['dispatching','staging','running','uncertain','cancel_requested'].includes(local.machine_state.state)) {
+          (['dispatching','staging','running','uncertain','cancel_requested'].includes(local.machine_state.state) ||
+            local.machine_state.state==='cleanup_pending' && local.machine_state.provider_terminal_state==='completed' &&
+              env.OWNER_RUNPOD_RESULT_READ_ENABLED==='true')) {
         try {
+          const readStatus=createOwnerRunpodStatusReader(env);let providerJob;
           const observed=await observeOwnerRunpodSubmission(env.DB,{owner,runId:args.run_id,
-            planFingerprint:local.machine_state.plan_fingerprint,getStatus:createOwnerRunpodStatusReader(env)});
+            planFingerprint:local.machine_state.plan_fingerprint,getStatus:async (...args)=>{
+              providerJob=await readStatus(...args);return providerJob;}});
           const state=observed.state==='queued' ? 'staging' : observed.state==='not_found' ? 'uncertain' : observed.state;
+          if (observed.provider_terminal_state==='completed' && env.OWNER_RUNPOD_RESULT_READ_ENABLED==='true') {
+            let persisted=false;
+            try {persisted=await persistOwnerRunpodResult(env,{owner,runId:args.run_id,
+              planFingerprint:local.machine_state.plan_fingerprint,job:providerJob});} catch { /* Output remains unverified. */ }
+            if (persisted) {
+              const saved=await trainingPlanState(env,owner,args.run_id,false,isConfigured);
+              return {...saved,human_summary:'RunPodの成果物とmetricsを保存しました。実GPU使用と資源解放は未確認です。'};
+            }
+          }
           if (['staging','running','cleanup_pending','uncertain'].includes(state) &&
               await persistTrainingProviderObservation(env.DB,owner,args.run_id,local.machine_state.plan_fingerprint,
                 {state,observed_at:Math.floor(Date.now()/1000),

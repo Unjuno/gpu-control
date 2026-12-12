@@ -19,11 +19,13 @@ test('owner RunPod status and cancellation never fall through to the Modal deleg
       control_plane_sha TEXT,target_repository TEXT,target_sha TEXT,image_digest TEXT,provider TEXT,
       provider_resource_id TEXT,gpu_count INTEGER,runtime_seconds INTEGER,max_cost_microusd INTEGER,
       authorized_at INTEGER,expires_at INTEGER,consumed_at INTEGER);`);
-    const runId='a'.repeat(32),plan={provider:'runpod_gpu',execution_kind:'owner_selected_python',provider_resource_id:'endpoint_123'},fingerprint=planFingerprint(plan);
+    const runId='a'.repeat(32),plan={provider:'runpod_gpu',execution_kind:'owner_selected_python',provider_resource_id:'endpoint_123',
+      manifest:{outputs:['metrics.json','checkpoints']}},fingerprint=planFingerprint(plan);
     db.prepare('INSERT INTO training_plans(owner_id,id,fingerprint,plan_json,expires_at,dispatch_claimed_at) VALUES(?,?,?,?,?,?)')
       .run('owner',runId,fingerprint,JSON.stringify(plan),2000000000,1);
     const DB={prepare(sql){return {bind(...values){const statement=db.prepare(sql);return {
-      async first(){return statement.get(...values);},async run(){return statement.run(...values);}};}};}};
+      async first(){return statement.get(...values);},async all(){return {results:statement.all(...values)};},
+      async run(){return statement.run(...values);}};}};}};
     let calls=0;const services={env:{DB},owner:'owner',isConfigured:()=>true,delegate:async()=>{calls++;return {state:'succeeded'};}};
     const status=await handleTrainingTool('training_status',{run_id:runId},services);
     assert.equal(status.blocking_reason,'OWNER_RUNPOD_STATUS_NOT_CONNECTED');
@@ -79,6 +81,42 @@ test('owner RunPod status and cancellation never fall through to the Modal deleg
       assert.equal(recovered.machine_state.cleanup_state,'unknown');
       await handleTrainingTool('training_status',{run_id:runId},services);
       assert.deepEqual(methods,['POST','GET']);
+    } finally {globalThis.fetch=originalFetch;}
+    db.exec(`UPDATE training_plans SET cancel_requested_at=NULL,provider_observation_json='{"state":"running","observed_at":1}';
+      ALTER TABLE owner_runpod_submissions ADD COLUMN worker_fingerprint TEXT;
+      CREATE TABLE owner_runpod_execution_claims(plan_id TEXT,owner_id TEXT,plan_fingerprint TEXT,worker_fingerprint TEXT,
+        owner_binding_sha256 TEXT,claimed_at INTEGER);
+      CREATE TABLE owner_runpod_artifacts(plan_id TEXT,owner_id TEXT,plan_fingerprint TEXT,artifact_id TEXT,path TEXT,
+        sha256 TEXT,size_bytes INTEGER,state TEXT);`);
+    const digest=value=>createHash('sha256').update(value).digest('hex'),worker='c'.repeat(64),ownerBinding=digest('owner');
+    db.prepare('UPDATE owner_runpod_submissions SET worker_fingerprint=?').run(worker);
+    db.prepare('INSERT INTO owner_runpod_execution_claims VALUES(?,?,?,?,?,?)').run(runId,'owner',fingerprint,worker,ownerBinding,1);
+    const objects=new Map(),artifacts=[];
+    for (const [path,text] of [['metrics.json','{"loss":0.5}'],['checkpoints/model.pt','weights']]) {
+      const bytes=new TextEncoder().encode(text),artifact_id=digest(path),sha256=digest(bytes);
+      artifacts.push({artifact_id,path,sha256,size_bytes:bytes.length});
+      db.prepare('INSERT INTO owner_runpod_artifacts VALUES(?,?,?,?,?,?,?,?)')
+        .run(runId,'owner',fingerprint,artifact_id,path,sha256,bytes.length,'ready');
+      objects.set(`runpod/runs/${runId}/${ownerBinding}/${artifact_id}/${sha256}`,{bytes,artifact_id,sha256});
+    }
+    let objectAvailable=false;
+    services.env.BUCKET={async get(key,{range}){const object=objects.get(key);if(!object || !objectAvailable) return null;
+      return {size:object.bytes.length,range,customMetadata:{run_id:runId,owner_binding_sha256:ownerBinding,
+        artifact_id:object.artifact_id,sha256:object.sha256},arrayBuffer:async()=>object.bytes.slice(range.offset,range.offset+range.length).buffer};}};
+    services.env.OWNER_RUNPOD_RESULT_READ_ENABLED='true';
+    globalThis.fetch=async()=>new Response(JSON.stringify({id:'job_1234',status:'COMPLETED',output:{
+      state:'completed_gpu_unverified',run_id:runId,plan_fingerprint:worker,exit_code:0,gpu_used:null,cleanup:'unknown',
+      artifacts,metrics:{loss:0.5},output:'',output_truncated:false,artifact_transport:'owner_store'}}));
+    try {
+      const pending=await handleTrainingTool('training_status',{run_id:runId},services);
+      assert.equal(pending.machine_state.state,'cleanup_pending');
+      assert.equal(pending.machine_state.provider_terminal_state,'completed');
+      objectAvailable=true;
+      const completed=await handleTrainingTool('training_status',{run_id:runId},services);
+      assert.equal(completed.machine_state.state,'completed_gpu_unverified');assert.equal(completed.machine_state.gpu_used,null);
+      assert.equal(completed.machine_state.cleanup_state,'unknown');assert.deepEqual(completed.machine_state.metrics.values,{loss:0.5});
+      assert.ok(completed.next_allowed_actions.includes('training_checkpoint'));
+      assert.ok(completed.next_allowed_actions.includes('training_artifact'));
     } finally {globalThis.fetch=originalFetch;}
   } finally {db.close();}
 });
