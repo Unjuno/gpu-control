@@ -104,6 +104,15 @@ def create_owner_runpod_input_sandbox(request, *, app, image, source_volume, cre
     validate_owner_hf_plan_binding(request['owner'], request['plan_fingerprint'], request['saved_plan_json'], plan)
     if plan.get('provider') != 'runpod_gpu' or plan.get('execution_kind') != 'owner_selected_python':
         raise ValueError('invalid_runpod_input_sandbox')
+    if uploading:
+        import hashlib
+        from canonical_json import canonical_json_bytes
+        worker = request['worker_plan']
+        fingerprint = request['worker_fingerprint']
+        if (not isinstance(worker, dict) or worker.get('run_id') != plan['run_id'] or
+                not isinstance(fingerprint, str) or re.fullmatch(r'[a-f0-9]{64}', fingerprint) is None or
+                hashlib.sha256(canonical_json_bytes(worker)).hexdigest() != fingerprint):
+            raise ValueError('invalid_runpod_input_sandbox')
     payload = json.dumps(request, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
     if len(payload.encode('utf-8')) > 196608:
         raise ValueError('invalid_runpod_input_sandbox')
@@ -111,7 +120,9 @@ def create_owner_runpod_input_sandbox(request, *, app, image, source_volume, cre
     network = {'outbound_domain_allowlist': ['gpu-control-sites.unjuno.chatgpt.site']} if uploading else {'block_network': True}
     return create('python', '/root/site-modal/owner_runpod_stage_entrypoint.py',
         app=app, image=image, name=f'owner-runpod-input-{request["mode"]}-{run}', runtime='gvisor',
-        tags={'gpu-control-run': run, 'gpu-control-operation': f'runpod_input_{request["mode"]}'},
+        tags={'gpu-control-run': run, 'gpu-control-operation': f'runpod_input_{request["mode"]}',
+              'gpu-control-plan': request['plan_fingerprint'],
+              **({'gpu-control-worker': request['worker_fingerprint']} if uploading else {})},
         cpu=(1, 1), memory=(1024, 1024), timeout=600,
         volumes={'/source-store': source_volume.with_mount_options(sub_path=f'/{run}', read_only=True)},
         env={'GPU_CONTROL_RUNPOD_STAGE_REQUEST': payload},

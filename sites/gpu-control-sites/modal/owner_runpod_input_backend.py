@@ -1,0 +1,96 @@
+"""Start once and recover fixed RunPod input preparation by its exact identity.
+
+An authenticated caller must reserve the budget and durably claim each phase
+before start. This backend does not create or submit a RunPod GPU job.
+"""
+import json
+import re
+
+from custom_training_sandbox import create_owner_runpod_input_sandbox
+from owner_hf_plan_binding import validate_owner_hf_plan_binding
+
+_H64 = re.compile(r'^[a-f0-9]{64}$')
+
+
+def _identity(request):
+    if not isinstance(request, dict) or request.get('mode') not in ('describe', 'upload'):
+        raise ValueError('invalid_runpod_input_identity')
+    plan = request.get('plan')
+    validate_owner_hf_plan_binding(request.get('owner'), request.get('plan_fingerprint'),
+                                   request.get('saved_plan_json'), plan)
+    if plan.get('provider') != 'runpod_gpu' or plan.get('execution_kind') != 'owner_selected_python':
+        raise ValueError('invalid_runpod_input_identity')
+    run, mode = plan['run_id'], request['mode']
+    tags = {'gpu-control-run': run, 'gpu-control-operation': f'runpod_input_{mode}',
+            'gpu-control-plan': request['plan_fingerprint']}
+    if mode == 'upload':
+        worker = request.get('worker_fingerprint')
+        if not isinstance(worker, str) or _H64.fullmatch(worker) is None:
+            raise ValueError('invalid_runpod_input_identity')
+        tags['gpu-control-worker'] = worker
+    return f'owner-runpod-input-{mode}-{run}', tags
+
+
+def _safe_result(value, request):
+    if not isinstance(value, dict):
+        raise ValueError('invalid_runpod_input_result')
+    if request['mode'] == 'upload':
+        if value == {'state': 'uncertain', 'stage': 'source'} or value == {'state': 'uncertain', 'stage': 'wheelhouse'}:
+            return value
+        if (set(value) != {'state', 'source_sha256', 'wheelhouse_sha256'} or value['state'] != 'staged' or
+                any(not isinstance(value[k], str) or _H64.fullmatch(value[k]) is None
+                    for k in ('source_sha256', 'wheelhouse_sha256')) or
+                value['source_sha256'] != request['worker_plan']['source_sha256']):
+            raise ValueError('invalid_runpod_input_result')
+        return value
+    if set(value) != {'state', 'metadata'} or value['state'] != 'described' or not isinstance(value['metadata'], dict):
+        raise ValueError('invalid_runpod_input_result')
+    metadata, plan = value['metadata'], request['plan']
+    if (set(metadata) != {'repository', 'commit', 'manifest_sha256', 'lock_sha256', 'wheelhouse_digest', 'source', 'wheelhouse'} or
+            any(metadata[k] != plan[k] for k in ('repository', 'commit', 'manifest_sha256', 'lock_sha256')) or
+            metadata['wheelhouse_digest'] != request['stage_binding']['wheelhouse_sha256']):
+        raise ValueError('invalid_runpod_input_result')
+    for kind, limit in (('source', 68 * 1024**2), ('wheelhouse', 2 * 1024**3 + 1024**2)):
+        item = metadata[kind]
+        if (not isinstance(item, dict) or set(item) != {'sha256', 'size_bytes'} or
+                not isinstance(item['sha256'], str) or _H64.fullmatch(item['sha256']) is None or
+                type(item['size_bytes']) is not int or not 1 <= item['size_bytes'] <= limit):
+            raise ValueError('invalid_runpod_input_result')
+    return value
+
+
+class OwnerRunpodInputBackend:
+    def __init__(self, *, app, image, source_volume, create, lookup):
+        self.app, self.image, self.source_volume, self.create, self.lookup = app, image, source_volume, create, lookup
+
+    def start(self, request, *, claim, stage_secret=None):
+        _identity(request)
+        if not callable(claim) or claim() is not True:
+            return {'state': 'uncertain'}
+        try:
+            create_owner_runpod_input_sandbox(request, app=self.app, image=self.image,
+                source_volume=self.source_volume, create=self.create, stage_secret=stage_secret)
+            return {'state': 'preparing'}
+        except Exception:
+            # An ambiguous creation must be recovered by name, never retried.
+            return {'state': 'uncertain'}
+
+    def inspect(self, request):
+        name, expected_tags = _identity(request)
+        try:
+            sandbox = self.lookup(name)
+            if sandbox is None or any(sandbox.get_tags().get(k) != v for k, v in expected_tags.items()):
+                return {'state': 'uncertain', 'cleanup': 'unknown'}
+            code = sandbox.poll()
+            if code is None:
+                return {'state': 'preparing'}
+            if type(code) is not int or code != 0:
+                return {'state': 'uncertain', 'cleanup': 'unknown'}
+            raw = sandbox.stdout.read()
+            if not isinstance(raw, str) or len(raw.encode('utf-8')) > 4096:
+                return {'state': 'uncertain', 'cleanup': 'unknown'}
+            result = _safe_result(json.loads(raw), request)
+            # Terminal exit is not proof that all provider resources are released.
+            return {**result, 'cleanup': 'unknown'}
+        except Exception:
+            return {'state': 'uncertain', 'cleanup': 'unknown'}
