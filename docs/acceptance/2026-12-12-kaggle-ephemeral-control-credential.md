@@ -95,6 +95,20 @@ kernel or GPU job was started. The 120-second cooldown may be a bounded client
 fallback and is not evidence of when the Kaggle limit will reset. The diagnostic
 Modal app stopped.
 
+After the provider's issuance limit cleared, a later diagnostic returned an
+`AuthError` during Sandbox creation and conservatively recorded the result as
+uncertain. That diagnostic's controller mistakenly used
+`restrict_modal_access=True`. A separate read-only comparison returned
+`auth_error` for the restricted Function and `allowed` for the trusted
+controller. Another CPU-only trusted controller created a network-blocked
+Sandbox and observed its termination. The diagnostic controller has been
+corrected to allow Modal control-plane access; the isolated sender remains a
+separate Sandbox. These checks do not prove that the earlier Sandbox or Kaggle
+kernel was absent. A direct lookup of that exact kernel and a random absent
+kernel both returned 403, so the earlier run remains uncertain and was not
+resubmitted. The production adapter API already runs as a trusted control
+Function; the diagnostic change is not a production deployment.
+
 The candidate now reuses an introspected control credential in the trusted
 adapter process while its verified expiry, with a safety margin, leaves enough
 time for the requesting operation. Concurrent readiness calls share a lock,
