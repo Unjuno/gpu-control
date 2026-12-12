@@ -111,3 +111,12 @@ without creating a Dataset or GPU job. Parent-token introspection succeeded;
 the generation endpoint was rate-limited for that request, not which endpoint
 returned 429 in the earlier attempts. No token or provider response body was
 recorded. The Modal diagnostic app reported completion.
+
+A subsequent read-only listing of Modal `main` Secret names found only the
+existing worker, adapter-auth, and HF evaluation Secrets. The separate Kaggle
+`gpu-control-kaggle-read-only`, `gpu-control-kaggle-dataset-only`, and
+`gpu-control-kaggle-kernel-only` Secrets required by the alternative scoped
+credential mode were absent. This is a configuration observation, not proof
+that Kaggle can issue the required scoped credentials or that a newly issued
+credential would avoid the account's rate limit. No Secret values were read
+and no credential was created or revoked during the listing.
