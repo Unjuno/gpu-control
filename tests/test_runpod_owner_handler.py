@@ -333,3 +333,28 @@ def test_declared_checkpoint_directory_expands_only_regular_files(tmp_path):
     with pytest.raises(ValueError,match='invalid_output'):
         asyncio.run(handler._store_outputs(tmp_path,['metrics.json','checkpoints'],
             {'run_id':'a'*32,'owner_binding_sha256':'b'*64},store_output))
+
+
+def test_owner_manifest_passes_bound_pythonpath_and_module_to_sandbox(job_request,monkeypatch):
+    original=base64.b64decode(job_request['input']['source_base64'])
+    with zipfile.ZipFile(io.BytesIO(original)) as bundle:
+        files={name:bundle.read(name) for name in bundle.namelist()}
+    manifest=json.loads(files['.gpu-control/experiment.json'])
+    manifest.update(entrypoint='src/model/train.py',pythonpath=['src'],entrypoint_module='model.train')
+    files.pop('train.py'); files['src/model/train.py']=b'pass\n'; files['src/model/__init__.py']=b''
+    manifest_bytes=json.dumps(manifest,separators=(',',':')).encode()
+    files['.gpu-control/experiment.json']=manifest_bytes
+    source=archive(files); plan=job_request['input']['plan']
+    plan['entrypoint']='src/model/train.py'
+    plan['manifest_sha256']=hashlib.sha256(manifest_bytes).hexdigest()
+    plan['source_sha256']=hashlib.sha256(source).hexdigest()
+    job_request['input']['source_base64']=base64.b64encode(source).decode()
+    job_request['input']['plan_fingerprint']=fingerprint(plan)
+    async def run(_source,output,_wheels,*_args,**kwargs):
+        assert kwargs['profile']=={'pythonpath':['src'],'entrypoint_module':'model.train'}
+        (output/'metrics.json').write_text('{"loss":1}')
+        (output/'checkpoint').mkdir(); (output/'checkpoint/model.bin').write_bytes(b'x')
+        return {'state':'succeeded','exit_code':0,'gpu_used':None,'output':'','output_truncated':False}
+    monkeypatch.setattr(handler,'run_isolated_cancellable',run)
+    result=asyncio.run(handler.OwnerWorker(execution_claim=allow_claim,artifact_store=store_output).handler(job_request))
+    assert result['state']=='completed_gpu_unverified'

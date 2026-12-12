@@ -30,6 +30,7 @@ from isolated_runner import run_isolated_cancellable
 from owner_source_bundle import extract_owner_source_bundle
 from claim_transport import OwnerClaimTransport
 from artifact_transport import OwnerArtifactTransport
+from owner_bootstrap import validate_profile
 
 _MAX_INPUT = 7 * 1024 * 1024
 _MAX_ARTIFACT_BYTES = 1024**3
@@ -130,7 +131,8 @@ def _verify_manifest(source, plan):
         raise ValueError("invalid_manifest")
     manifest = json.loads(data)
     keys = {"dependencies_lock", "entrypoint", "gpu_profiles", "outputs", "python_version", "schema_version", "task"}
-    if (not isinstance(manifest, dict) or set(manifest) not in (keys, keys | {"arguments"}) or
+    if (not isinstance(manifest, dict) or not keys.issubset(manifest) or
+            set(manifest) - keys - {'arguments','pythonpath','entrypoint_module'} or
             type(manifest.get("schema_version")) is not int or manifest["schema_version"] != 1 or
             manifest.get("task") not in {"train", "evaluate"} or
             manifest.get("python_version") != "3.12" or manifest.get("entrypoint") != plan["entrypoint"] or
@@ -153,6 +155,9 @@ def _verify_manifest(source, plan):
             raise ValueError("invalid_manifest")
     except OSError as exc:
         raise ValueError("invalid_manifest") from exc
+    profile = {key:manifest[key] for key in ('pythonpath','entrypoint_module') if key in manifest}
+    validate_profile(plan['entrypoint'], profile)
+    return profile
 
 
 def _expand_outputs(root, paths):
@@ -316,14 +321,15 @@ class OwnerWorker:
                 extract_owner_source_bundle(source_bytes, plan["source_sha256"], source)
                 _unpack_wheels(wheel_bytes, plan["wheelhouse_sha256"], wheels)
                 output.mkdir(mode=0o700)
-                _verify_manifest(source, plan)
+                profile = _verify_manifest(source, plan)
                 # False, ambiguous or failed claim results never trigger a GPU
                 # process; recovery must reconcile this same run identity.
                 claimed = await execution_claim(plan["run_id"], body["plan_fingerprint"], plan["owner_binding_sha256"])
                 if claimed is not True:
                     return {"state": "blocked", "reason": "RUNPOD_EXECUTION_NOT_CLAIMED"}
                 result = await run_isolated_cancellable(source, output, wheels, plan["entrypoint"], plan["arguments"],
-                    plan["dependencies_lock"], plan["lock_sha256"], plan["runtime_seconds"])
+                    plan["dependencies_lock"], plan["lock_sha256"], plan["runtime_seconds"],
+                    **({'profile':profile} if profile else {}))
                 if not isinstance(result, dict):
                     raise ValueError("invalid_runtime_result")
                 if result.get("state") != "succeeded":

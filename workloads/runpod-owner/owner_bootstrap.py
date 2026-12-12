@@ -5,6 +5,7 @@ no provider credentials and must never be invoked as a host-side sandbox.
 """
 
 import os
+import json
 import re
 import subprocess
 import sys
@@ -50,14 +51,71 @@ def resolve_arguments(values):
     return ['/output' if value == '{output_dir}' else value for value in values]
 
 
+def validate_profile(entrypoint, profile):
+    if not isinstance(profile, dict) or set(profile) - {'pythonpath', 'entrypoint_module'}:
+        raise ValueError('invalid_execution_profile')
+    paths = profile.get('pythonpath', [])
+    module = profile.get('entrypoint_module')
+    if (not isinstance(paths, list) or len(paths) > 4 or ('pythonpath' in profile and not paths) or
+            any(not isinstance(value, str) or len(value) > 240 or value != '.' and
+                any(not part or part in ('.', '..') or _PART.fullmatch(part) is None for part in value.split('/'))
+                for value in paths) or
+            len(set(paths)) != len(paths) or
+            ('entrypoint_module' in profile and (not isinstance(module, str) or len(module) > 240 or
+                re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*', module) is None))):
+        raise ValueError('invalid_execution_profile')
+    if module is not None:
+        relative = module.replace('.', '/') + '.py'
+        if entrypoint not in [relative if root == '.' else root + '/' + relative for root in ['.', *paths]]:
+            raise ValueError('invalid_execution_profile')
+    return paths, module
+
+
+def resolve_profile(workspace, entrypoint, profile):
+    paths, module = validate_profile(entrypoint, profile)
+    roots = [workspace]
+    for relative in paths:
+        candidate = workspace if relative == '.' else workspace.joinpath(*relative.split('/'))
+        if candidate.resolve(strict=True) != candidate or not candidate.is_dir():
+            raise ValueError('invalid_execution_profile')
+        if candidate not in roots:
+            roots.append(candidate)
+    if module is not None:
+        relative = Path(*module.split('.'))
+        target = workspace.joinpath(*entrypoint.split('/'))
+        selected = None
+        for index, root in enumerate(roots):
+            source = root / relative.with_suffix('.py')
+            package = root / relative / '__init__.py'
+            if source.exists() or package.exists():
+                if package.exists() or source.resolve(strict=True) != target:
+                    raise ValueError('invalid_execution_profile')
+                first = module.split('.')[0]
+                if any((prior / first).exists() or (prior / (first + '.py')).exists() for prior in roots[:index]):
+                    raise ValueError('invalid_execution_profile')
+                parts = module.split('.')[:-1]
+                if any(root.joinpath(*parts[:i]).with_suffix('.py').exists() for i in range(1, len(parts) + 1)):
+                    raise ValueError('invalid_execution_profile')
+                if any(not (root.joinpath(*parts[:i]) / '__init__.py').is_file() for i in range(1, len(parts) + 1)):
+                    raise ValueError('invalid_execution_profile')
+                selected = source
+                break
+        if selected is None:
+            raise ValueError('invalid_execution_profile')
+    return roots, module
+
+
 def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
-    if (sys.version_info[:2] != (3, 12) or not isinstance(args, list) or len(args) < 3 or args[2] != "--" or
-            not _relative(args[0], ".lock") or not _relative(args[1], ".py") or
-            len(args) > 19 or any(not isinstance(v, str) or not v or len(v.encode("utf-8")) > 256 or
-                                  any(ord(c) < 32 or ord(c) == 127 for c in v) for v in args[3:])):
+    if (sys.version_info[:2] != (3, 12) or not isinstance(args, list) or len(args) < 3 or
+            not _relative(args[0], ".lock") or not _relative(args[1], ".py")):
         raise ValueError("invalid_bootstrap_arguments")
-    resolved_args = resolve_arguments(args[3:])
+    profile, separator = ({}, 2) if args[2] == '--' else (json.loads(args[2]), 3)
+    if (len(args) <= separator or args[separator] != '--' or len(args) > separator + 17 or
+            any(not isinstance(v, str) or not v or len(v.encode('utf-8')) > 256 or
+                any(ord(c) < 32 or ord(c) == 127 for c in v) for v in args[separator+1:])):
+        raise ValueError('invalid_bootstrap_arguments')
+    resolved_args = resolve_arguments(args[separator+1:])
     lock = Path("/workspace").joinpath(*args[0].split("/"))
     entrypoint = Path("/workspace").joinpath(*args[1].split("/"))
     if (lock.is_symlink() or entrypoint.is_symlink() or not lock.is_file() or not entrypoint.is_file() or
@@ -66,6 +124,7 @@ def main(argv=None):
     lock_text = lock.read_text(encoding="utf-8")
     if not valid_lock(lock_text):
         raise ValueError("invalid_dependency_lock")
+    roots, module = resolve_profile(Path('/workspace'), args[1], profile)
     env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp", "LANG": "C.UTF-8",
            "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1", "PYTHONUNBUFFERED": "1",
            "GPU_CONTROL_CHECKPOINT_DIR": "/output", "CUDA_VISIBLE_DEVICES": "0",
@@ -76,8 +135,9 @@ def main(argv=None):
                    check=True)
     # Support ordinary imports from the repository root as well as from the
     # script's own directory; both remain inside the isolated namespace.
-    env["PYTHONPATH"] = "/tmp/dependencies:/workspace"
-    os.execve(sys.executable, [sys.executable, "-s", str(entrypoint), *resolved_args], env)
+    env["PYTHONPATH"] = ':'.join([*(str(root) for root in roots), '/tmp/dependencies'])
+    executable = ['-m', module] if module is not None else [str(entrypoint)]
+    os.execve(sys.executable, [sys.executable, "-s", *executable, *resolved_args], env)
 
 
 if __name__ == "__main__":

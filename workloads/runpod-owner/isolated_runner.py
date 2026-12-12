@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import itertools
+import json
 import os
 import re
 import signal
@@ -20,6 +21,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from owner_bootstrap import validate_profile
 
 _BWRAP = "/usr/bin/bwrap"
 _PYTHON = "/usr/bin/python3"
@@ -64,7 +66,7 @@ def _private_directory(value: str | os.PathLike) -> Path:
 
 def build_sandbox_command(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
                           wheelhouse_dir: str | os.PathLike, entrypoint: str, arguments: list[str],
-                          lock_path: str, lock_sha256: str) -> list[str]:
+                          lock_path: str, lock_sha256: str, *, profile=None) -> list[str]:
     """Build a fixed, credential-free launcher; never accept a shell or image.
 
     All isolation flags are mandatory: if user, PID, IPC or network namespaces
@@ -144,14 +146,17 @@ def build_sandbox_command(source_dir: str | os.PathLike, output_dir: str | os.Pa
         command.extend(("--dev-bind", str(path), str(path)))
     # The fixed bootstrap installs only hash-verified local wheels inside the
     # isolated network namespace before starting the selected entrypoint.
-    command.extend(("--chdir", "/workspace", "--", _PYTHON, "-s", "/bootstrap.py", lock_path, name, "--", *args))
+    if profile is not None:
+        validate_profile(name, profile)
+    profile_arg = [] if profile is None else [json.dumps(profile, sort_keys=True, separators=(',', ':'))]
+    command.extend(("--chdir", "/workspace", "--", _PYTHON, "-s", "/bootstrap.py", lock_path, name, *profile_arg, "--", *args))
     return command
 
 
 def run_isolated(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
                  wheelhouse_dir: str | os.PathLike, entrypoint: str, arguments: list[str],
                  lock_path: str, lock_sha256: str, runtime_seconds: int, *,
-                 cancelled=lambda: False, output_limit: int = 65536, poll_interval: float = 0.05) -> dict:
+                 cancelled=lambda: False, output_limit: int = 65536, poll_interval: float = 0.05, profile=None) -> dict:
     """Run the fixed sandbox and kill its complete namespace on exit.
 
     waitid(WNOWAIT) keeps the group leader unreaped until killpg has finished,
@@ -165,7 +170,8 @@ def run_isolated(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
         raise ValueError("invalid_runtime")
     if os.name != "posix" or not all(hasattr(os, item) for item in ("waitid", "P_PID", "WEXITED", "WNOHANG", "WNOWAIT")):
         raise RuntimeError("safe_process_observation_unavailable")
-    command = build_sandbox_command(source_dir, output_dir, wheelhouse_dir, entrypoint, arguments, lock_path, lock_sha256)
+    command = build_sandbox_command(source_dir, output_dir, wheelhouse_dir, entrypoint, arguments, lock_path, lock_sha256,
+                                    **({'profile':profile} if profile is not None else {}))
     # No environment variable from the RunPod worker is inherited, even by
     # bubblewrap itself. The sandbox applies its own fixed --clearenv list.
     environment = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}

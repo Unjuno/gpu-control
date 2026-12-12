@@ -13,6 +13,7 @@ import pytest
 
 
 _MODULE = Path(__file__).parents[1] / "workloads/runpod-owner/isolated_runner.py"
+sys.path.insert(0, str(_MODULE.parent))
 _SPEC = importlib.util.spec_from_file_location("runpod_owner_isolated_runner", _MODULE)
 runner = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(runner)
@@ -67,6 +68,19 @@ def test_fixed_command_requires_isolation_and_excludes_control_credentials(workl
     assert command[command.index("CUDA_VISIBLE_DEVICES") + 1] == "0"
 
 
+def test_sandbox_passes_only_validated_profile_as_one_bootstrap_argument(workload):
+    source,output,wheels=workload
+    (source/'src'/'model').mkdir(parents=True)
+    (source/'src'/'model'/'train.py').write_text('pass')
+    profile={'pythonpath':['src'],'entrypoint_module':'model.train'}
+    command=runner.build_sandbox_command(source,output,wheels,'src/model/train.py',['{output_dir}'],LOCK,LOCK_SHA,
+                                         profile=profile)
+    assert command[-3:] == ['{"entrypoint_module":"model.train","pythonpath":["src"]}','--','{output_dir}']
+    with pytest.raises(ValueError,match='invalid_execution_profile'):
+        runner.build_sandbox_command(source,output,wheels,'src/model/train.py',[],LOCK,LOCK_SHA,
+                                     profile={'pythonpath':['../secret']})
+
+
 @pytest.mark.parametrize("entrypoint", ["../secret.py", "/tmp/file.py", "-m", "dir//file.py", "x.py\x00"])
 def test_entrypoint_cannot_escape_or_replace_interpreter(workload, entrypoint):
     with pytest.raises(ValueError, match="invalid_entrypoint"):
@@ -113,6 +127,27 @@ def test_bootstrap_resolves_output_directory_and_rejects_unbound_checkpoint():
     assert bootstrap.resolve_arguments(['--output','{output_dir}','--steps','3']) == ['--output','/output','--steps','3']
     with pytest.raises(ValueError,match='input_checkpoint_unavailable'):
         bootstrap.resolve_arguments(['--input','{input_checkpoint}'])
+
+
+def test_bootstrap_resolves_repository_module_without_shadowing(tmp_path):
+    workspace=tmp_path/'workspace'; (workspace/'src'/'model').mkdir(parents=True)
+    (workspace/'src'/'model'/'__init__.py').write_text('')
+    (workspace/'src'/'model'/'train.py').write_text('pass')
+    profile={'pythonpath':['src'],'entrypoint_module':'model.train'}
+    roots,module=bootstrap.resolve_profile(workspace,'src/model/train.py',profile)
+    assert roots==[workspace,workspace/'src'] and module=='model.train'
+    (workspace/'model.py').write_text('pass')
+    with pytest.raises(ValueError,match='invalid_execution_profile'):
+        bootstrap.resolve_profile(workspace,'src/model/train.py',profile)
+    with pytest.raises(ValueError,match='invalid_execution_profile'):
+        bootstrap.validate_profile('src/model/train.py',{'pythonpath':['../secret']})
+
+
+def test_bootstrap_profile_rejects_symlinked_pythonpath(tmp_path):
+    workspace=tmp_path/'workspace'; workspace.mkdir()
+    (workspace/'src').symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(ValueError,match='invalid_execution_profile'):
+        bootstrap.resolve_profile(workspace,'train.py',{'pythonpath':['src']})
 
 
 def test_missing_gpu_is_not_reported_as_gpu_execution(tmp_path, monkeypatch):

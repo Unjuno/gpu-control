@@ -20,6 +20,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 _MODULE = Path(__file__).parents[1] / "workloads/runpod-owner/isolated_runner.py"
+sys.path.insert(0, str(_MODULE.parent))
 _SPEC = importlib.util.spec_from_file_location("runpod_owner_namespace_integration", _MODULE)
 runner = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(runner)
