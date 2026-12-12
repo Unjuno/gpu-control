@@ -279,6 +279,21 @@ def _owner_kaggle_stage_backend():
         reload_source=custom_source_volume.reload, reload_output=custom_checkpoint_volume.reload)
 
 
+def _owner_runpod_input_backend():
+    from owner_runpod_input_backend import OwnerRunpodInputBackend
+
+    def lookup(name):
+        try:
+            return modal.Sandbox.from_name(APP_NAME, name, include_terminated=True)
+        except modal.exception.NotFoundError:
+            return None
+
+    image_id = os.environ.get('MODAL_IMAGE_ID', '')
+    image = modal.Image.from_id(image_id) if re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) else None
+    return OwnerRunpodInputBackend(app=app, image=image, source_volume=custom_source_volume,
+        checkpoint_volume=custom_checkpoint_volume, create=modal.Sandbox.create, lookup=lookup)
+
+
 def _custom_holder_terminal(holder_id, *, lookup=None):
     """Release a lock only on a terminal result for its exact spawned call."""
     if not isinstance(holder_id, str) or re.fullmatch(r"fc-[A-Za-z0-9]{8,128}", holder_id) is None:
@@ -334,6 +349,11 @@ def _dispatch_custom_training(owner, tool, arguments, *, holder_id):
             record.get("plan") if isinstance(record, dict) else arguments.get("approved_plan"))
     if not isinstance(plan, dict):
         raise ValueError("custom_training_plan_missing")
+    if plan.get('provider') == 'runpod_gpu':
+        from owner_runpod_source_lifecycle import dispatch_owner_runpod_source
+        return dispatch_owner_runpod_source(submission_store, _owner_runpod_input_backend(), owner, tool, arguments,
+            admission_enabled=os.environ.get('OWNER_RUNPOD_SOURCE_STAGE_ENABLED') == 'true',
+            image_id=os.environ.get('MODAL_IMAGE_ID', ''))
     if plan.get("provider") == "kaggle":
         if tool == "training_submit":
             if (not _owner_kaggle_upload_worker_ready() or not _owner_kaggle_kernel_worker_ready() or
