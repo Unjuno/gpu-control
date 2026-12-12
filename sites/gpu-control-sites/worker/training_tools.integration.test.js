@@ -47,9 +47,22 @@ test('owner RunPod status and cancellation never fall through to the Modal deleg
       assert.equal(terminal.machine_state.state,'cleanup_pending');
       assert.equal(terminal.machine_state.provider_terminal_state,'failed');
       assert.equal(terminal.machine_state.cleanup_state,'unknown');
+      services.env.OWNER_RUNPOD_CANCEL_ENABLED='true';
+      const alreadyTerminal=await handleTrainingTool('training_cancel',{run_id:runId},services);
+      assert.equal(alreadyTerminal.machine_state.state,'cleanup_pending');
+      assert.equal(alreadyTerminal.machine_state.provider_terminal_state,'failed');
+      assert.equal(db.prepare('SELECT cancel_requested_at FROM training_plans WHERE id=?').get(runId).cancel_requested_at,null);
     } finally {globalThis.fetch=originalFetch;}
-    const cancelled=await handleTrainingTool('training_cancel',{run_id:runId},services);
+    db.prepare('UPDATE training_plans SET provider_observation_json=?').run(JSON.stringify({state:'running',observed_at:1}));
+    services.env.OWNER_RUNPOD_CANCEL_ENABLED='true';
+    globalThis.fetch=async(url,init)=>{
+      assert.equal(url,'https://api.runpod.ai/v2/endpoint_123/cancel/job_1234');assert.equal(init.method,'POST');
+      return new Response(JSON.stringify({id:'job_1234',status:'CANCELLED'}));};
+    let cancelled;
+    try {cancelled=await handleTrainingTool('training_cancel',{run_id:runId},services);}
+    finally {globalThis.fetch=originalFetch;}
     assert.equal(cancelled.machine_state.state,'cancel_requested');
+    assert.equal(cancelled.machine_state.provider_terminal_state,'cancelled');
     assert.equal(cancelled.machine_state.cleanup_state,'unknown');assert.equal(calls,0);
   } finally {db.close();}
 });

@@ -23,8 +23,8 @@ import { loadOwnerHfExecutionContext } from "./owner_hf_execution_context.js";
 import { validateOwnerHfResult } from "./owner_hf_result.js";
 import { canonicalJson } from "./canonical_json.js";
 import { readOwnerRunpodArtifact, readOwnerRunpodCheckpoint } from './owner_runpod_artifact_read.js';
-import { observeOwnerRunpodSubmission } from './owner_runpod_observe.js';
-import { createOwnerRunpodStatusReader } from './owner_runpod_status_transport.js';
+import { observeOwnerRunpodSubmission, cancelOwnerRunpodSubmission } from './owner_runpod_observe.js';
+import { createOwnerRunpodStatusReader, createOwnerRunpodCancelSender } from './owner_runpod_status_transport.js';
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -169,6 +169,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         if (plan.provider === 'huggingface_space' && plan.execution_kind === 'owner_selected_python') return {
           ...existing, status:'blocked', human_summary:'投入済みZeroGPU評価の中止はこの経路では未対応です。状態を確認します。',
           next_allowed_actions:['training_status'],blocking_reason:'PROVIDER_CANCEL_UNSUPPORTED' };
+        if (plan.provider === 'runpod_gpu' && plan.execution_kind === 'owner_selected_python' &&
+            existing.machine_state.state === 'cleanup_pending' && existing.machine_state.provider_terminal_state)
+          return {...existing,human_summary:'RunPodジョブは既に終端です。結果と資源解放は未確認です。',
+            next_allowed_actions:['training_status']};
       }
     }
     const local = await trainingPlanState(env, owner, args.run_id, name === "training_cancel", isConfigured);
@@ -181,6 +185,20 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     if (approvedPlan.provider === 'runpod_gpu' && approvedPlan.execution_kind === 'owner_selected_python') {
       // Only the configured owner endpoint may be observed. A terminal job is
       // not proof of a verified result or provider resource cleanup.
+      if (name === 'training_cancel' && env.OWNER_RUNPOD_CANCEL_ENABLED === 'true' &&
+          local.machine_state.cancel_requested_at !== null && !local.machine_state.provider_terminal_state) {
+        try {
+          const cancelled=await cancelOwnerRunpodSubmission(env.DB,{owner,runId:args.run_id,
+            planFingerprint:local.machine_state.plan_fingerprint,cancelJob:createOwnerRunpodCancelSender(env)});
+          if (cancelled.provider_terminal_state==='cancelled' &&
+              await persistTrainingProviderObservation(env.DB,owner,args.run_id,local.machine_state.plan_fingerprint,
+                {state:'cleanup_pending',provider_terminal_state:'cancelled',observed_at:Math.floor(Date.now()/1000)})) {
+            const saved=await trainingPlanState(env,owner,args.run_id,false,isConfigured);
+            return {...saved,human_summary:'RunPodはジョブの中止を受け付けました。資源解放は未確認です。',
+              machine_state:{...saved.machine_state,cleanup_state:'unknown'},next_allowed_actions:['training_status'],blocking_reason:null};
+          }
+        } catch { /* Cancellation intent remains durable when outcome is uncertain. */ }
+      }
       if (name === 'training_status' && env.OWNER_RUNPOD_STATUS_ENABLED === 'true' &&
           ['dispatching','staging','running','uncertain'].includes(local.machine_state.state) &&
           local.machine_state.cancel_requested_at === null) {

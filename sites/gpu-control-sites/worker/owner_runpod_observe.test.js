@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { observeOwnerRunpodSubmission } from './owner_runpod_observe.js';
+import { observeOwnerRunpodSubmission, cancelOwnerRunpodSubmission } from './owner_runpod_observe.js';
 
 function fixture(state='accepted') {
   const sqlite=new DatabaseSync(':memory:');
-  sqlite.exec(`CREATE TABLE training_plans(id TEXT,owner_id TEXT,fingerprint TEXT,plan_json TEXT);
+  sqlite.exec(`CREATE TABLE training_plans(id TEXT,owner_id TEXT,fingerprint TEXT,plan_json TEXT,
+      cancel_requested_at INTEGER,cleanup_confirmed_at INTEGER,provider_result_json TEXT);
     CREATE TABLE owner_runpod_submissions(plan_id TEXT,owner_id TEXT,plan_fingerprint TEXT,endpoint_id TEXT,
       state TEXT,provider_job_id TEXT);`);
   const runId='a'.repeat(32),planFingerprint='b'.repeat(64),owner='owner';
-  sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?)').run(runId,owner,planFingerprint,
+  sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,NULL,NULL,NULL)').run(runId,owner,planFingerprint,
     JSON.stringify({provider:'runpod_gpu',execution_kind:'owner_selected_python',provider_resource_id:'endpoint_123'}));
   sqlite.prepare('INSERT INTO owner_runpod_submissions VALUES(?,?,?,?,?,?)')
     .run(runId,owner,planFingerprint,'endpoint_123',state,state==='accepted'?'job_1234':null);
@@ -26,6 +27,21 @@ test('owner sees queue, running and terminal without claiming resource cleanup',
       assert.equal(output.state,state);assert.equal(output.cleanup_state,'unknown');
       assert.equal(JSON.stringify(output).includes('secret'),false);
     }
+  } finally {f.sqlite.close();}
+});
+
+test('cancellation requires recorded owner intent and exact provider job',async()=>{
+  const f=fixture();let calls=0;
+  try {
+    const cancelJob=async(endpoint,id)=>{calls++;assert.equal(endpoint,'endpoint_123');return {id,status:'CANCELLED'};};
+    assert.equal((await cancelOwnerRunpodSubmission(f.db,{...f.input,cancelJob})).state,'uncertain');
+    f.sqlite.exec('UPDATE training_plans SET cancel_requested_at=5');
+    assert.equal((await cancelOwnerRunpodSubmission(f.db,{...f.input,owner:'other',cancelJob})).state,'uncertain');
+    const result=await cancelOwnerRunpodSubmission(f.db,{...f.input,cancelJob});
+    assert.deepEqual(result,{state:'cleanup_pending',provider_terminal_state:'cancelled',cleanup_state:'unknown'});
+    assert.equal(calls,1);
+    const lost=await cancelOwnerRunpodSubmission(f.db,{...f.input,cancelJob:async()=>{throw new Error('lost');}});
+    assert.equal(lost.state,'uncertain');assert.equal(lost.cleanup_state,'unknown');
   } finally {f.sqlite.close();}
 });
 
