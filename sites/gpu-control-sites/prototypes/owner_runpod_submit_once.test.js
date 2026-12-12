@@ -6,6 +6,7 @@ import { sha256Hex } from '../worker/sha256.js';
 import { prepareOwnerRunpodWorkerEnvelope } from './owner_runpod_worker_envelope.js';
 import { submitOwnerRunpodOnce } from './owner_runpod_submit_once.js';
 import { createOwnerRunpodSender } from './owner_runpod_transport.js';
+import { submitVerifiedOwnerRunpod } from './owner_runpod_verified_submit.js';
 
 async function fixture() {
   const sqlite=new DatabaseSync(':memory:');
@@ -21,7 +22,9 @@ async function fixture() {
   const plan={execution_kind:'owner_selected_python',provider:'runpod_gpu',provider_resource_id:endpointId,
     repository:'Unjuno/model',commit:'a'.repeat(40),manifest_sha256:'b'.repeat(64),lock_sha256:'c'.repeat(64),
     dependencies_lock:'requirements.lock',gpu_profile:'T4',runtime_seconds:120,max_cost_microusd:10000,
-    image_digest:'sha256:'+'d'.repeat(64),manifest:{schema_version:1,task:'train',python_version:'3.12',
+    image_digest:'sha256:'+'d'.repeat(64),image:'ghcr.io/unjuno/owner@sha256:'+'d'.repeat(64),gpu_count:1,
+    quote_expires_at:200,configured_max_hourly_microusd:50000,paid:true,paid_fallback_allowed:false,
+    provider_charge_hard_capped:false,estimated_billable_seconds:545,manifest:{schema_version:1,task:'train',python_version:'3.12',
       entrypoint:'train.py',dependencies_lock:'requirements.lock',outputs:['metrics.json','checkpoints'],gpu_profiles:['T4']}};
   const json=JSON.stringify(plan),planFingerprint=await sha256Hex(JSON.stringify([owner,json]));
   sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,200,100,NULL,NULL,NULL,NULL,NULL,NULL)').run(runId,owner,planFingerprint,json);
@@ -74,6 +77,49 @@ test('claimed plan reaches the owner endpoint once with its bounded worker paylo
     assert.equal((await submitOwnerRunpodOnce(f.env,{...f.input,send})).state,'accepted');
     assert.equal((await submitOwnerRunpodOnce(f.env,{...f.input,send})).state,'not_sent');
     assert.equal(calls,1);
+  } finally {f.sqlite.close();}
+});
+
+test('verified dispatcher checks the bound endpoint and fresh quote before sending once',async()=>{
+  const f=await fixture();let calls=[];
+  try {
+    const config={...f.env,OWNER_RUNPOD_ENDPOINT_ID:f.input.endpointId,OWNER_RUNPOD_GPU_PROFILE:'T4',
+      OWNER_RUNPOD_GPU_ID:'NVIDIA T4',OWNER_RUNPOD_GPU_POOL_ID:'T4_POOL',
+      OWNER_RUNPOD_WORKER_IMAGE:'ghcr.io/unjuno/owner@sha256:'+'d'.repeat(64),
+      RUNPOD_API_KEY:'test-secret-with-enough-characters'};
+    const endpoint={id:f.input.endpointId,type:'QUEUE',image:config.OWNER_RUNPOD_WORKER_IMAGE,
+      gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},timeout:30000,
+      ports:[],networkVolumes:[],mounts:{network:[],global:[]},args:'',env:{
+        GPU_CONTROL_IMAGE_DIGEST:'sha256:'+'d'.repeat(64),GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}};
+    const fetchImpl=async(url,init)=>{calls.push({url,method:init.method});
+      if (url.endsWith('/v2/catalog/gpus')) return new Response(JSON.stringify({gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.04}}]}));
+      if (url.includes('/v2/serverless/')) return new Response(JSON.stringify(endpoint));
+      return new Response(JSON.stringify({id:'job_1234',status:'IN_QUEUE'}));};
+    const input={...f.input,fetchImpl,clock:()=>110000};delete input.endpointId;
+    const result=await submitVerifiedOwnerRunpod(config,input);
+    assert.equal(result.state,'accepted');assert.equal(result.offer.hourly_microusd,40000);
+    assert.equal(calls.filter(call=>call.method==='POST').length,1);
+    const duplicate=await submitVerifiedOwnerRunpod(config,input);
+    assert.equal(duplicate.state,'not_sent');assert.equal(calls.filter(call=>call.method==='POST').length,1);
+  } finally {f.sqlite.close();}
+});
+
+test('verified dispatcher refuses an excessive live quote before creating a provider job',async()=>{
+  const f=await fixture();let posts=0;
+  try {
+    const config={...f.env,OWNER_RUNPOD_ENDPOINT_ID:f.input.endpointId,OWNER_RUNPOD_GPU_PROFILE:'T4',
+      OWNER_RUNPOD_GPU_ID:'NVIDIA T4',OWNER_RUNPOD_GPU_POOL_ID:'T4_POOL',
+      OWNER_RUNPOD_WORKER_IMAGE:'ghcr.io/unjuno/owner@sha256:'+'d'.repeat(64),RUNPOD_API_KEY:'test-secret-with-enough-characters'};
+    const endpoint={id:f.input.endpointId,type:'QUEUE',image:config.OWNER_RUNPOD_WORKER_IMAGE,
+      gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},timeout:30000,
+      ports:[],networkVolumes:[],mounts:{network:[],global:[]},args:'',env:{
+        GPU_CONTROL_IMAGE_DIGEST:'sha256:'+'d'.repeat(64),GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}};
+    const fetchImpl=async(url,init)=>{if(init.method==='POST') posts++;
+      return new Response(JSON.stringify(url.endsWith('/v2/catalog/gpus')
+        ? {gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.5}}]} : endpoint));};
+    const input={...f.input,fetchImpl,clock:()=>110000};delete input.endpointId;
+    await assert.rejects(submitVerifiedOwnerRunpod(config,input),/OFFER_UNAVAILABLE/);
+    assert.equal(posts,0);assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_submissions').get().n,0);
   } finally {f.sqlite.close();}
 });
 
