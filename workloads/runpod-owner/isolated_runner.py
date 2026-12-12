@@ -172,6 +172,11 @@ def run_isolated(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
         raise RuntimeError("safe_process_observation_unavailable")
     command = build_sandbox_command(source_dir, output_dir, wheelhouse_dir, entrypoint, arguments, lock_path, lock_sha256,
                                     **({'profile':profile} if profile is not None else {}))
+    # A cancellation can arrive while sandbox setup is being constructed.
+    # Avoid starting a process if it is already known locally. This does not
+    # make the external cancellation and process launch atomic.
+    if cancelled():
+        return {"state": "cancelled", "gpu_used": None}
     # No environment variable from the RunPod worker is inherited, even by
     # bubblewrap itself. The sandbox applies its own fixed --clearenv list.
     environment = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}

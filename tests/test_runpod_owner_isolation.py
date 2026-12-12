@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import stat
 import sys
+import threading
 import time
 
 import pytest
@@ -211,6 +212,20 @@ def test_exited_leader_cannot_leave_a_child_running(workload, tmp_path, monkeypa
     assert result["state"] == "succeeded"
     time.sleep(1.1)
     assert not marker.exists()
+
+
+@pytest.mark.skipif(not _WAITID_AVAILABLE, reason="requires safe POSIX waitid(WNOWAIT)")
+def test_cancellation_during_sandbox_setup_never_starts_a_process(workload, monkeypatch):
+    cancelled = threading.Event()
+    def build(*_args):
+        cancelled.set()
+        return [sys.executable, "-c", "raise SystemExit(1)"]
+    monkeypatch.setattr(runner, "build_sandbox_command", build)
+    def unexpected_start(*_args, **_kwargs):
+        pytest.fail("a cancelled workload started a process")
+    monkeypatch.setattr(runner.subprocess, "Popen", unexpected_start)
+    assert runner.run_isolated(*workload, "train.py", [], LOCK, LOCK_SHA, 3,
+                               cancelled=cancelled.is_set) == {"state": "cancelled", "gpu_used": None}
 
 
 @pytest.mark.skipif(not _WAITID_AVAILABLE, reason="requires safe POSIX waitid(WNOWAIT)")
