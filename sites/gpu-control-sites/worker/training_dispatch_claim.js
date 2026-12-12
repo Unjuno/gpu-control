@@ -105,7 +105,7 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
           ${kaggleStage ? "AND r.reserved_microusd=json_extract(training_plans.plan_json, '$.staging_max_cost_microusd')" : ""})` : "";
   const claimStatement = db.prepare(`UPDATE training_plans SET dispatch_claimed_at=?
     WHERE owner_id=? AND id=? AND fingerprint=?
-      AND cancelled_at IS NULL AND dispatch_claimed_at IS NULL AND expires_at>?
+      AND cancelled_at IS NULL AND cancel_requested_at IS NULL AND dispatch_claimed_at IS NULL AND expires_at>?
       AND NOT EXISTS (SELECT 1 FROM training_plans p WHERE p.owner_id=training_plans.owner_id
         AND p.id<>training_plans.id AND p.dispatch_claimed_at IS NOT NULL
         AND p.dispatch_rejection IS NULL AND p.cleanup_confirmed_at IS NULL ${cancelledStageGate} ${stoppedKaggleGate})

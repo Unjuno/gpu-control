@@ -743,6 +743,11 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     const freshAuthorization = db.prepare(`SELECT * FROM training_authorizations WHERE plan_id=?`).get(fresh.run_id);
     const claim = () => claimTrainingDispatch(env.DB, "test-owner", fresh.run_id,
       fresh.plan_fingerprint, now, 100000, freshAuthorization);
+    db.prepare("UPDATE training_plans SET cancel_requested_at=? WHERE id=?").run(now, fresh.run_id);
+    assert.equal(await claim(), null);
+    assert.equal(db.prepare("SELECT consumed_at FROM training_authorizations WHERE plan_id=?")
+      .get(fresh.run_id).consumed_at, null);
+    db.prepare("UPDATE training_plans SET cancel_requested_at=NULL WHERE id=?").run(fresh.run_id);
     const concurrentClaims = await Promise.all([claim(), claim()]);
     assert.equal(concurrentClaims.filter(Boolean).length, 1);
     assert.equal(await claim(), null);
