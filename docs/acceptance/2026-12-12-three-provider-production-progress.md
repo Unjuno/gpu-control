@@ -1,0 +1,14 @@
+# Three-provider production progress — 2026-12-12
+
+This record describes readiness work, not a successful owner-repository GPU run.
+No Kaggle, Hugging Face, RunPod, or Modal GPU job was started during these checks.
+
+- Sites version 120, sourced from its mirror commit `41baa9d4335860cf58ba1da524ddebb6e2cf9282`, was published. Existing migrations through 0052 matched the candidate, and an offline forward migration passed. The authenticated training list and health endpoint responded successfully.
+- The provider adapter was deployed from GitHub commit `d89d39546564248ea7bcf3bd4fb00bf3bf426408`, preserving the existing owner-training profile. The configured Modal profile continued to match the Site after deployment. This is not a Modal GPU retest.
+- Sites environment revision 77 pins the current Kaggle staging image and enables Hugging Face quota observation. Kaggle Sites submission flags and the owner RunPod release flag remain unset. No provider budget was changed.
+- Kaggle accepted a non-executable plan for `Unjuno/model-as-a-paper` at `201099cb37708949cc0531872ede272ab519e70d`; no staging or job was submitted. The diagnostic plan was later cancelled with cleanup `not_required` because its pinned adapter image changed. A fixed CPU-only quota diagnostic returned HTTP 429 during temporary control-token generation. The suggested cooldown does not prove when the provider limit clears. Do not repeat an uncertain previous kernel submission.
+- The existing RunPod key received HTTP 403 on read-only endpoint listing, the configured endpoint's management read, and the GPU catalog. This does not establish the full scope or validity of every other key. The existing browser session remained at two-step verification. No endpoint or GPU job was created.
+- The existing dedicated Hugging Face credential matched the `Unjuno` user, read the private owner-evaluation Space, and returned approximately 296 seconds of ZeroGPU quota with zero reported overquota usage at observation time. A fixed CPU diagnostic of the newly built adapter image returned `quota_state=sufficient` and `configured_account_match=true`; it explicitly reported `isolation_verified=false` and `execution_available=false`. This does not prove the deployed MCP-to-Space execution path or a provider-enforced spending cap.
+- These diagnostics used short-lived CPU Functions; their Modal apps reported stopped. Exact per-call costs and individual provider-side resource cleanup were not independently established.
+
+Remaining: an independent security review, Kaggle credential issuance recovery and duplicate-safe real GPU acceptance, a verified Hugging Face owner-code isolation boundary, and a RunPod management credential/endpoint plus real GPU acceptance. The large RunPod multipart path and actual R2 behavior also require live verification. Keep all unknown cleanup and GPU evidence explicitly unconfirmed.
