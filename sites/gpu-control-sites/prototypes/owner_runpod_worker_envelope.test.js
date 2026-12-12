@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { sha256Hex } from './sha256.js';
+import { sha256Hex } from '../worker/sha256.js';
 import { prepareOwnerRunpodWorkerEnvelope } from './owner_runpod_worker_envelope.js';
 
 async function fixture() {

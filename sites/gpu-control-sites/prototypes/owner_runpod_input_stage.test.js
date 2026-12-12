@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { canonicalJson } from './canonical_json.js';
-import { sha256Hex } from './sha256.js';
+import { canonicalJson } from '../worker/canonical_json.js';
+import { sha256Hex } from '../worker/sha256.js';
 import { stageOwnerRunpodInput } from './owner_runpod_input_stage.js';
 
 async function fixture() {
