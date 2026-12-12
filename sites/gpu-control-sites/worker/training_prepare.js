@@ -8,12 +8,20 @@ import { sha256Hex } from "./sha256.js";
 import { buildOwnerKagglePlan } from "./owner_kaggle_plan.js";
 import { getOwnedTrainingSource } from "./training_source.js";
 import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from "./owner_kaggle_admission.js";
+import { buildOwnerRunpodDraft } from "./owner_runpod_plan.js";
 
 /** Persist the exact preview plan under the owner's idempotency key. */
 export async function prepareTrainingPlan(env, owner, args, getSourceToken = async () => null, isConfigured = () => true) {
   const mapConfig = mapTrainingConfiguration(env);
   const { idempotency_key: key, ...inputs } = args;
   let preview = await previewTrainingPlan(env, owner, inputs, getSourceToken);
+  if (inputs.provider==='runpod_gpu' && preview.blocking_reason==='OWNER_RUNPOD_ADAPTER_NOT_READY' &&
+      preview.machine_state?.registration_id) {
+    const source=await getOwnedTrainingSource(env.DB,owner,preview.machine_state.registration_id);
+    const matches=source.repository===preview.machine_state.repository && source.commit===preview.machine_state.commit;
+    const draft=matches ? buildOwnerRunpodDraft(env,preview) : null;
+    if (draft) preview={...preview,status:'ok',blocking_reason:null,machine_state:draft};
+  }
   if (inputs.provider === 'kaggle' && preview.blocking_reason === 'OWNER_SELECTED_PROVIDER_NOT_READY' &&
       preview.machine_state?.registration_id) {
     const source = await getOwnedTrainingSource(env.DB, owner, preview.machine_state.registration_id);
@@ -81,9 +89,10 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const ownerSelected = plan.execution_kind === "owner_selected_python";
   const kaggleDraft = ownerSelected && plan.provider === 'kaggle';
   const hfDraft = ownerSelected && plan.provider === 'huggingface_space';
+  const runpodDraft = ownerSelected && plan.provider === 'runpod_gpu';
   const largeKaggleDraft = kaggleDraft && Object.hasOwn(plan, 'dataset_verification_runtime_seconds');
   const ownerConfig = ownerTrainingExecutionConfig(env);
-  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? false : ownerSelected
+  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft || runpodDraft ? false : ownerSelected
     ? ownerTrainingAdmissionEnabled(env) &&
       ownerConfig.max_runtime_seconds >= plan.runtime_seconds
     : mapConfig.admission_enabled &&
@@ -94,13 +103,15 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const providerConfigured = isConfigured(env);
   const currentBudgetPolicy = await readProviderBudgetPolicy(env.DB);
   const planMonthlyBudget = plan.monthly_budget_microusd ?? mapConfig.monthly_microusd;
-  const gpuBudgetReady = assessModalTrainingBudget(currentBudgetPolicy, { maxCostMicrousd: plan.max_cost_microusd,
+  const gpuBudgetReady = !runpodDraft && assessModalTrainingBudget(currentBudgetPolicy, { maxCostMicrousd: plan.max_cost_microusd,
     monthlyLimitMicrousd: planMonthlyBudget, requireRemaining:true, requireGpuAdmission: !kaggleDraft }).ready;
   const executableNow = state === "prepared" && (!largeKaggleDraft || ownerKaggleLargeInputConfigured(env)) && admission && gpuBudgetReady && providerConfigured &&
     (authorized || mcpSubmitAuthorization);
   if (executableNow) actions.unshift("training_submit");
   return { ...preview, approved_plan: plan, next_allowed_actions: actions,
-    human_summary: hfDraft
+    human_summary: runpodDraft
+      ? 'RunPodの固定commit・GPU・費用条件を計画として保存しました。表示額は設定上の見積もりで請求の上限保証ではありません。実行経路・料金・資源解放が未確認のため、まだ送信できません。'
+      : hfDraft
       ? "ZeroGPU評価計画を保存しました。無料quota、秘密情報の隔離、成果物とcleanupの経路は未確認のため送信できません。一部の契約では無料quota超過後にプリペイド残高を消費し得ます。$0の計画値はプロバイダー側の課金停止を証明しません。準備・制御処理の費用も未確認です。"
       : kaggleDraft
       ? `Kaggle計画を保存しました。sourceと依存wheelは合計${largeKaggleDraft ? `${plan.dataset_source_wheel_bytes_limit / (1024 ** 3)} GiB` : '64 MiB'}までです。GPUセッションの時間上限には、結果の保存に最大60秒を確保します。準備と実験に使える時間はそれより短くなります。CPU準備は最大600秒、Dataset送信は最大${plan.dataset_upload_runtime_seconds}秒、kernel投入は最大60秒${largeKaggleDraft ? '、Dataset照合は最大300秒' : ''}として同じ予算枠で見積もります。通常の結果取得は合計64 MiB・12秒以内で、大きなcheckpointは回収できない場合があります。制御関数・通信・保存等の料金は別です。` +
@@ -126,6 +137,8 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       ...(hfDraft ? { provider_cost_cap_verified: false, prepaid_credit_spend_possible: true,
         execution_blockers: ['source_transport_unverified', 'isolation_unverified',
         'quota_unverified', 'result_recovery_unverified'] } : {}),
+      ...(runpodDraft ? { provider_cost_cap_verified:false,execution_blockers:['owner_adapter_unverified',
+        'provider_price_unverified','source_transport_unverified','isolation_unverified','cleanup_unverified'] } : {}),
       ...(kaggleDraft ? { submission_preflight_available:executableNow, provider_readiness:'unverified' } : {}),
       executable: kaggleDraft ? false : executableNow, run_id: existing.id,
       plan_fingerprint: fingerprint, idempotency_key: key, expires_at: existing.expires_at, state,

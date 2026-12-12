@@ -186,6 +186,37 @@ test('owner ZeroGPU evaluation plan is saved and cannot trigger another provider
   } finally {f.close();}
 });
 
+test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while unverified',async()=>{
+  const f=await fixture(),calls=[];
+  try {
+    Object.assign(f.env,{OWNER_RUNPOD_WORKER_IMAGE:'example/owner@sha256:'+'a'.repeat(64),
+      OWNER_RUNPOD_ENDPOINT_ID:'endpoint-1234',OWNER_RUNPOD_GPU_PROFILE:'T4',
+      OWNER_RUNPOD_MAX_HOURLY_MICROUSD:'500000',
+      OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:String(Math.floor(Date.now()/1000)+500)});
+    const input={provider:'runpod_gpu',registration_id:f.plan.registration_id,idempotency_key:'runpod-owner-draft'};
+    const preview=await previewTrainingPlan(f.env,f.owner,input,async()=>null);
+    assert.equal(preview.machine_state.plan_prepare_available,true);
+    assert.deepEqual(preview.next_allowed_actions,['training_prepare']);
+    const result=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(result.machine_state.state,'prepared');assert.equal(result.machine_state.executable,false);
+    assert.equal(result.approved_plan.provider,'runpod_gpu');assert.equal(result.approved_plan.commit,f.plan.commit);
+    assert.equal(result.approved_plan.provider_charge_hard_capped,false);
+    assert.ok(!result.next_allowed_actions.includes('training_submit'));
+    const state=await trainingPlanState(f.env,f.owner,result.machine_state.run_id,false,()=>true);
+    assert.equal(state.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+    assert.ok(!state.next_allowed_actions.includes('training_submit'));
+    const submit=await submitTrainingPlan(f.env,f.owner,{run_id:result.machine_state.run_id,
+      plan_fingerprint:result.machine_state.plan_fingerprint,approved_plan:result.approved_plan},
+      async(...x)=>calls.push(x),()=>true,async()=>{throw Error('no token call');});
+    assert.equal(submit.blocking_reason,'TRAINING_PROVIDER_NOT_READY');assert.equal(calls.length,0);
+    assert.equal((await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true)).machine_state.run_id,result.machine_state.run_id);
+    await assert.rejects(prepareTrainingPlan(f.env,'other',input,async()=>null,()=>true),/TRAINING_REGISTRATION_NOT_FOUND/);
+    const cancel=await handleTrainingTool('training_cancel',{run_id:result.machine_state.run_id},
+      {env:f.env,owner:f.owner,delegate:async()=>assert.fail('no provider cancel for draft'),isConfigured:()=>true});
+    assert.equal(cancel.machine_state.state,'cancelled');assert.equal(cancel.machine_state.cleanup_state,'not_required');
+  } finally {f.close();}
+});
+
 test('optional ZeroGPU quota preflight is bounded and never enables dispatch', async()=>{
   const f=await fixture({task:'evaluate'}), calls=[];
   try {

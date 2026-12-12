@@ -1,4 +1,5 @@
 import { providerAdapterConfigured } from "./provider_adapter_client.js";
+import { trainingControlPlaneSha } from "./training_security_configuration.js";
 
 const ENDPOINT_ID_RE = /^[A-Za-z0-9_-]{4,128}$/;
 const IMAGE_DIGEST_RE = /^[a-z0-9][a-z0-9._/-]{0,199}@sha256:[0-9a-f]{64}$/;
@@ -38,4 +39,20 @@ export function readRunpodConfiguration(env) {
 /** Return the direct credential only to the provider transport owner. */
 export function readRunpodApiKey(env) {
   return validApiKey(env?.RUNPOD_API_KEY) ? env.RUNPOD_API_KEY : "";
+}
+
+/** Separate owner-selected image/endpoint; never reuse the fixed canary. */
+export function readOwnerRunpodDraftConfiguration(env,now=Math.floor(Date.now()/1000)) {
+  const image=env?.OWNER_RUNPOD_WORKER_IMAGE;
+  const endpointId=env?.OWNER_RUNPOD_ENDPOINT_ID;
+  const gpuProfile=env?.OWNER_RUNPOD_GPU_PROFILE;
+  const hourly=Number(env?.OWNER_RUNPOD_MAX_HOURLY_MICROUSD);
+  const expiresAt=Number(env?.OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT);
+  const controlSha=env ? trainingControlPlaneSha(env) : null;
+  if (typeof image!=='string' || !IMAGE_DIGEST_RE.test(image) || typeof endpointId!=='string' ||
+      !ENDPOINT_ID_RE.test(endpointId) || !['T4','L4'].includes(gpuProfile) ||
+      !Number.isSafeInteger(hourly) || hourly<1 || hourly>1_000_000_000 ||
+      !Number.isSafeInteger(now) || now<0 || !Number.isSafeInteger(expiresAt) || expiresAt<=now || expiresAt>now+86400 ||
+      !SOURCE_SHA_RE.test(controlSha||'')) return null;
+  return {image,endpointId,gpuProfile,hourlyMicrousd:hourly,quoteExpiresAt:expiresAt,controlPlaneSha:controlSha};
 }
