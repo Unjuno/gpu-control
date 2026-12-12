@@ -319,3 +319,17 @@ def test_two_worker_attempts_share_one_claim(job_request, monkeypatch):
     results = asyncio.run(both())
     assert len(starts) == 1
     assert {result["state"] for result in results} == {"completed_gpu_unverified", "blocked"}
+
+
+def test_declared_checkpoint_directory_expands_only_regular_files(tmp_path):
+    (tmp_path/'metrics.json').write_text('{"loss":1}')
+    (tmp_path/'checkpoints').mkdir()
+    (tmp_path/'checkpoints'/'epoch.pt').write_bytes(b'checkpoint')
+    artifacts, metrics=asyncio.run(handler._store_outputs(tmp_path,['metrics.json','checkpoints'],
+        {'run_id':'a'*32,'owner_binding_sha256':'b'*64},store_output))
+    assert [item['path'] for item in artifacts]==['metrics.json','checkpoints/epoch.pt']
+    assert metrics=={'loss':1}
+    (tmp_path/'checkpoints'/'link').symlink_to(tmp_path/'metrics.json')
+    with pytest.raises(ValueError,match='invalid_output'):
+        asyncio.run(handler._store_outputs(tmp_path,['metrics.json','checkpoints'],
+            {'run_id':'a'*32,'owner_binding_sha256':'b'*64},store_output))

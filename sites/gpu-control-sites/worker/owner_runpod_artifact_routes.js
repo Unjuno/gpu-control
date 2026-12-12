@@ -50,12 +50,13 @@ export async function handleOwnerRunpodArtifact(request,env,now=Math.floor(Date.
       WHERE c.plan_id=? AND c.owner_id=? AND c.plan_fingerprint=? AND c.worker_fingerprint=?
         AND c.owner_binding_sha256=? AND c.claimed_at IS NOT NULL AND p.dispatch_rejection IS NULL
         AND p.provider_result_json IS NULL AND p.cleanup_confirmed_at IS NULL AND json_valid(p.plan_json)
-        AND EXISTS (SELECT 1 FROM json_each(p.plan_json,'$.manifest.outputs') WHERE value=?)
+        AND EXISTS (SELECT 1 FROM json_each(p.plan_json,'$.manifest.outputs')
+          WHERE type='text' AND (value=? OR substr(?,1,length(value)+1)=value || '/'))
         AND (SELECT COUNT(*) FROM owner_runpod_artifacts a WHERE a.plan_id=c.plan_id)<16
         AND (SELECT COALESCE(SUM(a.size_bytes),0) FROM owner_runpod_artifacts a WHERE a.plan_id=c.plan_id)+?<=2147483648
       ON CONFLICT(plan_id,artifact_id) DO NOTHING RETURNING artifact_id`).bind(artifactId,body.path,body.sha256,
         body.size_bytes,now,body.run_id,binding.owner,binding.planFingerprint,body.worker_fingerprint,
-        body.owner_binding_sha256,body.path,body.size_bytes).first();
+        body.owner_binding_sha256,body.path,body.path,body.size_bytes).first();
     if (!reserved) return response({accepted:false},403);
     const keyPath=`runpod/runs/${body.run_id}/${body.owner_binding_sha256}/${artifactId}/${body.sha256}`;
     const object=await putOwnerRunpodArtifactStream(env,{key:keyPath,body:request.body,sha256:body.sha256,metadata:{

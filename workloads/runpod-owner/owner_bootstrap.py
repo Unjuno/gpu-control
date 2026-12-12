@@ -42,6 +42,14 @@ def _relative(value, suffix):
                                                 for part in value.split("/")))
 
 
+def resolve_arguments(values):
+    # Match the shared training contract. The worker currently has no bound
+    # input-checkpoint transport, so do not silently pass its placeholder.
+    if '{input_checkpoint}' in values:
+        raise ValueError('input_checkpoint_unavailable')
+    return ['/output' if value == '{output_dir}' else value for value in values]
+
+
 def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
     if (sys.version_info[:2] != (3, 12) or not isinstance(args, list) or len(args) < 3 or args[2] != "--" or
@@ -49,6 +57,7 @@ def main(argv=None):
             len(args) > 19 or any(not isinstance(v, str) or not v or len(v.encode("utf-8")) > 256 or
                                   any(ord(c) < 32 or ord(c) == 127 for c in v) for v in args[3:])):
         raise ValueError("invalid_bootstrap_arguments")
+    resolved_args = resolve_arguments(args[3:])
     lock = Path("/workspace").joinpath(*args[0].split("/"))
     entrypoint = Path("/workspace").joinpath(*args[1].split("/"))
     if (lock.is_symlink() or entrypoint.is_symlink() or not lock.is_file() or not entrypoint.is_file() or
@@ -68,7 +77,7 @@ def main(argv=None):
     # Support ordinary imports from the repository root as well as from the
     # script's own directory; both remain inside the isolated namespace.
     env["PYTHONPATH"] = "/tmp/dependencies:/workspace"
-    os.execve(sys.executable, [sys.executable, "-s", str(entrypoint), *args[3:]], env)
+    os.execve(sys.executable, [sys.executable, "-s", str(entrypoint), *resolved_args], env)
 
 
 if __name__ == "__main__":

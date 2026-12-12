@@ -21,7 +21,7 @@ async function fixture() {
     workerFingerprint:'c'.repeat(64),ownerBindingSha256:'d'.repeat(64),now:100};
   sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,10,NULL,NULL,NULL,NULL,NULL)').run(identity.runId,identity.owner,
     identity.planFingerprint,JSON.stringify({provider:'runpod_gpu',execution_kind:'owner_selected_python',
-      manifest:{outputs:['metrics.json','checkpoint/model.pt']}}));
+      manifest:{outputs:['metrics.json','checkpoint/model.pt','checkpoints']}}));
   sqlite.prepare('INSERT INTO training_authorizations VALUES(?,?,?,?,10,9,20)').run(identity.runId,identity.owner,
     identity.planFingerprint,identity.owner);
   const db={prepare(sql){return {bind(...args){return {async first(){return sqlite.prepare(sql).get(...args)||null;},
@@ -90,6 +90,16 @@ test('undeclared or mismatched owner output never reaches storage',async()=>{
     assert.equal((await handleOwnerRunpodArtifact(await request(f,bytes,'metrics.json',
       {owner_binding_sha256:'f'.repeat(64)}),f.env,100)).status,403);
     assert.equal(f.objects.size,0);
+  } finally {f.sqlite.close();}
+});
+
+test('a file under a declared checkpoint directory is accepted',async()=>{
+  const f=await fixture();
+  try {
+    const bytes=new TextEncoder().encode('checkpoint');
+    const response=await handleOwnerRunpodArtifact(await request(f,bytes,'checkpoints/epoch.pt'),f.env,100);
+    assert.equal(response.status,200);
+    assert.equal(f.sqlite.prepare('SELECT path FROM owner_runpod_artifacts').get().path,'checkpoints/epoch.pt');
   } finally {f.sqlite.close();}
 });
 

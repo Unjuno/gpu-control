@@ -109,6 +109,12 @@ def test_bootstrap_rejects_unlocked_or_external_dependency_instructions():
     assert bootstrap.valid_lock("# no wheels\n") is False
 
 
+def test_bootstrap_resolves_output_directory_and_rejects_unbound_checkpoint():
+    assert bootstrap.resolve_arguments(['--output','{output_dir}','--steps','3']) == ['--output','/output','--steps','3']
+    with pytest.raises(ValueError,match='input_checkpoint_unavailable'):
+        bootstrap.resolve_arguments(['--input','{input_checkpoint}'])
+
+
 def test_missing_gpu_is_not_reported_as_gpu_execution(tmp_path, monkeypatch):
     source, output, wheels = ((tmp_path / item).resolve() for item in ("source", "output", "wheelhouse"))
     source.mkdir()

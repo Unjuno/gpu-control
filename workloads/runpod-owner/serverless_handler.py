@@ -155,6 +155,54 @@ def _verify_manifest(source, plan):
         raise ValueError("invalid_manifest") from exc
 
 
+def _expand_outputs(root, paths):
+    """Expand declared directories only after the workload process stops.
+
+    Reject symlinks, unexpected names, overlapping declarations and excessive
+    file counts rather than following a path outside the run's output tree.
+    """
+    names, visited_dirs = [], 0
+    for declared in paths:
+        path = root.joinpath(*declared.split('/'))
+        try:
+            info = path.lstat()
+            if path.resolve(strict=True) != path:
+                raise ValueError('invalid_output')
+            if stat.S_ISREG(info.st_mode):
+                expanded = [declared]
+            elif stat.S_ISDIR(info.st_mode):
+                expanded = []
+                for directory, dirs, files in os.walk(path, topdown=True, followlinks=False):
+                    visited_dirs += 1
+                    if visited_dirs > 128:
+                        raise ValueError('output_too_large')
+                    dirs.sort(); files.sort()
+                    for child in dirs:
+                        full = Path(directory) / child
+                        if not stat.S_ISDIR(full.lstat().st_mode) or not _relative(full.relative_to(root).as_posix()):
+                            raise ValueError('invalid_output')
+                    for child in files:
+                        full = Path(directory) / child
+                        relative = full.relative_to(root).as_posix()
+                        if not stat.S_ISREG(full.lstat().st_mode) or not _output_path(relative):
+                            raise ValueError('invalid_output')
+                        expanded.append(relative)
+                        if len(expanded) + len(names) > 16:
+                            raise ValueError('output_too_large')
+                if not expanded:
+                    raise ValueError('invalid_output')
+            else:
+                raise ValueError('invalid_output')
+            if any(name in names for name in expanded):
+                raise ValueError('invalid_output')
+            names.extend(expanded)
+            if len(names) > 16:
+                raise ValueError('output_too_large')
+        except OSError as exc:
+            raise ValueError('invalid_output') from exc
+    return names
+
+
 async def _store_outputs(root, paths, plan, store):
     """Stream checked regular files to the trusted owner-bound result store.
 
@@ -163,7 +211,7 @@ async def _store_outputs(root, paths, plan, store):
     never selected by a job payload. A partial upload is not success.
     """
     artifacts, total, metrics = [], 0, None
-    for name in paths:
+    for name in _expand_outputs(root, paths):
         path = root.joinpath(*name.split("/"))
         try:
             info = path.lstat()
