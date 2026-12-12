@@ -29,6 +29,7 @@ import { persistOwnerRunpodResult } from './owner_runpod_result.js';
 import { observeOwnerRunpodSource } from './owner_runpod_source_status.js';
 import { progressOwnerRunpodDescription } from './owner_runpod_describe.js';
 import { progressOwnerRunpodUpload } from './owner_runpod_upload.js';
+import { submitUploadedOwnerRunpod } from './owner_runpod_submit_uploaded.js';
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -200,12 +201,21 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             if (!sent) {
               const upload=await progressOwnerRunpodUpload(env,{owner,runId:args.run_id,
                 planFingerprint:local.machine_state.plan_fingerprint,delegate,now:Math.floor(Date.now()/1000)});
+              let submission=null;
+              if (upload.state==='uploaded' && env.OWNER_RUNPOD_GPU_SUBMIT_ENABLED==='true')
+                submission=await submitUploadedOwnerRunpod(env,{owner,runId:args.run_id,
+                  planFingerprint:local.machine_state.plan_fingerprint,now:Math.floor(Date.now()/1000)});
               return {...local,status:upload.state==='uncertain'?'blocked':'pending',
-                human_summary:upload.state==='uploaded' ? '実行入力を保存しました。GPUジョブはまだ開始していません。'
+                human_summary:submission?.state==='accepted' ? 'RunPodにGPUジョブを提出しました。実行結果と資源解放を確認します。'
+                  : submission?.state==='uncertain' ? 'GPUジョブの提出結果は未確認です。同じ実験を照合します。'
+                  : submission ? 'GPUジョブの提出条件を確認できません。新しいジョブは作成していません。'
+                  : upload.state==='uploaded' ? '実行入力を保存しました。GPUジョブはまだ開始していません。'
                   : upload.state==='uploading' ? '実行入力を安全な保存先へ転送しています。GPUジョブはまだ開始していません。'
                   : '入力転送の状態は未確認です。同じ実験を照合してください。',
-                machine_state:{...local.machine_state,input_upload:upload.state,cleanup_state:'unknown'},
-                next_allowed_actions:['training_status'],blocking_reason:upload.state==='uncertain'?'INPUT_UPLOAD_UNCONFIRMED':null};
+                machine_state:{...local.machine_state,input_upload:upload.state,...(submission?{submission_state:submission.state}:{}),cleanup_state:'unknown'},
+                next_allowed_actions:['training_status'],blocking_reason:upload.state==='uncertain'?'INPUT_UPLOAD_UNCONFIRMED'
+                  : submission?.state==='uncertain'?'SUBMISSION_OUTCOME_UNCONFIRMED'
+                  : submission && submission.state!=='accepted'?'RUNPOD_SUBMIT_UNAVAILABLE':null};
             }
           }
           if (!claim) {
@@ -224,8 +234,17 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
                 planFingerprint:local.machine_state.plan_fingerprint,delegate,now:Math.floor(Date.now()/1000)})).state;}
               catch {uploadState='uncertain';}
             }
+            let submission=null;
+            if (uploadState==='uploaded' && env.OWNER_RUNPOD_GPU_SUBMIT_ENABLED==='true') {
+              try {submission=await submitUploadedOwnerRunpod(env,{owner,runId:args.run_id,
+                planFingerprint:local.machine_state.plan_fingerprint,now:Math.floor(Date.now()/1000)});}
+              catch {submission={state:'unavailable'};}
+            }
             return {...local,status:source.state==='uncertain'?'blocked':'pending',
-              human_summary:uploadState==='uploading' ? '実行入力を安全な保存先へ転送しています。GPUジョブはまだ開始していません。'
+              human_summary:submission?.state==='accepted' ? 'RunPodにGPUジョブを提出しました。実行結果と資源解放を確認します。'
+                : submission?.state==='uncertain' ? 'GPUジョブの提出結果は未確認です。同じ実験を照合します。'
+                : submission ? 'GPUジョブの提出条件を確認できません。新しいジョブは作成していません。'
+                : uploadState==='uploading' ? '実行入力を安全な保存先へ転送しています。GPUジョブはまだ開始していません。'
                 : uploadState==='uploaded' ? '実行入力を保存しました。GPUジョブはまだ開始していません。'
                 : uploadState==='uncertain' ? '入力転送の状態は未確認です。同じ実験を照合してください。'
                 : inputState==='describing' ? 'RunPod向けの実行入力を確認しています。GPU実行はまだ開始していません。'
@@ -235,9 +254,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
                 : source.state==='staging' ? 'RunPod向けのソースを準備しています。GPU実行はまだ開始していません。'
                 : 'ソース準備の状態は未確認です。同じ実験を照合してください。',
               machine_state:{...local.machine_state,source_stage:source.state,...(inputState?{input_stage:inputState}:{}),
-                ...(uploadState?{input_upload:uploadState}:{}),cleanup_state:'unknown'},
+                ...(uploadState?{input_upload:uploadState}:{}),...(submission?{submission_state:submission.state}:{}),cleanup_state:'unknown'},
               next_allowed_actions:['training_status'],blocking_reason:source.state==='uncertain'?'SOURCE_STAGE_UNCONFIRMED'
-                : inputState==='uncertain'?'INPUT_STAGE_UNCONFIRMED':uploadState==='uncertain'?'INPUT_UPLOAD_UNCONFIRMED':null};
+                : inputState==='uncertain'?'INPUT_STAGE_UNCONFIRMED':uploadState==='uncertain'?'INPUT_UPLOAD_UNCONFIRMED'
+                : submission?.state==='uncertain'?'SUBMISSION_OUTCOME_UNCONFIRMED'
+                : submission && submission.state!=='accepted'?'RUNPOD_SUBMIT_UNAVAILABLE':null};
           }
         } catch { /* Preserve the durable state if source readback cannot be trusted. */ }
       }

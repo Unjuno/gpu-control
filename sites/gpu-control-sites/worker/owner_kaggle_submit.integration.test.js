@@ -221,12 +221,21 @@ test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while
 test('explicitly enabled RunPod source stage reserves both provider policy and CPU before one signed delegation',async()=>{
   const f=await fixture(),calls=[];
   try {
+    f.sql.exec(`CREATE TABLE owner_runpod_source_stages(plan_id TEXT);
+      CREATE TABLE owner_runpod_input_descriptions(plan_id TEXT); CREATE TABLE owner_runpod_upload_stages(plan_id TEXT);
+      CREATE TABLE owner_runpod_execution_claims(plan_id TEXT); CREATE TABLE owner_runpod_claim_credentials(plan_id TEXT);
+      CREATE TABLE owner_runpod_inputs(plan_id TEXT);
+      CREATE TABLE owner_runpod_submissions(plan_id TEXT,owner_id TEXT,plan_fingerprint TEXT,state TEXT);`);
     const image='example/owner@sha256:'+'a'.repeat(64), endpoint='endpoint-1234';
     Object.assign(f.env,{OWNER_RUNPOD_WORKER_IMAGE:image,OWNER_RUNPOD_ENDPOINT_ID:endpoint,
       OWNER_RUNPOD_GPU_PROFILE:'T4',OWNER_RUNPOD_GPU_ID:'NVIDIA T4',OWNER_RUNPOD_GPU_POOL_ID:'T4_POOL',
       OWNER_RUNPOD_MAX_HOURLY_MICROUSD:'500000',OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:f.env.OWNER_TRAINING_QUOTE_EXPIRES_AT,
       OWNER_RUNPOD_STAGE_IMAGE_ID:f.env.OWNER_KAGGLE_STAGE_IMAGE_ID,OWNER_RUNPOD_RELEASE_ENABLED:'true',
-      OWNER_RUNPOD_STAGE_ENABLED:'true',OWNER_RUNPOD_CLAIM_ENDPOINT_ENABLED:'true',RUNPOD_API_KEY:'test-key-with-enough-characters',BUCKET:{}});
+      OWNER_RUNPOD_STAGE_ENABLED:'true',OWNER_RUNPOD_CLAIM_ENDPOINT_ENABLED:'true',OWNER_RUNPOD_SOURCE_STATUS_ENABLED:'true',
+      OWNER_RUNPOD_DESCRIBE_ENABLED:'true',OWNER_RUNPOD_UPLOAD_ENABLED:'true',OWNER_RUNPOD_GPU_SUBMIT_ENABLED:'true',
+      OWNER_RUNPOD_STATUS_ENABLED:'true',OWNER_RUNPOD_CANCEL_ENABLED:'true',OWNER_RUNPOD_RESULT_READ_ENABLED:'true',
+      RUNPOD_STATE_KEY_B64:Buffer.alloc(32,8).toString('base64'),RUNPOD_API_KEY:'test-key-with-enough-characters',
+      BUCKET:{async get(){},async put(){}}});
     const githubFetch=globalThis.fetch;
     globalThis.fetch=async(url,options)=>{
       if (!String(url).startsWith('https://api.runpod.io/')) return githubFetch(url,options);
@@ -238,7 +247,9 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
     };
     const input={provider:'runpod_gpu',registration_id:f.plan.registration_id,idempotency_key:'runpod-source-test'};
     const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.ok(prepared.next_allowed_actions.includes('training_submit'));
     const {run_id:runId,plan_fingerprint:fingerprint}=prepared.machine_state;
+    assert.ok((await trainingPlanState(f.env,f.owner,runId,false,()=>true)).next_allowed_actions.includes('training_submit'));
     const submit={run_id:runId,plan_fingerprint:fingerprint,approved_plan:prepared.approved_plan};
     const delegate=async(...args)=>{calls.push(args);return {state:'preparing'};};
     const result=await submitTrainingPlan(f.env,f.owner,submit,delegate,()=>true,async()=>null);

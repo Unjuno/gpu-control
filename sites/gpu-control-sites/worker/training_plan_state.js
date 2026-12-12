@@ -1,11 +1,12 @@
 import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizationUrl } from "./training_authorization.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
-import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
+import { ownerTrainingAdmissionEnabled, ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from "./owner_kaggle_admission.js";
 import { sha256Hex } from "./sha256.js";
 import { validateOwnerHfResult } from "./owner_hf_result.js";
 import { readOwnerRunpodSubmissionState } from "./owner_runpod_submission_state.js";
+import { ownerRunpodPipelineConfigured } from "./owner_runpod_admission.js";
 
 export const RECOVERABLE_CHECKPOINT_FAILURES = new Set([
   "TRAINING_RUNTIME_LIMIT", "TRAINING_OUTPUT_INVALID", "TRAINING_METRICS_MISSING", "TRAINING_PROCESS_SIGNALED",
@@ -49,22 +50,24 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const largeKaggleDraft = kaggleDraft && Object.hasOwn(plan, 'dataset_verification_runtime_seconds');
   const hfDraft = ownerSelected && plan.provider === "huggingface_space";
   const runpodDraft = ownerSelected && plan.provider === "runpod_gpu";
-  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft || runpodDraft ? false : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
+  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? false : runpodDraft ? ownerRunpodPipelineConfigured(env) : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
   const providerConfigured = isConfigured(env);
   const budgetPolicy = state === "prepared" ? await readProviderBudgetPolicy(db) : null;
-  const monthlyLimit = ownerSelected ? plan.monthly_budget_microusd : mapConfig.monthly_microusd;
+  const monthlyLimit = runpodDraft ? ownerTrainingExecutionConfig(env).monthly_microusd : ownerSelected ? plan.monthly_budget_microusd : mapConfig.monthly_microusd;
   const budgetAssessment = budgetPolicy ? assessModalTrainingBudget(budgetPolicy, {
-    maxCostMicrousd: plan.max_cost_microusd, monthlyLimitMicrousd: monthlyLimit,
-    requireRemaining: true, requireGpuAdmission: !kaggleDraft,
+    maxCostMicrousd: runpodDraft ? plan.estimated_staging_cost_microusd : plan.max_cost_microusd, monthlyLimitMicrousd: monthlyLimit,
+    requireRemaining: true, requireGpuAdmission: !kaggleDraft && !runpodDraft,
   }) : null;
   const modalPolicyReady = budgetAssessment?.policyAvailable === true;
-  const gpuAdmissionReady = kaggleDraft || budgetAssessment?.gpuAdmissionEnabled === true;
-  const budgetWithinPolicy = budgetAssessment?.limitsSatisfied === true;
+  const gpuAdmissionReady = kaggleDraft || runpodDraft || budgetAssessment?.gpuAdmissionEnabled === true;
+  const runpodPolicy=budgetPolicy?.provider_budgets?.find(item=>item.provider==='runpod_gpu');
+  const budgetWithinPolicy = budgetAssessment?.limitsSatisfied === true && (!runpodDraft ||
+    runpodPolicy?.policy_available===true && Number.isSafeInteger(plan.max_cost_microusd) && plan.max_cost_microusd<=runpodPolicy.per_run_limit_microusd);
   const largeVerifierReady = !largeKaggleDraft || ownerKaggleLargeInputConfigured(env);
   const submitAdmissionReady = largeVerifierReady && admission && gpuAdmissionReady && budgetWithinPolicy;
   const readinessBlocker = state !== "prepared" ? null
     : !largeVerifierReady ? "OWNER_KAGGLE_VERIFIER_NOT_READY"
-    : hfDraft || runpodDraft || kaggleDraft && !admission ? "OWNER_SELECTED_PROVIDER_NOT_READY"
+    : hfDraft || (runpodDraft || kaggleDraft) && !admission ? "OWNER_SELECTED_PROVIDER_NOT_READY"
     : !modalPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE"
     : !gpuAdmissionReady ? "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
     : !budgetWithinPolicy ? "TRAINING_BUDGET_EXCEEDS_MODAL_PROVIDER_POLICY"

@@ -1,6 +1,6 @@
-import { readRunpodApiKey } from '../worker/runpod_configuration.js';
-import { readBoundedResponseBytes } from '../worker/http_response_body.js';
-export { createOwnerRunpodStatusReader } from '../worker/owner_runpod_status_transport.js';
+import { readRunpodApiKey } from './runpod_configuration.js';
+import { readBoundedResponseBytes } from './http_response_body.js';
+export { createOwnerRunpodStatusReader } from './owner_runpod_status_transport.js';
 
 /** One attempt only. The trusted dispatcher must first verify the live endpoint
  * and offer and reserve its exact owner-bound plan. Never expose this sender or

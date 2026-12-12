@@ -9,6 +9,7 @@ import { buildOwnerKagglePlan } from "./owner_kaggle_plan.js";
 import { getOwnedTrainingSource } from "./training_source.js";
 import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from "./owner_kaggle_admission.js";
 import { buildOwnerRunpodDraft } from "./owner_runpod_plan.js";
+import { ownerRunpodPipelineConfigured } from "./owner_runpod_admission.js";
 
 /** Persist the exact preview plan under the owner's idempotency key. */
 export async function prepareTrainingPlan(env, owner, args, getSourceToken = async () => null, isConfigured = () => true) {
@@ -92,7 +93,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const runpodDraft = ownerSelected && plan.provider === 'runpod_gpu';
   const largeKaggleDraft = kaggleDraft && Object.hasOwn(plan, 'dataset_verification_runtime_seconds');
   const ownerConfig = ownerTrainingExecutionConfig(env);
-  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft || runpodDraft ? false : ownerSelected
+  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? false : runpodDraft ? ownerRunpodPipelineConfigured(env) : ownerSelected
     ? ownerTrainingAdmissionEnabled(env) &&
       ownerConfig.max_runtime_seconds >= plan.runtime_seconds
     : mapConfig.admission_enabled &&
@@ -103,7 +104,12 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const providerConfigured = isConfigured(env);
   const currentBudgetPolicy = await readProviderBudgetPolicy(env.DB);
   const planMonthlyBudget = plan.monthly_budget_microusd ?? mapConfig.monthly_microusd;
-  const gpuBudgetReady = !runpodDraft && assessModalTrainingBudget(currentBudgetPolicy, { maxCostMicrousd: plan.max_cost_microusd,
+  const runpodPolicy=currentBudgetPolicy?.provider_budgets?.find(item=>item.provider==='runpod_gpu');
+  const runpodBudgetReady=runpodDraft && runpodPolicy?.policy_available===true && Number.isSafeInteger(plan.max_cost_microusd) &&
+    plan.max_cost_microusd<=runpodPolicy.per_run_limit_microusd && assessModalTrainingBudget(currentBudgetPolicy,
+      {maxCostMicrousd:plan.estimated_staging_cost_microusd,monthlyLimitMicrousd:ownerConfig.monthly_microusd,
+        requireRemaining:true,requireGpuAdmission:false}).ready;
+  const gpuBudgetReady = runpodDraft ? runpodBudgetReady : assessModalTrainingBudget(currentBudgetPolicy, { maxCostMicrousd: plan.max_cost_microusd,
     monthlyLimitMicrousd: planMonthlyBudget, requireRemaining:true, requireGpuAdmission: !kaggleDraft }).ready;
   const executableNow = state === "prepared" && (!largeKaggleDraft || ownerKaggleLargeInputConfigured(env)) && admission && gpuBudgetReady && providerConfigured &&
     (authorized || mcpSubmitAuthorization);
@@ -113,7 +119,8 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       ? 'RunPodの固定commit・GPU・費用条件を計画として保存しました。' +
         (plan.estimated_staging_cost_microusd === null ? 'ソース準備用CPUの料金は未確認です。'
           : `ソース準備用CPUを含む計算費用の見積もりは最大$${(plan.estimated_total_compute_microusd/1_000_000).toFixed(6)}です。`) +
-        '通信・保存・制御処理は別途発生し得て、見積もりは請求の上限保証ではありません。実行経路・料金・資源解放が未確認のため、まだ送信できません。'
+        '通信・保存・制御処理は別途発生し得て、見積もりは請求の上限保証ではありません。' +
+        (executableNow ? '送信時に料金と実行環境を再確認します。' : '実行経路・料金・資源解放が未確認のため、まだ送信できません。')
       : hfDraft
       ? "ZeroGPU評価計画を保存しました。無料quota、秘密情報の隔離、成果物とcleanupの経路は未確認のため送信できません。一部の契約では無料quota超過後にプリペイド残高を消費し得ます。$0の計画値はプロバイダー側の課金停止を証明しません。準備・制御処理の費用も未確認です。"
       : kaggleDraft

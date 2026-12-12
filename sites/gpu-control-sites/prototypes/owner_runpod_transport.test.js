@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createOwnerRunpodSender,createOwnerRunpodStatusReader } from './owner_runpod_transport.js';
+import { createOwnerRunpodSender,createOwnerRunpodStatusReader } from '../worker/owner_runpod_transport.js';
 
 const env={OWNER_RUNPOD_ENDPOINT_ID:'owner_123',OWNER_RUNPOD_WORKER_IMAGE:'ghcr.io/unjuno/worker@sha256:'+'a'.repeat(64),
   RUNPOD_API_KEY:'test-runpod-secret-with-enough-length'};

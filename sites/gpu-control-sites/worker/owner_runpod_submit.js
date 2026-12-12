@@ -7,6 +7,7 @@ import { previewTrainingPlan } from './training_preview.js';
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
 import { readOwnerRunpodOfferForPlan } from './owner_runpod_offer_reader.js';
+import { ownerRunpodPipelineConfigured } from './owner_runpod_admission.js';
 
 const blocked=(runId,reason,summary)=>({schema_version:2,status:'blocked',human_summary:summary,
   machine_state:{run_id:runId,provider:'runpod_gpu'},next_allowed_actions:['training_status'],blocking_reason:reason});
@@ -17,9 +18,14 @@ const blocked=(runId,reason,summary)=>({schema_version:2,status:'blocked',human_
  */
 export async function submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,savedPlanJson,controlPlaneSha,
     delegate,isConfigured,getSourceToken,{readOffer=readOwnerRunpodOfferForPlan,now=Math.floor(Date.now()/1000)}={}) {
-  if (env.OWNER_RUNPOD_RELEASE_ENABLED!=='true' || env.OWNER_RUNPOD_STAGE_ENABLED!=='true' ||
-      env.OWNER_RUNPOD_CLAIM_ENDPOINT_ENABLED!=='true' || !env.BUCKET || !isConfigured(env))
+  if (!ownerRunpodPipelineConfigured(env) || !isConfigured(env))
     return blocked(runId,'OWNER_RUNPOD_ADMISSION_DISABLED','RunPodの実行経路はまだ有効ではありません。');
+  try {
+    const schema=await env.DB.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN
+      ('owner_runpod_source_stages','owner_runpod_input_descriptions','owner_runpod_upload_stages',
+       'owner_runpod_execution_claims','owner_runpod_claim_credentials','owner_runpod_inputs','owner_runpod_submissions')`).first();
+    if (schema?.n!==7) return blocked(runId,'OWNER_RUNPOD_SCHEMA_NOT_READY','RunPodの実行記録が未準備のため開始しません。');
+  } catch {return blocked(runId,'OWNER_RUNPOD_SCHEMA_NOT_READY','RunPodの実行記録を確認できません。');}
   const config=ownerTrainingExecutionConfig(env);
   const cost=plan.estimated_staging_cost_microusd;
   if (plan.provider!=='runpod_gpu' || plan.execution_kind!=='owner_selected_python' ||
@@ -55,8 +61,9 @@ export async function submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,s
         canonicalJson(plan.command)!==canonicalJson(['python',plan.manifest.entrypoint,...(plan.manifest.arguments||[])]) ||
         canonicalJson(source.experiment_overlay??null)!==canonicalJson(plan.experiment_overlay??null))
       return blocked(runId,'TRAINING_PLAN_EXPIRED','固定commitの実験条件が計画と一致しません。');
-    await readOffer(env,{plan,clock:()=>now*1000});
+    await readOffer(env,{plan});
   } catch {return blocked(runId,'OWNER_RUNPOD_PREFLIGHT_UNAVAILABLE','リポジトリまたはRunPodの現在の実行条件を確認できません。');}
+  now=Math.floor(Date.now()/1000);
   let auth=await getTrainingAuthorization(env.DB,owner,runId,fingerprint);
   if (!auth || auth.expires_at<=now || auth.consumed_at!==null) {
     if (await authorizeTrainingMcpSubmit(env.DB,owner,runId,fingerprint,controlPlaneSha,now))

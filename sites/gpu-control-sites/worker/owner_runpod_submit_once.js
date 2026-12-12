@@ -1,7 +1,7 @@
-import { canonicalJson } from '../worker/canonical_json.js';
-import { sha256Hex } from '../worker/sha256.js';
-import { loadOwnerRunpodClaimCredential } from '../worker/owner_runpod_claim_credentials.js';
-import { validateSubmittedJob } from '../worker/runpod_provider.js';
+import { canonicalJson } from './canonical_json.js';
+import { sha256Hex } from './sha256.js';
+import { loadOwnerRunpodClaimCredential } from './owner_runpod_claim_credentials.js';
+import { validateSubmittedJob } from './runpod_provider.js';
 
 // Trusted caller only. `send` must target the verified endpoint and must not
 // retry. A crash after the reservation leaves an intentionally uncertain row.

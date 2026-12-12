@@ -5,9 +5,9 @@ import test from 'node:test';
 import { sha256Hex } from '../worker/sha256.js';
 import { completeOwnerRunpodExternalStaging, prepareOwnerRunpodWorkerEnvelope } from '../worker/owner_runpod_worker_envelope.js';
 import { stageOwnerRunpodInput } from '../worker/owner_runpod_input_stage.js';
-import { submitOwnerRunpodOnce } from './owner_runpod_submit_once.js';
-import { createOwnerRunpodSender } from './owner_runpod_transport.js';
-import { submitVerifiedOwnerRunpod } from './owner_runpod_verified_submit.js';
+import { submitOwnerRunpodOnce } from '../worker/owner_runpod_submit_once.js';
+import { createOwnerRunpodSender } from '../worker/owner_runpod_transport.js';
+import { submitVerifiedOwnerRunpod } from '../worker/owner_runpod_verified_submit.js';
 
 async function fixture({externalStaging=false}={}) {
   const sqlite=new DatabaseSync(':memory:');
