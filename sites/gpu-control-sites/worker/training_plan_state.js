@@ -5,6 +5,7 @@ import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from "./owner_kaggle_admission.js";
 import { sha256Hex } from "./sha256.js";
 import { validateOwnerHfResult } from "./owner_hf_result.js";
+import { readOwnerRunpodSubmissionState } from "./owner_runpod_submission_state.js";
 
 export const RECOVERABLE_CHECKPOINT_FAILURES = new Set([
   "TRAINING_RUNTIME_LIMIT", "TRAINING_OUTPUT_INVALID", "TRAINING_METRICS_MISSING", "TRAINING_PROCESS_SIGNALED",
@@ -30,16 +31,18 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const providerResult = readProviderResult(row.provider_result_json);
   const providerObservation = readProviderObservation(row.provider_observation_json);
   const authorization = await getTrainingAuthorization(db, owner, runId, row.fingerprint);
+  let plan = {};
+  try { plan = JSON.parse(row.plan_json); } catch {}
+  const runpodSubmission = plan.execution_kind === "owner_selected_python" && plan.provider === "runpod_gpu" &&
+    row.dispatch_claimed_at !== null ? await readOwnerRunpodSubmissionState(db, owner, runId, row.fingerprint) : null;
   const state = providerResult ? providerResult.state
     : row.cancel_requested_at != null ? "cancel_requested"
-    : providerObservation?.state ?? (row.cancelled_at !== null ? "cancelled"
+    : providerObservation?.state ?? (runpodSubmission === "uncertain" ? "uncertain" : row.cancelled_at !== null ? "cancelled"
     : row.dispatch_rejection ? "blocked"
     : row.dispatch_claimed_at !== null ? "dispatching" : row.expires_at <= now ? "expired" : "prepared");
   const authorized = state === "prepared" && authorization?.authorized_at !== null &&
     authorization?.authorized_at !== undefined && authorization?.expires_at > now &&
     authorization?.consumed_at === null;
-  let plan = {};
-  try { plan = JSON.parse(row.plan_json); } catch {}
   const mcpSubmitAuthorization = supportsMcpTrainingSubmit(plan);
   const ownerSelected = plan.execution_kind === "owner_selected_python";
   const kaggleDraft = ownerSelected && plan.provider === "kaggle";
@@ -108,6 +111,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       state,
       ...(hfDraft && state === "prepared" ? { provider_cost_cap_verified: false, prepaid_credit_spend_possible: true } : {}),
       ...(runpodDraft && state === "prepared" ? {provider_cost_cap_verified:false,provider_readiness:'unverified'} : {}),
+      ...(runpodSubmission ? {provider_submission_state:runpodSubmission} : {}),
       ...(kaggleDraft ? { provider_dataset_version: 'unverified',
         input_integrity: 'runner_checks_before_execution_not_independently_verified',
         ...(state === 'prepared' ? {provider_readiness:'unverified',
