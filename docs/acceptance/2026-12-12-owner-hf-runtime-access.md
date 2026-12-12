@@ -22,3 +22,13 @@ credential for this Space may permit a controlled CPU probe, but has not been
 created or validated here. A successful Space connection alone would not prove
 that arbitrary repository code is isolated from credentials, that paid credit
 cannot be consumed, or that the owner-selected evaluation path is deployed.
+
+After the owner added a separate limited Secret, a fixed CPU diagnostic reached
+the private Space and reported its dummy filesystem rule enforced; that probe
+explicitly does not establish complete isolation. The ZeroGPU quota API
+reported 300 seconds remaining. A subsequent fixed 30-second GPU diagnostic
+completed a matrix multiplication on an NVIDIA RTX PRO 6000 Blackwell MIG GPU;
+its returned checksum matched the expected value. No repository code or user
+checkpoint was used. The diagnostic Modal app stopped, but independent
+provider GPU cleanup and the complete owner-selected execution path remain
+unverified. This is not evidence that the candidate has been deployed.
