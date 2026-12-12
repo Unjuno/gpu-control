@@ -27,6 +27,7 @@ import { observeOwnerRunpodSubmission, cancelOwnerRunpodSubmission } from './own
 import { createOwnerRunpodStatusReader, createOwnerRunpodCancelSender } from './owner_runpod_status_transport.js';
 import { persistOwnerRunpodResult } from './owner_runpod_result.js';
 import { observeOwnerRunpodSource } from './owner_runpod_source_status.js';
+import { progressOwnerRunpodDescription } from './owner_runpod_describe.js';
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -194,12 +195,23 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           if (!claim) {
             const source=await observeOwnerRunpodSource(env,{owner,runId:args.run_id,
               planFingerprint:local.machine_state.plan_fingerprint,delegate,now:Math.floor(Date.now()/1000)});
+            let inputState=null;
+            if (source.state==='source_ready' && env.OWNER_RUNPOD_DESCRIBE_ENABLED==='true' &&
+                env.OWNER_RUNPOD_RELEASE_ENABLED==='true') {
+              try {inputState=(await progressOwnerRunpodDescription(env,{owner,runId:args.run_id,
+                planFingerprint:local.machine_state.plan_fingerprint,delegate,now:Math.floor(Date.now()/1000)})).state;}
+              catch {inputState='uncertain';}
+            }
             return {...local,status:source.state==='uncertain'?'blocked':'pending',
-              human_summary:source.state==='source_ready' ? 'RunPod向けのソース準備が完了しました。GPU実行と資源解放はまだ確認されていません。'
+              human_summary:inputState==='describing' ? 'RunPod向けの実行入力を確認しています。GPU実行はまだ開始していません。'
+                : inputState==='described' ? 'RunPod向けの実行入力を確認しました。GPU実行と資源解放はまだ確認されていません。'
+                : inputState==='uncertain' ? '実行入力の確認状態は未確定です。同じ実験を照合してください。'
+                : source.state==='source_ready' ? 'RunPod向けのソース準備が完了しました。GPU実行と資源解放はまだ確認されていません。'
                 : source.state==='staging' ? 'RunPod向けのソースを準備しています。GPU実行はまだ開始していません。'
                 : 'ソース準備の状態は未確認です。同じ実験を照合してください。',
-              machine_state:{...local.machine_state,source_stage:source.state,cleanup_state:'unknown'},
-              next_allowed_actions:['training_status'],blocking_reason:source.state==='uncertain'?'SOURCE_STAGE_UNCONFIRMED':null};
+              machine_state:{...local.machine_state,source_stage:source.state,...(inputState?{input_stage:inputState}:{}),cleanup_state:'unknown'},
+              next_allowed_actions:['training_status'],blocking_reason:source.state==='uncertain'?'SOURCE_STAGE_UNCONFIRMED'
+                : inputState==='uncertain'?'INPUT_STAGE_UNCONFIRMED':null};
           }
         } catch { /* Preserve the durable state if source readback cannot be trusted. */ }
       }

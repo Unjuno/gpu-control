@@ -47,7 +47,8 @@ def test_inspect_validates_run_and_plan_before_exposing_metadata(tmp_path):
             'gpu-control-plan':args['plan_fingerprint']}
     stage = Sandbox(tags, {'state':'described', 'metadata':metadata})
     backend = OwnerRunpodInputBackend(app=None, image=None, source_volume=None, create=None, lookup=lambda _:stage)
-    assert backend.inspect(req) == {'state':'described', 'metadata':metadata, 'cleanup':'unknown'}
+    assert backend.inspect(req) == {'state':'described', 'metadata':metadata, 'cleanup':'unknown',
+        'stage_stop':{'sandbox_id':'sb-12345678','commit':args['plan']['commit'],'exit_code':0}}
     stage.tags = {**tags, 'gpu-control-plan':'0' * 64}
     assert backend.inspect(req) == {'state':'uncertain', 'cleanup':'unknown'}
     stage.tags = tags
@@ -65,7 +66,8 @@ def test_upload_result_rejects_extra_data_and_mismatched_source(tmp_path):
     result = {'state':'staged', 'source_sha256':args['worker_plan']['source_sha256'], 'wheelhouse_sha256':'e'*64}
     stage = Sandbox(tags, result)
     backend = OwnerRunpodInputBackend(app=None, image=None, source_volume=None, create=None, lookup=lambda _:stage)
-    assert backend.inspect(req) == {**result, 'cleanup':'unknown'}
+    assert backend.inspect(req) == {**result, 'cleanup':'unknown',
+        'stage_stop':{'sandbox_id':'sb-12345678','commit':args['plan']['commit'],'exit_code':0}}
     stage.stdout = io.StringIO(json.dumps({**result, 'unexpected':'not returned'}))
     assert backend.inspect(req) == {'state':'uncertain', 'cleanup':'unknown'}
 

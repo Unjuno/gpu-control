@@ -77,6 +77,19 @@ def test_worker_payload_is_confidential_bound_and_expires(monkeypatch):
         adapter._open_custom_worker(envelope)
 
 
+def test_large_exact_training_plan_is_bounded_and_still_encrypted(monkeypatch):
+    monkeypatch.setattr(adapter, '_auth_key', lambda: ('test-key', b'x' * 32))
+    monkeypatch.setattr(adapter.time, 'time', lambda: 1000)
+    args={'run_id':'a'*32,'saved_plan_json':'x'*70000}
+    sealed=adapter._seal_custom_worker('owner','training_status',args)
+    assert 'x'*100 not in repr(sealed)
+    assert adapter._open_custom_worker(sealed)==('owner','training_status',args)
+    with pytest.raises(ValueError, match='invalid_worker_envelope'):
+        adapter._seal_custom_worker('owner','training_cancel',args)
+    with pytest.raises(ValueError, match='invalid_worker_envelope'):
+        adapter._seal_custom_worker('owner','training_status',{'data':'x'*(160*1024)})
+
+
 def test_worker_result_does_not_persist_private_training_output(monkeypatch):
     monkeypatch.setattr(adapter.modal, 'current_function_call_id', lambda: 'fc-12345678')
     monkeypatch.setattr(adapter, '_open_custom_worker', lambda _: ('owner', 'training_status', {}))

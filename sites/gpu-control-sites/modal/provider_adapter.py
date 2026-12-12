@@ -35,6 +35,10 @@ from provider_image_manifest import ignore_provider_image_path, provider_source_
 APP_NAME = "gpu-control-provider-adapter"
 SOURCE_SHA = "44a1b806160ab5bc721a370d034a6dfcb28f27a8"
 MAX_BODY_BYTES = 64 * 1024
+# RunPod source recovery carries both the exact saved plan bytes and its
+# parsed projection; the latter must be checked against the former. Keep the
+# larger bound limited to the two signed training lifecycle endpoints.
+MAX_TRAINING_BODY_BYTES = 160 * 1024
 MAX_CLOCK_SKEW_SECONDS = 60
 MAX_LIFETIME_SECONDS = 120
 TOOLS = re.compile(r"^(?:experiment_(?:capabilities|prepare|submit|status|result|artifact|cancel|list)|runpod_queue_request|training_(?:submit|status|cancel|checkpoint|artifact))$")
@@ -114,7 +118,8 @@ def _auth_key() -> tuple[str, bytes]:
 
 
 def _verify(raw: bytes, signature: str | None, expected_tool: str) -> tuple[str, str, dict[str, Any]]:
-    if not raw or len(raw) > MAX_BODY_BYTES or not isinstance(signature, str) or re.fullmatch(r"[0-9a-f]{64}", signature) is None:
+    limit = MAX_TRAINING_BODY_BYTES if expected_tool in {'training_submit','training_status'} else MAX_BODY_BYTES
+    if not raw or len(raw) > limit or not isinstance(signature, str) or re.fullmatch(r"[0-9a-f]{64}", signature) is None:
         raise ValueError("invalid_delegation")
     try:
         payload = json.loads(raw)
@@ -351,6 +356,11 @@ def _dispatch_custom_training(owner, tool, arguments, *, holder_id):
     if not isinstance(plan, dict):
         raise ValueError("custom_training_plan_missing")
     if plan.get('provider') == 'runpod_gpu':
+        if 'runpod_describe_ticket' in arguments:
+            from owner_runpod_describe_lifecycle import dispatch_owner_runpod_describe
+            return dispatch_owner_runpod_describe(submission_store, _owner_runpod_input_backend(), owner, tool, arguments,
+                admission_enabled=os.environ.get('OWNER_RUNPOD_SOURCE_STAGE_ENABLED') == 'true',
+                image_id=os.environ.get('MODAL_IMAGE_ID', ''))
         from owner_runpod_source_lifecycle import dispatch_owner_runpod_source
         return dispatch_owner_runpod_source(submission_store, _owner_runpod_input_backend(), owner, tool, arguments,
             admission_enabled=os.environ.get('OWNER_RUNPOD_SOURCE_STAGE_ENABLED') == 'true',
@@ -408,7 +418,8 @@ def _seal_custom_worker(owner, tool, arguments):
     derived = hmac.new(key, b"gpu-control-owner-training-worker-v1", hashlib.sha256).digest()
     payload = canonical_json_bytes({"owner": owner, "tool": tool, "arguments": arguments,
                                     "issued_at": int(time.time())})
-    if len(payload) > MAX_BODY_BYTES:
+    limit = MAX_TRAINING_BODY_BYTES if tool in {'training_submit','training_status'} else MAX_BODY_BYTES
+    if len(payload) > limit:
         raise ValueError("invalid_worker_envelope")
     nonce = os.urandom(12)
     ciphertext = AESGCM(derived).encrypt(nonce, payload, key_id.encode())
@@ -422,18 +433,23 @@ def _open_custom_worker(envelope):
         if not isinstance(envelope, dict) or set(envelope) != {"key_id", "nonce", "ciphertext"}:
             raise ValueError()
         key_id, key = _auth_key()
-        if envelope["key_id"] != key_id or not isinstance(envelope["ciphertext"], str) or len(envelope["ciphertext"]) > 100000:
+        if (envelope["key_id"] != key_id or not isinstance(envelope["ciphertext"], str) or
+                len(envelope["ciphertext"]) > 4 * ((MAX_TRAINING_BODY_BYTES + 18) // 3)):
             raise ValueError()
         nonce = base64.b64decode(envelope["nonce"], validate=True)
         ciphertext = base64.b64decode(envelope["ciphertext"], validate=True)
         if len(nonce) != 12:
             raise ValueError()
         derived = hmac.new(key, b"gpu-control-owner-training-worker-v1", hashlib.sha256).digest()
-        value = json.loads(AESGCM(derived).decrypt(nonce, ciphertext, key_id.encode()))
+        plaintext = AESGCM(derived).decrypt(nonce, ciphertext, key_id.encode())
+        if len(plaintext) > MAX_TRAINING_BODY_BYTES:
+            raise ValueError()
+        value = json.loads(plaintext)
         now = int(time.time())
         if (not isinstance(value, dict) or set(value) != {"owner", "tool", "arguments", "issued_at"} or
                 not isinstance(value["owner"], str) or OWNER.fullmatch(value["owner"]) is None or
                 value["tool"] not in {"training_submit", "training_status", "training_cancel"} or
+                value["tool"] == 'training_cancel' and len(plaintext) > MAX_BODY_BYTES or
                 not isinstance(value["arguments"], dict) or type(value["issued_at"]) is not int or
                 not now - MAX_LIFETIME_SECONDS <= value["issued_at"] <= now + MAX_CLOCK_SKEW_SECONDS):
             raise ValueError()
@@ -447,20 +463,20 @@ def _stage_binding_aad(owner, arguments):
                                  'fingerprint': arguments.get('plan_fingerprint')})
 
 
-def _seal_stage_binding(owner, arguments, binding):
+def _seal_stage_binding(owner, arguments, binding, purpose=b'gpu-control-kaggle-stage-binding-v1'):
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     key_id, key = _auth_key()
     payload = canonical_json_bytes(binding)
     if len(payload) > 8192:
         raise ValueError('invalid_stage_binding')
-    derived = hmac.new(key, b'gpu-control-kaggle-stage-binding-v1', hashlib.sha256).digest()
+    derived = hmac.new(key, purpose, hashlib.sha256).digest()
     nonce = os.urandom(12)
     ciphertext = AESGCM(derived).encrypt(nonce, payload, _stage_binding_aad(owner, arguments))
     return {'key_id': key_id, 'nonce': base64.b64encode(nonce).decode(),
             'ciphertext': base64.b64encode(ciphertext).decode()}
 
 
-def _open_stage_binding(owner, arguments, envelope):
+def _open_stage_binding(owner, arguments, envelope, purpose=b'gpu-control-kaggle-stage-binding-v1'):
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     try:
         key_id, key = _auth_key()
@@ -472,7 +488,7 @@ def _open_stage_binding(owner, arguments, envelope):
         ciphertext = base64.b64decode(envelope['ciphertext'], validate=True)
         if len(nonce) != 12:
             raise ValueError()
-        derived = hmac.new(key, b'gpu-control-kaggle-stage-binding-v1', hashlib.sha256).digest()
+        derived = hmac.new(key, purpose, hashlib.sha256).digest()
         result = json.loads(AESGCM(derived).decrypt(nonce, ciphertext, _stage_binding_aad(owner, arguments)))
         if not isinstance(result, dict):
             raise ValueError()
@@ -494,23 +510,29 @@ def _run_custom_training_worker(envelope_input):
             if tool != 'training_status' or result.get('phase') != 'source_ready':
                 raise ValueError('invalid_stage_binding')
             result['sealed_stage_binding'] = _seal_stage_binding(owner, arguments, stage_binding)
+        input_metadata = result.pop('input_metadata', None)
+        if input_metadata is not None:
+            if tool != 'training_status' or result.get('phase') != 'inputs_described':
+                raise ValueError('invalid_input_metadata')
+            result['sealed_input_metadata'] = _seal_stage_binding(owner, arguments, input_metadata,
+                purpose=b'gpu-control-runpod-input-metadata-v1')
         if 'dataset_upload_ready' in result and (tool != 'training_status' or
                 result.get('phase') != 'source_ready' or stage_binding is None or
                 type(result['dataset_upload_ready']) is not bool):
             raise ValueError('invalid_stage_readiness')
         stage_stop = result.get('stage_stop')
-        if stage_stop is not None and (tool != 'training_status' or result.get('phase') != 'source_ready' or
-                stage_binding is None or not isinstance(stage_stop, dict) or
+        if stage_stop is not None and (tool != 'training_status' or result.get('phase') not in ('source_ready','inputs_described') or
+                (stage_binding is None and input_metadata is None) or not isinstance(stage_stop, dict) or
                 set(stage_stop) != {'sandbox_id','commit','exit_code'} or
                 not isinstance(stage_stop['sandbox_id'], str) or
                 re.fullmatch(r'sb-[A-Za-z0-9]{8,128}',stage_stop['sandbox_id']) is None or
-                stage_stop['commit'] != stage_binding.get('commit') or
+                stage_stop['commit'] != (stage_binding if stage_binding is not None else input_metadata).get('commit') or
                 type(stage_stop['exit_code']) is not int or stage_stop['exit_code'] != 0):
             raise ValueError('invalid_stage_stop')
         # FunctionCall results can be retained by Modal. Do not copy private
         # metrics, logs, checkpoints or artifact metadata into that store.
         return {**envelope, "result": {key: result[key] for key in
-            ("state", "phase", "execution_state", "reason", "cancelled_stage_proof", "sealed_stage_binding", "dataset_upload_ready", "stage_stop") if key in result}}
+            ("state", "phase", "execution_state", "reason", "cancelled_stage_proof", "sealed_stage_binding", "sealed_input_metadata", "dataset_upload_ready", "stage_stop") if key in result}}
     except ValueError as exc:
         # Never print exception text or inputs: they may contain credentials.
         # Only fixed labels derived from an allowlisted source location are
@@ -554,6 +576,12 @@ def _call_custom_training_worker(owner, tool, arguments):
         if tool != 'training_status' or result.get('phase') != 'source_ready':
             raise ValueError('invalid_stage_binding')
         result['stage_binding'] = _open_stage_binding(owner, arguments, sealed_stage_binding)
+    sealed_input_metadata = result.pop('sealed_input_metadata', None)
+    if sealed_input_metadata is not None:
+        if tool != 'training_status' or result.get('phase') != 'inputs_described':
+            raise ValueError('invalid_input_metadata')
+        result['input_metadata'] = _open_stage_binding(owner, arguments, sealed_input_metadata,
+            purpose=b'gpu-control-runpod-input-metadata-v1')
     if result.get("state") in {"succeeded", "failed", "cancelled"}:
         run_id = arguments.get("run_id")
         record = submission_store.get(f"custom-training:{run_id}") if isinstance(run_id, str) else None
@@ -1517,7 +1545,8 @@ def _dispatch_owner_hf_readiness(arguments):
 @api.post("/internal/sites/v1/tools/{tool}")
 async def invoke(tool: str, request: Request):
     content_length = request.headers.get("content-length")
-    if content_length is not None and (not content_length.isdigit() or int(content_length) > MAX_BODY_BYTES):
+    limit = MAX_TRAINING_BODY_BYTES if tool in {'training_submit','training_status'} else MAX_BODY_BYTES
+    if content_length is not None and (not content_length.isdigit() or int(content_length) > limit):
         return _error("request_too_large", 413)
     raw = await request.body()
     try:

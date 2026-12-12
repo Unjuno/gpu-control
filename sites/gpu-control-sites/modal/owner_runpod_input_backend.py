@@ -142,11 +142,19 @@ class OwnerRunpodInputBackend:
                 return {'state': 'preparing'}
             if type(code) is not int or code != 0:
                 return {'state': 'uncertain', 'cleanup': 'unknown'}
+            sandbox_id = sandbox.object_id
+            if not isinstance(sandbox_id, str) or re.fullmatch(r'sb-[A-Za-z0-9]{8,128}', sandbox_id) is None:
+                return {'state': 'uncertain', 'cleanup': 'unknown'}
+            sandbox.terminate(wait=True)
+            if (sandbox.poll() != code or sandbox.object_id != sandbox_id or
+                    any(sandbox.get_tags().get(k) != v for k, v in expected_tags.items())):
+                return {'state': 'uncertain', 'cleanup': 'unknown'}
             raw = sandbox.stdout.read()
             if not isinstance(raw, str) or len(raw.encode('utf-8')) > 4096:
                 return {'state': 'uncertain', 'cleanup': 'unknown'}
             result = _safe_result(json.loads(raw), request)
             # Terminal exit is not proof that all provider resources are released.
-            return {**result, 'cleanup': 'unknown'}
+            return {**result, 'cleanup': 'unknown',
+                    'stage_stop':{'sandbox_id':sandbox_id,'commit':request['plan']['commit'],'exit_code':code}}
         except Exception:
             return {'state': 'uncertain', 'cleanup': 'unknown'}
