@@ -116,6 +116,20 @@ The original Modal app's Sandbox listing returned zero entries, which is not
 proof that no Sandbox ever existed. The Kaggle submission therefore remains
 uncertain: no second submission was made, and the Dataset was retained.
 
+Another read-only comparison using the same account and credential recovered
+the earlier private fixture's exact kernel, its `error` state and its output;
+the target fixture and a randomly absent kernel still both returned 403. This
+rules out a blanket inability of that credential to read private kernels, but
+does not prove that the target kernel is absent.
+
+A separate, deliberately restricted CPU Function reproduced `AuthError` while
+creating a network-blocked Sandbox. Its sanitized traceback placed the error
+at Modal SDK 1.6.4 `_impl_v2.py:199`, during `get_token`, before the
+`SandboxCreateV2` call at line 201. This supports the controller configuration
+diagnosis. The original error did not record a traceback, however, so the
+reproduction alone does not establish exactly where the original attempt
+failed. The target remains uncertain and has not been resubmitted.
+
 The candidate now reuses an introspected control credential in the trusted
 adapter process while its verified expiry, with a safety margin, leaves enough
 time for the requesting operation. Concurrent readiness calls share a lock,
