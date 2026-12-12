@@ -30,6 +30,7 @@ import { observeOwnerRunpodSource } from './owner_runpod_source_status.js';
 import { progressOwnerRunpodDescription } from './owner_runpod_describe.js';
 import { progressOwnerRunpodUpload } from './owner_runpod_upload.js';
 import { submitUploadedOwnerRunpod } from './owner_runpod_submit_uploaded.js';
+import { cleanupOwnerRunpodInputs } from './owner_runpod_input_cleanup.js';
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -265,8 +266,16 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       }
       // Only the configured owner endpoint may be observed. A terminal job is
       // not proof of a verified result or provider resource cleanup.
-      if (local.machine_state.state==='completed_gpu_unverified') return {...local,
-        human_summary:'RunPodの成果物とmetricsを保存しました。実GPU使用と資源解放は未確認です。'};
+      if (local.machine_state.state==='completed_gpu_unverified') {
+        let inputCleanup='pending';
+        try {inputCleanup=(await cleanupOwnerRunpodInputs(env,{owner,runId:args.run_id,
+          planFingerprint:local.machine_state.plan_fingerprint,now:Math.floor(Date.now()/1000)})).state;}
+        catch { /* An incomplete or ambiguous deletion is retried against the same bound keys. */ }
+        return {...local,human_summary:inputCleanup==='confirmed'
+          ? 'RunPodの成果物とmetricsを保存し、一時入力を削除しました。実GPU使用と資源解放は未確認です。'
+          : 'RunPodの成果物とmetricsを保存しました。一時入力の削除、実GPU使用、資源解放は未確認です。',
+          machine_state:{...local.machine_state,input_cleanup_state:inputCleanup,cleanup_state:'unknown'}};
+      }
       if (name === 'training_status' && local.machine_state.provider_terminal_state &&
           !(local.machine_state.provider_terminal_state==='completed' && env.OWNER_RUNPOD_RESULT_READ_ENABLED==='true')) {
         return {...local,human_summary:'RunPodジョブの終端を記録済みです。結果と資源解放は未確認です。',
