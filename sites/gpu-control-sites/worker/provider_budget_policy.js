@@ -71,8 +71,7 @@ function indexByProvider(values, expected) {
 function paidBudget(provider, row) {
   if (!row || !Number.isSafeInteger(row.per_run_limit_microusd) || row.per_run_limit_microusd < 1 ||
       !(row.monthly_limit_microusd === null ||
-        Number.isSafeInteger(row.monthly_limit_microusd) && row.monthly_limit_microusd > 0) ||
-      provider === "runpod_gpu" && row.monthly_limit_microusd !== null) {
+        Number.isSafeInteger(row.monthly_limit_microusd) && row.monthly_limit_microusd > 0)) {
     throw new TypeError("invalid_provider_budget_policy");
   }
   if (provider === "modal" && (row.monthly_limit_microusd !== 30_000_000 ||

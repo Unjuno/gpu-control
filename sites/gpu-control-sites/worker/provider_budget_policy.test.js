@@ -5,11 +5,11 @@ import test from "node:test";
 import { assessModalTrainingBudget, prepareModalComputeBudgetReservation,
   readProviderBudgetPolicy, reserveProviderBudget } from "./provider_budget_policy.js";
 
-function database({ modalMonthly = 30_000_000, modalReserved = 0, freePolicies } = {}) {
+function database({ modalMonthly = 30_000_000, modalReserved = 0, runpodMonthly = null, freePolicies } = {}) {
   const result = (value) => ({ first: async () => value, all: async () => ({ results: value }), bind() { return this; } });
   return { prepare(sql) {
     if (sql.includes("FROM provider_budget_policies")) return result({
-      provider: "runpod_gpu", monthly_limit_microusd: null, per_run_limit_microusd: 1_000_000,
+      provider: "runpod_gpu", monthly_limit_microusd: runpodMonthly, per_run_limit_microusd: 1_000_000,
     });
     if (sql.includes("FROM modal_compute_budget_policy")) return result({
       monthly_limit_microusd: modalMonthly, per_run_limit_microusd: 1_000_000,
@@ -43,6 +43,17 @@ test("capability budget terms come from the same provider-specific D1 policies u
     { provider: "huggingface_space", policy_available: true, scope: "registered_free_workload_policy", monthly_limit_usd: "0.00",
       per_run_limit_usd: "0.00", paid_fallback_allowed: false },
   ]);
+});
+
+test("a configured finite RunPod monthly budget is visible without changing the unlimited policy", async () => {
+  const limited=await readProviderBudgetPolicy(database({runpodMonthly:2_500_000}));
+  assert.equal(limited.state,"ready");
+  const budget=limited.provider_budgets.find(value=>value.provider==="runpod_gpu");
+  assert.equal(budget.monthly_limit_microusd,2_500_000);
+  assert.equal(budget.monthly_limit_usd,"2.50");
+  const unlimited=await readProviderBudgetPolicy(database());
+  assert.equal(unlimited.provider_budgets.find(value=>value.provider==="runpod_gpu").monthly_limit_microusd,null);
+  assert.equal((await readProviderBudgetPolicy(database({runpodMonthly:0}))).state,"unavailable");
 });
 
 test("missing or contradictory policy fails closed without guessed dollar amounts", async () => {
