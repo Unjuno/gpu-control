@@ -153,6 +153,9 @@ export async function persistTrainingProviderObservation(db, owner, runId, finge
   if (!observation || !["staging", "running", "cleanup_pending", "cancel_requested", "cancelled",
     "succeeded", "completed_gpu_unverified", "failed", "uncertain"].includes(observation.state) ||
       !Number.isInteger(observation.observed_at)) return false;
+  const runpodTerminal = Object.hasOwn(observation,'provider_terminal_state');
+  if (runpodTerminal && (observation.state !== 'cleanup_pending' ||
+      !['completed','failed','timed_out','cancelled'].includes(observation.provider_terminal_state))) return false;
   const partial = observation.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT';
   if (partial && (observation.state !== 'cleanup_pending' || observation.checkpoint_state !== 'unverified' ||
       !Number.isSafeInteger(observation.checkpoint_reported_size_bytes) || observation.checkpoint_reported_size_bytes < 1 ||
@@ -162,6 +165,7 @@ export async function persistTrainingProviderObservation(db, owner, runId, finge
         !(typeof item === 'boolean' || typeof item === 'number' && Number.isFinite(item) ||
           typeof item === 'string' && new TextEncoder().encode(item).length <= 256)))) return false;
   const json = JSON.stringify({ state: observation.state, observed_at: observation.observed_at,
+    ...(runpodTerminal ? {provider_terminal_state:observation.provider_terminal_state} : {}),
     ...(partial ? { partial_result_reason:observation.partial_result_reason, checkpoint_state:'unverified',
       checkpoint_reported_size_bytes:observation.checkpoint_reported_size_bytes,
       checkpoint_reported_sha256:observation.checkpoint_reported_sha256, metrics:observation.metrics,
@@ -169,6 +173,9 @@ export async function persistTrainingProviderObservation(db, owner, runId, finge
   if (new TextEncoder().encode(json).length > 32768) return false;
   const saved = await db.prepare(`UPDATE training_plans SET provider_observation_json=?
     WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
+      ${runpodTerminal ? `AND provider_result_json IS NULL AND cleanup_confirmed_at IS NULL AND json_valid(plan_json)
+        AND json_extract(plan_json, '$.provider')='runpod_gpu'
+        AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'` : ''}
       ${partial ? `AND provider_result_json IS NULL AND json_valid(plan_json)
         AND json_extract(plan_json, '$.provider')='kaggle'
         AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'

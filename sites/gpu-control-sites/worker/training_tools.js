@@ -190,7 +190,8 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           const state=observed.state==='queued' ? 'staging' : observed.state==='not_found' ? 'uncertain' : observed.state;
           if (['staging','running','cleanup_pending','uncertain'].includes(state) &&
               await persistTrainingProviderObservation(env.DB,owner,args.run_id,local.machine_state.plan_fingerprint,
-                {state,observed_at:Math.floor(Date.now()/1000)})) {
+                {state,observed_at:Math.floor(Date.now()/1000),
+                  ...(state==='cleanup_pending' ? {provider_terminal_state:observed.provider_terminal_state} : {})})) {
             const saved=await trainingPlanState(env,owner,args.run_id,false,isConfigured);
             return {...saved,human_summary:state==='cleanup_pending'
               ? 'RunPodジョブは終端です。結果と資源解放は未確認です。'

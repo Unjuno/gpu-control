@@ -34,14 +34,19 @@ test('owner RunPod status and cancellation never fall through to the Modal deleg
       .run(runId,'owner',fingerprint,'endpoint_123','accepted','job_1234');
     Object.assign(services.env,{OWNER_RUNPOD_STATUS_ENABLED:'true',OWNER_RUNPOD_ENDPOINT_ID:'endpoint_123',
       RUNPOD_API_KEY:'test-runpod-secret-with-enough-length'});
-    const originalFetch=globalThis.fetch;
+    const originalFetch=globalThis.fetch;let providerStatus='IN_PROGRESS';
     try {
       globalThis.fetch=async(url,init)=>{
         assert.equal(url,'https://api.runpod.ai/v2/endpoint_123/status/job_1234');
-        assert.equal(init.method,'GET');return new Response(JSON.stringify({id:'job_1234',status:'IN_PROGRESS'}));};
+        assert.equal(init.method,'GET');return new Response(JSON.stringify({id:'job_1234',status:providerStatus}));};
       const running=await handleTrainingTool('training_status',{run_id:runId},services);
       assert.equal(running.machine_state.state,'running');assert.equal(running.machine_state.cleanup_state,'unknown');
       assert.equal(JSON.stringify(running).includes('job_1234'),false);
+      providerStatus='FAILED';
+      const terminal=await handleTrainingTool('training_status',{run_id:runId},services);
+      assert.equal(terminal.machine_state.state,'cleanup_pending');
+      assert.equal(terminal.machine_state.provider_terminal_state,'failed');
+      assert.equal(terminal.machine_state.cleanup_state,'unknown');
     } finally {globalThis.fetch=originalFetch;}
     const cancelled=await handleTrainingTool('training_cancel',{run_id:runId},services);
     assert.equal(cancelled.machine_state.state,'cancel_requested');
