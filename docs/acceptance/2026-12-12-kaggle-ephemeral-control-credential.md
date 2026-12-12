@@ -109,6 +109,13 @@ kernel both returned 403, so the earlier run remains uncertain and was not
 resubmitted. The production adapter API already runs as a trusted control
 Function; the diagnostic change is not a production deployment.
 
+The owner-requested read-only recheck found the exact synthetic Dataset private
+and verified its input hashes. The exact kernel lookup still returned 403,
+as did a randomly generated absent kernel; the provider status was unavailable.
+The original Modal app's Sandbox listing returned zero entries, which is not
+proof that no Sandbox ever existed. The Kaggle submission therefore remains
+uncertain: no second submission was made, and the Dataset was retained.
+
 The candidate now reuses an introspected control credential in the trusted
 adapter process while its verified expiry, with a safety margin, leaves enough
 time for the requesting operation. Concurrent readiness calls share a lock,
