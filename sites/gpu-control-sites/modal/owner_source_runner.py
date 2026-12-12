@@ -15,7 +15,7 @@ from custom_training_plan import validate_custom_command
 
 def run_owner_source(archive, expected_sha256, entrypoint, runtime_python, *, work_root, checkpoint_dir,
                      runtime_seconds, deadline=None, input_checkpoint=None, arguments=None, pythonpath=None,
-                     entrypoint_module=None):
+                     entrypoint_module=None, provider_gpu_env=None):
     if type(runtime_seconds) is not int or not 1 <= runtime_seconds <= 3600:
         raise ValueError('invalid_runtime')
     own_deadline = time.monotonic() + runtime_seconds
@@ -101,5 +101,6 @@ def run_owner_source(archive, expected_sha256, entrypoint, runtime_python, *, wo
             command = [str(python), '-m', entrypoint_module, *resolved_args]
         return run_command(command, source, remaining,
                            checkpoint_dir=checkpoint, output_limit=8192,
+                           **({'provider_gpu_env':provider_gpu_env} if provider_gpu_env is not None else {}),
                            **({'source_pythonpath':paths} if paths is not None else {}),
                            **({'input_checkpoint':input_checkpoint} if input_checkpoint is not None else {}))

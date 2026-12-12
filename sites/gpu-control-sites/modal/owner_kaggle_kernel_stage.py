@@ -88,6 +88,7 @@ def stage_owner_kernel(destination, *, owner, run_id, accelerator, source_sha256
               '            lock_sha256=config["lock_sha256"], wheelhouse_sha256=config["wheelhouse_sha256"],\n'
               '            work_root=tmp, checkpoint_dir=checkpoint, runtime_seconds=remaining,\n'
               '            allow_evaluation_without_checkpoint=config["task"] == "evaluate",\n'
+              '            preserve_kaggle_gpu_environment=True,\n'
               '            kaggle_runtime_selection=config.get("kaggle_runtime_selection"))\n'
               '    except Exception as exc:\n'
               '        safe_codes = {"dataset_mount_unavailable":"KAGGLE_INPUT_MOUNT_UNAVAILABLE",\n'

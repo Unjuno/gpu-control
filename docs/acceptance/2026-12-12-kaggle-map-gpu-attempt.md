@@ -16,11 +16,19 @@ diagnostic, not a retry of the earlier submission-uncertain kernel.
   repository process failed because `torch.cuda.is_available()` was false.
   The fixed runner's separate `nvidia-smi` observation did not identify a GPU;
   that observation alone cannot distinguish a missing executable from missing
-  GPU allocation. No checkpoint was produced.
+  GPU allocation. The diagnostic also expected exactly one name, while Kaggle
+  documents `NvidiaTeslaT4` as a two-T4 pool; two returned names would also
+  produce this negative observation ([Kaggle CLI GPU shape documentation](https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels.md)). No checkpoint was produced.
 - The current setup fix got past the prior virtual-environment failure: this
   run reached the repository's CUDA availability check. Its actual GPU driver,
   allocation and process environment remain unverified; a configured GPU flag
   or available free quota is not proof of an allocated GPU.
+- The repository-process launcher discarded the provider's entire environment,
+  including `CUDA_VISIBLE_DEVICES` and `LD_LIBRARY_PATH`. A subsequent candidate
+  preserves only the provider's validated device selection and a fixed list of
+  CUDA library paths; all other environment variables remain excluded. This is
+  a compatibility correction, not proof that those variables caused this run's
+  failure or that the modified path works on a real Kaggle GPU.
 - The private Dataset and kernel output were retained for recovery. Provider
   resource cleanup and any GPU charge or consumption attributable to this run
   were not independently established.

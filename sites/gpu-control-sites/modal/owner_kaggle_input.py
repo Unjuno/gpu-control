@@ -23,6 +23,7 @@ from custom_training_job import (artifacts_manifest, checkpoint_manifest,
 from custom_training_plan import validate_custom_command, validate_output_paths
 from owner_kaggle_metadata import (make_owner_dataset_metadata, OWNER_KAGGLE_SOURCE_BUNDLE,
                                    OWNER_KAGGLE_LEGACY_SOURCE_BUNDLE)
+from custom_training_process import kaggle_cuda_environment
 
 
 def _normalize_declared_checkpoint(output_dir, outputs):
@@ -257,7 +258,8 @@ def copy_mounted_wheelhouse(dataset_root, expected_sha256, destination, *, deadl
 
 def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manifest_sha256,
                              lock_sha256, wheelhouse_sha256, work_root, checkpoint_dir, runtime_seconds,
-                             allow_evaluation_without_checkpoint=False, input_checkpoint=None, kaggle_runtime_selection=None):
+                             allow_evaluation_without_checkpoint=False, input_checkpoint=None, kaggle_runtime_selection=None,
+                             preserve_kaggle_gpu_environment=False):
     """Run in a separately isolated worker, after verifying mounted bytes.
 
     This function alone does not establish provider identity, free quota,
@@ -266,6 +268,8 @@ def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manif
     """
     if type(runtime_seconds) is not int or not 1 <= runtime_seconds <= 3600:
         raise ValueError('invalid_runtime')
+    if type(preserve_kaggle_gpu_environment) is not bool:
+        raise ValueError('invalid_provider_gpu_environment')
     deadline = time.monotonic() + runtime_seconds
     validate_custom_command(['python', entrypoint])
     archive = read_mounted_source_bundle(dataset_root, expected_sha256, deadline=deadline)
@@ -322,6 +326,7 @@ def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manif
         result = run_owner_source(archive, expected_sha256, entrypoint, python,
                                   work_root=work_root, checkpoint_dir=checkpoint_dir,
                                   runtime_seconds=remaining, deadline=deadline, arguments=arguments,
+                                  **({'provider_gpu_env':kaggle_cuda_environment(os.environ)} if preserve_kaggle_gpu_environment else {}),
                                   **({'pythonpath':manifest['pythonpath']} if 'pythonpath' in manifest else {}),
                                   **({'entrypoint_module':manifest['entrypoint_module']} if 'entrypoint_module' in manifest else {}),
                                   **({'input_checkpoint':input_checkpoint} if input_checkpoint is not None else {}))

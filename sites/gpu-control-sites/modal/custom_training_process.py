@@ -4,6 +4,7 @@ This module is not a sandbox. The caller must supply an isolated container,
 staged immutable source and appropriate filesystem/network/credential policy.
 """
 import os
+import re
 import signal
 import stat
 import subprocess
@@ -11,10 +12,37 @@ import threading
 import time
 from pathlib import Path
 
+_KAGGLE_CUDA_LIBRARY_PATHS = frozenset({
+    '/usr/local/nvidia/lib', '/usr/local/nvidia/lib64', '/usr/local/cuda/lib64',
+    '/usr/local/cuda/compat', '/usr/lib/x86_64-linux-gnu',
+})
+_CUDA_DEVICE = re.compile(r'(?:[0-9]+|GPU-[A-Fa-f0-9-]{8,64}|MIG-(?:GPU-)?[A-Fa-f0-9/-]{8,96})\Z')
+
+
+def kaggle_cuda_environment(parent):
+    """Copy only trusted provider GPU routing, never arbitrary parent secrets."""
+    result = {}
+    visible = parent.get('CUDA_VISIBLE_DEVICES')
+    if visible is not None:
+        if not isinstance(visible, str) or len(visible) > 1024:
+            raise ValueError('invalid_provider_gpu_environment')
+        if visible not in ('', '-1') and (not all(_CUDA_DEVICE.fullmatch(item) for item in visible.split(',')) or
+                                           len(visible.split(',')) > 16):
+            raise ValueError('invalid_provider_gpu_environment')
+        result['CUDA_VISIBLE_DEVICES'] = visible
+    library_path = parent.get('LD_LIBRARY_PATH', '')
+    if not isinstance(library_path, str) or len(library_path) > 4096:
+        raise ValueError('invalid_provider_gpu_environment')
+    selected = list(dict.fromkeys(path for path in library_path.split(':') if path in _KAGGLE_CUDA_LIBRARY_PATHS))
+    if selected:
+        result['LD_LIBRARY_PATH'] = ':'.join(selected)
+    return result
+
 
 def run_command(command, source_dir, runtime_seconds, *, cancelled=lambda: False,
                 output_limit=65536, poll_interval=0.1, checkpoint_dir=None,
-                drop_privileges=False, on_poll=None, input_checkpoint=None, source_pythonpath=None):
+                drop_privileges=False, on_poll=None, input_checkpoint=None, source_pythonpath=None,
+                provider_gpu_env=None):
     if (not isinstance(command, list) or not 1 <= len(command) <= 64
             or any(not isinstance(arg, str) or not arg or '\x00' in arg
                    or len(arg) > 4096 for arg in command)):
@@ -28,6 +56,10 @@ def run_command(command, source_dir, runtime_seconds, *, cancelled=lambda: False
     # No inherited provider credentials or arbitrary ambient environment.
     env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp",
            "LOGNAME": "gpu-control", "PYTHONUNBUFFERED": "1"}
+    if provider_gpu_env is not None:
+        if not isinstance(provider_gpu_env, dict) or provider_gpu_env != kaggle_cuda_environment(provider_gpu_env):
+            raise ValueError('invalid_provider_gpu_environment')
+        env.update(provider_gpu_env)
     if source_pythonpath is not None:
         if not isinstance(source_pythonpath,list) or not 1 <= len(source_pythonpath) <= 4:
             raise ValueError('invalid_pythonpath')
