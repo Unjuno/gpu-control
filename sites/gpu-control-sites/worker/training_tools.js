@@ -28,6 +28,7 @@ import { createOwnerRunpodStatusReader, createOwnerRunpodCancelSender } from './
 import { persistOwnerRunpodResult } from './owner_runpod_result.js';
 import { observeOwnerRunpodSource } from './owner_runpod_source_status.js';
 import { progressOwnerRunpodDescription } from './owner_runpod_describe.js';
+import { progressOwnerRunpodUpload } from './owner_runpod_upload.js';
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -192,6 +193,21 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           const claim=await env.DB.prepare(`SELECT plan_id FROM owner_runpod_execution_claims
             WHERE plan_id=? AND owner_id=? AND plan_fingerprint=?`)
             .bind(args.run_id,owner,local.machine_state.plan_fingerprint).first();
+          if (claim && env.OWNER_RUNPOD_UPLOAD_ENABLED==='true' && env.OWNER_RUNPOD_RELEASE_ENABLED==='true') {
+            const sent=await env.DB.prepare(`SELECT plan_id FROM owner_runpod_submissions
+              WHERE plan_id=? AND owner_id=? AND plan_fingerprint=?`)
+              .bind(args.run_id,owner,local.machine_state.plan_fingerprint).first();
+            if (!sent) {
+              const upload=await progressOwnerRunpodUpload(env,{owner,runId:args.run_id,
+                planFingerprint:local.machine_state.plan_fingerprint,delegate,now:Math.floor(Date.now()/1000)});
+              return {...local,status:upload.state==='uncertain'?'blocked':'pending',
+                human_summary:upload.state==='uploaded' ? '実行入力を保存しました。GPUジョブはまだ開始していません。'
+                  : upload.state==='uploading' ? '実行入力を安全な保存先へ転送しています。GPUジョブはまだ開始していません。'
+                  : '入力転送の状態は未確認です。同じ実験を照合してください。',
+                machine_state:{...local.machine_state,input_upload:upload.state,cleanup_state:'unknown'},
+                next_allowed_actions:['training_status'],blocking_reason:upload.state==='uncertain'?'INPUT_UPLOAD_UNCONFIRMED':null};
+            }
+          }
           if (!claim) {
             const source=await observeOwnerRunpodSource(env,{owner,runId:args.run_id,
               planFingerprint:local.machine_state.plan_fingerprint,delegate,now:Math.floor(Date.now()/1000)});
@@ -202,16 +218,26 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
                 planFingerprint:local.machine_state.plan_fingerprint,delegate,now:Math.floor(Date.now()/1000)})).state;}
               catch {inputState='uncertain';}
             }
+            let uploadState=null;
+            if (inputState==='described' && env.OWNER_RUNPOD_UPLOAD_ENABLED==='true') {
+              try {uploadState=(await progressOwnerRunpodUpload(env,{owner,runId:args.run_id,
+                planFingerprint:local.machine_state.plan_fingerprint,delegate,now:Math.floor(Date.now()/1000)})).state;}
+              catch {uploadState='uncertain';}
+            }
             return {...local,status:source.state==='uncertain'?'blocked':'pending',
-              human_summary:inputState==='describing' ? 'RunPod向けの実行入力を確認しています。GPU実行はまだ開始していません。'
+              human_summary:uploadState==='uploading' ? '実行入力を安全な保存先へ転送しています。GPUジョブはまだ開始していません。'
+                : uploadState==='uploaded' ? '実行入力を保存しました。GPUジョブはまだ開始していません。'
+                : uploadState==='uncertain' ? '入力転送の状態は未確認です。同じ実験を照合してください。'
+                : inputState==='describing' ? 'RunPod向けの実行入力を確認しています。GPU実行はまだ開始していません。'
                 : inputState==='described' ? 'RunPod向けの実行入力を確認しました。GPU実行と資源解放はまだ確認されていません。'
                 : inputState==='uncertain' ? '実行入力の確認状態は未確定です。同じ実験を照合してください。'
                 : source.state==='source_ready' ? 'RunPod向けのソース準備が完了しました。GPU実行と資源解放はまだ確認されていません。'
                 : source.state==='staging' ? 'RunPod向けのソースを準備しています。GPU実行はまだ開始していません。'
                 : 'ソース準備の状態は未確認です。同じ実験を照合してください。',
-              machine_state:{...local.machine_state,source_stage:source.state,...(inputState?{input_stage:inputState}:{}),cleanup_state:'unknown'},
+              machine_state:{...local.machine_state,source_stage:source.state,...(inputState?{input_stage:inputState}:{}),
+                ...(uploadState?{input_upload:uploadState}:{}),cleanup_state:'unknown'},
               next_allowed_actions:['training_status'],blocking_reason:source.state==='uncertain'?'SOURCE_STAGE_UNCONFIRMED'
-                : inputState==='uncertain'?'INPUT_STAGE_UNCONFIRMED':null};
+                : inputState==='uncertain'?'INPUT_STAGE_UNCONFIRMED':uploadState==='uncertain'?'INPUT_UPLOAD_UNCONFIRMED':null};
           }
         } catch { /* Preserve the durable state if source readback cannot be trusted. */ }
       }

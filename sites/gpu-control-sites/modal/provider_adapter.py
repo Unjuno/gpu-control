@@ -356,6 +356,11 @@ def _dispatch_custom_training(owner, tool, arguments, *, holder_id):
     if not isinstance(plan, dict):
         raise ValueError("custom_training_plan_missing")
     if plan.get('provider') == 'runpod_gpu':
+        if 'runpod_upload_ticket' in arguments:
+            from owner_runpod_upload_lifecycle import dispatch_owner_runpod_upload
+            return dispatch_owner_runpod_upload(submission_store, _owner_runpod_input_backend(), owner, tool, arguments,
+                admission_enabled=os.environ.get('OWNER_RUNPOD_SOURCE_STAGE_ENABLED') == 'true',
+                image_id=os.environ.get('MODAL_IMAGE_ID', ''), secret_factory=modal.Secret.from_dict)
         if 'runpod_describe_ticket' in arguments:
             from owner_runpod_describe_lifecycle import dispatch_owner_runpod_describe
             return dispatch_owner_runpod_describe(submission_store, _owner_runpod_input_backend(), owner, tool, arguments,
@@ -512,7 +517,7 @@ def _run_custom_training_worker(envelope_input):
             result['sealed_stage_binding'] = _seal_stage_binding(owner, arguments, stage_binding)
         input_metadata = result.pop('input_metadata', None)
         if input_metadata is not None:
-            if tool != 'training_status' or result.get('phase') != 'inputs_described':
+            if tool != 'training_status' or result.get('phase') not in ('inputs_described','inputs_uploaded'):
                 raise ValueError('invalid_input_metadata')
             result['sealed_input_metadata'] = _seal_stage_binding(owner, arguments, input_metadata,
                 purpose=b'gpu-control-runpod-input-metadata-v1')
@@ -521,7 +526,7 @@ def _run_custom_training_worker(envelope_input):
                 type(result['dataset_upload_ready']) is not bool):
             raise ValueError('invalid_stage_readiness')
         stage_stop = result.get('stage_stop')
-        if stage_stop is not None and (tool != 'training_status' or result.get('phase') not in ('source_ready','inputs_described') or
+        if stage_stop is not None and (tool != 'training_status' or result.get('phase') not in ('source_ready','inputs_described','inputs_uploaded') or
                 (stage_binding is None and input_metadata is None) or not isinstance(stage_stop, dict) or
                 set(stage_stop) != {'sandbox_id','commit','exit_code'} or
                 not isinstance(stage_stop['sandbox_id'], str) or
@@ -578,7 +583,7 @@ def _call_custom_training_worker(owner, tool, arguments):
         result['stage_binding'] = _open_stage_binding(owner, arguments, sealed_stage_binding)
     sealed_input_metadata = result.pop('sealed_input_metadata', None)
     if sealed_input_metadata is not None:
-        if tool != 'training_status' or result.get('phase') != 'inputs_described':
+        if tool != 'training_status' or result.get('phase') not in ('inputs_described','inputs_uploaded'):
             raise ValueError('invalid_input_metadata')
         result['input_metadata'] = _open_stage_binding(owner, arguments, sealed_input_metadata,
             purpose=b'gpu-control-runpod-input-metadata-v1')

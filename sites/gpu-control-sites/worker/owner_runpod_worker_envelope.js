@@ -1,8 +1,8 @@
-import { canonicalJson } from '../worker/canonical_json.js';
-import { sha256Hex } from '../worker/sha256.js';
-import { registerOwnerRunpodExecution } from '../worker/owner_runpod_execution_claim.js';
-import { storeOwnerRunpodClaimCredential } from '../worker/owner_runpod_claim_credentials.js';
-import { stageOwnerRunpodInput } from '../worker/owner_runpod_input_stage.js';
+import { canonicalJson } from './canonical_json.js';
+import { sha256Hex } from './sha256.js';
+import { registerOwnerRunpodExecution } from './owner_runpod_execution_claim.js';
+import { storeOwnerRunpodClaimCredential } from './owner_runpod_claim_credentials.js';
+import { stageOwnerRunpodInput } from './owner_runpod_input_stage.js';
 
 const H32=/^[a-f0-9]{32}$/;
 const H40=/^[a-f0-9]{40}$/;

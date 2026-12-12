@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { canonicalJson } from './canonical_json.js';
+import { sha256Hex } from './sha256.js';
+import { stageOwnerRunpodInput } from './owner_runpod_input_stage.js';
+import { progressOwnerRunpodUpload } from './owner_runpod_upload.js';
+
+async function fixture() {
+  const raw=new DatabaseSync(':memory:');
+  raw.exec(`CREATE TABLE training_plans(id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,plan_json TEXT,expires_at INTEGER,
+    dispatch_claimed_at INTEGER,cancelled_at INTEGER,cancel_requested_at INTEGER,dispatch_rejection TEXT,cleanup_confirmed_at INTEGER,provider_result_json TEXT);
+    CREATE TABLE training_authorizations(plan_id TEXT,owner_id TEXT,fingerprint TEXT,authorization_id TEXT,authorization_source TEXT,
+      authorization_reference TEXT,decision_record_id TEXT,authorized_by TEXT,control_plane_sha TEXT,target_repository TEXT,target_sha TEXT,
+      image_digest TEXT,provider TEXT,provider_resource_id TEXT,gpu_count INTEGER,runtime_seconds INTEGER,max_cost_microusd INTEGER,
+      authorized_at INTEGER,expires_at INTEGER,consumed_at INTEGER);
+    CREATE TABLE modal_compute_budget_reservations(run_id TEXT,source TEXT,plan_fingerprint TEXT,reserved_microusd INTEGER);
+    CREATE TABLE owner_kaggle_status_limits(scope TEXT PRIMARY KEY,window_started_at INTEGER,last_checked_at INTEGER,call_count INTEGER);`);
+  for(const file of ['0067_owner_runpod_execution_claims.sql','0068_owner_runpod_claim_credentials.sql','0070_owner_runpod_inputs.sql',
+      '0074_owner_runpod_source_stages.sql','0075_owner_runpod_input_descriptions.sql','0076_owner_runpod_upload_stages.sql'])
+    raw.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'));
+  const owner='owner',runId='a'.repeat(32),now=1000,plan={provider:'runpod_gpu',execution_kind:'owner_selected_python',
+    repository:'owner/model',commit:'b'.repeat(40),manifest_sha256:'c'.repeat(64),lock_sha256:'d'.repeat(64),
+    dependencies_lock:'requirements.lock',command:['python','train.py'],estimated_staging_cost_microusd:1000,
+    gpu_profile:'T4',runtime_seconds:120,max_cost_microusd:10000,image_digest:'sha256:'+'9'.repeat(64),
+    manifest:{schema_version:1,task:'train',python_version:'3.12',entrypoint:'train.py',dependencies_lock:'requirements.lock',
+      outputs:['metrics.json','checkpoints'],gpu_profiles:['T4']}};
+  const saved=JSON.stringify(plan),fp=await sha256Hex(JSON.stringify([owner,saved]));
+  raw.prepare('INSERT INTO training_plans VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(runId,owner,fp,saved,1200,900,null,null,null,null,null);
+  raw.prepare(`INSERT INTO training_authorizations(plan_id,owner_id,fingerprint,authorized_by,authorization_source,
+    authorization_id,authorization_reference,control_plane_sha,decision_record_id,authorized_at,expires_at,consumed_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(runId,owner,fp,owner,'chatgpt_mcp_write_confirmation','a'.repeat(32),
+      'b'.repeat(64),'c'.repeat(40),`training-plan:${runId}:${fp}`,890,1100,900);
+  raw.prepare('INSERT INTO modal_compute_budget_reservations VALUES(?,?,?,?)').run(runId,'owner_selected_training',fp,1000);
+  const source=new TextEncoder().encode('source'),wheels=new TextEncoder().encode('wheels');
+  const binding={commit:plan.commit,manifest_sha256:plan.manifest_sha256,lock_sha256:plan.lock_sha256,
+    dependencies_lock:plan.dependencies_lock,entrypoint:'train.py',wheelhouse_sha256:'e'.repeat(64),wheelhouse_packages:1,wheelhouse_bytes:6};
+  const metadata={repository:plan.repository,commit:plan.commit,manifest_sha256:plan.manifest_sha256,lock_sha256:plan.lock_sha256,
+    wheelhouse_digest:binding.wheelhouse_sha256,source:{sha256:await sha256Hex(source),size_bytes:source.length},
+    wheelhouse:{sha256:await sha256Hex(wheels),size_bytes:wheels.length}};
+  raw.prepare('INSERT INTO owner_runpod_input_descriptions VALUES(?,?,?,?,?,?,?,?,?,?)').run(runId,owner,fp,'sb-source123',
+    canonicalJson(binding),'described',canonicalJson(metadata),'sb-describe123',950,960);
+  const DB={prepare(sql){return {bind(...values){return {async first(){return raw.prepare(sql).get(...values)||null;},
+    async run(){const r=raw.prepare(sql).run(...values);return {meta:{changes:Number(r.changes)}};}};}};}};
+  const env={DB,RUNPOD_STATE_KEY_B64:Buffer.alloc(32,8).toString('base64'),BUCKET:{async put(_key,body){return {size:body.length};}}};
+  return {raw,env,args:{owner,runId,planFingerprint:fp,now},metadata,source,wheels};
+}
+
+test('upload response loss recovers the same input transfer without a second creation',async()=>{
+  const f=await fixture(),calls=[];let key;
+  try {
+    const delegate=async(_env,owner,tool,args)=>{
+      calls.push(tool);
+      if(tool==='training_submit') {
+        key=args.runpod_stage_key_b64;
+        const t=args.runpod_upload_ticket;
+        for(const [kind,body] of [['source',f.source],['wheelhouse',f.wheels]]) {
+          const item=f.metadata[kind];
+          await stageOwnerRunpodInput(f.env,{owner,runId:f.args.runId,planFingerprint:f.args.planFingerprint,
+            workerPlan:t.worker_plan,workerFingerprint:t.worker_fingerprint,ownerBindingSha256:t.worker_plan.owner_binding_sha256,
+            kind,sha256:item.sha256,sizeBytes:item.size_bytes,body,now:f.args.now});
+        }
+        throw Error('lost response');
+      }
+      return {state:'staging',phase:'inputs_uploaded',input_metadata:{commit:f.metadata.commit,
+        source_sha256:f.metadata.source.sha256,wheelhouse_sha256:f.metadata.wheelhouse.sha256},
+        stage_stop:{sandbox_id:'sb-upload123',commit:f.metadata.commit,exit_code:0}};
+    };
+    assert.deepEqual(await progressOwnerRunpodUpload(f.env,{...f.args,delegate}),{state:'uncertain'});
+    assert.ok(key && !JSON.stringify(f.raw.prepare('SELECT * FROM owner_runpod_upload_stages').get()).includes(key));
+    assert.deepEqual(await progressOwnerRunpodUpload(f.env,{...f.args,delegate}),{state:'uploaded'});
+    assert.deepEqual(await progressOwnerRunpodUpload(f.env,{...f.args,delegate}),{state:'uploaded'});
+    assert.deepEqual(calls,['training_submit','training_status']);
+    assert.equal(f.raw.prepare('SELECT count(*) n FROM owner_runpod_inputs WHERE state=\'ready\'').get().n,2);
+  } finally {f.raw.close();}
+});
+
+test('upload cannot be marked complete without both matching stored inputs',async()=>{
+  const f=await fixture();
+  try {
+    let calls=0;
+    const delegate=async(_env,_owner,tool)=>{calls++;return tool==='training_submit'?{state:'preparing'}:
+      {state:'staging',phase:'inputs_uploaded',input_metadata:{commit:f.metadata.commit,source_sha256:f.metadata.source.sha256,
+        wheelhouse_sha256:f.metadata.wheelhouse.sha256},stage_stop:{sandbox_id:'sb-upload123',commit:f.metadata.commit,exit_code:0}};};
+    assert.equal((await progressOwnerRunpodUpload(f.env,{...f.args,delegate})).state,'uploading');
+    assert.equal((await progressOwnerRunpodUpload(f.env,{...f.args,delegate})).state,'uncertain');
+    assert.equal(f.raw.prepare('SELECT state FROM owner_runpod_upload_stages').get().state,'bound');assert.equal(calls,2);
+  } finally {f.raw.close();}
+});

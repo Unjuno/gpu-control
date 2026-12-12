@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { sha256Hex } from '../worker/sha256.js';
-import { prepareOwnerRunpodWorkerEnvelope } from './owner_runpod_worker_envelope.js';
+import { prepareOwnerRunpodWorkerEnvelope } from '../worker/owner_runpod_worker_envelope.js';
 
 async function fixture() {
   const sqlite=new DatabaseSync(':memory:');
