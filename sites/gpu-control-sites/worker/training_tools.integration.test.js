@@ -5,8 +5,45 @@ import test from "node:test";
 import { handleTrainingTool } from "./training_tools.js";
 import { dispatchMcpTool } from "./mcp_tool_dispatch.js";
 import { listTrainingSources } from "./training_source.js";
+import { readFileSync } from 'node:fs';
 
 const planFingerprint = (plan) => createHash('sha256').update(JSON.stringify(['owner',JSON.stringify(plan)])).digest('hex');
+
+test('RunPod source status recovers the same owner stage without reporting GPU success',async()=>{
+  const raw=new DatabaseSync(':memory:');
+  try {
+    raw.exec(`CREATE TABLE training_plans(owner_id TEXT,id TEXT PRIMARY KEY,fingerprint TEXT,plan_json TEXT,
+      expires_at INTEGER,cancelled_at INTEGER,dispatch_claimed_at INTEGER,dispatch_rejection TEXT,
+      cleanup_confirmed_at INTEGER,provider_result_json TEXT,provider_observation_json TEXT,cancel_requested_at INTEGER);
+      CREATE TABLE training_authorizations(plan_id TEXT,owner_id TEXT,fingerprint TEXT,authorization_id TEXT,
+        authorization_source TEXT,authorization_reference TEXT,decision_record_id TEXT,authorized_by TEXT,
+        control_plane_sha TEXT,target_repository TEXT,target_sha TEXT,image_digest TEXT,provider TEXT,
+        provider_resource_id TEXT,gpu_count INTEGER,runtime_seconds INTEGER,max_cost_microusd INTEGER,
+        authorized_at INTEGER,expires_at INTEGER,consumed_at INTEGER);
+      CREATE TABLE owner_runpod_execution_claims(plan_id TEXT,owner_id TEXT,plan_fingerprint TEXT);
+      CREATE TABLE owner_kaggle_status_limits(scope TEXT PRIMARY KEY,window_started_at INTEGER,last_checked_at INTEGER,call_count INTEGER);`);
+    raw.exec(readFileSync(new URL('../drizzle/0074_owner_runpod_source_stages.sql',import.meta.url),'utf8'));
+    const runId='a'.repeat(32),plan={provider:'runpod_gpu',execution_kind:'owner_selected_python',repository:'owner/model',
+      commit:'b'.repeat(40),manifest_sha256:'c'.repeat(64),lock_sha256:'d'.repeat(64),dependencies_lock:'requirements.lock',
+      command:['python','train.py'],manifest:{outputs:['metrics.json','checkpoints']}},fingerprint=planFingerprint(plan);
+    raw.prepare('INSERT INTO training_plans(owner_id,id,fingerprint,plan_json,expires_at,dispatch_claimed_at) VALUES(?,?,?,?,?,?)')
+      .run('owner',runId,fingerprint,JSON.stringify(plan),2000000000,1);
+    const DB={prepare(sql){return {bind(...values){const statement=raw.prepare(sql);return {
+      async first(){return statement.get(...values)||null;},async all(){return {results:statement.all(...values)};},
+      async run(){const r=statement.run(...values);return {meta:{changes:Number(r.changes)}};}};}};}};
+    let calls=0;
+    const binding={commit:plan.commit,manifest_sha256:plan.manifest_sha256,lock_sha256:plan.lock_sha256,
+      dependencies_lock:plan.dependencies_lock,entrypoint:'train.py',wheelhouse_sha256:'e'.repeat(64),wheelhouse_packages:1,wheelhouse_bytes:100};
+    const services={env:{DB,OWNER_RUNPOD_SOURCE_STATUS_ENABLED:'true'},owner:'owner',isConfigured:()=>true,
+      delegate:async(_env,owner,tool,args)=>{calls++;assert.equal(owner,'owner');assert.equal(tool,'training_status');
+        assert.equal(args.saved_plan_json,JSON.stringify(plan));return {state:'staging',phase:'source_ready',stage_binding:binding,
+          stage_stop:{sandbox_id:'sb-12345678',commit:plan.commit,exit_code:0}};}};
+    const result=await handleTrainingTool('training_status',{run_id:runId},services);
+    assert.equal(result.machine_state.source_stage,'source_ready');assert.equal(result.machine_state.cleanup_state,'unknown');
+    assert.equal(result.status,'pending');assert.doesNotMatch(JSON.stringify(result),/wheelhouse_sha256|sb-12345678/);
+    await handleTrainingTool('training_status',{run_id:runId},services);assert.equal(calls,1);
+  } finally {raw.close();}
+});
 
 test('owner RunPod status and cancellation never fall through to the Modal delegate',async()=>{
   const db=new DatabaseSync(':memory:');

@@ -60,5 +60,6 @@ def dispatch_owner_runpod_source(store, backend, owner, tool, args, *, admission
         raise ValueError('runpod_source_identity_mismatch')
     result = backend.inspect_source(request)
     if result.get('state') == 'source_ready':
-        return {'state':'staging', 'phase':'source_ready', 'stage_binding':result['binding']}
+        return {'state':'staging', 'phase':'source_ready', 'stage_binding':result['binding'],
+                'stage_stop':result['stage_stop']}
     return {name:result[name] for name in ('state','phase','cleanup') if name in result}

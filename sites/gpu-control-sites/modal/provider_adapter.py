@@ -291,7 +291,8 @@ def _owner_runpod_input_backend():
     image_id = os.environ.get('MODAL_IMAGE_ID', '')
     image = modal.Image.from_id(image_id) if re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) else None
     return OwnerRunpodInputBackend(app=app, image=image, source_volume=custom_source_volume,
-        checkpoint_volume=custom_checkpoint_volume, create=modal.Sandbox.create, lookup=lookup)
+        checkpoint_volume=custom_checkpoint_volume, create=modal.Sandbox.create, lookup=lookup,
+        reload_source=custom_source_volume.reload, reload_output=custom_checkpoint_volume.reload)
 
 
 def _custom_holder_terminal(holder_id, *, lookup=None):

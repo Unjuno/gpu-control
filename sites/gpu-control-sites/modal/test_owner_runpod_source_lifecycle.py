@@ -21,7 +21,8 @@ class Backend:
         self.starts += 1
         return {'state':'preparing'}
     def inspect_source(self, request):
-        return {'state':'source_ready','binding':self.binding,'cleanup':'unknown'}
+        return {'state':'source_ready','binding':self.binding,'cleanup':'unknown',
+          'stage_stop':{'sandbox_id':'sb-12345678','commit':request['plan']['commit'],'exit_code':0}}
 
 
 def setup(tmp_path):
@@ -54,7 +55,8 @@ def test_exact_authorized_source_stage_is_once_only_and_status_recovers(tmp_path
     assert backend.starts==1
     status={k:v for k,v in args.items() if k in ('run_id','plan_fingerprint','saved_plan_json')}
     status['approved_plan']=args['plan']
-    assert call('training_status',status)=={'state':'staging','phase':'source_ready','stage_binding':f['stage_binding']}
+    assert call('training_status',status)=={'state':'staging','phase':'source_ready','stage_binding':f['stage_binding'],
+      'stage_stop':{'sandbox_id':'sb-12345678','commit':args['plan']['commit'],'exit_code':0}}
 
 
 def test_closed_admission_and_unverified_budget_do_not_start(tmp_path):

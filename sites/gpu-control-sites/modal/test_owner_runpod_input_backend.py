@@ -10,12 +10,16 @@ from test_owner_runpod_stage_entrypoint import Volume, request
 class Sandbox:
     def __init__(self, tags, result, code=0):
         self.tags, self.stdout, self.code = tags, io.StringIO(json.dumps(result)), code
+        self.object_id = 'sb-12345678'
 
     def get_tags(self):
         return self.tags
 
     def poll(self):
         return self.code
+
+    def terminate(self, wait=False):
+        assert wait is True
 
 
 def test_start_uses_one_shot_claim_and_ambiguous_create_is_not_retried(tmp_path):
@@ -80,10 +84,11 @@ def test_source_stage_is_claimed_once_and_recovered_only_for_exact_plan(tmp_path
             'gpu-control-plan':args['plan_fingerprint'], 'gpu-control-commit':args['plan']['commit']}
     source = Sandbox(tags, {'state':'source_ready','binding':args['stage_binding']})
     backend = OwnerRunpodInputBackend(app=None,image=object(),source_volume=Volume(),checkpoint_volume=Volume(),
-                                      create=create,lookup=lambda _:source)
+                                      create=create,lookup=lambda _:source,reload_source=lambda:None,reload_output=lambda:None)
     assert backend.start_source(req,claim=claim) == {'state':'uncertain'}
     assert backend.start_source(req,claim=claim) == {'state':'uncertain'}
     assert len(calls) == 1
-    assert backend.inspect_source(req) == {'state':'source_ready','binding':args['stage_binding'],'cleanup':'unknown'}
+    assert backend.inspect_source(req) == {'state':'source_ready','binding':args['stage_binding'],'cleanup':'unknown',
+        'stage_stop':{'sandbox_id':'sb-12345678','commit':args['plan']['commit'],'exit_code':0}}
     source.tags = {**tags, 'gpu-control-commit':'0'*40}
     assert backend.inspect_source(req) == {'state':'uncertain','cleanup':'unknown'}

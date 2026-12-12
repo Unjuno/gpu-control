@@ -62,9 +62,11 @@ def _safe_result(value, request):
 
 
 class OwnerRunpodInputBackend:
-    def __init__(self, *, app, image, source_volume, create, lookup, checkpoint_volume=None):
+    def __init__(self, *, app, image, source_volume, create, lookup, checkpoint_volume=None,
+                 reload_source=None, reload_output=None):
         self.app, self.image, self.source_volume, self.create, self.lookup = app, image, source_volume, create, lookup
         self.checkpoint_volume = checkpoint_volume
+        self.reload_source, self.reload_output = reload_source, reload_output
 
     def start_source(self, request, *, claim, source_token=None):
         validate_request(request)
@@ -91,6 +93,16 @@ class OwnerRunpodInputBackend:
                 return {'state': 'preparing'}
             if type(code) is not int or code != 0:
                 return {'state': 'uncertain', 'cleanup': 'unknown'}
+            sandbox_id = sandbox.object_id
+            if (not isinstance(sandbox_id, str) or re.fullmatch(r'sb-[A-Za-z0-9]{8,128}', sandbox_id) is None or
+                    not callable(self.reload_source) or not callable(self.reload_output)):
+                return {'state': 'uncertain', 'cleanup': 'unknown'}
+            sandbox.terminate(wait=True)
+            if (sandbox.poll() != code or sandbox.object_id != sandbox_id or
+                    any(sandbox.get_tags().get(k) != v for k, v in tags.items())):
+                return {'state': 'uncertain', 'cleanup': 'unknown'}
+            self.reload_source()
+            self.reload_output()
             raw = sandbox.stdout.read()
             if not isinstance(raw, str) or len(raw.encode('utf-8')) > 4096:
                 return {'state': 'uncertain', 'cleanup': 'unknown'}
@@ -102,7 +114,8 @@ class OwnerRunpodInputBackend:
                                      'entrypoint', 'wheelhouse_sha256', 'wheelhouse_packages', 'wheelhouse_bytes'} or
                     not CustomTrainingBackend._valid_stage_binding(binding, plan)):
                 return {'state': 'uncertain', 'cleanup': 'unknown'}
-            return {**result, 'cleanup': 'unknown'}
+            return {**result, 'cleanup': 'unknown',
+                    'stage_stop':{'sandbox_id':sandbox_id,'commit':plan['commit'],'exit_code':code}}
         except Exception:
             return {'state': 'uncertain', 'cleanup': 'unknown'}
 
