@@ -89,3 +89,13 @@ resources were released. Do not resubmit either uncertain run.
 The account settings describe individually managed API tokens and a separate
 legacy credential. No credential was created, expired, or displayed during
 this inspection. The issuer rate limit has not been resolved by these checks.
+
+At 18:04 JST, after a further approximately 20-minute cooldown, the same
+pre-submit identity `6271e89fcc79ec2adb300f95f0c7ed66` was resumed once.
+The authenticated quota check was sufficient, but the ephemeral-token issuer
+again returned `KaggleTokenRateLimited` with `retry_after_seconds=120`.
+The result reported `dataset=not_started`, `sender_cleanup=not_started`,
+`kernel_sender_cleanup=not_started`, and `gpu_execution=not_started`.
+The Modal control app reported completion; no Kaggle result or GPU evidence
+was produced. This provider response does not establish when the rate limit
+will reset, and repeated issuance attempts have not resolved it.
