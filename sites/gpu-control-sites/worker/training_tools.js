@@ -22,6 +22,7 @@ import { progressKaggleDatasetVerification } from "./owner_kaggle_verify_dispatc
 import { loadOwnerHfExecutionContext } from "./owner_hf_execution_context.js";
 import { validateOwnerHfResult } from "./owner_hf_result.js";
 import { canonicalJson } from "./canonical_json.js";
+import { readOwnerRunpodArtifact, readOwnerRunpodCheckpoint } from './owner_runpod_artifact_read.js';
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -110,6 +111,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     if (approvedPlan.provider === 'huggingface_space' && approvedPlan.execution_kind === 'owner_selected_python') {
       throw new Error('HF_ARTIFACT_READBACK_UNAVAILABLE');
     }
+    if (approvedPlan.provider === 'runpod_gpu' && approvedPlan.execution_kind === 'owner_selected_python') {
+      return readOwnerRunpodCheckpoint(env,owner,args);
+    }
     const approvedResult = await loadApprovedTrainingResult(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint, approvedPlan);
     const remote = await delegate(env, owner, name, {
@@ -135,6 +139,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     }
     if (approvedPlan.provider === 'huggingface_space' && approvedPlan.execution_kind === 'owner_selected_python') {
       throw new Error('HF_ARTIFACT_READBACK_UNAVAILABLE');
+    }
+    if (approvedPlan.provider === 'runpod_gpu' && approvedPlan.execution_kind === 'owner_selected_python') {
+      return readOwnerRunpodArtifact(env,owner,args);
     }
     const approvedResult = await loadApprovedTrainingResult(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint, approvedPlan);

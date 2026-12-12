@@ -6,6 +6,40 @@ import { KAGGLE_ARTIFACT_PAGE_BYTES } from './kaggle_cache_protocol.js';
 const RUN_ARTIFACT_ID = "result-json-v1";
 const RUN_ARTIFACT_MAX_BYTES = 8 * 1024;
 
+/** R2 verifies the complete incoming stream against the signed SHA-256.
+ * D1 reservation, owner binding, and declared output validation happen first. */
+export async function putOwnerRunpodArtifactStream(env, {key,body,sha256,metadata}) {
+  if (typeof env?.BUCKET?.put !== 'function' || !body ||
+      typeof key !== 'string' || !/^runpod\/runs\/[a-f0-9]{32}\/[a-f0-9]{64}\/[a-f0-9]{64}\/[a-f0-9]{64}$/.test(key) ||
+      !/^[a-f0-9]{64}$/.test(sha256 || '') || !metadata || typeof metadata !== 'object')
+    throw new Error('RUNPOD_ARTIFACT_STORAGE_INVALID');
+  const checksum=Uint8Array.from(sha256.match(/../g), value=>parseInt(value,16));
+  return env.BUCKET.put(key,body,{sha256:checksum.buffer,onlyIf:new Headers({'If-None-Match':'*'}),customMetadata:metadata});
+}
+
+/** A bounded R2 range from a previously verified, immutable owner-run object. */
+export async function getOwnerRunpodArtifactChunk(env,{key,expected,offset,maxBytes}) {
+  if (typeof env?.BUCKET?.get !== 'function' || typeof key !== 'string' ||
+      !/^runpod\/runs\/[a-f0-9]{32}\/[a-f0-9]{64}\/[a-f0-9]{64}\/[a-f0-9]{64}$/.test(key) ||
+      !expected || !/^[a-f0-9]{32}$/.test(expected.run_id || '') ||
+      !/^[a-f0-9]{64}$/.test(expected.owner_binding_sha256 || '') ||
+      !/^[a-f0-9]{64}$/.test(expected.artifact_id || '') || !/^[a-f0-9]{64}$/.test(expected.sha256 || '') ||
+      !Number.isSafeInteger(expected.size_bytes) || expected.size_bytes<1 || expected.size_bytes>1024**3 ||
+      !Number.isSafeInteger(offset) || offset<0 || offset>=expected.size_bytes ||
+      !Number.isSafeInteger(maxBytes) || maxBytes<1 || maxBytes>MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES)
+    throw new Error('RUNPOD_ARTIFACT_READ_INVALID');
+  const length=Math.min(maxBytes,expected.size_bytes-offset);
+  const object=await env.BUCKET.get(key,{range:{offset,length}});
+  if (!object || object.size!==expected.size_bytes || object.range?.offset!==offset || object.range?.length!==length ||
+      object.customMetadata?.run_id!==expected.run_id || object.customMetadata?.owner_binding_sha256!==expected.owner_binding_sha256 ||
+      object.customMetadata?.artifact_id!==expected.artifact_id || object.customMetadata?.sha256!==expected.sha256)
+    throw new Error('RUNPOD_ARTIFACT_METADATA_MISMATCH');
+  const bytes=new Uint8Array(await object.arrayBuffer());
+  if (bytes.length!==length) throw new Error('RUNPOD_ARTIFACT_METADATA_MISMATCH');
+  return {bytes,size_bytes:expected.size_bytes,sha256:expected.sha256,offset,next_offset:offset+length,
+    eof:offset+length===expected.size_bytes};
+}
+
 function kaggleCacheKeyParts(key) {
   if (typeof key !== 'string') throw new Error('CACHE_INVALID');
   const match=/^kaggle-cache\/([a-f0-9]{32})\/([a-f0-9]{64})\/([a-f0-9]{32})\/(0|[1-9][0-9]{0,3})$/.exec(key);

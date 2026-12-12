@@ -13,7 +13,7 @@ RUN /opt/gpu-control/venv/bin/python -m pip install --no-cache-dir --require-has
       --only-binary=:all: -r /tmp/runpod-requirements.txt \
     && rm /tmp/runpod-requirements.txt
 
-COPY workloads/runpod-owner/isolated_runner.py workloads/runpod-owner/owner_bootstrap.py workloads/runpod-owner/serverless_handler.py workloads/runpod-owner/claim_protocol.py workloads/runpod-owner/claim_transport.py /opt/gpu-control/
+COPY workloads/runpod-owner/isolated_runner.py workloads/runpod-owner/owner_bootstrap.py workloads/runpod-owner/serverless_handler.py workloads/runpod-owner/claim_protocol.py workloads/runpod-owner/claim_transport.py workloads/runpod-owner/artifact_transport.py /opt/gpu-control/
 COPY sites/gpu-control-sites/modal/owner_source_bundle.py sites/gpu-control-sites/modal/custom_training_source.py /opt/gpu-control/
 RUN chmod 0444 /opt/gpu-control/owner_bootstrap.py
 

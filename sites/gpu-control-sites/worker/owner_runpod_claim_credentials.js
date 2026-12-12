@@ -29,13 +29,13 @@ export async function storeOwnerRunpodClaimCredential(db, value) {
 }
 
 /** Retrieve the server-bound owner and key; caller must clear the returned key. */
-export async function loadOwnerRunpodClaimCredential(db, runId, stateKey, now) {
+export async function loadOwnerRunpodClaimCredential(db, runId, stateKey, now, { claimed = false } = {}) {
   if (!HEX32.test(runId) || !Number.isSafeInteger(now) || now < 0) return null;
   const row=await db.prepare(`SELECT c.owner_id,c.plan_fingerprint,k.key_id,k.iv_b64,k.ciphertext_b64,k.expires_at
     FROM owner_runpod_execution_claims c JOIN owner_runpod_claim_credentials k
       ON k.plan_id=c.plan_id AND k.owner_id=c.owner_id AND k.plan_fingerprint=c.plan_fingerprint
     JOIN training_plans p ON p.id=c.plan_id AND p.owner_id=c.owner_id AND p.fingerprint=c.plan_fingerprint
-    WHERE c.plan_id=? AND c.claimed_at IS NULL AND k.expires_at>? AND p.cancelled_at IS NULL
+    WHERE c.plan_id=? AND ${claimed ? 'c.claimed_at IS NOT NULL' : 'c.claimed_at IS NULL'} AND k.expires_at>? AND p.cancelled_at IS NULL
       AND p.cancel_requested_at IS NULL AND p.dispatch_rejection IS NULL AND p.cleanup_confirmed_at IS NULL
       AND p.provider_result_json IS NULL`).bind(runId,now).first();
   if (!row) return null;
