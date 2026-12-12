@@ -88,6 +88,13 @@ The continuation's sanitized error did not independently classify that failure
 as another 429. No GPU job was started for this second fixture. Its private
 Dataset remains for recovery, and no ambiguous kernel request was retried.
 
+After a longer wait, one more fenced continuation revalidated the same Dataset
+and free GPU quota. The updated issuer classification returned
+`credential_rate_limited` before a sender Sandbox was created; no second
+kernel or GPU job was started. The 120-second cooldown may be a bounded client
+fallback and is not evidence of when the Kaggle limit will reset. The diagnostic
+Modal app stopped.
+
 The candidate now reuses an introspected control credential in the trusted
 adapter process while its verified expiry, with a safety margin, leaves enough
 time for the requesting operation. Concurrent readiness calls share a lock,
