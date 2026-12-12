@@ -88,6 +88,29 @@ def test_pinned_job_returns_only_bounded_outputs_and_never_claims_gpu_or_provide
     assert asyncio.run(worker.handler(job_request))["reason"] == "WORKER_ALREADY_USED"
 
 
+def test_worker_uses_the_bound_claim_transport_before_running_repository(job_request, monkeypatch):
+    from claim_transport import OwnerClaimTransport
+    sent = []
+    claim = OwnerClaimTransport(bytes([7]) * 32)
+    def send(body):
+        sent.append(body)
+        return True
+    monkeypatch.setattr(OwnerClaimTransport, '_send_once', staticmethod(send))
+    async def run(_source, output, _wheels, *_args):
+        assert len(sent) == 1
+        (output / 'metrics.json').write_text('{"loss":1}')
+        (output / 'checkpoint').mkdir()
+        (output / 'checkpoint/model.bin').write_bytes(b'checkpoint')
+        return {'state':'succeeded','exit_code':0,'gpu_used':None,'output':'','output_truncated':False}
+    monkeypatch.setattr(handler, 'run_isolated_cancellable', run)
+    result = asyncio.run(handler.OwnerWorker(execution_claim=claim, artifact_store=store_output).handler(job_request))
+    assert result['state'] == 'completed_gpu_unverified'
+    assert sent[0]['run_id'] == job_request['input']['plan']['run_id']
+    assert sent[0]['worker_fingerprint'] == job_request['input']['plan_fingerprint']
+    assert sent[0]['owner_binding_sha256'] == job_request['input']['plan']['owner_binding_sha256']
+    assert claim._key == bytes(32)
+
+
 def test_modified_plan_or_source_is_rejected_before_execution(job_request, monkeypatch):
     async def forbidden(*_args):
         raise AssertionError("must not run")
