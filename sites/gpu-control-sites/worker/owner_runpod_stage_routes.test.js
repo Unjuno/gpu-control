@@ -10,15 +10,16 @@ import { handleOwnerRunpodStage } from './owner_runpod_stage_routes.js';
 async function fixture() {
   const sqlite=new DatabaseSync(':memory:');
   sqlite.exec(`CREATE TABLE training_plans(id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,plan_json TEXT,
-    cancelled_at INTEGER,cancel_requested_at INTEGER,dispatch_rejection TEXT,provider_result_json TEXT,cleanup_confirmed_at INTEGER);`);
+    cancelled_at INTEGER,cancel_requested_at INTEGER,dispatch_rejection TEXT,provider_result_json TEXT,cleanup_confirmed_at INTEGER,
+    dispatch_claimed_at INTEGER);`);
   for(const file of ['0067_owner_runpod_execution_claims.sql','0068_owner_runpod_claim_credentials.sql','0070_owner_runpod_inputs.sql'])
     sqlite.exec(readFileSync(new URL(`../drizzle/${file}`,import.meta.url),'utf8'));
   const owner='owner',runId='a'.repeat(32),planFingerprint='b'.repeat(64),ownerBindingSha256=await sha256Hex(owner),now=100;
   const bytes=new TextEncoder().encode('source fixture'),sha256=await sha256Hex(bytes);
   const workerPlan={run_id:runId,owner_binding_sha256:ownerBindingSha256,source_sha256:sha256};
   const workerFingerprint=await sha256Hex(canonicalJson(workerPlan)),key=new Uint8Array(32).fill(7),stateKey=Buffer.alloc(32,8).toString('base64');
-  sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,NULL,NULL,NULL,NULL,NULL)').run(runId,owner,planFingerprint,
-    JSON.stringify({provider:'runpod_gpu',execution_kind:'owner_selected_python'}));
+  sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,NULL,NULL,NULL,NULL,NULL,10)').run(runId,owner,planFingerprint,
+    JSON.stringify({provider:'runpod_gpu',execution_kind:'owner_selected_python',runtime_seconds:120}));
   sqlite.prepare('INSERT INTO owner_runpod_execution_claims VALUES(?,?,?,?,?,?,NULL)').run(runId,owner,planFingerprint,workerFingerprint,ownerBindingSha256,90);
   const db={prepare(sql){return {bind(...args){return {async first(){return sqlite.prepare(sql).get(...args)||null;}};}};}};
   assert.equal(await storeOwnerRunpodClaimCredential(db,{owner,runId,planFingerprint,workerFingerprint,ownerBindingSha256,

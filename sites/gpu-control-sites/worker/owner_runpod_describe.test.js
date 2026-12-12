@@ -20,7 +20,8 @@ async function fixture() {
     raw.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'));
   const owner='owner',runId='a'.repeat(32),now=1000,plan={provider:'runpod_gpu',execution_kind:'owner_selected_python',
     repository:'owner/model',commit:'b'.repeat(40),manifest_sha256:'c'.repeat(64),lock_sha256:'d'.repeat(64),
-    dependencies_lock:'requirements.lock',command:['python','train.py'],estimated_staging_cost_microusd:1000};
+    dependencies_lock:'requirements.lock',command:['python','train.py'],estimated_staging_cost_microusd:1000,
+    staging_quote_expires_at:3000};
   const saved=JSON.stringify(plan),fp=await sha256Hex(JSON.stringify([owner,saved]));
   raw.prepare('INSERT INTO training_plans VALUES(?,?,?,?,?,?,?,?,?)').run(runId,owner,fp,saved,1200,900,null,null,null);
   raw.prepare(`INSERT INTO training_authorizations(plan_id,owner_id,fingerprint,authorized_by,authorization_source,
@@ -64,6 +65,19 @@ test('missing budget or a mismatched metadata receipt cannot advance to describe
       if(defect==='budget') {assert.equal(first.state,'uncertain');assert.equal(calls,0);}
       else {assert.equal(first.state,'describing');await assert.rejects(progressOwnerRunpodDescription(f.env,{...f.args,delegate}),/DESCRIBE_INVALID/);}
       assert.equal(f.raw.prepare("SELECT count(*) n FROM owner_runpod_input_descriptions WHERE state='described'").get().n,0);
+    } finally {f.raw.close();}
+  }
+});
+
+test('a consumed authorization continues after its initial expiry only within the bounded preparation window',async()=>{
+  for(const now of [1250,2700]) {
+    const f=await fixture();let calls=0;
+    try {
+      const delegate=async(_env,_owner,tool,args)=>{calls++;assert.equal(tool,'training_submit');
+        assert.equal(args.authorization_dispatch_at,900);return {state:'preparing'};};
+      const value=await progressOwnerRunpodDescription(f.env,{...f.args,now,delegate});
+      assert.equal(value.state,now===1250?'describing':'uncertain');
+      assert.equal(calls,now===1250?1:0);
     } finally {f.raw.close();}
   }
 });

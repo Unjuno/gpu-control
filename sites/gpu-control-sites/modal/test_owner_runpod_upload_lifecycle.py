@@ -22,7 +22,8 @@ class Backend:
 def test_upload_uses_one_run_secret_without_writing_it_to_the_journal(tmp_path):
     f,args,now=setup(tmp_path);store=Store();backend=Backend();secret='a'*32
     args.update(runpod_upload_ticket={'stage_binding':f['stage_binding'],'worker_plan':f['worker_plan'],
-      'worker_fingerprint':f['worker_fingerprint']},runpod_stage_key_b64=base64.b64encode(secret.encode()).decode())
+      'worker_fingerprint':f['worker_fingerprint']},runpod_stage_key_b64=base64.b64encode(secret.encode()).decode(),
+      authorization_dispatch_at=now)
     call=lambda tool,value:dispatch_owner_runpod_upload(store,backend,f['owner'],tool,value,
         admission_enabled=True,image_id='im-12345678',secret_factory=lambda data:data,now=now)
     assert call('training_submit',args)=={'state':'preparing'}
@@ -39,7 +40,7 @@ def test_upload_uses_one_run_secret_without_writing_it_to_the_journal(tmp_path):
 def test_upload_rejects_wrong_worker_binding_and_invalid_secret(tmp_path):
     f,args,now=setup(tmp_path);store=Store();backend=Backend()
     ticket={'stage_binding':f['stage_binding'],'worker_plan':f['worker_plan'],'worker_fingerprint':f['worker_fingerprint']}
-    args.update(runpod_upload_ticket=ticket,runpod_stage_key_b64='bad')
+    args.update(runpod_upload_ticket=ticket,runpod_stage_key_b64='bad',authorization_dispatch_at=now)
     call=lambda value:dispatch_owner_runpod_upload(store,backend,f['owner'],'training_submit',value,
         admission_enabled=True,image_id='im-12345678',secret_factory=lambda data:data,now=now)
     with pytest.raises(ValueError,match='invalid_runpod_upload_key'): call(args)

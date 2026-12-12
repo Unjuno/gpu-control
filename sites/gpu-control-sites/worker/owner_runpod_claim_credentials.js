@@ -12,7 +12,7 @@ export async function storeOwnerRunpodClaimCredential(db, value) {
       !HEX64.test(planFingerprint) || !HEX64.test(workerFingerprint) || !HEX64.test(ownerBindingSha256) ||
       !HEX32.test(keyId) || !(keyBytes instanceof Uint8Array) || keyBytes.length !== 32 ||
       !Number.isSafeInteger(now) || !Number.isSafeInteger(expiresAt) || now < 0 ||
-      expiresAt <= now || expiresAt > now + 3600) throw new Error('RUNPOD_CLAIM_CREDENTIAL_INVALID');
+      expiresAt <= now || expiresAt > now + 4860) throw new Error('RUNPOD_CLAIM_CREDENTIAL_INVALID');
   const binding={runId,ownerId:owner,planFingerprint,keyId};
   const sealed=await sealCompletionKey({stateEncryptionKeyB64:stateKey,completionKeyBytes:keyBytes,binding,purpose:'owner-claim'});
   const result=await db.prepare(`INSERT INTO owner_runpod_claim_credentials
@@ -23,8 +23,11 @@ export async function storeOwnerRunpodClaimCredential(db, value) {
       AND c.owner_binding_sha256=? AND c.claimed_at IS NULL AND p.cancelled_at IS NULL
       AND p.cancel_requested_at IS NULL AND p.dispatch_rejection IS NULL AND p.cleanup_confirmed_at IS NULL
       AND p.provider_result_json IS NULL
+      AND json_type(p.plan_json,'$.runtime_seconds')='integer'
+      AND json_extract(p.plan_json,'$.runtime_seconds') BETWEEN 1 AND 3000
+      AND ?<=p.dispatch_claimed_at+1800+json_extract(p.plan_json,'$.runtime_seconds')+60
     ON CONFLICT(plan_id) DO NOTHING RETURNING plan_id`).bind(keyId,sealed.ivB64,sealed.ciphertextB64,expiresAt,
-      runId,owner,planFingerprint,workerFingerprint,ownerBindingSha256).first();
+      runId,owner,planFingerprint,workerFingerprint,ownerBindingSha256,expiresAt).first();
   return Boolean(result);
 }
 

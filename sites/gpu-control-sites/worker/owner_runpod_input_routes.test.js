@@ -20,7 +20,7 @@ test('input read is scoped to an authenticated claimed worker and immutable obje
     workerFingerprint:'c'.repeat(64),ownerBindingSha256:'d'.repeat(64),now:100};
   const digest='e'.repeat(64),key=new Uint8Array(32).fill(7),stateKey=Buffer.alloc(32,8).toString('base64');
   sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,10,NULL,NULL,NULL,NULL,NULL)').run(identity.runId,identity.owner,
-    identity.planFingerprint,JSON.stringify({provider:'runpod_gpu',execution_kind:'owner_selected_python'}));
+    identity.planFingerprint,JSON.stringify({provider:'runpod_gpu',execution_kind:'owner_selected_python',runtime_seconds:120}));
   sqlite.prepare('INSERT INTO training_authorizations VALUES(?,?,?,?,10,9,20)').run(identity.runId,identity.owner,identity.planFingerprint,identity.owner);
   const db={prepare(sql){return {bind(...args){return {async first(){return sqlite.prepare(sql).get(...args)||null;}};}};}};
   try {

@@ -26,9 +26,9 @@ async function fixture() {
   const owner='owner',runId='a'.repeat(32),now=1000,plan={provider:'runpod_gpu',execution_kind:'owner_selected_python',
     repository:'owner/model',commit:'b'.repeat(40),manifest_sha256:'c'.repeat(64),lock_sha256:'d'.repeat(64),
     dependencies_lock:'requirements.lock',command:['python','train.py'],estimated_staging_cost_microusd:556,
-    staging_image_id:'im-12345678',staging_hourly_microusd:1000,staging_quote_expires_at:1200,staging_max_seconds:1800,
+    staging_image_id:'im-12345678',staging_hourly_microusd:1000,staging_quote_expires_at:3000,staging_max_seconds:1800,
     gpu_profile:'T4',gpu_count:1,runtime_seconds:120,max_cost_microusd:10000,image_digest:'sha256:'+'9'.repeat(64),
-    image:'example/owner@sha256:'+'9'.repeat(64),provider_resource_id:'endpoint_123',quote_expires_at:1200,
+    image:'example/owner@sha256:'+'9'.repeat(64),provider_resource_id:'endpoint_123',quote_expires_at:3000,
     configured_max_hourly_microusd:50000,paid:true,paid_fallback_allowed:false,provider_charge_hard_capped:false,
     estimated_billable_seconds:545,
     manifest:{schema_version:1,task:'train',python_version:'3.12',entrypoint:'train.py',dependencies_lock:'requirements.lock',
@@ -150,5 +150,51 @@ test('a lost GPU submission response is not sent a second time',async()=>{
     assert.deepEqual(await submitUploadedOwnerRunpod(f.env,submit),{state:'uncertain'});
     assert.equal(posts,1);
     assert.equal(f.raw.prepare('SELECT state FROM owner_runpod_submissions').get().state,'sending');
+  } finally {f.raw.close();}
+});
+
+test('the already-authorized upload can start after plan expiry within the fixed preparation window',async()=>{
+  const f=await fixture();let calls=0;
+  try {
+    const delegate=async(_env,_owner,tool,args)=>{calls++;assert.equal(tool,'training_submit');
+      assert.equal(args.authorization_dispatch_at,900);assert.equal(args.runpod_upload_ticket.worker_plan.expires_at,2700);
+      return {state:'preparing'};};
+    assert.deepEqual(await progressOwnerRunpodUpload(f.env,{...f.args,now:1250,delegate}),{state:'uploading'});
+    assert.equal(calls,1);
+  } finally {f.raw.close();}
+});
+
+test('an already-authorized run can submit once after plan expiry if current price and inputs remain valid',async()=>{
+  const f=await fixture();let posts=0;
+  try {
+    const now=1250;
+    const delegate=async(_env,owner,tool,args)=>{
+      if(tool==='training_submit') {
+        const t=args.runpod_upload_ticket;
+        for(const [kind,body] of [['source',f.source],['wheelhouse',f.wheels]]) {
+          const item=f.metadata[kind];
+          await stageOwnerRunpodInput(f.env,{owner,runId:f.args.runId,planFingerprint:f.args.planFingerprint,
+            workerPlan:t.worker_plan,workerFingerprint:t.worker_fingerprint,ownerBindingSha256:t.worker_plan.owner_binding_sha256,
+            kind,sha256:item.sha256,sizeBytes:item.size_bytes,body,now});
+        }
+        return {state:'preparing'};
+      }
+      return {state:'staging',phase:'inputs_uploaded',input_metadata:{commit:f.metadata.commit,
+        source_sha256:f.metadata.source.sha256,wheelhouse_sha256:f.metadata.wheelhouse.sha256},
+        stage_stop:{sandbox_id:'sb-upload123',commit:f.metadata.commit,exit_code:0}};
+    };
+    assert.equal((await progressOwnerRunpodUpload(f.env,{...f.args,now,delegate})).state,'uploading');
+    assert.equal((await progressOwnerRunpodUpload(f.env,{...f.args,now,delegate})).state,'uploaded');
+    const fetchImpl=async(url)=>{
+      if(url.endsWith('/v2/catalog/gpus')) return new Response(JSON.stringify({gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.04}}]}));
+      if(url.includes('/v2/serverless/')) return new Response(JSON.stringify({id:'endpoint_123',type:'QUEUE',
+        image:f.env.OWNER_RUNPOD_WORKER_IMAGE,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},
+        timeout:30000,ports:[],networkVolumes:[],mounts:{network:[],global:[]},args:'',
+        env:{GPU_CONTROL_IMAGE_DIGEST:'sha256:'+'9'.repeat(64),GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}}));
+      posts++;return new Response(JSON.stringify({id:'job_1234',status:'IN_QUEUE'}));
+    };
+    const submit={...f.args,now,fetchImpl,clock:()=>now*1000};
+    assert.deepEqual(await submitUploadedOwnerRunpod(f.env,submit),{state:'accepted'});
+    assert.deepEqual(await submitUploadedOwnerRunpod(f.env,submit),{state:'accepted'});assert.equal(posts,1);
   } finally {f.raw.close();}
 });

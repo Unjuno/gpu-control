@@ -17,6 +17,7 @@ class Backend:
 def test_describe_only_starts_once_and_status_observes_exact_source(tmp_path):
     f,args,now=setup(tmp_path);store=Store();backend=Backend()
     args['runpod_describe_ticket']={'stage_binding':f['stage_binding'],'source_sandbox_id':'sb-source123'}
+    args['authorization_dispatch_at']=now
     call=lambda tool,value:dispatch_owner_runpod_describe(store,backend,f['owner'],tool,value,
         admission_enabled=True,image_id='im-12345678',now=now)
     assert call('training_submit',args)=={'state':'preparing'}
@@ -32,6 +33,7 @@ def test_describe_only_starts_once_and_status_observes_exact_source(tmp_path):
 def test_describe_requires_admission_authorization_and_budget(tmp_path):
     f,args,now=setup(tmp_path);store=Store();backend=Backend()
     args['runpod_describe_ticket']={'stage_binding':f['stage_binding'],'source_sandbox_id':'sb-source123'}
+    args['authorization_dispatch_at']=now
     def call(value,enabled=True,image='im-12345678'):
         return dispatch_owner_runpod_describe(store,backend,f['owner'],'training_submit',value,
             admission_enabled=enabled,image_id=image,now=now)
@@ -60,3 +62,17 @@ def test_description_metadata_is_sealed_in_retained_worker_result(monkeypatch):
     monkeypatch.setattr(adapter,'custom_training_worker',SimpleNamespace(spawn=lambda *_:
       SimpleNamespace(object_id='fc-12345678',get=lambda **_:saved)))
     assert adapter._call_custom_training_worker('owner','training_status',args)['input_metadata']==metadata
+
+
+def test_consumed_authorization_continues_only_until_the_preparation_deadline(tmp_path):
+    f,args,dispatch_at=setup(tmp_path)
+    args['runpod_describe_ticket']={'stage_binding':f['stage_binding'],'source_sandbox_id':'sb-source123'}
+    args['authorization_dispatch_at']=dispatch_at
+    backend=Backend()
+    result=dispatch_owner_runpod_describe(Store(),backend,f['owner'],'training_submit',args,
+        admission_enabled=True,image_id='im-12345678',now=1200)
+    assert result=={'state':'preparing'} and backend.starts==1
+    later=Backend()
+    result=dispatch_owner_runpod_describe(Store(),later,f['owner'],'training_submit',args,
+        admission_enabled=True,image_id='im-12345678',now=dispatch_at+1800)
+    assert result['reason']=='TRAINING_AUTHORIZATION_EXPIRED' and later.starts==0

@@ -3,6 +3,7 @@ import { sha256Hex } from './sha256.js';
 import { getTrainingAuthorization } from './training_authorization.js';
 import { reserveOwnerKaggleStatus } from './owner_kaggle_receipt.js';
 import { prepareOwnerRunpodWorkerEnvelope } from './owner_runpod_worker_envelope.js';
+import { OWNER_RUNPOD_PREPARATION_SECONDS } from './owner_runpod_plan.js';
 
 const hash=x=>typeof x==='string' && /^[a-f0-9]{64}$/.test(x);
 const exact=(v,keys)=>v && typeof v==='object' && !Array.isArray(v) &&
@@ -40,20 +41,26 @@ export async function progressOwnerRunpodUpload(env,{owner,runId,planFingerprint
   if (stage?.state==='uploaded') return {state:'uploaded'};
   if (!stage) {
     const auth=await getTrainingAuthorization(env.DB,owner,runId,planFingerprint);
-    if (!auth || auth.authorized_by!==owner || auth.consumed_at!==row.dispatch_claimed_at ||
-        !Number.isSafeInteger(auth.expires_at) || auth.expires_at<=now || row.expires_at<=now) return {state:'uncertain'};
+    if (!auth || !Number.isSafeInteger(row.dispatch_claimed_at) || !Number.isSafeInteger(row.expires_at) ||
+        auth.authorized_by!==owner || auth.consumed_at!==row.dispatch_claimed_at ||
+        !Number.isSafeInteger(auth.expires_at) || auth.expires_at<=row.dispatch_claimed_at ||
+        row.expires_at<=row.dispatch_claimed_at || now<row.dispatch_claimed_at ||
+        now>=row.dispatch_claimed_at+OWNER_RUNPOD_PREPARATION_SECONDS ||
+        !Number.isSafeInteger(plan.staging_quote_expires_at) || plan.staging_quote_expires_at<=now) return {state:'uncertain'};
     const claim=await env.DB.prepare(`INSERT INTO owner_runpod_upload_stages(plan_id,owner_id,fingerprint,state,claimed_at)
       SELECT p.id,p.owner_id,p.fingerprint,'binding',? FROM training_plans p
       JOIN owner_runpod_input_descriptions d ON d.plan_id=p.id AND d.owner_id=p.owner_id AND d.fingerprint=p.fingerprint
       JOIN training_authorizations a ON a.plan_id=p.id AND a.owner_id=p.owner_id AND a.fingerprint=p.fingerprint
       JOIN modal_compute_budget_reservations r ON r.run_id=p.id AND r.plan_fingerprint=p.fingerprint
-      WHERE p.id=? AND p.owner_id=? AND p.fingerprint=? AND p.dispatch_claimed_at IS NOT NULL AND p.expires_at>?
+      WHERE p.id=? AND p.owner_id=? AND p.fingerprint=? AND p.dispatch_claimed_at IS NOT NULL
+        AND p.expires_at>p.dispatch_claimed_at AND p.dispatch_claimed_at<=? AND p.dispatch_claimed_at+1800>?
         AND p.cancel_requested_at IS NULL AND p.dispatch_rejection IS NULL AND p.cleanup_confirmed_at IS NULL
         AND d.state='described' AND d.metadata_json=? AND d.stage_binding_json=?
-        AND a.authorized_by=p.owner_id AND a.consumed_at=p.dispatch_claimed_at AND a.expires_at>?
+        AND a.authorized_by=p.owner_id AND a.consumed_at=p.dispatch_claimed_at AND a.expires_at>p.dispatch_claimed_at
+        AND json_extract(p.plan_json,'$.staging_quote_expires_at')>?
         AND r.source='owner_selected_training' AND r.reserved_microusd=json_extract(p.plan_json,'$.estimated_staging_cost_microusd')
       ON CONFLICT(plan_id) DO NOTHING RETURNING plan_id`)
-      .bind(now,runId,owner,planFingerprint,now,canonicalJson(metadata),canonicalJson(binding),now).first();
+      .bind(now,runId,owner,planFingerprint,now,now,canonicalJson(metadata),canonicalJson(binding),now).first();
     if (!claim) return {state:'uncertain'};
     try {
       const envelope=await prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFingerprint,staged:metadata,now,externalStaging:true});
@@ -67,6 +74,7 @@ export async function progressOwnerRunpodUpload(env,{owner,runId,planFingerprint
       const authorization={...auth,owner,run_id:runId,plan_fingerprint:planFingerprint};delete authorization.consumed_at;
       const result=await delegate(env,owner,'training_submit',{run_id:runId,plan_fingerprint:planFingerprint,
         saved_plan_json:row.plan_json,plan:{...plan,run_id:runId},authorization,authorization_expires_at:auth.expires_at,
+        authorization_dispatch_at:row.dispatch_claimed_at,
         staging_budget_reservation:{run_id:runId,plan_fingerprint:planFingerprint,source:'owner_selected_training',
           reserved_microusd:plan.estimated_staging_cost_microusd},
         runpod_upload_ticket:{stage_binding:binding,worker_plan:envelope.plan,worker_fingerprint:envelope.plan_fingerprint},

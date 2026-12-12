@@ -18,7 +18,7 @@ function fixture() {
   const identity={owner:'owner',runId:'a'.repeat(32),planFingerprint:'b'.repeat(64),
     workerFingerprint:'c'.repeat(64),ownerBindingSha256:'d'.repeat(64),now:100};
   sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,10,NULL,NULL,NULL,NULL,NULL)').run(identity.runId,identity.owner,
-    identity.planFingerprint,JSON.stringify({provider:'runpod_gpu',execution_kind:'owner_selected_python'}));
+    identity.planFingerprint,JSON.stringify({provider:'runpod_gpu',execution_kind:'owner_selected_python',runtime_seconds:120}));
   sqlite.prepare('INSERT INTO training_authorizations VALUES(?,?,?,?,10,9,20)').run(identity.runId,identity.owner,
     identity.planFingerprint,identity.owner);
   const db={prepare(sql){return {bind(...args){return {async first(){return sqlite.prepare(sql).get(...args)||null;}};}};}};
@@ -56,6 +56,16 @@ test('encrypted owner-bound key authenticates a single callback without exposing
     const replay=await handleOwnerRunpodClaim(request(body),env,100);
     assert.equal(replay.status,403); assert.deepEqual(await replay.json(),{accepted:false});
   } finally { f.sqlite.close(); }
+});
+
+test('the per-run callback credential cannot outlive preparation plus the approved runtime',async()=>{
+  const f=fixture(),key=new Uint8Array(32).fill(7),stateKey=Buffer.alloc(32,8).toString('base64');
+  try {
+    assert.equal(await registerOwnerRunpodExecution(f.db,f.identity),true);
+    const value={...f.identity,keyId:'e'.repeat(32),keyBytes:key,stateKey};
+    assert.equal(await storeOwnerRunpodClaimCredential(f.db,{...value,expiresAt:1991}),false);
+    assert.equal(await storeOwnerRunpodClaimCredential(f.db,{...value,expiresAt:1990}),true);
+  } finally {f.sqlite.close();}
 });
 
 test('cancelled or mismatched bindings cannot create callback credentials',async()=>{

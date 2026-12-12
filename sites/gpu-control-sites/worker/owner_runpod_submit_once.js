@@ -12,6 +12,7 @@ export async function submitOwnerRunpodOnce(env,{owner,runId,planFingerprint,end
       typeof send!=='function' || !envelope || Object.keys(envelope).sort().join(',')!==
         'callback_key_b64,plan,plan_fingerprint,staged_inputs' || envelope.staged_inputs!==true ||
       envelope.plan?.run_id!==runId || !/^[a-f0-9]{64}$/.test(envelope.plan_fingerprint||'') ||
+      !Number.isSafeInteger(envelope.plan?.expires_at) || envelope.plan.expires_at<=now ||
       await sha256Hex(canonicalJson(envelope.plan))!==envelope.plan_fingerprint ||
       envelope.plan.owner_binding_sha256!==await sha256Hex(owner) ||
       !/^[A-Za-z0-9+/]{43}=$/.test(envelope.callback_key_b64||'')) throw new Error('RUNPOD_SUBMISSION_INVALID');
@@ -33,7 +34,8 @@ export async function submitOwnerRunpodOnce(env,{owner,runId,planFingerprint,end
       AND k.plan_fingerprint=c.plan_fingerprint
     WHERE c.plan_id=? AND c.owner_id=? AND c.plan_fingerprint=? AND c.worker_fingerprint=?
       AND c.owner_binding_sha256=? AND c.claimed_at IS NULL AND k.expires_at>?
-      AND p.expires_at>? AND p.dispatch_claimed_at IS NOT NULL AND p.cancelled_at IS NULL
+      AND p.expires_at>p.dispatch_claimed_at AND p.dispatch_claimed_at<=? AND p.dispatch_claimed_at+1800>?
+      AND p.dispatch_claimed_at+1800=? AND p.cancelled_at IS NULL
       AND p.cancel_requested_at IS NULL AND p.dispatch_rejection IS NULL AND p.provider_result_json IS NULL
       AND p.cleanup_confirmed_at IS NULL AND json_valid(p.plan_json)
       AND json_extract(p.plan_json,'$.provider')='runpod_gpu'
@@ -42,7 +44,7 @@ export async function submitOwnerRunpodOnce(env,{owner,runId,planFingerprint,end
         AND i.plan_fingerprint=c.plan_fingerprint AND i.worker_fingerprint=c.worker_fingerprint
         AND i.kind IN ('source','wheelhouse') AND i.state='ready')=2
     ON CONFLICT(plan_id) DO NOTHING RETURNING plan_id`).bind(endpointId,now,runId,owner,planFingerprint,
-      envelope.plan_fingerprint,envelope.plan.owner_binding_sha256,now,now,endpointId).first();
+      envelope.plan_fingerprint,envelope.plan.owner_binding_sha256,now,now,now,envelope.plan.expires_at,endpointId).first();
   if (!claimed) return {state:'not_sent'};
   let receipt;
   try {receipt=validateSubmittedJob(await send(endpointId,{input:envelope}));}

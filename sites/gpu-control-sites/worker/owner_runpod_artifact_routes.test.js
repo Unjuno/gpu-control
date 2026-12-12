@@ -20,7 +20,7 @@ async function fixture() {
   const identity={owner:'owner',runId:'a'.repeat(32),planFingerprint:'b'.repeat(64),
     workerFingerprint:'c'.repeat(64),ownerBindingSha256:'d'.repeat(64),now:100};
   sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,10,NULL,NULL,NULL,NULL,NULL)').run(identity.runId,identity.owner,
-    identity.planFingerprint,JSON.stringify({provider:'runpod_gpu',execution_kind:'owner_selected_python',
+    identity.planFingerprint,JSON.stringify({provider:'runpod_gpu',execution_kind:'owner_selected_python',runtime_seconds:120,
       manifest:{outputs:['metrics.json','checkpoint/model.pt','checkpoints']}}));
   sqlite.prepare('INSERT INTO training_authorizations VALUES(?,?,?,?,10,9,20)').run(identity.runId,identity.owner,
     identity.planFingerprint,identity.owner);

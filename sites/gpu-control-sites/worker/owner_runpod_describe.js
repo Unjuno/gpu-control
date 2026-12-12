@@ -2,6 +2,7 @@ import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
 import { getTrainingAuthorization } from './training_authorization.js';
 import { reserveOwnerKaggleStatus } from './owner_kaggle_receipt.js';
+import { OWNER_RUNPOD_PREPARATION_SECONDS } from './owner_runpod_plan.js';
 
 const hash=x=>typeof x==='string' && /^[a-f0-9]{64}$/.test(x);
 const exact=(v,keys)=>v && typeof v==='object' && !Array.isArray(v) &&
@@ -40,8 +41,12 @@ export async function progressOwnerRunpodDescription(env,{owner,runId,planFinger
     runpod_describe_ticket:ticket};
   if (!existing) {
     const auth=await getTrainingAuthorization(env.DB,owner,runId,planFingerprint);
-    if (!auth || auth.authorized_by!==owner || auth.consumed_at!==row.dispatch_claimed_at ||
-        !Number.isSafeInteger(auth.expires_at) || auth.expires_at<=now || row.expires_at<=now)
+    if (!auth || !Number.isSafeInteger(row.dispatch_claimed_at) || !Number.isSafeInteger(row.expires_at) ||
+        auth.authorized_by!==owner || auth.consumed_at!==row.dispatch_claimed_at ||
+        !Number.isSafeInteger(auth.expires_at) || auth.expires_at<=row.dispatch_claimed_at ||
+        row.expires_at<=row.dispatch_claimed_at || now<row.dispatch_claimed_at ||
+        now>=row.dispatch_claimed_at+OWNER_RUNPOD_PREPARATION_SECONDS ||
+        !Number.isSafeInteger(plan.staging_quote_expires_at) || plan.staging_quote_expires_at<=now)
       return {state:'uncertain'};
     const claimed=await env.DB.prepare(`INSERT INTO owner_runpod_input_descriptions
       (plan_id,owner_id,fingerprint,source_sandbox_id,stage_binding_json,state,claimed_at)
@@ -49,18 +54,21 @@ export async function progressOwnerRunpodDescription(env,{owner,runId,planFinger
       JOIN owner_runpod_source_stages s ON s.plan_id=p.id AND s.owner_id=p.owner_id AND s.fingerprint=p.fingerprint
       JOIN training_authorizations a ON a.plan_id=p.id AND a.owner_id=p.owner_id AND a.fingerprint=p.fingerprint
       JOIN modal_compute_budget_reservations r ON r.run_id=p.id AND r.plan_fingerprint=p.fingerprint
-      WHERE p.id=? AND p.owner_id=? AND p.fingerprint=? AND p.dispatch_claimed_at IS NOT NULL AND p.expires_at>?
+      WHERE p.id=? AND p.owner_id=? AND p.fingerprint=? AND p.dispatch_claimed_at IS NOT NULL
+        AND p.expires_at>p.dispatch_claimed_at AND p.dispatch_claimed_at<=? AND p.dispatch_claimed_at+1800>?
         AND p.cancel_requested_at IS NULL AND p.dispatch_rejection IS NULL AND p.cleanup_confirmed_at IS NULL
-        AND a.authorized_by=p.owner_id AND a.consumed_at=p.dispatch_claimed_at AND a.expires_at>?
+        AND a.authorized_by=p.owner_id AND a.consumed_at=p.dispatch_claimed_at AND a.expires_at>p.dispatch_claimed_at
+        AND json_extract(p.plan_json,'$.staging_quote_expires_at')>?
         AND s.sandbox_id=? AND s.binding_json=? AND r.source='owner_selected_training'
         AND r.reserved_microusd=json_extract(p.plan_json,'$.estimated_staging_cost_microusd')
       ON CONFLICT(plan_id) DO NOTHING RETURNING plan_id`)
-      .bind(now,runId,owner,planFingerprint,now,now,row.sandbox_id,canonicalJson(binding)).first();
+      .bind(now,runId,owner,planFingerprint,now,now,now,row.sandbox_id,canonicalJson(binding)).first();
     if (!claimed) return {state:'uncertain'};
     const authorization={...auth,owner,run_id:runId,plan_fingerprint:planFingerprint};delete authorization.consumed_at;
     try {
       const response=await delegate(env,owner,'training_submit',{...args,plan:{...plan,run_id:runId},authorization,
-        authorization_expires_at:auth.expires_at,staging_budget_reservation:{run_id:runId,plan_fingerprint:planFingerprint,
+        authorization_expires_at:auth.expires_at,authorization_dispatch_at:row.dispatch_claimed_at,
+        staging_budget_reservation:{run_id:runId,plan_fingerprint:planFingerprint,
           source:'owner_selected_training',reserved_microusd:plan.estimated_staging_cost_microusd}});
       return {state:response?.state==='preparing'?'describing':'uncertain'};
     } catch {return {state:'uncertain'};}

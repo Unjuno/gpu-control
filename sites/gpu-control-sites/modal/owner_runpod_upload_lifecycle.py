@@ -11,7 +11,7 @@ import time
 from canonical_json import canonical_json_bytes
 from custom_training_backend import CustomTrainingBackend
 from owner_hf_plan_binding import validate_owner_hf_plan_binding
-from owner_kaggle_stage_lifecycle import _valid_authorization
+from owner_runpod_continuation import valid_continuation
 
 
 def dispatch_owner_runpod_upload(store,backend,owner,tool,args,*,admission_enabled,image_id,secret_factory,now=None):
@@ -42,7 +42,8 @@ def dispatch_owner_runpod_upload(store,backend,owner,tool,args,*,admission_enabl
         if admission_enabled is not True:
             return {'state':'blocked','reason':'OWNER_RUNPOD_SOURCE_ADMISSION_DISABLED'}
         auth=args.get('authorization')
-        if not _valid_authorization(auth,owner,run,fingerprint,plan,now) or args.get('authorization_expires_at')!=auth['expires_at']:
+        if (not valid_continuation(auth,owner,run,fingerprint,plan,args.get('authorization_dispatch_at'),now) or
+                args.get('authorization_expires_at')!=auth['expires_at']):
             return {'state':'blocked','reason':'TRAINING_AUTHORIZATION_EXPIRED'}
         if (not isinstance(image_id,str) or re.fullmatch(r'im-[A-Za-z0-9]{8,128}',image_id) is None or
                 image_id!=plan.get('staging_image_id') or not callable(secret_factory) or

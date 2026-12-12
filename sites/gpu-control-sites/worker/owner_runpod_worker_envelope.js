@@ -3,6 +3,7 @@ import { sha256Hex } from './sha256.js';
 import { registerOwnerRunpodExecution } from './owner_runpod_execution_claim.js';
 import { storeOwnerRunpodClaimCredential } from './owner_runpod_claim_credentials.js';
 import { stageOwnerRunpodInput } from './owner_runpod_input_stage.js';
+import { OWNER_RUNPOD_PREPARATION_SECONDS } from './owner_runpod_plan.js';
 
 const H32=/^[a-f0-9]{32}$/;
 const H40=/^[a-f0-9]{40}$/;
@@ -35,7 +36,7 @@ export async function prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFing
       staged.wheelhouse.size_bytes>2*1024**3+1024*1024 || typeof externalStaging!=='boolean' ||
       !externalStaging && (!staged.source?.body || !staged.wheelhouse?.body))
     throw new Error('RUNPOD_WORKER_INPUT_INVALID');
-  const row=await env.DB.prepare(`SELECT p.plan_json,p.expires_at FROM training_plans p
+  const row=await env.DB.prepare(`SELECT p.plan_json,p.expires_at,p.dispatch_claimed_at FROM training_plans p
     JOIN training_authorizations a ON a.plan_id=p.id AND a.owner_id=p.owner_id AND a.fingerprint=p.fingerprint
     WHERE p.id=? AND p.owner_id=? AND p.fingerprint=? AND p.dispatch_claimed_at IS NOT NULL
       AND p.dispatch_rejection IS NULL AND p.cancelled_at IS NULL AND p.cancel_requested_at IS NULL
@@ -44,7 +45,9 @@ export async function prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFing
       AND a.authorized_at IS NOT NULL AND a.authorized_at<=p.dispatch_claimed_at AND a.expires_at>p.dispatch_claimed_at`)
     .bind(runId,owner,planFingerprint).first();
   if (!row || typeof row.plan_json!=='string' || await sha256Hex(JSON.stringify([owner,row.plan_json]))!==planFingerprint ||
-      !Number.isSafeInteger(row.expires_at) || row.expires_at<=now || row.expires_at>now+3600)
+      !Number.isSafeInteger(row.expires_at) || !Number.isSafeInteger(row.dispatch_claimed_at) ||
+      row.expires_at<=row.dispatch_claimed_at || row.expires_at>row.dispatch_claimed_at+3600 ||
+      now<row.dispatch_claimed_at || now>=row.dispatch_claimed_at+OWNER_RUNPOD_PREPARATION_SECONDS)
     throw new Error('RUNPOD_WORKER_PLAN_INVALID');
   let p; try {p=JSON.parse(row.plan_json);} catch {throw new Error('RUNPOD_WORKER_PLAN_INVALID');}
   const m=p?.manifest, args=m?.arguments??[], outputs=m?.outputs;
@@ -69,7 +72,8 @@ export async function prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFing
     repository:p.repository,commit:p.commit,source_sha256:staged.source.sha256,manifest_sha256:p.manifest_sha256,
     dependencies_lock:p.dependencies_lock,lock_sha256:p.lock_sha256,wheelhouse_sha256:staged.wheelhouse_digest,
     entrypoint:m.entrypoint,arguments:args,outputs,gpu:p.gpu_profile,runtime_seconds:p.runtime_seconds,
-    max_cost_microusd:p.max_cost_microusd,image_digest:p.image_digest,expires_at:row.expires_at};
+    max_cost_microusd:p.max_cost_microusd,image_digest:p.image_digest,
+    expires_at:row.dispatch_claimed_at+OWNER_RUNPOD_PREPARATION_SECONDS};
   const workerFingerprint=await sha256Hex(canonicalJson(workerPlan));
   const binding={owner,runId,planFingerprint,workerFingerprint,ownerBindingSha256,now};
   const keyBytes=crypto.getRandomValues(new Uint8Array(32));
@@ -77,7 +81,7 @@ export async function prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFing
   try {
     if (!await registerOwnerRunpodExecution(env.DB,binding)) throw new Error('RUNPOD_WORKER_CLAIM_BINDING_FAILED');
     if (!await storeOwnerRunpodClaimCredential(env.DB,{...binding,keyId,keyBytes,stateKey:env.RUNPOD_STATE_KEY_B64,
-      expiresAt:Math.min(now+3600,row.expires_at+p.runtime_seconds)})) throw new Error('RUNPOD_WORKER_CREDENTIAL_FAILED');
+      expiresAt:Math.min(now+4860,workerPlan.expires_at+p.runtime_seconds+60)})) throw new Error('RUNPOD_WORKER_CREDENTIAL_FAILED');
     if (!externalStaging) {
       for (const kind of ['source','wheelhouse']) {
         const input=staged[kind];
@@ -118,11 +122,12 @@ export async function completeOwnerRunpodExternalStaging(env,{owner,runId,planFi
         AND k.plan_fingerprint=c.plan_fingerprint
       WHERE i.plan_id=? AND i.owner_id=? AND i.plan_fingerprint=? AND i.worker_fingerprint=?
         AND i.kind=? AND i.sha256=? AND i.size_bytes=? AND i.state='ready'
-        AND c.owner_binding_sha256=? AND c.claimed_at IS NULL AND k.expires_at>? AND p.expires_at>?
+        AND c.owner_binding_sha256=? AND c.claimed_at IS NULL AND k.expires_at>?
+        AND p.expires_at>p.dispatch_claimed_at AND p.dispatch_claimed_at<=? AND p.dispatch_claimed_at+1800>?
         AND p.cancelled_at IS NULL AND p.cancel_requested_at IS NULL AND p.dispatch_rejection IS NULL
         AND p.cleanup_confirmed_at IS NULL AND p.provider_result_json IS NULL`)
       .bind(runId,owner,planFingerprint,envelope.plan_fingerprint,kind,input.sha256,input.size_bytes,
-        envelope.plan.owner_binding_sha256,now,now).first();
+        envelope.plan.owner_binding_sha256,now,now,now).first();
     if (!row) return {state:'pending'};
   }
   return {state:'ready',envelope:{...envelope,staged_inputs:true}};
