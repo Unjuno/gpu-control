@@ -66,3 +66,26 @@ resumed once. The issuer again returned a rate-limit error before dataset
 creation or either sender started. GPU submission remains unattempted. No
 further token-issuance retries were made; the provider's longer-term limit
 or reset time is unknown.
+
+## Authenticated account UI inspection
+
+The owner account's Kaggle sidebar was inspected without starting an experiment.
+The Active Events panel showed zero active events and identified run
+`64298867b1bcf84c408c8f39a3f0dfbf`, version 1, as **Failed** with the
+configured **GPU T4 x2**. This confirms the provider's reported terminal
+state and requested shape, not actual CUDA availability or resource cleanup.
+The account's quota display showed `00:00 / 30 hrs`; it does not establish the
+precise cost or GPU consumption of that historical run.
+
+The authenticated browser returned “We can't find that page” for both the
+uncertain driver notebook and `gc-run-0acf6fb70f4d806dad67345e56adcdbf`.
+The account's private work listing did show the corresponding
+`gc-source-0acf6fb70f4d806dad67345e56adcdbf` Dataset. A previously known
+private notebook was accessible in the same session as a positive control.
+The missing pages and zero active events are useful current observations, but
+do not prove that those notebooks were never submitted or that all their
+resources were released. Do not resubmit either uncertain run.
+
+The account settings describe individually managed API tokens and a separate
+legacy credential. No credential was created, expired, or displayed during
+this inspection. The issuer rate limit has not been resolved by these checks.
