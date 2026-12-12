@@ -103,5 +103,11 @@ will reset, and repeated issuance attempts have not resolved it.
 At the time, the diagnostic used the same sanitized exception for token
 introspection and generation. These records therefore cannot establish which
 operation returned 429. A later source change records only the operation label,
-without credentials or provider response bodies. It has not been deployed or
-exercised against the live rate limit.
+without credentials or provider response bodies. It has not been deployed.
+
+At 18:07 JST a separate CPU-only diagnostic ran the updated token flow once,
+without creating a Dataset or GPU job. Parent-token introspection succeeded;
+`GenerateAccessToken` returned 429 with a 120-second retry signal. This proves
+the generation endpoint was rate-limited for that request, not which endpoint
+returned 429 in the earlier attempts. No token or provider response body was
+recorded. The Modal diagnostic app reported completion.
