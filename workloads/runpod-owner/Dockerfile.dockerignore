@@ -8,6 +8,7 @@
 !workloads/runpod-owner/claim_protocol.py
 !workloads/runpod-owner/claim_transport.py
 !workloads/runpod-owner/artifact_transport.py
+!workloads/runpod-owner/input_transport.py
 !sites/
 !sites/gpu-control-sites/
 !sites/gpu-control-sites/modal/

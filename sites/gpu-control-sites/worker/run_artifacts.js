@@ -6,6 +6,21 @@ import { KAGGLE_ARTIFACT_PAGE_BYTES } from './kaggle_cache_protocol.js';
 const RUN_ARTIFACT_ID = "result-json-v1";
 const RUN_ARTIFACT_MAX_BYTES = 8 * 1024;
 
+const OWNER_RUNPOD_INPUT_KEY=/^runpod\/inputs\/[a-f0-9]{32}\/[a-f0-9]{64}\/(source|wheelhouse)\/[a-f0-9]{64}$/;
+
+export async function putOwnerRunpodInputStream(env,{key,body,sha256,metadata}) {
+  if (typeof env?.BUCKET?.put!=='function' || !OWNER_RUNPOD_INPUT_KEY.test(key||'') ||
+      !/^[a-f0-9]{64}$/.test(sha256||'') || !body || !metadata) throw new Error('RUNPOD_INPUT_STORAGE_INVALID');
+  const digest=Uint8Array.from(sha256.match(/../g),byte=>parseInt(byte,16));
+  return env.BUCKET.put(key,body,{sha256:digest.buffer,onlyIf:new Headers({'If-None-Match':'*'}),customMetadata:metadata});
+}
+
+export async function getOwnerRunpodInputStream(env,key) {
+  if (typeof env?.BUCKET?.get!=='function' || !OWNER_RUNPOD_INPUT_KEY.test(key||''))
+    throw new Error('RUNPOD_INPUT_STORAGE_INVALID');
+  return env.BUCKET.get(key);
+}
+
 /** R2 verifies the complete incoming stream against the signed SHA-256.
  * D1 reservation, owner binding, and declared output validation happen first. */
 export async function putOwnerRunpodArtifactStream(env, {key,body,sha256,metadata}) {

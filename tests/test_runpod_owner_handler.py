@@ -190,6 +190,40 @@ def test_file_wheelhouse_rejects_mismatched_digest(tmp_path):
             handler._unpack_wheels(staged, '0' * 64, tmp_path / 'staged')
 
 
+def test_staged_inputs_claim_before_fetch_and_verify_before_execution(job_request, monkeypatch):
+    payload=job_request['input']
+    source=base64.b64decode(payload.pop('source_base64'))
+    wheels=base64.b64decode(payload.pop('wheelhouse_base64'))
+    payload['staged_inputs']=True
+    events=[]
+    async def claim(*_args):
+        events.append('claim'); return True
+    async def fetch(_run,_owner,kind,destination):
+        events.append(kind)
+        destination.write(source if kind=='source' else wheels)
+        return True
+    async def run(_source,output,_wheels,*_args):
+        events.append('execute')
+        (output/'metrics.json').write_text('{"loss":1}')
+        (output/'checkpoint').mkdir()
+        (output/'checkpoint/model.bin').write_bytes(b'checkpoint')
+        return {'state':'succeeded','exit_code':0,'gpu_used':None,'output':'','output_truncated':False}
+    monkeypatch.setattr(handler,'run_isolated_cancellable',run)
+    result=asyncio.run(handler.OwnerWorker(execution_claim=claim,artifact_store=store_output,input_transport=fetch).handler(job_request))
+    assert result['state']=='completed_gpu_unverified'
+    assert events==['claim','source','wheelhouse','execute']
+
+
+def test_staged_inputs_do_not_fetch_or_execute_after_failed_claim(job_request, monkeypatch):
+    payload=job_request['input']
+    payload.pop('source_base64');payload.pop('wheelhouse_base64');payload['staged_inputs']=True
+    async def reject(*_args): return False
+    async def forbidden(*_args): raise AssertionError('must not fetch or execute')
+    monkeypatch.setattr(handler,'run_isolated_cancellable',forbidden)
+    result=asyncio.run(handler.OwnerWorker(execution_claim=reject,artifact_store=store_output,input_transport=forbidden).handler(job_request))
+    assert result=={'state':'blocked','reason':'RUNPOD_EXECUTION_NOT_CLAIMED'}
+
+
 def test_changed_dependency_lock_is_rejected_before_the_durable_claim(job_request):
     original = base64.b64decode(job_request["input"]["source_base64"])
     with zipfile.ZipFile(io.BytesIO(original)) as bundle:

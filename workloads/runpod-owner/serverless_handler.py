@@ -30,6 +30,7 @@ from isolated_runner import run_isolated_cancellable
 from owner_source_bundle import extract_owner_source_bundle
 from claim_transport import OwnerClaimTransport
 from artifact_transport import OwnerArtifactTransport
+from input_transport import OwnerInputTransport
 from owner_bootstrap import validate_profile
 
 _MAX_INPUT = 7 * 1024 * 1024
@@ -292,7 +293,7 @@ async def _store_outputs(root, paths, plan, store):
 
 
 class OwnerWorker:
-    def __init__(self, *, execution_claim=None, artifact_store=None):
+    def __init__(self, *, execution_claim=None, artifact_store=None, input_transport=None):
         self._lock, self._claimed = threading.Lock(), False
         # The production adapter must supply an authenticated, durable atomic
         # claim keyed by run ID and bound to owner/fingerprint across workers.
@@ -300,27 +301,31 @@ class OwnerWorker:
         # a fresh worker; a different fingerprint must not re-use the run ID.
         self._execution_claim = execution_claim
         self._artifact_store = artifact_store
+        self._input_transport = input_transport
 
     async def handler(self, job):
         with self._lock:
             if self._claimed:
                 return {"state": "rejected", "reason": "WORKER_ALREADY_USED"}
             self._claimed = True
-        callback_claim = callback_store = None
+        callback_claim = callback_store = callback_input = None
         try:
             body = job.get("input") if isinstance(job, dict) else None
             required = {"plan", "plan_fingerprint", "source_base64", "wheelhouse_base64"}
-            if not isinstance(body, dict) or set(body) not in (required, required | {"callback_key_b64"}):
+            staged_required = {"plan", "plan_fingerprint", "staged_inputs"}
+            if not isinstance(body, dict) or set(body) not in (required, required | {"callback_key_b64"},
+                    staged_required, staged_required | {"callback_key_b64"}) or (
+                    'staged_inputs' in body and body['staged_inputs'] is not True):
                 raise ValueError("invalid_input")
             plan = _plan(body["plan"], body["plan_fingerprint"], os.environ.get("GPU_CONTROL_IMAGE_DIGEST", ""), int(time.time()))
-            execution_claim, artifact_store = self._execution_claim, self._artifact_store
+            execution_claim, artifact_store, input_transport = self._execution_claim, self._artifact_store, self._input_transport
             if 'callback_key_b64' in body:
                 # A run-specific key is only accepted from the trusted queue
                 # payload when the immutable worker configuration opts in.
                 # Remove it before source code or result handling can see it.
                 key_text = body.pop('callback_key_b64')
                 if (os.environ.get('GPU_CONTROL_OWNER_CALLBACKS_ENABLED') != 'true' or
-                        execution_claim is not None or artifact_store is not None or
+                        execution_claim is not None or artifact_store is not None or input_transport is not None or
                         not isinstance(key_text, str) or re.fullmatch(r'[A-Za-z0-9+/]{43}=', key_text) is None):
                     raise ValueError('invalid_callback_credential')
                 try:
@@ -331,6 +336,8 @@ class OwnerWorker:
                     execution_claim = callback_claim
                     callback_store = OwnerArtifactTransport(body['plan_fingerprint'], bytes(key))
                     artifact_store = callback_store
+                    callback_input = OwnerInputTransport(body['plan_fingerprint'], bytes(key))
+                    input_transport = callback_input
                 finally:
                     if 'key' in locals():
                         key[:] = bytes(len(key))
@@ -339,19 +346,37 @@ class OwnerWorker:
                 return {"state": "blocked", "reason": "RUNPOD_EXECUTION_CLAIM_UNAVAILABLE"}
             if not callable(artifact_store):
                 return {"state": "blocked", "reason": "RUNPOD_ARTIFACT_STORE_UNAVAILABLE"}
-            source_bytes, wheel_bytes = _decode(body["source_base64"]), _decode(body["wheelhouse_base64"])
-            if len(source_bytes) + len(wheel_bytes) > _MAX_INPUT:
-                raise ValueError("invalid_bundle")
             with tempfile.TemporaryDirectory(prefix="gpu-control-runpod-") as directory:
                 root = Path(directory).resolve(strict=True)
                 source, wheels, output = root / "source", root / "wheelhouse", root / "output"
-                extract_owner_source_bundle(source_bytes, plan["source_sha256"], source)
-                _unpack_wheels(wheel_bytes, plan["wheelhouse_sha256"], wheels)
+                if 'staged_inputs' in body:
+                    if not callable(input_transport):
+                        return {"state":"blocked", "reason":"RUNPOD_INPUT_TRANSPORT_UNAVAILABLE"}
+                    # A provider retry must never consume these owner-bound
+                    # inputs and start a second job. Claim once before fetch.
+                    claimed = await execution_claim(plan["run_id"], body["plan_fingerprint"], plan["owner_binding_sha256"])
+                    if claimed is not True:
+                        return {"state":"blocked", "reason":"RUNPOD_EXECUTION_NOT_CLAIMED"}
+                    with tempfile.TemporaryFile() as source_file, tempfile.TemporaryFile() as wheel_file:
+                        if await input_transport(plan['run_id'],plan['owner_binding_sha256'],'source',source_file) is not True:
+                            raise ValueError('source_transport_failed')
+                        if await input_transport(plan['run_id'],plan['owner_binding_sha256'],'wheelhouse',wheel_file) is not True:
+                            raise ValueError('wheelhouse_transport_failed')
+                        source_file.seek(0)
+                        extract_owner_source_bundle(source_file.read(68*1024*1024+1),plan['source_sha256'],source)
+                        _unpack_wheels(wheel_file,plan['wheelhouse_sha256'],wheels)
+                else:
+                    source_bytes, wheel_bytes = _decode(body["source_base64"]), _decode(body["wheelhouse_base64"])
+                    if len(source_bytes) + len(wheel_bytes) > _MAX_INPUT:
+                        raise ValueError("invalid_bundle")
+                    extract_owner_source_bundle(source_bytes, plan["source_sha256"], source)
+                    _unpack_wheels(wheel_bytes, plan["wheelhouse_sha256"], wheels)
                 output.mkdir(mode=0o700)
                 profile = _verify_manifest(source, plan)
                 # False, ambiguous or failed claim results never trigger a GPU
                 # process; recovery must reconcile this same run identity.
-                claimed = await execution_claim(plan["run_id"], body["plan_fingerprint"], plan["owner_binding_sha256"])
+                if 'staged_inputs' not in body:
+                    claimed = await execution_claim(plan["run_id"], body["plan_fingerprint"], plan["owner_binding_sha256"])
                 if claimed is not True:
                     return {"state": "blocked", "reason": "RUNPOD_EXECUTION_NOT_CLAIMED"}
                 result = await run_isolated_cancellable(source, output, wheels, plan["entrypoint"], plan["arguments"],
@@ -382,6 +407,8 @@ class OwnerWorker:
                 callback_claim.close()
             if callback_store is not None:
                 callback_store.close()
+            if callback_input is not None:
+                callback_input.close()
 
 
 if __name__ == "__main__":
