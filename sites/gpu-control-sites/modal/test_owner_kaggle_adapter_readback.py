@@ -868,6 +868,18 @@ def test_training_environment_passes_explicit_sender_flags_without_credentials(m
     assert not any(flag in adapter._training_environment() for flag in flags)
 
 
+def test_training_environment_passes_only_explicit_runpod_and_hf_configuration(monkeypatch):
+    values={'OWNER_RUNPOD_SOURCE_STAGE_ENABLED':'true','OWNER_HF_QUOTA_READ_ENABLED':'true',
+            'OWNER_HF_EXPECTED_ACCOUNT':'Unjuno'}
+    for name,value in values.items(): monkeypatch.setenv(name,value)
+    monkeypatch.setenv('HF_TOKEN','sensitive-fixture')
+    actual=adapter._training_environment()
+    assert all(actual[name]==value for name,value in values.items())
+    assert 'HF_TOKEN' not in actual
+    for name in values: monkeypatch.delenv(name)
+    assert not any(name in adapter._training_environment() for name in values)
+
+
 def test_kernel_ticket_binding_is_single_use_and_cannot_launch_when_not_ready(monkeypatch):
     args = request_args()
     run, fp, plan = args['run_id'], args['plan_fingerprint'], args['approved_plan']
