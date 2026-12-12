@@ -24,7 +24,7 @@ function sqliteListEnvironment() {
   );
   CREATE TABLE training_plans (id TEXT, owner_id TEXT, registration_id TEXT, dispatch_claimed_at INTEGER,
     created_at INTEGER, updated_at INTEGER, cleanup_confirmed_at INTEGER, provider_result_json TEXT,
-    provider_observation_json TEXT, plan_json TEXT);
+    provider_observation_json TEXT, plan_json TEXT, cancel_requested_at INTEGER);
   CREATE TABLE training_registrations (id TEXT, owner_id TEXT, repository TEXT, source_sha TEXT);`);
   return {
     sqlite,
@@ -220,6 +220,27 @@ test("filtered training lists find older unverified GPU results before paginatio
     assert.equal(result.page.has_more, false);
     assert.deepEqual((await listExperiments(env, "other-owner", { state: "completed_gpu_unverified" })).experiments, []);
   } finally { sqlite.close(); }
+});
+
+test('experiment list prioritizes cancellation and retains owner RunPod terminal state',async()=>{
+  const {sqlite,env}=sqliteListEnvironment(),run='a'.repeat(32);
+  try {
+    sqlite.prepare('INSERT INTO training_registrations VALUES (?,?,?,?)').run('reg','owner','owner/model',sourceSha);
+    sqlite.prepare(`INSERT INTO training_plans(id,owner_id,registration_id,dispatch_claimed_at,created_at,
+      cleanup_confirmed_at,provider_observation_json,plan_json,cancel_requested_at) VALUES(?,?,?,?,?,?,?,?,?)`)
+      .run(run,'owner','reg',1,2,null,JSON.stringify({state:'running',observed_at:3}),
+        JSON.stringify({provider:'runpod_gpu',execution_kind:'owner_selected_python'}),4);
+    const cancelled=await listExperiments(env,'owner',{state:'cancel_requested'});
+    assert.equal(cancelled.experiments.length,1);assert.equal(cancelled.experiments[0].state,'cancel_requested');
+    assert.equal(cancelled.experiments[0].updated_at,4);
+    assert.equal((await listExperiments(env,'owner',{state:'running'})).experiments.length,0);
+    assert.equal((await listExperiments(env,'other',{state:'cancel_requested'})).experiments.length,0);
+    sqlite.prepare('UPDATE training_plans SET cancel_requested_at=NULL,provider_observation_json=?').run(
+      JSON.stringify({state:'cleanup_pending',observed_at:5,provider_terminal_state:'failed'}));
+    const item=(await listExperiments(env,'owner',{state:'cleanup_pending'})).experiments[0];
+    assert.equal(item.provider_terminal_state,'failed');assert.equal(item.cleanup_state,'unknown');
+    assert.equal(item.result_available,false);
+  } finally {sqlite.close();}
 });
 
 test("experiment_list reports pre-submit cancellation cleanup and terminal time", async () => {

@@ -51,13 +51,14 @@ export async function listExperiments(env, owner, args) {
     const observationState = `json_extract(${safeObservation}, '$.state')`;
     trainingWhere += ` AND (CASE
       WHEN ${resultState} IN ('succeeded','completed_gpu_unverified','failed','cancelled') THEN ${resultState}
+      WHEN p.cancel_requested_at IS NOT NULL THEN 'cancel_requested'
       WHEN ${observationState} IN ('staging','running','cleanup_pending','cancel_requested','cancelled','succeeded','failed','uncertain') THEN ${observationState}
       ELSE 'dispatching' END) = ?`;
     trainingBindings.push(args.state);
   }
   try {
     const { results } = await env.DB.prepare(`SELECT p.id AS run_id, p.created_at,
-        p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json,
+        p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json, p.cancel_requested_at,
         p.plan_json, r.repository, r.source_sha AS source_sha
       FROM training_plans p JOIN training_registrations r
         ON r.id=p.registration_id AND r.owner_id=p.owner_id
@@ -69,14 +70,20 @@ export async function listExperiments(env, owner, args) {
       try { result = row.provider_result_json ? JSON.parse(row.provider_result_json) : null; } catch {}
       try { observation = row.provider_observation_json ? JSON.parse(row.provider_observation_json) : null; } catch {}
       const state = ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(result?.state) ? result.state
+        : row.cancel_requested_at != null ? 'cancel_requested'
         : ["staging", "running", "cleanup_pending", "cancel_requested", "cancelled", "succeeded", "failed", "uncertain"]
           .includes(observation?.state) ? observation.state : "dispatching";
-      const updatedAt = observation?.observed_at || row.created_at;
+      const updatedAt = state === 'cancel_requested' && Number.isSafeInteger(row.cancel_requested_at)
+        ? Math.max(row.cancel_requested_at, observation?.observed_at || row.created_at)
+        : observation?.observed_at || row.created_at;
       return [{ run_id: row.run_id, state, created_at: row.created_at, updated_at: updatedAt,
         finished_at: ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(state) ? updatedAt : null,
         workload: plan.workload || "owner-selected-training", repository: row.repository, source_sha: row.source_sha,
         provider: plan.provider || "modal", execution_origin: plan.provider || "modal",
         result_available: Boolean(result), cleanup_state: row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
+        ...(plan.provider === 'runpod_gpu' && plan.execution_kind === 'owner_selected_python' &&
+          observation?.state === 'cleanup_pending' && ['completed','failed','timed_out','cancelled'].includes(observation.provider_terminal_state)
+          ? {provider_terminal_state:observation.provider_terminal_state} : {}),
         ...(state === "completed_gpu_unverified" ? { gpu_usage_evidence: "unverified" } : {}),
         ...(observation?.observed_at ? { observed_at: observation.observed_at } : {}) }];
     });

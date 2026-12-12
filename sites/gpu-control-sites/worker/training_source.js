@@ -223,6 +223,8 @@ export async function listTrainingSources(db, owner, env = {}) {
       ? result.state : cancel_requested_at != null ? "cancel_requested" : observedState || "dispatching";
     return { ...run, state, result_available: Boolean(result),
       cleanup_state: cleanup_confirmed_at !== null ? "confirmed" : "unknown",
+      ...(observedState === 'cleanup_pending' && ['completed','failed','timed_out','cancelled'].includes(observation?.provider_terminal_state)
+        ? {provider_terminal_state:observation.provider_terminal_state} : {}),
       ...(observation?.observed_at ? { observed_at: observation.observed_at } : {}) };
   });
   const { results: specs } = await db.prepare(`SELECT id AS execution_spec_id, registration_id, spec_json, created_at
