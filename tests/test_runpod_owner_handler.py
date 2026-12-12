@@ -174,6 +174,21 @@ def test_large_outputs_stream_to_store_and_symlinks_are_rejected(job_request, mo
     assert result["state"] == "failed" and "must-not-appear" not in json.dumps(result)
 
 
+def test_output_replaced_between_inspection_and_open_is_rejected(monkeypatch, tmp_path):
+    output = tmp_path / 'metrics.json'
+    output.write_bytes(b'{"loss": 1}')
+    replacement = tmp_path / 'replacement'
+    replacement.write_bytes(b'{"loss": 2}')
+    original_open = handler.os.open
+    def swap_then_open(path, flags, *args, **kwargs):
+        replacement.replace(output)
+        return original_open(path, flags, *args, **kwargs)
+    monkeypatch.setattr(handler.os, 'open', swap_then_open)
+    with pytest.raises(ValueError, match='invalid_output'):
+        asyncio.run(handler._store_outputs(tmp_path, ['metrics.json'],
+            {'run_id': 'a' * 32, 'owner_binding_sha256': 'b' * 64}, store_output))
+
+
 def test_cancellation_propagates_instead_of_claiming_success(job_request, monkeypatch):
     async def cancelled(*_args):
         raise asyncio.CancelledError()

@@ -173,7 +173,8 @@ async def _store_outputs(root, paths, plan, store):
             fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             with os.fdopen(fd, "rb") as stream:
                 opened = os.fstat(stream.fileno())
-                if not stat.S_ISREG(opened.st_mode) or opened.st_size != info.st_size:
+                if (not stat.S_ISREG(opened.st_mode) or opened.st_size != info.st_size or
+                        (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino)):
                     raise ValueError("invalid_output")
                 digest, count, metric_bytes = hashlib.sha256(), 0, bytearray()
                 while chunk := stream.read(1024 * 1024):
