@@ -53,6 +53,12 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
   }
   if (ownerSelected && plan.provider === "kaggle") return submitOwnerKaggleStage(env, owner, runId,
     fingerprint, plan, controlPlaneSha, delegate, isConfigured, getSourceToken);
+  // Only Modal plans may enter the Modal budget and dispatch path. A future
+  // provider plan must not silently fall through to another paid provider.
+  if (plan.provider !== 'modal') return { schema_version: 2, status: 'blocked',
+    human_summary: '指定されたプロバイダーの学習実行経路はまだ利用できません。別のプロバイダーへ切り替えていません。',
+    machine_state: { run_id: runId, provider: plan.provider, execution_available: false },
+    next_allowed_actions: ['training_status'], blocking_reason: 'TRAINING_PROVIDER_NOT_READY' };
   const ownerConfig = ownerTrainingExecutionConfig(env);
   const mapConfig = mapTrainingConfiguration(env);
   {
