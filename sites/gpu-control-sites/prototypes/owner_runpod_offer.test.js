@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { verifyOwnerRunpodOffer } from './owner_runpod_offer.js';
+
+function fixture() {
+  const digest='sha256:'+'a'.repeat(64),image='ghcr.io/unjuno/owner@'+digest;
+  return {now:1000,gpuId:'NVIDIA T4',gpuPoolId:'T4_POOL',
+    plan:{provider:'runpod_gpu',execution_kind:'owner_selected_python',gpu_profile:'T4',gpu_count:1,
+      provider_resource_id:'owner_123',image,image_digest:digest,quote_expires_at:1100,runtime_seconds:120,
+      max_cost_microusd:100000,configured_max_hourly_microusd:500000,paid:true,paid_fallback_allowed:false,
+      provider_charge_hard_capped:false,estimated_billable_seconds:545},
+    endpoint:{id:'owner_123',type:'QUEUE',image,gpu:{count:1,pools:['T4_POOL']},
+      workers:{min:0,max:1,idleTimeout:5},timeout:30000,ports:[],networkVolumes:[],
+      mounts:{network:[],global:[]},args:'',env:{GPU_CONTROL_IMAGE_DIGEST:digest,GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}},
+    catalog:{gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.4}}]}};
+}
+
+test('verifies a matching owner endpoint and catalog price without claiming a hard cap',()=>{
+  assert.deepEqual(verifyOwnerRunpodOffer(fixture()),{provider:'runpod_gpu',gpu_profile:'T4',
+    hourly_microusd:400000,estimated_cost_microusd:60556,observed_at:1000,provider_charge_hard_capped:false});
+});
+
+test('rejects endpoints with wrong image, mounts, credentials, worker counts, or GPU pool',()=>{
+  for (const modify of [
+    x=>x.endpoint.image='elsewhere/owner@sha256:'+'b'.repeat(64),
+    x=>x.endpoint.networkVolumes=['volume'], x=>x.endpoint.env.SECRET='never-allowed',
+    x=>x.endpoint.workers.min=1, x=>x.endpoint.gpu.pools=['OTHER_POOL'],
+    x=>x.endpoint.env.GPU_CONTROL_OWNER_CALLBACKS_ENABLED='false',
+  ]) {const input=fixture();modify(input);assert.throws(()=>verifyOwnerRunpodOffer(input),/OFFER_UNVERIFIED/);}
+});
+
+test('rejects stale or mismatched plans, missing or excessive prices and ambiguous catalog entries',()=>{
+  for (const modify of [
+    x=>x.plan.quote_expires_at=1000, x=>x.plan.max_cost_microusd=1,
+    x=>x.plan.provider_charge_hard_capped=true, x=>x.gpuId='NVIDIA L4',
+    x=>x.catalog.gpus[0].price.serverless=0.51, x=>x.catalog.gpus=[],
+    x=>x.catalog.gpus.push({...x.catalog.gpus[0]}),
+    x=>x.plan.estimated_billable_seconds=120,
+  ]) {const input=fixture();modify(input);assert.throws(()=>verifyOwnerRunpodOffer(input),/OFFER_UNVERIFIED/);}
+});
