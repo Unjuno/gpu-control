@@ -44,6 +44,9 @@ test('registration and claim reject mismatched owner, fingerprints, cancellation
     assert.equal(await registerOwnerRunpodExecution(f.db,f.value),true);
     assert.equal(await claimOwnerRunpodExecution(f.db,{...f.value,workerFingerprint:'e'.repeat(64)}),false);
     assert.equal(await claimOwnerRunpodExecution(f.db,{...f.value,ownerBindingSha256:'e'.repeat(64)}),false);
+    f.sqlite.exec("UPDATE training_plans SET plan_json='{}'");
+    assert.equal(await claimOwnerRunpodExecution(f.db,f.value),false);
+    f.sqlite.prepare('UPDATE training_plans SET plan_json=?').run(JSON.stringify({provider:'runpod_gpu',execution_kind:'owner_selected_python'}));
     f.sqlite.exec('UPDATE training_plans SET cancel_requested_at=101');
     assert.equal(await claimOwnerRunpodExecution(f.db,{...f.value,now:102}),false);
   } finally {f.sqlite.close();}

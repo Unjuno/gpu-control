@@ -43,8 +43,13 @@ export async function claimOwnerRunpodExecution(db, value) {
       AND owner_binding_sha256=? AND claimed_at IS NULL AND registered_at<=?
       AND EXISTS (SELECT 1 FROM training_plans p WHERE p.id=owner_runpod_execution_claims.plan_id
         AND p.owner_id=owner_runpod_execution_claims.owner_id AND p.fingerprint=owner_runpod_execution_claims.plan_fingerprint
+        AND json_valid(p.plan_json) AND json_extract(p.plan_json,'$.provider')='runpod_gpu'
+        AND json_extract(p.plan_json,'$.execution_kind')='owner_selected_python' AND p.dispatch_claimed_at IS NOT NULL
         AND p.cancelled_at IS NULL AND p.cancel_requested_at IS NULL AND p.dispatch_rejection IS NULL
-        AND p.provider_result_json IS NULL AND p.cleanup_confirmed_at IS NULL)
+        AND p.provider_result_json IS NULL AND p.cleanup_confirmed_at IS NULL
+        AND EXISTS (SELECT 1 FROM training_authorizations a WHERE a.plan_id=p.id AND a.owner_id=p.owner_id
+          AND a.fingerprint=p.fingerprint AND a.authorized_by=p.owner_id AND a.consumed_at=p.dispatch_claimed_at
+          AND a.authorized_at IS NOT NULL AND a.authorized_at<=p.dispatch_claimed_at AND a.expires_at>p.dispatch_claimed_at))
     RETURNING plan_id`).bind(now,runId,owner,planFingerprint,workerFingerprint,ownerBindingSha256,now).first();
   return Boolean(result);
 }

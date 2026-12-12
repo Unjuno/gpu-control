@@ -12,6 +12,7 @@ import { CURRENT_MCP_VERSION, LEGACY_MCP_VERSIONS, SUPPORTED_MCP_VERSIONS,
 import { mcpToolErrorResponse, mcpToolSuccessResponse } from "./mcp_tool_result.js";
 import { readJsonRequest } from "./http_request_body.js";
 import { createTrainingAuthorizationRoutes } from "./training_authorization_routes.js";
+import { handleOwnerRunpodClaim } from "./owner_runpod_claim_routes.js";
 
 const SITE_PUBLIC_ORIGIN = "https://gpu-control-sites.unjuno.chatgpt.site";
 
@@ -104,6 +105,7 @@ export { modalGpuProviderEvidence };
 export default {
   async fetch(request, env, context) {
     const url = new URL(request.url);
+    if (url.pathname === "/internal/runpod/owner-claim") return handleOwnerRunpodClaim(request, env);
     if (url.pathname === "/.well-known/oauth-protected-resource" && request.method === "GET") {
       return mcpOAuthRoutes.protectedResourceMetadata(request);
     }
