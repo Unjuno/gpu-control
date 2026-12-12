@@ -5,6 +5,7 @@ import test from 'node:test';
 import { sha256Hex } from '../worker/sha256.js';
 import { prepareOwnerRunpodWorkerEnvelope } from './owner_runpod_worker_envelope.js';
 import { submitOwnerRunpodOnce } from './owner_runpod_submit_once.js';
+import { createOwnerRunpodSender } from './owner_runpod_transport.js';
 
 async function fixture() {
   const sqlite=new DatabaseSync(':memory:');
@@ -53,6 +54,24 @@ test('lost response is fenced and never automatically retried',async()=>{
     assert.deepEqual(await submitOwnerRunpodOnce(f.env,{...f.input,send}),{state:'uncertain'});
     assert.deepEqual(await submitOwnerRunpodOnce(f.env,{...f.input,send}),{state:'not_sent'});
     assert.equal(sends,1);assert.equal(f.sqlite.prepare('SELECT state FROM owner_runpod_submissions').get().state,'sending');
+  } finally {f.sqlite.close();}
+});
+
+test('claimed plan reaches the owner endpoint once with its bounded worker payload',async()=>{
+  const f=await fixture();let calls=0;
+  try {
+    const config={...f.env,OWNER_RUNPOD_ENDPOINT_ID:f.input.endpointId,
+      OWNER_RUNPOD_WORKER_IMAGE:'ghcr.io/unjuno/owner@sha256:'+'d'.repeat(64),
+      RUNPOD_API_KEY:'test-secret-with-enough-characters'};
+    const send=createOwnerRunpodSender(config,{fetchImpl:async(url,init)=>{
+      calls++;assert.equal(url,'https://api.runpod.ai/v2/endpoint_123/run');
+      const value=JSON.parse(init.body);assert.equal(value.input.plan.run_id,f.input.runId);
+      assert.deepEqual(value.policy,{executionTimeout:120000,ttl:420000});
+      return new Response(JSON.stringify({id:'job_1234',status:'IN_QUEUE'}));
+    }});
+    assert.equal((await submitOwnerRunpodOnce(f.env,{...f.input,send})).state,'accepted');
+    assert.equal((await submitOwnerRunpodOnce(f.env,{...f.input,send})).state,'not_sent');
+    assert.equal(calls,1);
   } finally {f.sqlite.close();}
 });
 
