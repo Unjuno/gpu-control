@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { sha256Hex } from '../worker/sha256.js';
-import { prepareOwnerRunpodWorkerEnvelope } from './owner_runpod_worker_envelope.js';
+import { completeOwnerRunpodExternalStaging, prepareOwnerRunpodWorkerEnvelope } from './owner_runpod_worker_envelope.js';
+import { stageOwnerRunpodInput } from '../worker/owner_runpod_input_stage.js';
 import { submitOwnerRunpodOnce } from './owner_runpod_submit_once.js';
 import { createOwnerRunpodSender } from './owner_runpod_transport.js';
 import { submitVerifiedOwnerRunpod } from './owner_runpod_verified_submit.js';
@@ -36,15 +37,39 @@ async function fixture({externalStaging=false}={}) {
     wheelhouse_digest:'e'.repeat(64),source:{sha256:await sha256Hex(source),size_bytes:source.length,body:source},
     wheelhouse:{sha256:await sha256Hex(wheelhouse),size_bytes:wheelhouse.length,body:wheelhouse}};
   const envelope=await prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFingerprint,staged,now,externalStaging});
-  return {sqlite,env,input:{owner,runId,planFingerprint,endpointId,envelope,now}};
+  return {sqlite,env,staged,input:{owner,runId,planFingerprint,endpointId,envelope,now}};
 }
 
 test('external staging cannot submit until both immutable inputs are ready',async()=>{
   const f=await fixture({externalStaging:true});let sends=0;
   try {
-    const result=await submitOwnerRunpodOnce(f.env,{...f.input,send:async()=>{sends++;return {id:'job_1234',status:'IN_QUEUE'};}});
-    assert.equal(result.state,'not_sent');assert.equal(sends,0);
+    await assert.rejects(submitOwnerRunpodOnce(f.env,{...f.input,send:async()=>{sends++;return {id:'job_1234',status:'IN_QUEUE'};}}),/RUNPOD_SUBMISSION_INVALID/);
+    assert.equal(sends,0);
     assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_submissions').get().n,0);
+  } finally {f.sqlite.close();}
+});
+
+test('external upload becomes submit-ready only after both exact receipts',async()=>{
+  const f=await fixture({externalStaging:true});let sends=0;
+  try {
+    const {owner,runId,planFingerprint,envelope,now}=f.input;
+    const finish=()=>completeOwnerRunpodExternalStaging(f.env,{owner,runId,planFingerprint,
+      staged:f.staged,envelope,now});
+    assert.deepEqual(await finish(),{state:'pending'});
+    for(const kind of ['source','wheelhouse']) {
+      const item=f.staged[kind];
+      await stageOwnerRunpodInput(f.env,{owner,runId,planFingerprint,workerPlan:envelope.plan,
+        workerFingerprint:envelope.plan_fingerprint,ownerBindingSha256:envelope.plan.owner_binding_sha256,
+        kind,sha256:item.sha256,sizeBytes:item.size_bytes,body:item.body,now});
+      if(kind==='source') assert.deepEqual(await finish(),{state:'pending'});
+    }
+    const wrong={...f.staged,wheelhouse:{...f.staged.wheelhouse,sha256:'0'.repeat(64)}};
+    assert.deepEqual(await completeOwnerRunpodExternalStaging(f.env,{owner,runId,planFingerprint,
+      staged:wrong,envelope,now}),{state:'pending'});
+    const completed=await finish();assert.equal(completed.state,'ready');
+    const result=await submitOwnerRunpodOnce(f.env,{...f.input,envelope:completed.envelope,
+      send:async()=>{sends++;return {id:'job_1234',status:'IN_QUEUE'};}});
+    assert.equal(result.state,'accepted');assert.equal(sends,1);
   } finally {f.sqlite.close();}
 });
 

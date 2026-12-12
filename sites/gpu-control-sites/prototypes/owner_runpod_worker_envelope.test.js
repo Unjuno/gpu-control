@@ -66,7 +66,7 @@ test('external staging binds the worker before upload and does not pretend input
   try {
     const staged={...f.staged,source:{...f.staged.source,body:undefined},wheelhouse:{...f.staged.wheelhouse,body:undefined}};
     const envelope=await prepareOwnerRunpodWorkerEnvelope(f.env,{...f,staged,externalStaging:true});
-    assert.equal(envelope.staged_inputs,true);assert.equal(f.writes.length,0);
+    assert.equal(envelope.staged_inputs,false);assert.equal(f.writes.length,0);
     assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_inputs').get().n,0);
     assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_execution_claims').get().n,1);
     assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_claim_credentials').get().n,1);

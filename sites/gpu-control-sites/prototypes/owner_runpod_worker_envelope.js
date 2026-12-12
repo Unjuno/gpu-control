@@ -85,6 +85,45 @@ export async function prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFing
           sizeBytes:input.size_bytes,body:input.body});
       }
     }
-    return {plan:workerPlan,plan_fingerprint:workerFingerprint,staged_inputs:true,callback_key_b64:encode(keyBytes)};
+    return {plan:workerPlan,plan_fingerprint:workerFingerprint,staged_inputs:!externalStaging,callback_key_b64:encode(keyBytes)};
   } finally {keyBytes.fill(0);}
+}
+
+/** Finish external staging only after both exact input receipts are durable.
+ * `staged` must be the trusted CPU preflight result, never MCP input. A lost
+ * response is reconciled from D1; this function does not upload or submit.
+ */
+export async function completeOwnerRunpodExternalStaging(env,{owner,runId,planFingerprint,staged,envelope,now}) {
+  if (!env?.DB || typeof owner!=='string' || !owner || owner.length>256 || !H32.test(runId||'') ||
+      !H64.test(planFingerprint||'') || !Number.isSafeInteger(now) || now<0 || !envelope ||
+      Object.keys(envelope).sort().join(',')!=='callback_key_b64,plan,plan_fingerprint,staged_inputs' ||
+      envelope.staged_inputs!==false || !H64.test(envelope.plan_fingerprint||'') ||
+      !/^[A-Za-z0-9+/]{43}=$/.test(envelope.callback_key_b64||'') ||
+      !envelope.plan || envelope.plan.run_id!==runId ||
+      await sha256Hex(canonicalJson(envelope.plan))!==envelope.plan_fingerprint ||
+      envelope.plan.owner_binding_sha256!==await sha256Hex(owner) ||
+      !staged || staged.repository!==envelope.plan.repository || staged.commit!==envelope.plan.commit ||
+      staged.manifest_sha256!==envelope.plan.manifest_sha256 || staged.lock_sha256!==envelope.plan.lock_sha256 ||
+      staged.wheelhouse_digest!==envelope.plan.wheelhouse_sha256 ||
+      staged.source?.sha256!==envelope.plan.source_sha256) throw new Error('RUNPOD_EXTERNAL_STAGE_INVALID');
+  for (const [kind,limit] of [['source',68*1024*1024],['wheelhouse',2*1024**3+1024*1024]]) {
+    const input=staged[kind];
+    if (!input || !H64.test(input.sha256||'') || !Number.isSafeInteger(input.size_bytes) ||
+        input.size_bytes<1 || input.size_bytes>limit) throw new Error('RUNPOD_EXTERNAL_STAGE_INVALID');
+    const row=await env.DB.prepare(`SELECT i.kind FROM owner_runpod_inputs i
+      JOIN owner_runpod_execution_claims c ON c.plan_id=i.plan_id AND c.owner_id=i.owner_id
+        AND c.plan_fingerprint=i.plan_fingerprint AND c.worker_fingerprint=i.worker_fingerprint
+      JOIN training_plans p ON p.id=c.plan_id AND p.owner_id=c.owner_id AND p.fingerprint=c.plan_fingerprint
+      JOIN owner_runpod_claim_credentials k ON k.plan_id=c.plan_id AND k.owner_id=c.owner_id
+        AND k.plan_fingerprint=c.plan_fingerprint
+      WHERE i.plan_id=? AND i.owner_id=? AND i.plan_fingerprint=? AND i.worker_fingerprint=?
+        AND i.kind=? AND i.sha256=? AND i.size_bytes=? AND i.state='ready'
+        AND c.owner_binding_sha256=? AND c.claimed_at IS NULL AND k.expires_at>? AND p.expires_at>?
+        AND p.cancelled_at IS NULL AND p.cancel_requested_at IS NULL AND p.dispatch_rejection IS NULL
+        AND p.cleanup_confirmed_at IS NULL AND p.provider_result_json IS NULL`)
+      .bind(runId,owner,planFingerprint,envelope.plan_fingerprint,kind,input.sha256,input.size_bytes,
+        envelope.plan.owner_binding_sha256,now,now).first();
+    if (!row) return {state:'pending'};
+  }
+  return {state:'ready',envelope:{...envelope,staged_inputs:true}};
 }
