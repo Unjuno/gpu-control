@@ -4,6 +4,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
+class ProviderObservationUnknown(RuntimeError):
+    """Provider cannot establish this run's current state or cleanup."""
+
+
 @dataclass(frozen=True)
 class ArtifactPayload:
     artifact_id: str

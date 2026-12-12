@@ -156,7 +156,7 @@ def probe_gpu(gpu_profile, *, python=None, drop_privileges=True, timeout_seconds
 
 
 def install_locked_dependencies(source, lock_relative_path, wheelhouse, runtime_dir, *, drop_privileges=True,
-                                timeout_seconds=135):
+                                timeout_seconds=135, kaggle_runtime_packages=None):
     """Install a complete hashed wheel lock offline in an isolated venv."""
     source = Path(source).resolve(strict=True)
     lock = source / lock_relative_path
@@ -166,8 +166,15 @@ def install_locked_dependencies(source, lock_relative_path, wheelhouse, runtime_
     wheelhouse = Path(wheelhouse).resolve(strict=True)
     if not wheelhouse.is_dir() or wheelhouse.is_symlink():
         raise ValueError("invalid_wheelhouse")
+    runtime_packages = None
+    filtered_lock = None
+    if kaggle_runtime_packages is not None:
+        from custom_training_dependencies import split_kaggle_runtime_lock, validate_kaggle_runtime_packages
+        runtime_packages = validate_kaggle_runtime_packages(kaggle_runtime_packages)
+        filtered_lock = split_kaggle_runtime_lock(lock, runtime_packages)
     wheels = list(wheelhouse.iterdir())
-    if not wheels or any(item.is_symlink() or not item.is_file() or item.suffix != ".whl" for item in wheels):
+    if ((not wheels and runtime_packages is None) or
+            any(item.is_symlink() or not item.is_file() or item.suffix != ".whl" for item in wheels)):
         raise ValueError("invalid_wheelhouse")
     deadline = time.monotonic() + timeout_seconds
     def remaining(maximum):
@@ -176,7 +183,16 @@ def install_locked_dependencies(source, lock_relative_path, wheelhouse, runtime_
             raise subprocess.TimeoutExpired("dependency installation", timeout_seconds)
         return value
     runtime_dir = Path(runtime_dir)
-    subprocess.run([sys.executable, "-m", "venv", str(runtime_dir)], stdin=subprocess.DEVNULL,
+    # Kaggle's Python image can run its system pip but its ensurepip bootstrap
+    # fails. Preserve its declared runtime packages without asking venv to
+    # install pip; use the host pip's explicit --python target below instead.
+    # If pip itself is a declared runtime package, retain the legacy venv
+    # bootstrap so its exact version remains available for validation. The
+    # common provider-Torch path does not need ensurepip at all.
+    external_pip = bool(runtime_packages) and 'pip' not in runtime_packages
+    venv_options = (["--system-site-packages", *(["--without-pip"] if external_pip else [])]
+                    if runtime_packages else [])
+    subprocess.run([sys.executable, "-m", "venv", *venv_options, str(runtime_dir)], stdin=subprocess.DEVNULL,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=remaining(45), check=True)
     if drop_privileges:
         if os.name != "posix" or os.geteuid() != 0:
@@ -195,15 +211,44 @@ def install_locked_dependencies(source, lock_relative_path, wheelhouse, runtime_
            "PIP_NO_INDEX": "1", "PIP_NO_CACHE_DIR": "1", "PYTHONNOUSERSITE": "1",
            "PYTHONUNBUFFERED": "1", "LC_ALL": "C"}
     privilege = {"user": 10001, "group": 10001, "extra_groups": ()} if drop_privileges else {}
-    subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check",
-                    "--no-index", "--no-cache-dir", "--require-hashes",
-                    "--find-links", str(wheelhouse), "-r", str(lock)],
-                   cwd=str(source), env=env, stdin=subprocess.DEVNULL,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                   # Large, hash-locked CUDA wheels can take more than 90s
-                   # to unpack even after download. Stay inside the caller's
-                   # overall deadline while allowing enough installation time.
-                   timeout=remaining(180), check=True, **privilege)
+    def check_runtime_packages():
+        # Check the actual interpreter that will execute the workload, not the
+        # parent interpreter (which may itself be running inside another venv).
+        check = ('import importlib.metadata as m,json,sys; '
+                 'p=json.loads(sys.argv[1]); '
+                 'sys.exit(0 if all(m.version(k)==v for k,v in p.items()) else 1)')
+        try:
+            subprocess.run([str(python), '-I', '-c', check, json.dumps(runtime_packages, sort_keys=True)],
+                cwd=str(source), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, timeout=remaining(15), check=True, **privilege)
+        except subprocess.CalledProcessError:
+            raise ValueError('kaggle_runtime_package_version_mismatch') from None
+    if runtime_packages:
+        check_runtime_packages()
+    if wheels:
+        derived = runtime_dir / 'gpu-control-runtime-requirements.lock' if filtered_lock is not None else None
+        derived_created = False
+        try:
+            if derived is not None:
+                fd = os.open(derived, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+                derived_created = True
+                os.fchmod(fd, 0o644)
+                with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+                    stream.write(filtered_lock)
+            pip_command = ([sys.executable, "-m", "pip", "--python", str(python)]
+                           if external_pip else [str(python), "-m", "pip"])
+            subprocess.run([*pip_command, "install", "--disable-pip-version-check",
+                        "--no-index", "--no-cache-dir", "--require-hashes",
+                        *(["--ignore-installed", "--no-deps"] if runtime_packages else []),
+                        "--find-links", str(wheelhouse), "-r", str(derived or lock)],
+                       cwd=str(source), env=env, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout=remaining(180), check=True, **privilege)
+        finally:
+            if derived_created:
+                derived.unlink(missing_ok=True)
+    if runtime_packages and wheels:
+        check_runtime_packages()
     return python
 
 

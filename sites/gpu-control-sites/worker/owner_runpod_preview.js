@@ -1,0 +1,51 @@
+import { inlineTrainingSourceContract, probeTrainingEntrypoint, readTrainingSourceContract } from './training_contract.js';
+import { sha256Hex } from './sha256.js';
+
+const SOURCE_ERRORS = new Set(['TRAINING_SOURCE_INVALID', 'TRAINING_GITHUB_RATE_LIMITED',
+  'TRAINING_EXPERIMENT_MANIFEST_NOT_FOUND', 'TRAINING_EXPERIMENT_MANIFEST_TOO_LARGE',
+  'TRAINING_EXPERIMENT_MANIFEST_INVALID', 'TRAINING_GITHUB_RESPONSE_INVALID', 'TRAINING_SOURCE_FILE_INVALID']);
+
+/** Inspect only the selected source. This does not prepare or execute a RunPod job. */
+export async function inspectOwnerRunpodSource(source, args, getSourceToken, fetchImpl = fetch) {
+  const basic = { provider:'runpod_gpu', repository:source.repository, commit:source.commit,
+    registration_id:source.registration_id, execution_available:false, paid_fallback_allowed:false };
+  let contract;
+  try {
+    const token = await getSourceToken(source.repository);
+    contract = args.experiment_manifest !== undefined || args.dependency_lock_text !== undefined
+      ? await inlineTrainingSourceContract(source.repository,source.commit,args.experiment_manifest,args.dependency_lock_text,fetchImpl,token)
+      : await readTrainingSourceContract(source.repository,source.commit,fetchImpl,token);
+    if (!contract.entrypoint_presence) contract.entrypoint_presence = await probeTrainingEntrypoint(
+      source.repository,source.commit,contract.manifest.entrypoint,fetchImpl,token);
+  } catch (error) {
+    return {schema_version:2,status:'blocked',human_summary:'指定commitの実験設定と実行ファイルを確認できません。実験は開始していません。',
+      machine_state:basic,next_allowed_actions:[],
+      blocking_reason:SOURCE_ERRORS.has(error?.message) ? error.message : 'TRAINING_GITHUB_LOOKUP_FAILED'};
+  }
+  const {bytes:_lockBytes,...dependencyLock} = contract.dependency_lock;
+  const missing=contract.source_readiness.missing.filter((key) =>
+    !(contract.manifest.task==='evaluate' && key==='checkpoint_output'));
+  const sourceReadiness={...contract.source_readiness,missing,ready:missing.length===0,
+    checkpoint_output_required:contract.manifest.task!=='evaluate'};
+  const common = {...basic,manifest:contract.manifest,manifest_sha256:contract.manifest_sha256,
+    ...(contract.experiment_overlay ? {experiment_overlay:contract.experiment_overlay} : {}),
+    dependency_lock:dependencyLock,source_readiness:sourceReadiness,
+    entrypoint_presence:contract.entrypoint_presence};
+  if (!sourceReadiness.ready) return {schema_version:2,status:'blocked',
+    human_summary:'固定commitのmanifestまたは依存lockに不足があります。実験は開始していません。',
+    machine_state:common,next_allowed_actions:[],blocking_reason:'TRAINING_MANIFEST_OR_LOCK_INVALID'};
+  if (contract.manifest.kaggle_runtime_packages) return {schema_version:2,status:'blocked',
+    human_summary:'Kaggle専用の組み込み依存はRunPodでは使用できません。',machine_state:common,
+    next_allowed_actions:[],blocking_reason:'PROVIDER_RUNTIME_PACKAGES_UNSUPPORTED'};
+  const specId = (await sha256Hex(`${source.registration_id}:${contract.manifest_sha256}:${dependencyLock.sha256}`)).slice(0,32);
+  if (args.execution_spec_id !== undefined && args.execution_spec_id !== specId) return {
+    schema_version:2,status:'blocked',human_summary:'指定された実験設定が固定commitと一致しません。',
+    machine_state:common,next_allowed_actions:[],blocking_reason:'TRAINING_CONFIGURATION_NOT_FOUND'};
+  return {schema_version:2,status:'blocked',
+    human_summary:'選択したGitHub commitの実験設定を確認しました。RunPodの独自リポジトリ実行はまだ準備中のため、計画の保存やGPUの確保は行っていません。',
+    machine_state:{...common,execution_spec_id:specId,provider_quote:'unverified',isolation:'unverified',
+      artifact_recovery:'unverified',cleanup:'unverified',provider_charge_hard_capped:false,
+      ...(args.runtime_seconds !== undefined ? {requested_runtime_seconds:args.runtime_seconds} : {}),
+      ...(args.max_cost_microusd !== undefined ? {requested_max_cost_microusd:args.max_cost_microusd} : {})},
+    next_allowed_actions:[],blocking_reason:'OWNER_RUNPOD_ADAPTER_NOT_READY'};
+}

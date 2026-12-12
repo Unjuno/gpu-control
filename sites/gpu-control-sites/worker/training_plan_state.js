@@ -1,7 +1,16 @@
 import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizationUrl } from "./training_authorization.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
-import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
+import { ownerTrainingAdmissionEnabled, ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
+import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from "./owner_kaggle_admission.js";
+import { sha256Hex } from "./sha256.js";
+import { validateOwnerHfResult } from "./owner_hf_result.js";
+import { readOwnerRunpodSubmissionState } from "./owner_runpod_submission_state.js";
+import { ownerRunpodPipelineConfigured } from "./owner_runpod_admission.js";
+
+export const RECOVERABLE_CHECKPOINT_FAILURES = new Set([
+  "TRAINING_RUNTIME_LIMIT", "TRAINING_OUTPUT_INVALID", "TRAINING_METRICS_MISSING", "TRAINING_PROCESS_SIGNALED",
+]);
 
 export async function trainingPlanState(env, owner, runId, cancel = false, isConfigured = () => true) {
   const db = env.DB;
@@ -23,43 +32,73 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const providerResult = readProviderResult(row.provider_result_json);
   const providerObservation = readProviderObservation(row.provider_observation_json);
   const authorization = await getTrainingAuthorization(db, owner, runId, row.fingerprint);
+  let plan = {};
+  try { plan = JSON.parse(row.plan_json); } catch {}
+  const runpodSubmission = plan.execution_kind === "owner_selected_python" && plan.provider === "runpod_gpu" &&
+    row.dispatch_claimed_at !== null ? await readOwnerRunpodSubmissionState(db, owner, runId, row.fingerprint) : null;
   const state = providerResult ? providerResult.state
     : row.cancel_requested_at != null ? "cancel_requested"
-    : providerObservation?.state ?? (row.cancelled_at !== null ? "cancelled"
+    : providerObservation?.state ?? (runpodSubmission === "uncertain" ? "uncertain" : row.cancelled_at !== null ? "cancelled"
     : row.dispatch_rejection ? "blocked"
     : row.dispatch_claimed_at !== null ? "dispatching" : row.expires_at <= now ? "expired" : "prepared");
   const authorized = state === "prepared" && authorization?.authorized_at !== null &&
     authorization?.authorized_at !== undefined && authorization?.expires_at > now &&
     authorization?.consumed_at === null;
-  let plan = {};
-  try { plan = JSON.parse(row.plan_json); } catch {}
   const mcpSubmitAuthorization = supportsMcpTrainingSubmit(plan);
   const ownerSelected = plan.execution_kind === "owner_selected_python";
-  const admission = ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
+  const kaggleDraft = ownerSelected && plan.provider === "kaggle";
+  const largeKaggleDraft = kaggleDraft && Object.hasOwn(plan, 'dataset_verification_runtime_seconds');
+  const hfDraft = ownerSelected && plan.provider === "huggingface_space";
+  const runpodDraft = ownerSelected && plan.provider === "runpod_gpu";
+  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? false : runpodDraft ? ownerRunpodPipelineConfigured(env) : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
   const providerConfigured = isConfigured(env);
   const budgetPolicy = state === "prepared" ? await readProviderBudgetPolicy(db) : null;
-  const monthlyLimit = ownerSelected ? plan.monthly_budget_microusd : mapConfig.monthly_microusd;
+  const monthlyLimit = runpodDraft ? ownerTrainingExecutionConfig(env).monthly_microusd : ownerSelected ? plan.monthly_budget_microusd : mapConfig.monthly_microusd;
   const budgetAssessment = budgetPolicy ? assessModalTrainingBudget(budgetPolicy, {
-    maxCostMicrousd: plan.max_cost_microusd, monthlyLimitMicrousd: monthlyLimit,
-    requireRemaining: true, requireGpuAdmission: true,
+    maxCostMicrousd: runpodDraft ? plan.estimated_staging_cost_microusd : plan.max_cost_microusd, monthlyLimitMicrousd: monthlyLimit,
+    requireRemaining: true, requireGpuAdmission: !kaggleDraft && !runpodDraft,
   }) : null;
   const modalPolicyReady = budgetAssessment?.policyAvailable === true;
-  const gpuAdmissionReady = budgetAssessment?.gpuAdmissionEnabled === true;
-  const budgetWithinPolicy = budgetAssessment?.limitsSatisfied === true;
-  const submitAdmissionReady = admission && gpuAdmissionReady && budgetWithinPolicy;
+  const gpuAdmissionReady = kaggleDraft || runpodDraft || budgetAssessment?.gpuAdmissionEnabled === true;
+  const runpodPolicy=budgetPolicy?.provider_budgets?.find(item=>item.provider==='runpod_gpu');
+  const budgetWithinPolicy = budgetAssessment?.limitsSatisfied === true && (!runpodDraft ||
+    runpodPolicy?.policy_available===true && Number.isSafeInteger(plan.max_cost_microusd) && plan.max_cost_microusd<=runpodPolicy.per_run_limit_microusd);
+  const largeVerifierReady = !largeKaggleDraft || ownerKaggleLargeInputConfigured(env);
+  const submitAdmissionReady = largeVerifierReady && admission && gpuAdmissionReady && budgetWithinPolicy;
   const readinessBlocker = state !== "prepared" ? null
+    : !largeVerifierReady ? "OWNER_KAGGLE_VERIFIER_NOT_READY"
+    : hfDraft || (runpodDraft || kaggleDraft) && !admission ? "OWNER_SELECTED_PROVIDER_NOT_READY"
     : !modalPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE"
     : !gpuAdmissionReady ? "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
     : !budgetWithinPolicy ? "TRAINING_BUDGET_EXCEEDS_MODAL_PROVIDER_POLICY"
     : !admission ? (ownerSelected ? "OWNER_TRAINING_ADMISSION_DISABLED" : "MAP_TRAINING_ADMISSION_DISABLED")
     : !providerConfigured ? "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED" : null;
-  const nextAllowedActions = providerResult
-    ? [...(providerResult.state === "succeeded" ? ["training_checkpoint",
+  const nextAllowedActions = providerResult?.state === "completed_gpu_unverified" && row.cleanup_confirmed_at === null
+    ? kaggleDraft && env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true'
+      ? ["training_status", ...(providerResult.checkpoint ? ["training_checkpoint"] : []), ...(Array.isArray(providerResult.artifacts) && providerResult.artifacts.length ? ["training_artifact"] : [])]
+      : runpodDraft && Array.isArray(providerResult.artifacts)
+        ? ['training_status', ...(providerResult.artifacts.filter(item=>typeof item?.path==='string' &&
+            /(^|\/)(checkpoint|checkpoints)(\/|$)/i.test(item.path)).length===1 ? ['training_checkpoint'] : []),
+          ...(providerResult.artifacts.length ? ['training_artifact'] : [])]
+      : ["training_status"]
+    : providerResult
+    ? [...(["succeeded", "completed_gpu_unverified"].includes(providerResult.state) ? [...(kaggleDraft && plan.manifest?.task === 'evaluate' && !providerResult.checkpoint ? [] : ["training_checkpoint"]),
       ...(Array.isArray(providerResult.artifacts) && providerResult.artifacts.length ? ["training_artifact"] : [])]
-      : providerResult.failure_code === "TRAINING_RUNTIME_LIMIT" ? ["training_checkpoint"] : [])]
+      : (ownerSelected
+        ? RECOVERABLE_CHECKPOINT_FAILURES.has(providerResult.failure_code) && validCheckpoint(providerResult.checkpoint)
+        : providerResult.failure_code === "TRAINING_RUNTIME_LIMIT") ? ["training_checkpoint"] : [])]
+    : state === 'cleanup_pending' && kaggleDraft && providerObservation?.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT' &&
+        env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true' && env.OWNER_KAGGLE_PARTIAL_CHECKPOINT_READ_ENABLED === 'true'
+      ? ['training_status','training_checkpoint']
     : state === "prepared" ? [...(submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization) ? ["training_submit"] : []), "training_cancel"] : [];
   return { schema_version: 2, status: "ok",
-    human_summary: readinessBlocker === "OWNER_TRAINING_ADMISSION_DISABLED"
+    human_summary: readinessBlocker === "OWNER_KAGGLE_VERIFIER_NOT_READY"
+      ? "大きなDatasetの照合経路はまだ準備中です。この計画は送信できません。"
+      : readinessBlocker === "OWNER_SELECTED_PROVIDER_NOT_READY"
+      ? (runpodDraft ? "RunPod計画は保存済みですが、料金と実行経路が未確認のため送信できません。"
+        : hfDraft ? "ZeroGPU評価計画は保存済みですが、quota、秘密情報の隔離と実行経路はまだ確認されていません。一部の契約では無料quota超過後にプリペイド残高を消費し得ます。"
+        : "Kaggle計画は保存済みですが、quota、アカウント権限と実行経路はまだ確認されていません。")
+      : readinessBlocker === "OWNER_TRAINING_ADMISSION_DISABLED"
       ? "保存済み計画は確認できましたが、owner-selected GPUの受付は停止中です。"
       : readinessBlocker === "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
       ? "Modal GPUの共通受付ポリシーが停止中です。"
@@ -67,14 +106,29 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ? "Modal計算ルート共通の予算ポリシーを確認できません。"
       : readinessBlocker === "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED"
       ? "保存済み計画は確認できましたが、実行アダプターが設定されていません。"
+      : state === "completed_gpu_unverified"
+      ? "処理は終了しましたが、実GPUの使用は確認できていません。"
       : "保存済みの学習計画の状態です。",
     machine_state: { run_id: runId, state, execution_kind: plan.execution_kind || "map_training",
       plan_fingerprint: row.fingerprint,
       expires_at: row.expires_at, cancelled_at: row.cancelled_at, cancel_requested_at: row.cancel_requested_at ?? null,
-      cleanup_state: row.dispatch_claimed_at === null ? "not_required"
+      cleanup_state: row.dispatch_claimed_at === null || row.dispatch_rejection ? "not_required"
         : row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
       ...(providerResult || providerObservation || {}),
       state,
+      ...(hfDraft && state === "prepared" ? { provider_cost_cap_verified: false, prepaid_credit_spend_possible: true } : {}),
+      ...(runpodDraft && state === "prepared" ? {provider_cost_cap_verified:false,provider_readiness:'unverified'} : {}),
+      ...(runpodSubmission ? {provider_submission_state:runpodSubmission} : {}),
+      ...(kaggleDraft ? { provider_dataset_version: 'unverified',
+        input_integrity: 'runner_checks_before_execution_not_independently_verified',
+        ...(state === 'prepared' ? {provider_readiness:'unverified',
+          submission_preflight_available:submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization)} : {}) } : {}),
+      ...(kaggleDraft && (plan.kaggle_runtime_packages || plan.manifest?.kaggle_runtime_packages) ? {
+        runtime_packages: plan.kaggle_runtime_packages || plan.manifest.kaggle_runtime_packages,
+        runtime_package_provenance: 'provider_managed_version_check_required_not_hash_pinned',
+        runtime_package_check: 'not_independently_verified',
+        ambient_runtime_packages_visible: true } : {}),
+      ...(state === "completed_gpu_unverified" ? { gpu_used: null, gpu_usage_evidence: "unverified" } : {}),
       authorization_state: state !== "prepared" ? "none" : !submitAdmissionReady ? "unavailable" : authorized ? "authorized" : "required",
       ...(!mcpSubmitAuthorization && submitAdmissionReady && providerConfigured && !authorized && state === "prepared"
         ? { authorization_url: trainingAuthorizationUrl(runId, row.fingerprint) } : {}),
@@ -87,27 +141,63 @@ function readProviderResult(value) {
   if (typeof value !== "string" || value.length > 65536) return null;
   try {
     const result = JSON.parse(value);
-    return result && ["succeeded", "failed", "cancelled"].includes(result.state) ? result : null;
+    return result && ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(result.state) ? result : null;
   } catch { return null; }
 }
 
 function readProviderObservation(value) {
-  if (typeof value !== "string" || value.length > 4096) return null;
+  if (typeof value !== "string" || value.length > 32768) return null;
   try {
     const observation = JSON.parse(value);
     return observation && ["staging", "running", "cleanup_pending", "cancel_requested", "cancelled",
-      "succeeded", "failed", "uncertain"].includes(observation.state) &&
+      "succeeded", "completed_gpu_unverified", "failed", "uncertain"].includes(observation.state) &&
       Number.isInteger(observation.observed_at) ? observation : null;
   } catch { return null; }
 }
 
-export async function persistTrainingProviderObservation(db, owner, runId, fingerprint, observation) {
+export async function persistTrainingProviderObservation(db, owner, runId, fingerprint, observation,
+  { requireNoKaggleKernelClaim = false, requireNoKaggleKernelOnly = false, requireNotRunning = false, allowReplacePartial = false } = {}) {
   if (!observation || !["staging", "running", "cleanup_pending", "cancel_requested", "cancelled",
-    "succeeded", "failed", "uncertain"].includes(observation.state) ||
+    "succeeded", "completed_gpu_unverified", "failed", "uncertain"].includes(observation.state) ||
       !Number.isInteger(observation.observed_at)) return false;
-  const json = JSON.stringify({ state: observation.state, observed_at: observation.observed_at });
+  const runpodTerminal = Object.hasOwn(observation,'provider_terminal_state');
+  if (runpodTerminal && (observation.state !== 'cleanup_pending' ||
+      !['completed','failed','timed_out','cancelled'].includes(observation.provider_terminal_state))) return false;
+  const partial = observation.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT';
+  if (partial && (observation.state !== 'cleanup_pending' || observation.checkpoint_state !== 'unverified' ||
+      !Number.isSafeInteger(observation.checkpoint_reported_size_bytes) || observation.checkpoint_reported_size_bytes < 1 ||
+      typeof observation.checkpoint_reported_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(observation.checkpoint_reported_sha256) ||
+      observation.checkpoint_reported_size_bytes > 1024 ** 3 || !validMetrics(observation.metrics) ||
+      Object.entries(observation.metrics.values).some(([key,item]) => !/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(key) ||
+        !(typeof item === 'boolean' || typeof item === 'number' && Number.isFinite(item) ||
+          typeof item === 'string' && new TextEncoder().encode(item).length <= 256)))) return false;
+  const json = JSON.stringify({ state: observation.state, observed_at: observation.observed_at,
+    ...(runpodTerminal ? {provider_terminal_state:observation.provider_terminal_state} : {}),
+    ...(partial ? { partial_result_reason:observation.partial_result_reason, checkpoint_state:'unverified',
+      checkpoint_reported_size_bytes:observation.checkpoint_reported_size_bytes,
+      checkpoint_reported_sha256:observation.checkpoint_reported_sha256, metrics:observation.metrics,
+      gpu_used:null, gpu_usage_evidence:'unverified' } : {}) });
+  if (new TextEncoder().encode(json).length > 32768) return false;
   const saved = await db.prepare(`UPDATE training_plans SET provider_observation_json=?
-    WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL`)
+    WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
+      ${runpodTerminal ? `AND provider_result_json IS NULL AND cleanup_confirmed_at IS NULL AND json_valid(plan_json)
+        AND json_extract(plan_json, '$.provider')='runpod_gpu'
+        AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'` : ''}
+      ${partial ? `AND provider_result_json IS NULL AND json_valid(plan_json)
+        AND json_extract(plan_json, '$.provider')='kaggle'
+        AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'
+        AND json_valid(provider_observation_json) AND json_extract(provider_observation_json, '$.state')='cleanup_pending'` : allowReplacePartial ? '' : `AND CASE WHEN json_valid(provider_observation_json)
+          THEN COALESCE(json_extract(provider_observation_json, '$.partial_result_reason'), '') != 'CHECKPOINT_EXCEEDS_READ_LIMIT'
+          ELSE 1 END`}
+      ${requireNotRunning ? `AND provider_result_json IS NULL AND cleanup_confirmed_at IS NULL
+        AND CASE WHEN json_valid(provider_observation_json)
+          THEN COALESCE(json_extract(provider_observation_json, '$.state'), '') <> 'running' ELSE 1 END` : ""}
+      ${requireNoKaggleKernelClaim ? `AND NOT EXISTS (SELECT 1 FROM owner_provider_operation_claims c
+        WHERE c.plan_id=training_plans.id AND c.owner_id=training_plans.owner_id
+          AND c.fingerprint=training_plans.fingerprint AND c.operation IN ('kaggle_dataset_create','kaggle_kernel_push'))` : ""}
+      ${requireNoKaggleKernelOnly ? `AND NOT EXISTS (SELECT 1 FROM owner_provider_operation_claims c
+        WHERE c.plan_id=training_plans.id AND c.owner_id=training_plans.owner_id
+          AND c.fingerprint=training_plans.fingerprint AND c.operation='kaggle_kernel_push')` : ""}`)
     .bind(json, owner, runId, fingerprint).run();
   return (saved?.meta?.changes ?? saved?.changes ?? 0) > 0;
 }
@@ -118,9 +208,15 @@ export async function loadApprovedTrainingPlan(db, owner, runId, fingerprint) {
   if (!row || row.fingerprint !== fingerprint || row.dispatch_claimed_at === null) {
     throw new Error("RUN_NOT_FOUND");
   }
+  if (typeof row.plan_json !== "string" || new TextEncoder().encode(row.plan_json).length > 65536)
+    throw new Error("TRAINING_PLAN_INVALID");
   let plan;
   try { plan = JSON.parse(row.plan_json); } catch { throw new Error("TRAINING_PLAN_INVALID"); }
   if (!plan || typeof plan !== "object" || Array.isArray(plan)) throw new Error("TRAINING_PLAN_INVALID");
+  // Provider and execution-kind routing both come from this plan. Verify
+  // its owner-bound identity before trusting either field.
+  if (await sha256Hex(JSON.stringify([owner,row.plan_json])) !== fingerprint)
+    throw new Error("TRAINING_PLAN_INVALID");
   return { ...plan, run_id: runId };
 }
 
@@ -133,17 +229,18 @@ export async function loadApprovedTrainingResult(db, owner, runId, fingerprint, 
       row.cleanup_confirmed_at == null || plan?.execution_kind !== "owner_selected_python") return null;
   const result = readProviderResult(row.provider_result_json);
   if (!result || !["succeeded", "failed"].includes(result.state) ||
-      (result.state === "failed" && result.failure_code !== "TRAINING_RUNTIME_LIMIT")) return null;
+      (result.state === "failed" && (!RECOVERABLE_CHECKPOINT_FAILURES.has(result.failure_code) ||
+        !validCheckpoint(result.checkpoint)))) return null;
   return { owner, run_id: runId, fingerprint, commit: plan.commit, image_id: plan.image_id,
     state: result.state, cleanup: "confirmed", checkpoint: result.checkpoint,
     ...(result.failure_code ? { failure_code: result.failure_code } : {}),
     ...(Array.isArray(result.artifacts) ? { artifacts: result.artifacts } : {}) };
 }
 
-const TERMINAL_TRAINING_STATES = new Set(["succeeded", "failed", "cancelled"]);
+const TERMINAL_TRAINING_STATES = new Set(["succeeded", "completed_gpu_unverified", "failed", "cancelled"]);
 const PERSISTED_PROVIDER_RESULT_FIELDS = ["state", "execution_kind", "exit_code", "gpu_used", "gpu", "checkpoint", "metrics",
   "artifacts", "failure_code", "output", "output_truncated", "steps", "dataset", "run_name",
-  "source_sha", "image_digest"];
+  "source_sha", "image_digest", "report_sha256"];
 
 function validDigest(value) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -187,13 +284,33 @@ async function validArtifacts(value) {
   return true;
 }
 
-export async function persistTrainingTerminalResult(db, owner, runId, fingerprint, result, now) {
+export async function persistTrainingTerminalResult(db, owner, runId, fingerprint, result, now,
+    {allowHfEvaluation=false,expectedPlanJson=null} = {}) {
   if (!result || !TERMINAL_TRAINING_STATES.has(result.state) ||
       !["confirmed", "unknown"].includes(result.cleanup)) return false;
   const mapTraining = result.execution_kind === "map_training";
+  const gpuUnverified = result.state === "completed_gpu_unverified";
+  if (allowHfEvaluation === true && (!validDigest(result.report_sha256) || typeof expectedPlanJson !== 'string' ||
+      new TextEncoder().encode(expectedPlanJson).length > 65536 ||
+      await sha256Hex(JSON.stringify([owner,expectedPlanJson])) !== fingerprint)) return false;
+  if (allowHfEvaluation === true) {
+    try {
+      const plan=JSON.parse(expectedPlanJson);
+      const { execution_kind:kind,report_sha256:reportHash,...wireResult }=result;
+      if (kind !== 'owner_selected_python') return false;
+      if (wireResult.state === 'failed' && wireResult.gpu_used === undefined) wireResult.gpu_used=null;
+      await validateOwnerHfResult({owner,run_id:runId,plan_fingerprint:fingerprint,approved_plan:plan},
+        {owner,run_id:runId,plan_fingerprint:fingerprint,source_commit:plan.commit,report_sha256:reportHash,result:wireResult});
+    } catch { return false; }
+  }
+  if (result.report_sha256 !== undefined && (allowHfEvaluation !== true || !validDigest(result.report_sha256))) return false;
+  if (gpuUnverified && (result.execution_kind !== "owner_selected_python" || result.gpu_used !== null ||
+      result.gpu != null || result.failure_code != null)) return false;
+  if (!mapTraining && result.checkpoint != null && !validCheckpoint(result.checkpoint)) return false;
   if (result.exit_code !== undefined && result.exit_code !== null &&
       (!Number.isInteger(result.exit_code) || result.exit_code < 0 || result.exit_code > 255)) return false;
-  if (result.gpu_used !== undefined && typeof result.gpu_used !== "boolean") return false;
+  if (result.gpu_used !== undefined && typeof result.gpu_used !== "boolean" &&
+      !(gpuUnverified && result.gpu_used === null)) return false;
   if (result.failure_code !== undefined && result.failure_code !== null &&
       (typeof result.failure_code !== "string" || result.failure_code.length > 128)) return false;
   if (result.output !== undefined && typeof result.output !== "string") return false;
@@ -206,6 +323,8 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
           result.metrics !== undefined || (result.artifacts !== undefined && !await validArtifacts(result.artifacts)))
         : (result.exit_code !== 0 || !validCheckpoint(result.checkpoint) || !validMetrics(result.metrics) ||
           !await validArtifacts(result.artifacts))))) return false;
+  if (gpuUnverified && (result.exit_code !== 0 || result.checkpoint != null && !validCheckpoint(result.checkpoint) ||
+      !validMetrics(result.metrics) || !await validArtifacts(result.artifacts))) return false;
   const bounded = Object.fromEntries(PERSISTED_PROVIDER_RESULT_FIELDS
     .filter((key) => Object.hasOwn(result, key)).map((key) => [key, result[key]]));
   if (typeof bounded.output === "string" && new TextEncoder().encode(bounded.output).byteLength > 8192) return false;
@@ -225,8 +344,28 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
       provider_result_json=COALESCE(provider_result_json, ?),
       cleanup_confirmed_at=COALESCE(cleanup_confirmed_at, ?)
     WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
-      AND (provider_result_json IS NULL OR provider_result_json=?)`)
-    .bind(json, result.cleanup === "confirmed" ? now : null, owner, runId, fingerprint, json).run();
+      AND (provider_result_json IS NULL OR provider_result_json=?)
+      ${gpuUnverified ? `AND json_valid(plan_json) AND json_extract(plan_json, '$.provider')='${allowHfEvaluation === true ? "huggingface_space" : "kaggle"}' AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'` : ""}
+      ${allowHfEvaluation === true ? `AND plan_json=? AND json_valid(plan_json)
+        AND dispatch_rejection IS NULL AND cleanup_confirmed_at IS NULL
+        AND json_extract(plan_json, '$.provider')='huggingface_space'
+        AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'
+        AND json_extract(plan_json, '$.manifest.task')='evaluate'
+        AND EXISTS (SELECT 1 FROM training_authorizations a WHERE a.plan_id=training_plans.id
+          AND a.owner_id=training_plans.owner_id AND a.fingerprint=training_plans.fingerprint
+          AND a.authorized_by=training_plans.owner_id
+          AND a.authorization_source IN ('site_owner_plan_confirmation','chatgpt_mcp_write_confirmation')
+          AND a.decision_record_id='training-plan:' || training_plans.id || ':' || training_plans.fingerprint
+          AND a.consumed_at=training_plans.dispatch_claimed_at AND a.authorized_at<=a.consumed_at
+          AND a.consumed_at<a.expires_at AND a.target_repository=json_extract(plan_json,'$.repository')
+          AND a.target_sha=json_extract(plan_json,'$.commit') AND a.control_plane_sha=json_extract(plan_json,'$.control_plane_sha')
+          AND a.provider=json_extract(plan_json,'$.provider') AND a.image_digest=json_extract(plan_json,'$.image_digest')
+          AND a.provider_resource_id=json_extract(plan_json,'$.provider_resource_id')
+          AND a.gpu_count=json_extract(plan_json,'$.gpu_count') AND a.runtime_seconds=json_extract(plan_json,'$.runtime_seconds')
+          AND a.max_cost_microusd=json_extract(plan_json,'$.max_cost_microusd'))` : ""}
+      ${gpuUnverified && result.checkpoint == null ? "AND json_extract(plan_json, '$.manifest.task')='evaluate'" : ""}`)
+    .bind(json, result.cleanup === "confirmed" ? now : null, owner, runId, fingerprint, json,
+      ...(allowHfEvaluation === true ? [expectedPlanJson] : [])).run();
   return (saved?.meta?.changes ?? saved?.changes ?? 0) > 0;
 }
 

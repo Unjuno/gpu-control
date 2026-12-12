@@ -21,16 +21,23 @@ export function utcMonthKey(epochSeconds) {
 
 export async function reserveProviderBudget(env, { runId, provider, requestedMicrousd, now }) {
   const periodKey = utcMonthKey(now);
+  const date = new Date(now * 1000);
+  const monthStart = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) / 1000;
   const inserted = await env.DB.prepare(`INSERT INTO provider_budget_reservations
       (run_id, provider, period_key, reserved_microusd, created_at)
     SELECT ?, p.provider, ?, ?, ? FROM provider_budget_policies p
     WHERE p.provider=? AND ?<=p.per_run_limit_microusd
+      AND (p.provider<>'runpod_gpu' OR NOT EXISTS (SELECT 1 FROM training_plans t
+        WHERE t.dispatch_claimed_at>=? AND NOT json_valid(t.plan_json)))
       AND (p.monthly_limit_microusd IS NULL OR
         COALESCE((SELECT SUM(r.reserved_microusd) FROM provider_budget_reservations r
-          WHERE r.provider=p.provider AND r.period_key=?), 0) + ? <= p.monthly_limit_microusd)
+          WHERE r.provider=p.provider AND r.period_key=?), 0) + ? +
+        CASE WHEN p.provider='runpod_gpu' THEN COALESCE((SELECT SUM(json_extract(t.plan_json, '$.max_cost_microusd'))
+          FROM training_plans t WHERE t.dispatch_claimed_at>=? AND json_valid(t.plan_json)
+            AND json_extract(t.plan_json, '$.provider')='runpod_gpu'),0) ELSE 0 END <= p.monthly_limit_microusd)
     ON CONFLICT(run_id) DO NOTHING`)
     .bind(runId, periodKey, requestedMicrousd, now, provider, requestedMicrousd,
-      periodKey, requestedMicrousd).run();
+      monthStart, periodKey, requestedMicrousd, monthStart).run();
   const reservation = await env.DB.prepare(`SELECT provider, period_key, reserved_microusd
     FROM provider_budget_reservations WHERE run_id=?`).bind(runId).first();
   return inserted?.meta?.changes === 1 ||
@@ -64,8 +71,7 @@ function indexByProvider(values, expected) {
 function paidBudget(provider, row) {
   if (!row || !Number.isSafeInteger(row.per_run_limit_microusd) || row.per_run_limit_microusd < 1 ||
       !(row.monthly_limit_microusd === null ||
-        Number.isSafeInteger(row.monthly_limit_microusd) && row.monthly_limit_microusd > 0) ||
-      provider === "runpod_gpu" && row.monthly_limit_microusd !== null) {
+        Number.isSafeInteger(row.monthly_limit_microusd) && row.monthly_limit_microusd > 0)) {
     throw new TypeError("invalid_provider_budget_policy");
   }
   if (provider === "modal" && (row.monthly_limit_microusd !== 30_000_000 ||

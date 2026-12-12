@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { inspectOwnerRunpodSource } from './owner_runpod_preview.js';
+
+const source={registration_id:'a'.repeat(32),repository:'owner/model',commit:'b'.repeat(40)};
+const manifest={schema_version:1,task:'train',entrypoint:'src/train.py',python_version:'3.12',
+  dependencies_lock:'requirements.lock',gpu_profiles:['T4'],outputs:['checkpoints','metrics.json']};
+const lock=Buffer.from(`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`);
+function file(path, bytes) {
+  return new Response(JSON.stringify({type:'file',path,size:bytes.length,encoding:'base64',content:bytes.toString('base64')}));
+}
+function github({headStatus=200,missingLock=false,manifestValue=manifest}={}) {
+  const calls=[];
+  return {calls,fetcher:async (raw,options) => {
+    const url=new URL(raw); calls.push({url,options});
+    if (options.method==='HEAD') return new Response(null,{status:headStatus});
+    if (url.pathname.endsWith('/requirements.lock')) return missingLock
+      ? new Response(null,{status:404}) : file('requirements.lock',lock);
+    return file('.gpu-control/experiment.json',Buffer.from(JSON.stringify(manifestValue)));
+  }};
+}
+
+test('owner RunPod inspection binds source but does not prepare, spend, or expose the GitHub token',async()=>{
+  const mock=github();
+  const result=await inspectOwnerRunpodSource(source,{runtime_seconds:120,max_cost_microusd:10000},
+    async()=> 'scoped-private-token',mock.fetcher);
+  assert.equal(result.blocking_reason,'OWNER_RUNPOD_ADAPTER_NOT_READY');
+  assert.equal(result.status,'blocked');
+  assert.equal(result.machine_state.commit,source.commit);
+  assert.equal(result.machine_state.provider,'runpod_gpu');
+  assert.equal(result.machine_state.execution_available,false);
+  assert.equal(result.machine_state.provider_quote,'unverified');
+  assert.equal(result.machine_state.isolation,'unverified');
+  assert.equal(result.machine_state.artifact_recovery,'unverified');
+  assert.equal(result.machine_state.cleanup,'unverified');
+  assert.equal(result.machine_state.provider_charge_hard_capped,false);
+  assert.equal(result.machine_state.requested_max_cost_microusd,10000);
+  assert.deepEqual(result.next_allowed_actions,[]);
+  assert.equal(JSON.stringify(result).includes('scoped-private-token'),false);
+  assert.ok(mock.calls.every(x=>x.url.searchParams.get('ref')===source.commit &&
+    x.options.headers.authorization==='Bearer scoped-private-token' && x.options.redirect==='manual'));
+});
+
+test('RunPod source inspection refuses inaccessible files and malformed or unsupported dependencies',async()=>{
+  for (const [options,reason] of [[{headStatus:404},'TRAINING_SOURCE_FILE_INVALID'],
+    [{headStatus:403},'TRAINING_GITHUB_RATE_LIMITED'],[{missingLock:true},'TRAINING_MANIFEST_OR_LOCK_INVALID'],
+    [{manifestValue:{...manifest,kaggle_runtime_packages:{torch:'2.0.0'}}},'PROVIDER_RUNTIME_PACKAGES_UNSUPPORTED']]) {
+    const mock=github(options);
+    const result=await inspectOwnerRunpodSource(source,{},async()=>null,mock.fetcher);
+    assert.equal(result.blocking_reason,reason);
+    assert.equal(result.machine_state.execution_available,false);
+    assert.deepEqual(result.next_allowed_actions,[]);
+  }
+});
+
+test('RunPod inspection does not copy credentials from GitHub errors',async()=>{
+  const result=await inspectOwnerRunpodSource(source,{},async()=>{throw Error('secret-marker')});
+  assert.equal(result.blocking_reason,'TRAINING_GITHUB_LOOKUP_FAILED');
+  assert.equal(JSON.stringify(result).includes('secret-marker'),false);
+});
+
+test('evaluation does not require producing a new checkpoint',async()=>{
+  const mock=github({manifestValue:{...manifest,task:'evaluate',outputs:['metrics.json']}});
+  const result=await inspectOwnerRunpodSource(source,{},async()=>null,mock.fetcher);
+  assert.equal(result.blocking_reason,'OWNER_RUNPOD_ADAPTER_NOT_READY');
+  assert.equal(result.machine_state.source_readiness.checkpoint_output_required,false);
+  assert.equal(result.machine_state.source_readiness.ready,true);
+  assert.equal(result.machine_state.execution_available,false);
+});
+
+test('inline owner configuration is retained for the exact private staged snapshot',async()=>{
+  const mock=github();
+  const inline={...manifest,dependencies_lock:'.gpu-control/generated-requirements.lock'};
+  const lockText=`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`;
+  const result=await inspectOwnerRunpodSource(source,{experiment_manifest:inline,dependency_lock_text:lockText},
+    async()=>null,mock.fetcher);
+  assert.equal(result.blocking_reason,'OWNER_RUNPOD_ADAPTER_NOT_READY');
+  assert.deepEqual(result.machine_state.experiment_overlay,{manifest_json:JSON.stringify(inline),lock_text:lockText});
+  assert.equal(result.machine_state.manifest_sha256.length,64);
+  assert.equal(result.machine_state.dependency_lock.sha256.length,64);
+  assert.equal(result.machine_state.execution_available,false);
+});

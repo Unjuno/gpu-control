@@ -36,8 +36,15 @@ test("advertises the bounded registered inference contract", async () => {
   assert.deepEqual(trainingRegister.inputSchema.required, ["repository"]);
   assert.match(trainingRegister.description, /covered by that owner's read-only GitHub App installation/);
   assert.match(trainingRegister.description, /All repositories installation covers current and future repositories/);
-  assert.match(trainingRegister.description, /resolves and pins the current default-branch commit/);
-  assert.match(trainingRegister.description, /supplied commit is verified against GitHub/);
+  assert.match(trainingRegister.description, /current default-branch commit is pinned/);
+  assert.match(trainingRegister.description, /explicit branch to resolve and pin its current commit/);
+  assert.match(trainingRegister.inputSchema.properties.branch.description, /immutable commit/);
+  assert.deepEqual(trainingRegister.inputSchema.properties.provider.enum, ["modal", "kaggle", "huggingface_space", "runpod_gpu"]);
+  assert.equal(validToolArguments("training_register", {repository:"unjuno/model-as-a-paper", provider:"kaggle"}, {}), true);
+  assert.equal(validToolArguments("training_register", {repository:"unjuno/model-as-a-paper", provider:"runpod"}, {}), false);
+  assert.match(trainingRegister.description, /Explicit Kaggle, Hugging Face, or RunPod selection/);
+  assert.match(trainingRegister.description, /RunPod source registration does not make owner-selected RunPod execution available/);
+  assert.match(trainingRegister.description, /reuse a matching legacy source after verifying access/);
   assert.match(trainingRegister.description, /For a run request, continue directly to training_prepare/);
   assert.match(trainingRegister.description, /do not repeat these checks before prepare/);
   assert.match(trainingRegister.description, /Never ask the user to create or remember the internal ID/);
@@ -56,10 +63,15 @@ test("advertises the bounded registered inference contract", async () => {
   assert.match(githubStatus.description, /without asking the user to log in again/);
   const githubRepositories = tools.find((tool) => tool.name === "github_repositories");
   assert.match(githubRepositories.description, /All-repository installations include current and future repositories/);
+  const capabilities = tools.find((tool) => tool.name === "experiment_capabilities");
+  assert.equal(capabilities.annotations.readOnlyHint,true);
+  assert.deepEqual(capabilities.inputSchema.properties,{});
+  assert.equal(validToolArguments("experiment_capabilities", {check_hf_quota:true}, {}), false);
   const trainingPreview = tools.find((tool) => tool.name === "training_preview");
   const trainingPrepare = tools.find((tool) => tool.name === "training_prepare");
   const trainingSubmit = tools.find((tool) => tool.name === "training_submit");
   assert.deepEqual(trainingPreview.inputSchema.required, []);
+  assert.match(trainingPreview.inputSchema.properties.provider.description, /Requested provider/);
   assert.deepEqual(trainingPrepare.inputSchema.required, []);
   assert.match(trainingPreview.description, /passing only registration_id/);
   assert.match(trainingPrepare.description, /generates an idempotency key/);
@@ -110,6 +122,13 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
   assert.doesNotMatch(trainingSubmit.description, /ChatGPT/);
   assert.match(trainingSubmit.description, /No separate GPU Control browser confirmation or Modal login is needed/);
   assert.match(trainingSubmit.description, /For MAP-44M and owner-selected GitHub sources/);
+  assert.match(byName.training_prepare.description, /submission_preflight_available=true/);
+  assert.match(byName.training_prepare.description, /dataset_limit\.max_source_and_wheel_bytes/);
+  assert.match(byName.training_prepare.description, /up to 4 GiB/);
+  assert.match(byName.training_prepare.description, /use the exact value returned for the plan/);
+  assert.match(byName.training_prepare.description, /only when the separate large-input route is configured/);
+  assert.match(byName.training_prepare.description, /This is not evidence of provider readiness or execution/);
+  assert.match(byName.training_prepare.description, /If the action is absent or a blocker is present, do not submit/);
   assert.doesNotMatch(trainingSubmit.description, /legacy MAP-44M lane, the Site confirmation link/);
   assert.deepEqual(trainingArtifact.inputSchema.required, ["run_id", "artifact_id", "offset", "max_bytes"]);
   assert.equal(trainingArtifact.annotations.readOnlyHint, true);
@@ -122,7 +141,8 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
   assert.deepEqual(submit.annotations,
     { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
-  for (const name of ["experiment_status", "experiment_result"]) {
+  assert.match(byName.training_status.description, /may advance the authorized Dataset verification, upload, or kernel submission/);
+  for (const name of ["experiment_status", "experiment_result", "training_status"]) {
     assert.deepEqual(byName[name].annotations,
       { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }, name);
   }

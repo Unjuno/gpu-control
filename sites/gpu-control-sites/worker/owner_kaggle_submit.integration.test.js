@@ -1,0 +1,1064 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { submitTrainingPlan } from './training_submit.js';
+import { prepareTrainingPlan } from './training_prepare.js';
+import { previewTrainingPlan } from './training_preview.js';
+import { trainingPlanState, persistTrainingTerminalResult } from './training_plan_state.js';
+import { handleTrainingTool } from './training_tools.js';
+import { sha256Hex } from './sha256.js';
+import { canonicalJson } from './canonical_json.js';
+import { validTrainingToolArguments } from './training_input_contract.js';
+
+async function fixture({ task = 'train' } = {}) {
+  const sql = new DatabaseSync(':memory:');
+  sql.exec(`CREATE TABLE training_registrations(id TEXT PRIMARY KEY,owner_id TEXT,repository TEXT,source_sha TEXT,execution_kind TEXT);
+    CREATE TABLE training_plans(id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,plan_json TEXT,expires_at INTEGER,
+      registration_id TEXT,idempotency_key TEXT,created_at INTEGER,
+      cancelled_at INTEGER,dispatch_claimed_at INTEGER,dispatch_rejection TEXT,cleanup_confirmed_at INTEGER,
+      cancel_requested_at INTEGER,provider_result_json TEXT,provider_observation_json TEXT,UNIQUE(owner_id,idempotency_key));
+    CREATE TABLE training_authorizations(plan_id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,control_plane_sha TEXT,
+      challenge_hash TEXT,expires_at INTEGER,authorized_at INTEGER,authorization_id TEXT,authorization_source TEXT,
+      authorization_reference TEXT,decision_record_id TEXT,authorized_by TEXT,target_repository TEXT,target_sha TEXT,
+      image_digest TEXT,provider TEXT,provider_resource_id TEXT,gpu_count INTEGER,runtime_seconds INTEGER,
+      max_cost_microusd INTEGER,consumed_at INTEGER);
+    CREATE TABLE provider_budget_policies(provider TEXT,monthly_limit_microusd INTEGER,per_run_limit_microusd INTEGER);
+    INSERT INTO provider_budget_policies VALUES('runpod_gpu',NULL,1000000);
+    CREATE TABLE provider_budget_reservations(run_id TEXT,provider TEXT,period_key TEXT,reserved_microusd INTEGER);
+    CREATE TABLE provider_free_policies(provider TEXT,max_cost_microusd INTEGER,paid_fallback_allowed INTEGER);
+    INSERT INTO provider_free_policies VALUES('kaggle',0,0),('huggingface_space',0,0);
+    CREATE TABLE modal_compute_budget_policy(scope TEXT,per_run_limit_microusd INTEGER,monthly_limit_microusd INTEGER);
+    INSERT INTO modal_compute_budget_policy VALUES('workspace',1000000,30000000);
+    CREATE TABLE modal_gpu_admission_policy(scope TEXT,admission_enabled INTEGER);
+    INSERT INTO modal_gpu_admission_policy VALUES('workspace',0);
+    CREATE TABLE modal_compute_budget_reservations(run_id TEXT PRIMARY KEY,source TEXT,plan_fingerprint TEXT,
+      period_key TEXT,reserved_microusd INTEGER,created_at INTEGER);
+    CREATE TABLE owner_kaggle_status_limits(scope TEXT PRIMARY KEY,window_started_at INTEGER,last_checked_at INTEGER,call_count INTEGER);
+    CREATE TABLE owner_hf_quota_limits(scope TEXT PRIMARY KEY,window_started_at INTEGER,last_checked_at INTEGER,call_count INTEGER);
+    CREATE TABLE owner_provider_operation_claims(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,state TEXT);`);
+  const db = { prepare(query) { return { bind(...params) { return { query, params,
+    async first() { return sql.prepare(query).get(...params) || null; },
+    async all() { return { results: sql.prepare(query).all(...params) }; },
+    async run() { const value = sql.prepare(query).run(...params); return { meta: { changes: Number(value.changes) } }; },
+  }; }, async first() { return sql.prepare(query).get() || null; },
+  async all() { return { results: sql.prepare(query).all() }; } }; },
+    async batch(statements) { sql.exec('BEGIN'); try {
+      const results = statements.map(({query,params}) => {
+        const statement = sql.prepare(query);
+        if (query.includes('RETURNING')) { const rows = statement.all(...params); return { results: rows, meta: { changes: rows.length } }; }
+        const r = statement.run(...params); return { results: [], meta: { changes: Number(r.changes) } };
+      }); sql.exec('COMMIT'); return results;
+    } catch (error) { sql.exec('ROLLBACK'); throw error; } },
+  };
+  const now = Math.floor(Date.now() / 1000), owner='owner', runId='a'.repeat(32), registration='b'.repeat(32), commit='c'.repeat(40);
+  const manifest = { schema_version:1, task, entrypoint:'train.py', python_version:'3.12',
+    dependencies_lock:'requirements.lock', gpu_profiles:['T4'], outputs:['checkpoints','metrics.json'] };
+  const manifestBytes=Buffer.from(JSON.stringify(manifest)), lockBytes=Buffer.from(`torch==2.0.0 --hash=sha256:${'d'.repeat(64)}\n`);
+  const manifestSha=createHash('sha256').update(manifestBytes).digest('hex'), lockSha=createHash('sha256').update(lockBytes).digest('hex');
+  const spec=(await sha256Hex(`${registration}:${manifestSha}:${lockSha}`)).slice(0,32);
+  const stageImage='im-StageImage12345', control='e'.repeat(40), expires=now+500;
+  const plan={execution_kind:'owner_selected_python',provider:'kaggle',registration_id:registration,execution_spec_id:spec,
+    repository:'owner/project',commit,control_plane_sha:control,manifest,manifest_sha256:manifestSha,lock_sha256:lockSha,
+    dependencies_lock:'requirements.lock',command:['python','train.py'],image_digest:stageImage,
+    kaggle_owner:'example',accelerator:'NvidiaTeslaT4',provider_resource_id:'gpu-control-provider-adapter/owner_kaggle_stage',
+    gpu_count:1,runtime_seconds:300,provider_max_cost_microusd:0,paid_fallback_allowed:false,
+    max_cost_microusd:100000,staging_max_cost_microusd:100000,staging_runtime_seconds:600,staging_cpu_cores:1,
+    staging_memory_mib:1024,staging_hourly_microusd:360000,estimated_staging_cost_microusd:Math.ceil(360000*600/3240),
+    dataset_upload_runtime_seconds:60,kernel_push_runtime_seconds:60,estimated_total_sandbox_cost_microusd:Math.ceil(360000*720/3240),
+    monthly_budget_microusd:30000000,quote_expires_at:expires};
+  const text=JSON.stringify(plan), fingerprint=await sha256Hex(JSON.stringify([owner,text]));
+  sql.prepare('INSERT INTO training_registrations VALUES(?,?,?,?,?)').run(registration,owner,plan.repository,commit,plan.execution_kind);
+  sql.prepare('INSERT INTO training_plans(id,owner_id,fingerprint,plan_json,expires_at) VALUES(?,?,?,?,?)').run(runId,owner,fingerprint,text,expires);
+  const env={DB:db,OWNER_KAGGLE_RELEASE_ENABLED:'true',OWNER_KAGGLE_ADMISSION_ENABLED:'true',OWNER_KAGGLE_DATASET_ADMISSION_ENABLED:'true',
+    OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED:'true',OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true',OWNER_KAGGLE_STAGE_IMAGE_ID:stageImage,
+    OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'360000',OWNER_TRAINING_QUOTE_EXPIRES_AT:String(expires),
+    OWNER_TRAINING_MONTHLY_MICROUSD:'30000000',MAP_TRAINING_CONTROL_PLANE_SHA:control,
+    OWNER_TRAINING_MAX_COST_MICROUSD:'100000',OWNER_KAGGLE_ACCOUNT:'example'};
+  const oldFetch=globalThis.fetch;
+  globalThis.fetch=async (url,options)=>{
+    if (options?.method === 'HEAD') return new Response(null,{status:new URL(url).pathname.endsWith('/train.py') ? 200 : 404});
+    const path=new URL(url).pathname.endsWith('requirements.lock')?'requirements.lock':'.gpu-control/experiment.json';
+    const bytes=path==='requirements.lock'?lockBytes:manifestBytes;
+    return new Response(JSON.stringify({type:'file',path,size:bytes.length,encoding:'base64',content:bytes.toString('base64')})); };
+  const readiness={admission_enabled:true,free_quota_available:true,account:'example',account_authorized:false,
+    personal_namespace_verified:true,personal_dataset_scopes_verified:true,personal_kernel_scopes_verified:true,
+    stage_image_digest:stageImage,control_plane_sha:control,
+    dataset_sender_ready:true,kernel_sender_ready:true,output_reader_ready:true};
+  return {sql,db,env,owner,runId,fingerprint,plan,readiness,close(){globalThis.fetch=oldFetch;sql.close();}};
+}
+const args=(f)=>({run_id:f.runId,plan_fingerprint:f.fingerprint,approved_plan:f.plan});
+
+test('preview distinguishes preparing an exact candidate from provider execution readiness', async()=>{
+  const f=await fixture({task:'evaluate'});
+  try {
+    const input={provider:'kaggle',registration_id:f.plan.registration_id};
+    const ready=await previewTrainingPlan(f.env,f.owner,input,async()=>null);
+    assert.equal(ready.status,'blocked');
+    assert.equal(ready.machine_state.execution_available,false);
+    assert.equal(ready.machine_state.plan_prepare_available,true);
+    assert.deepEqual(ready.next_allowed_actions,['training_prepare']);
+    const noImage=await previewTrainingPlan({...f.env,OWNER_KAGGLE_STAGE_IMAGE_ID:undefined},f.owner,input,async()=>null);
+    assert.equal(noImage.machine_state.plan_prepare_available,undefined);
+    assert.deepEqual(noImage.next_allowed_actions,[]);
+    const hf=await previewTrainingPlan(f.env,f.owner,{...input,provider:'huggingface_space'},async()=>null);
+    assert.equal(hf.machine_state.plan_prepare_available,true);
+    assert.equal(hf.machine_state.execution_available,false);
+    assert.deepEqual(hf.next_allowed_actions,['training_prepare']);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+  } finally {f.close();}
+});
+
+test('owner Kaggle plans use the provider canonical lowercase account', async()=>{
+  const f=await fixture();
+  try {
+    f.env.OWNER_KAGGLE_ACCOUNT='Example';
+    const result=await prepareTrainingPlan(f.env,f.owner,{provider:'kaggle',
+      registration_id:f.plan.registration_id,idempotency_key:'canonical-account-01'},async()=>null,()=>true);
+    assert.equal(result.machine_state.state,'prepared');
+    assert.equal(result.approved_plan.kaggle_owner,'example');
+    assert.equal(result.approved_plan.paid_fallback_allowed,false);
+  } finally {f.close();}
+});
+
+test('explicit free provider can prepare an owned legacy registration only after source access is checked', async()=>{
+  const f=await fixture({task:'evaluate'});
+  try {
+    f.sql.prepare('UPDATE training_registrations SET execution_kind=? WHERE id=?')
+      .run('map_training',f.plan.registration_id);
+    let checks=0;
+    const token=async(repository)=>{ assert.equal(repository,f.plan.repository); checks++; return 'scoped-token'; };
+    for (const provider of ['kaggle','huggingface_space']) {
+      const input={provider,registration_id:f.plan.registration_id,idempotency_key:`legacy-${provider}`};
+      const preview=await previewTrainingPlan(f.env,f.owner,input,token);
+      assert.equal(preview.machine_state.plan_prepare_available,true);
+      const result=await prepareTrainingPlan(f.env,f.owner,input,token,()=>true);
+      assert.equal(result.machine_state.state,'prepared');
+      assert.equal(result.approved_plan.execution_kind,'owner_selected_python');
+      assert.equal(result.approved_plan.provider,provider);
+      assert.equal(result.approved_plan.commit,f.plan.commit);
+      assert.equal(result.approved_plan.paid_fallback_allowed,false);
+    }
+    assert.equal(checks,4);
+    assert.equal(f.sql.prepare('SELECT execution_kind FROM training_registrations WHERE id=?')
+      .get(f.plan.registration_id).execution_kind,'map_training');
+    await assert.rejects(previewTrainingPlan(f.env,'other',{provider:'kaggle',registration_id:f.plan.registration_id},token),/TRAINING_REGISTRATION_NOT_FOUND/);
+    const denied=await previewTrainingPlan(f.env,f.owner,{provider:'kaggle',registration_id:f.plan.registration_id},async()=>{throw Error('access denied');});
+    assert.equal(denied.blocking_reason,'TRAINING_GITHUB_LOOKUP_FAILED');
+  } finally { f.close(); }
+});
+
+test('owner ZeroGPU evaluation plan is saved and cannot trigger another provider', async()=>{
+  const f=await fixture({task:'evaluate'}), calls=[];
+  try {
+    const input={provider:'huggingface_space',registration_id:f.plan.registration_id,idempotency_key:'hf-draft-one'};
+    const result=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(result.machine_state.state,'prepared');
+    assert.equal(result.machine_state.executable,false);
+    assert.deepEqual(result.machine_state.execution_blockers, ['source_transport_unverified', 'isolation_unverified', 'quota_unverified', 'result_recovery_unverified']);
+    assert.equal(result.approved_plan.commit,f.plan.commit);
+    assert.equal(result.approved_plan.manifest.task,'evaluate');
+    assert.equal(result.approved_plan.provider_max_cost_microusd,0);
+    assert.equal(result.approved_plan.paid_fallback_allowed,false);
+    assert.equal(result.machine_state.provider_cost_cap_verified,false);
+    assert.equal(result.machine_state.prepaid_credit_spend_possible,true);
+    assert.match(result.human_summary,/プリペイド残高を消費/);
+    assert.equal(result.approved_plan.staging_and_control_cost,'unknown');
+    assert.ok(!result.next_allowed_actions.includes('training_submit'));
+    const status=await trainingPlanState(f.env,f.owner,result.machine_state.run_id,false,()=>true);
+    assert.equal(status.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+    assert.equal(status.machine_state.provider_cost_cap_verified,false);
+    assert.equal(status.machine_state.prepaid_credit_spend_possible,true);
+    assert.match(status.human_summary,/プリペイド残高を消費/);
+    const submit=await submitTrainingPlan(f.env,f.owner,{run_id:result.machine_state.run_id,
+      plan_fingerprint:result.machine_state.plan_fingerprint,approved_plan:result.approved_plan},
+      async (...x)=>calls.push(x),()=>true,async()=>{throw Error('no token call');});
+    assert.equal(submit.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+    assert.equal(calls.length,0);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    const repeat=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(repeat.machine_state.run_id,result.machine_state.run_id);
+    await assert.rejects(prepareTrainingPlan(f.env,'other',input,async()=>null,()=>true),/TRAINING_REGISTRATION_NOT_FOUND/);
+    const cancelled=await handleTrainingTool('training_cancel',{run_id:result.machine_state.run_id},
+      {env:f.env,owner:f.owner,delegate:async()=>assert.fail('draft cancellation must stay local'),isConfigured:()=>true});
+    assert.equal(cancelled.machine_state.state,'cancelled');
+    assert.equal(cancelled.machine_state.cleanup_state,'not_required');
+  } finally {f.close();}
+});
+
+test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while unverified',async()=>{
+  const f=await fixture(),calls=[];
+  try {
+    Object.assign(f.env,{OWNER_RUNPOD_WORKER_IMAGE:'example/owner@sha256:'+'a'.repeat(64),
+      OWNER_RUNPOD_ENDPOINT_ID:'endpoint-1234',OWNER_RUNPOD_GPU_PROFILE:'T4',
+      OWNER_RUNPOD_MAX_HOURLY_MICROUSD:'500000',
+      OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:String(Math.floor(Date.now()/1000)+500)});
+    const input={provider:'runpod_gpu',registration_id:f.plan.registration_id,idempotency_key:'runpod-owner-draft'};
+    const preview=await previewTrainingPlan(f.env,f.owner,input,async()=>null);
+    assert.equal(preview.machine_state.plan_prepare_available,true);
+    assert.deepEqual(preview.next_allowed_actions,['training_prepare']);
+    const result=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(result.machine_state.state,'prepared');assert.equal(result.machine_state.executable,false);
+    assert.equal(result.approved_plan.provider,'runpod_gpu');assert.equal(result.approved_plan.commit,f.plan.commit);
+    assert.equal(result.approved_plan.provider_charge_hard_capped,false);
+    assert.ok(!result.next_allowed_actions.includes('training_submit'));
+    const state=await trainingPlanState(f.env,f.owner,result.machine_state.run_id,false,()=>true);
+    assert.equal(state.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+    assert.ok(!state.next_allowed_actions.includes('training_submit'));
+    const submit=await submitTrainingPlan(f.env,f.owner,{run_id:result.machine_state.run_id,
+      plan_fingerprint:result.machine_state.plan_fingerprint,approved_plan:result.approved_plan},
+      async(...x)=>calls.push(x),()=>true,async()=>{throw Error('no token call');});
+    assert.equal(submit.blocking_reason,'TRAINING_PROVIDER_NOT_READY');assert.equal(calls.length,0);
+    assert.equal((await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true)).machine_state.run_id,result.machine_state.run_id);
+    await assert.rejects(prepareTrainingPlan(f.env,'other',input,async()=>null,()=>true),/TRAINING_REGISTRATION_NOT_FOUND/);
+    const cancel=await handleTrainingTool('training_cancel',{run_id:result.machine_state.run_id},
+      {env:f.env,owner:f.owner,delegate:async()=>assert.fail('no provider cancel for draft'),isConfigured:()=>true});
+    assert.equal(cancel.machine_state.state,'cancelled');assert.equal(cancel.machine_state.cleanup_state,'not_required');
+  } finally {f.close();}
+});
+
+test('explicitly enabled RunPod source stage reserves both provider policy and CPU before one signed delegation',async()=>{
+  const f=await fixture(),calls=[];
+  try {
+    f.sql.exec(`CREATE TABLE owner_runpod_source_stages(plan_id TEXT);
+      CREATE TABLE owner_runpod_input_descriptions(plan_id TEXT); CREATE TABLE owner_runpod_upload_stages(plan_id TEXT);
+      CREATE TABLE owner_runpod_execution_claims(plan_id TEXT); CREATE TABLE owner_runpod_claim_credentials(plan_id TEXT);
+      CREATE TABLE owner_runpod_inputs(plan_id TEXT);
+      CREATE TABLE owner_runpod_multipart_uploads(plan_id TEXT); CREATE TABLE owner_runpod_multipart_parts(plan_id TEXT);
+      CREATE TABLE owner_runpod_submissions(plan_id TEXT,owner_id TEXT,plan_fingerprint TEXT,state TEXT);`);
+    const image='example/owner@sha256:'+'a'.repeat(64), endpoint='endpoint-1234';
+    Object.assign(f.env,{OWNER_RUNPOD_WORKER_IMAGE:image,OWNER_RUNPOD_ENDPOINT_ID:endpoint,
+      OWNER_RUNPOD_GPU_PROFILE:'T4',OWNER_RUNPOD_GPU_ID:'NVIDIA T4',OWNER_RUNPOD_GPU_POOL_ID:'T4_POOL',
+      OWNER_RUNPOD_MAX_HOURLY_MICROUSD:'500000',OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:f.env.OWNER_TRAINING_QUOTE_EXPIRES_AT,
+      OWNER_RUNPOD_STAGE_IMAGE_ID:f.env.OWNER_KAGGLE_STAGE_IMAGE_ID,OWNER_RUNPOD_RELEASE_ENABLED:'true',
+      OWNER_RUNPOD_STAGE_ENABLED:'true',OWNER_RUNPOD_CLAIM_ENDPOINT_ENABLED:'true',OWNER_RUNPOD_SOURCE_STATUS_ENABLED:'true',
+      OWNER_RUNPOD_DESCRIBE_ENABLED:'true',OWNER_RUNPOD_UPLOAD_ENABLED:'true',OWNER_RUNPOD_GPU_SUBMIT_ENABLED:'true',
+      OWNER_RUNPOD_STATUS_ENABLED:'true',OWNER_RUNPOD_CANCEL_ENABLED:'true',OWNER_RUNPOD_RESULT_READ_ENABLED:'true',
+      RUNPOD_STATE_KEY_B64:Buffer.alloc(32,8).toString('base64'),RUNPOD_API_KEY:'test-key-with-enough-characters',
+      BUCKET:{async get(){},async put(){},async createMultipartUpload(){},resumeMultipartUpload(){}}});
+    const githubFetch=globalThis.fetch;
+    globalThis.fetch=async(url,options)=>{
+      if (!String(url).startsWith('https://api.runpod.io/')) return githubFetch(url,options);
+      const data=String(url).endsWith('/catalog/gpus') ? {gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.4}}]} :
+        {id:endpoint,type:'QUEUE',image,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},
+          timeout:30000,ports:[],networkVolumes:[],mounts:{network:[],global:[]},args:'',
+          env:{GPU_CONTROL_IMAGE_DIGEST:'sha256:'+'a'.repeat(64),GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}};
+      return new Response(JSON.stringify(data));
+    };
+    const input={provider:'runpod_gpu',registration_id:f.plan.registration_id,idempotency_key:'runpod-source-test'};
+    const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.ok(prepared.next_allowed_actions.includes('training_submit'));
+    const {run_id:runId,plan_fingerprint:fingerprint}=prepared.machine_state;
+    assert.ok((await trainingPlanState(f.env,f.owner,runId,false,()=>true)).next_allowed_actions.includes('training_submit'));
+    const submit={run_id:runId,plan_fingerprint:fingerprint,approved_plan:prepared.approved_plan};
+    const delegate=async(...args)=>{calls.push(args);return {state:'preparing'};};
+    const result=await submitTrainingPlan(f.env,f.owner,submit,delegate,()=>true,async()=>null);
+    assert.equal(result.machine_state.state,'staging');assert.equal(calls.length,1);
+    assert.equal(calls[0][2],'training_submit');
+    assert.equal(calls[0][3].staging_budget_reservation.reserved_microusd,200000);
+    assert.equal(f.sql.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(runId).reserved_microusd,200000);
+    assert.equal(f.sql.prepare('SELECT provider,dispatch_claimed_at FROM (SELECT json_extract(plan_json,\'$.provider\') provider,dispatch_claimed_at FROM training_plans WHERE id=?)').get(runId).provider,'runpod_gpu');
+    await submitTrainingPlan(f.env,f.owner,submit,delegate,()=>true,async()=>null);
+    assert.equal(calls.length,1);
+  } finally {f.close();}
+});
+
+test('optional ZeroGPU quota preflight is bounded and never enables dispatch', async()=>{
+  const f=await fixture({task:'evaluate'}), calls=[];
+  try {
+    const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'huggingface_space',registration_id:f.plan.registration_id,
+      idempotency_key:'hf-quota-check'},async()=>null,()=>true);
+    f.env.OWNER_HF_QUOTA_PREFLIGHT_ENABLED='true';
+    const input={run_id:prepared.machine_state.run_id,plan_fingerprint:prepared.machine_state.plan_fingerprint,approved_plan:prepared.approved_plan};
+    const delegate=async (_env,owner,tool,args)=>{ calls.push({owner,tool,args}); return {machine_state:{owner_hf_readiness:{
+      quota_state:'sufficient',quota_observation_only:true,execution_available:false,
+      provider_cost_cap_verified:false,configured_account_match:true,isolation_verified:false}}}; };
+    f.sql.prepare("INSERT INTO owner_kaggle_status_limits VALUES('workspace',?,?,60)").run(Math.floor(Date.now()/1000),Math.floor(Date.now()/1000));
+    const result=await submitTrainingPlan(f.env,f.owner,input,delegate,()=>true);
+    assert.equal(result.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+    assert.equal(result.machine_state.quota_state,'sufficient');
+    assert.equal(result.machine_state.execution_available,false);
+    assert.deepEqual(calls,[{owner:f.owner,tool:'experiment_capabilities',args:{owner_hf_readiness:{runtime_seconds:60}}}]);
+    const retry=await submitTrainingPlan(f.env,f.owner,input,delegate,()=>true);
+    assert.equal(retry.machine_state.quota_state,'unknown');
+    assert.equal(calls.length,1); // HF cooldown fences repeated billable calls
+    assert.equal(f.sql.prepare("SELECT call_count FROM owner_kaggle_status_limits WHERE scope='workspace'").get().call_count,60);
+    assert.equal(f.sql.prepare("SELECT call_count FROM owner_hf_quota_limits WHERE scope='workspace'").get().call_count,1);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+  } finally {f.close();}
+});
+
+test('HF quota observation rejects another or unverified account', async()=>{
+  const f=await fixture({task:'evaluate'});
+  try {
+    const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'huggingface_space',registration_id:f.plan.registration_id,
+      idempotency_key:'hf-quota-mismatch'},async()=>null,()=>true);
+    f.env.OWNER_HF_QUOTA_PREFLIGHT_ENABLED='true';
+    const delegate=async ()=>({machine_state:{owner_hf_readiness:{quota_state:'sufficient',
+      quota_observation_only:true,execution_available:false,provider_cost_cap_verified:false,
+      configured_account_match:false,isolation_verified:false}}});
+    const result=await submitTrainingPlan(f.env,f.owner,{run_id:prepared.machine_state.run_id,
+      plan_fingerprint:prepared.machine_state.plan_fingerprint,approved_plan:prepared.approved_plan},delegate,()=>true);
+    assert.equal(result.machine_state.quota_state,'unknown');
+    assert.equal(result.machine_state.execution_available,false);
+  } finally {f.close();}
+});
+
+test('a dispatched HF draft without a bound authorization cannot reach the Modal delegate', async()=>{
+  const f=await fixture({task:'evaluate'}),calls=[];
+  try {
+    const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'huggingface_space',registration_id:f.plan.registration_id,
+      idempotency_key:'hf-no-fallback'},async()=>null,()=>true);
+    f.sql.prepare('UPDATE training_plans SET dispatch_claimed_at=1 WHERE id=?').run(prepared.machine_state.run_id);
+    const result=await handleTrainingTool('training_status',{run_id:prepared.machine_state.run_id},
+      {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (...args)=>calls.push(args)});
+    assert.equal(result.blocking_reason,'HF_EXECUTION_BINDING_INVALID');
+    assert.equal(result.machine_state.cleanup_state,'unknown');
+    assert.deepEqual(calls,[]);
+    for (const [name,args] of [
+      ['training_checkpoint',{run_id:prepared.machine_state.run_id,offset:0,max_bytes:8}],
+      ['training_artifact',{run_id:prepared.machine_state.run_id,artifact_id:'a'.repeat(64),offset:0,max_bytes:8}],
+    ]) {
+      await assert.rejects(handleTrainingTool(name,args,
+        {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (...items)=>calls.push(items)}),
+      /HF_ARTIFACT_READBACK_UNAVAILABLE/);
+    }
+    assert.deepEqual(calls,[]);
+  } finally {f.close();}
+});
+
+test('a bound HF result is saved once without inventing GPU use or cleanup', async()=>{
+  const f=await fixture({task:'evaluate'}),calls=[];
+  try {
+    const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'huggingface_space',registration_id:f.plan.registration_id,
+      idempotency_key:'hf-result-binding'},async()=>null,()=>true);
+    const run=prepared.machine_state.run_id,now=Math.floor(Date.now()/1000),claimed=now-1;
+    const plan={...prepared.approved_plan,control_plane_sha:f.env.MAP_TRAINING_CONTROL_PLANE_SHA,
+      image_digest:'reviewed-image',provider_resource_id:'private-space',max_cost_microusd:100000};
+    const json=JSON.stringify(plan),fp=await sha256Hex(JSON.stringify([f.owner,json]));
+    f.sql.prepare('UPDATE training_plans SET fingerprint=?,plan_json=?,dispatch_claimed_at=? WHERE id=?').run(fp,json,claimed,run);
+    f.sql.prepare(`INSERT INTO training_authorizations(plan_id,owner_id,fingerprint,control_plane_sha,expires_at,authorized_at,
+      authorization_id,authorization_source,authorization_reference,decision_record_id,authorized_by,target_repository,target_sha,
+      image_digest,provider,provider_resource_id,gpu_count,runtime_seconds,max_cost_microusd,consumed_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(run,f.owner,fp,plan.control_plane_sha,now+300,now-2,
+        'd'.repeat(32),'chatgpt_mcp_write_confirmation','e'.repeat(64),`training-plan:${run}:${fp}`,f.owner,
+        plan.repository,plan.commit,plan.image_digest,plan.provider,plan.provider_resource_id,plan.gpu_count,plan.runtime_seconds,
+        plan.max_cost_microusd,claimed);
+    f.env.OWNER_HF_RESULT_READ_ENABLED='true';
+    const receipt={owner:f.owner,run_id:run,plan_fingerprint:fp,source_commit:plan.commit,report_sha256:'f'.repeat(64),
+      result:{state:'completed_gpu_unverified',gpu_used:null,exit_code:0,checkpoint:null,
+        metrics:{filename:'metrics.json',size_bytes:12,sha256:'a'.repeat(64),values:{score:0.5}},artifacts:[],
+        output:'',output_truncated:false,cleanup:'unknown'}};
+    const forged={...receipt.result,state:'failed',exit_code:1,execution_kind:'owner_selected_python',
+      report_sha256:receipt.report_sha256,metrics:{...receipt.result.metrics,values:{score:Infinity}}};
+    assert.equal(await persistTrainingTerminalResult(f.db,f.owner,run,fp,forged,now,
+      {allowHfEvaluation:true,expectedPlanJson:json}),false);
+    assert.equal(f.sql.prepare('SELECT provider_result_json FROM training_plans WHERE id=?').get(run).provider_result_json,null);
+    const delegate=async (_env,owner,tool,args)=>{calls.push(tool);assert.equal(owner,f.owner);
+      assert.equal(args.run_id,run);assert.equal(args.saved_plan_json,json);assert.deepEqual(args.approved_plan,{...plan,run_id:run});
+      return receipt;};
+    const race=await handleTrainingTool('training_status',{run_id:run},
+      {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (...args)=>{
+        const value=await delegate(...args);
+        f.sql.prepare('UPDATE training_plans SET plan_json=? WHERE id=?').run(JSON.stringify({...plan,commit:'9'.repeat(40)}),run);
+        return value;
+      }});
+    assert.equal(race.blocking_reason,'HF_RESULT_READBACK_UNAVAILABLE');
+    assert.equal(f.sql.prepare('SELECT provider_result_json FROM training_plans WHERE id=?').get(run).provider_result_json,null);
+    f.sql.prepare('UPDATE training_plans SET plan_json=? WHERE id=?').run(json,run);
+    const authRace=await handleTrainingTool('training_status',{run_id:run},
+      {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (...args)=>{
+        const value=await delegate(...args);
+        f.sql.prepare('UPDATE training_authorizations SET consumed_at=NULL WHERE plan_id=?').run(run);
+        return value;
+      }});
+    assert.equal(authRace.blocking_reason,'HF_RESULT_READBACK_UNAVAILABLE');
+    assert.equal(f.sql.prepare('SELECT provider_result_json FROM training_plans WHERE id=?').get(run).provider_result_json,null);
+    f.sql.prepare('UPDATE training_authorizations SET consumed_at=? WHERE plan_id=?').run(claimed,run);
+    for (const [column,value] of [['cleanup_confirmed_at',now],['dispatch_rejection','blocked']]) {
+      const raced=await handleTrainingTool('training_status',{run_id:run},
+        {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (...args)=>{
+          const result=await delegate(...args);
+          f.sql.prepare(`UPDATE training_plans SET ${column}=? WHERE id=?`).run(value,run);
+          return result;
+        }});
+      assert.equal(raced.blocking_reason,'HF_RESULT_READBACK_UNAVAILABLE');
+      assert.equal(f.sql.prepare('SELECT provider_result_json FROM training_plans WHERE id=?').get(run).provider_result_json,null);
+      f.sql.prepare(`UPDATE training_plans SET ${column}=NULL WHERE id=?`).run(run);
+    }
+    calls.length=0;
+    const response=await handleTrainingTool('training_status',{run_id:run},
+      {env:f.env,owner:f.owner,isConfigured:()=>true,delegate});
+    assert.equal(response.machine_state.state,'completed_gpu_unverified');
+    assert.equal(response.machine_state.gpu_used,null);
+    assert.equal(response.machine_state.cleanup_state,'unknown');
+    assert.deepEqual(response.next_allowed_actions,[]);
+    assert.deepEqual(calls,['training_status']);
+    const stored=f.sql.prepare('SELECT provider_result_json,cleanup_confirmed_at FROM training_plans WHERE id=?').get(run);
+    assert.equal(JSON.parse(stored.provider_result_json).report_sha256,receipt.report_sha256);
+    assert.equal(stored.cleanup_confirmed_at,null);
+    const replay=await handleTrainingTool('training_status',{run_id:run},
+      {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async()=>assert.fail('saved result must not incur another adapter read')});
+    assert.equal(replay.machine_state.state,'completed_gpu_unverified');
+    assert.equal(replay.machine_state.cleanup_state,'unknown');
+    assert.equal(f.sql.prepare('SELECT provider_result_json FROM training_plans WHERE id=?').get(run).provider_result_json,
+      stored.provider_result_json);
+    const cancelled=await handleTrainingTool('training_cancel',{run_id:run},
+      {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async()=>assert.fail('must not invoke provider')});
+    assert.equal(cancelled.blocking_reason,'PROVIDER_CANCEL_UNSUPPORTED');
+  } finally {f.close();}
+});
+
+test('a corrupted HF plan cannot be routed as a different provider or execution kind', async()=>{
+  for (const change of [{provider:'modal'},{provider:'modal',execution_kind:'map_training'}]) {
+    const f=await fixture({task:'evaluate'}),calls=[];
+    try {
+      const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'huggingface_space',registration_id:f.plan.registration_id,
+        idempotency_key:'hf-tamper-check'},async()=>null,()=>true);
+      f.sql.prepare('UPDATE training_plans SET dispatch_claimed_at=1,plan_json=? WHERE id=?')
+        .run(JSON.stringify({...prepared.approved_plan,...change}),prepared.machine_state.run_id);
+      await assert.rejects(handleTrainingTool('training_status',{run_id:prepared.machine_state.run_id},
+        {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (...args)=>calls.push(args)}),/TRAINING_PLAN_INVALID/);
+      assert.deepEqual(calls,[]);
+    } finally {f.close();}
+  }
+});
+
+test('ZeroGPU plan pins an owned cleanup-confirmed checkpoint without starting evaluation', async()=>{
+  const f=await fixture({task:'evaluate'});
+  try {
+    const checkpoint={filename:'checkpoint.pt',size_bytes:1234,sha256:'f'.repeat(64)};
+    f.sql.prepare('UPDATE training_plans SET dispatch_claimed_at=1,cleanup_confirmed_at=10,provider_result_json=? WHERE id=?')
+      .run(JSON.stringify({state:'completed_gpu_unverified',gpu_used:null,exit_code:0,checkpoint}),f.runId);
+    const input={provider:'huggingface_space',registration_id:f.plan.registration_id,source_run_id:f.runId,idempotency_key:'hf-checkpoint'};
+    assert.equal(validTrainingToolArguments('training_preview',(({idempotency_key,...x})=>x)(input),f.env),true);
+    assert.equal(validTrainingToolArguments('training_preview',{provider:'kaggle',registration_id:f.plan.registration_id,source_run_id:f.runId},f.env),false);
+    const first=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.deepEqual(first.approved_plan.checkpoint_source,{run_id:f.runId,provider:'kaggle',plan_fingerprint:f.fingerprint,
+      source_commit:f.plan.commit,size_bytes:1234,sha256:'f'.repeat(64)});
+    assert.equal(first.approved_plan.checkpoint_source_cleanup,'confirmed');
+    assert.equal(first.machine_state.executable,false);
+    assert.equal((await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true)).machine_state.run_id,first.machine_state.run_id);
+    const modalPlan={...f.plan,provider:'modal'}, modalJson=JSON.stringify(modalPlan);
+    const modalFingerprint=await sha256Hex(JSON.stringify([f.owner,modalJson]));
+    f.sql.prepare('UPDATE training_plans SET fingerprint=?,plan_json=?,provider_result_json=? WHERE id=?')
+      .run(modalFingerprint,modalJson,JSON.stringify({state:'succeeded',checkpoint}),f.runId);
+    const modal=await prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'hf-modal-source'},async()=>null,()=>true);
+    assert.equal(modal.approved_plan.checkpoint_source.provider,'modal');
+    assert.equal(modal.approved_plan.checkpoint_source.plan_fingerprint,modalFingerprint);
+    f.sql.prepare('UPDATE training_plans SET provider_result_json=? WHERE id=?')
+      .run(JSON.stringify({state:'succeeded',checkpoint:{...checkpoint,sha256:'invalid'}}),f.runId);
+    await assert.rejects(prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'bad-checkpoint'},async()=>null,()=>true),/CHECKPOINT_SOURCE_NOT_READY/);
+    f.sql.prepare('UPDATE training_plans SET provider_result_json=?,fingerprint=? WHERE id=?')
+      .run(JSON.stringify({state:'succeeded',checkpoint}),'0'.repeat(64),f.runId);
+    await assert.rejects(prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'bad-fingerprint'},async()=>null,()=>true),/CHECKPOINT_SOURCE_NOT_READY/);
+    f.sql.prepare('UPDATE training_plans SET fingerprint=? WHERE id=?').run(modalFingerprint,f.runId);
+    f.sql.prepare('UPDATE training_plans SET cleanup_confirmed_at=NULL WHERE id=?').run(f.runId);
+    await assert.rejects(prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'no-cleanup'},async()=>null,()=>true),/CHECKPOINT_SOURCE_NOT_READY/);
+    f.sql.prepare('UPDATE training_plans SET cleanup_confirmed_at=10,owner_id=? WHERE id=?').run('other',f.runId);
+    await assert.rejects(prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'wrong-owner'},async()=>null,()=>true),/CHECKPOINT_SOURCE_NOT_FOUND/);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM training_plans WHERE idempotency_key IN (?,?)').get('no-cleanup','wrong-owner').n,0);
+  } finally {f.close();}
+});
+
+test('ZeroGPU preparation can pin an exact verified export without starting any provider', async()=>{
+  const f=await fixture({task:'evaluate'});
+  try {
+    f.sql.exec(readFileSync(new URL('../drizzle/0064_owner_kaggle_checkpoint_exports.sql',import.meta.url),'utf8'));
+    f.sql.exec(readFileSync(new URL('../drizzle/0065_owner_kaggle_export_sender.sql',import.meta.url),'utf8'));
+    f.sql.prepare('UPDATE training_plans SET dispatch_claimed_at=1,cleanup_confirmed_at=NULL,provider_result_json=NULL WHERE id=?').run(f.runId);
+    const repo='example/private',digest='f'.repeat(64),size=70000000;
+    const binding=await sha256Hex(canonicalJson(['kaggle-checkpoint-export-v1',f.owner,f.runId,f.fingerprint,f.plan.commit,repo,digest,size]));
+    f.sql.prepare('INSERT INTO modal_compute_budget_reservations VALUES(?,?,?,?,?,?)')
+      .run('d'.repeat(32),'owner_selected_training',f.fingerprint,'2026-12',1,1);
+    const receipt={service:'huggingface_hub',repo_id:repo,repo_type:'model',path_in_repo:`runs/${f.runId}/checkpoint.pt`,
+      revision:'a'.repeat(40),sha256:digest,size_bytes:size,run_id:f.runId,source_sha:f.plan.commit,private:true};
+    f.sql.prepare(`INSERT INTO owner_kaggle_checkpoint_exports(plan_id,owner_id,fingerprint,binding_sha256,source_sha,
+      checkpoint_sha256,checkpoint_size,repo_id,reservation_id,state,receipt_json,created_at,updated_at,
+      sandbox_intent_at,sandbox_id,sandbox_stopped_at) VALUES(?,?,?,?,?,?,?,?,?,'completed',?,?,?,?,?,?)`)
+      .run(f.runId,f.owner,f.fingerprint,binding,f.plan.commit,digest,size,repo,'d'.repeat(32),JSON.stringify(receipt),1,2,1,'sb-Abcdefgh1234',2);
+    const input={provider:'huggingface_space',registration_id:f.plan.registration_id,source_run_id:f.runId,idempotency_key:'hf-export'};
+    await assert.rejects(prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true),/CHECKPOINT_SOURCE_NOT_READY/);
+    f.env.OWNER_KAGGLE_EXPORT_READ_ENABLED='true';
+    const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.deepEqual(prepared.approved_plan.checkpoint_source,{run_id:f.runId,provider:'kaggle',plan_fingerprint:f.fingerprint,
+      source_commit:f.plan.commit,size_bytes:size,sha256:digest});
+    assert.equal(prepared.approved_plan.checkpoint_source_cleanup,'unknown');
+    assert.equal(prepared.machine_state.executable,false);
+    assert.equal(f.sql.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(f.runId).cleanup_confirmed_at,null);
+  } finally {f.close();}
+});
+
+test('ZeroGPU refuses training and nonzero GPU spend without saving a plan', async()=>{
+  const f=await fixture();
+  try {
+    const result=await prepareTrainingPlan(f.env,f.owner,{provider:'huggingface_space',registration_id:f.plan.registration_id,
+      idempotency_key:'hf-training'},async()=>null,()=>true);
+    assert.equal(result.blocking_reason,'ZERO_GPU_EVALUATION_ONLY');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM training_plans WHERE idempotency_key=?').get('hf-training').n,0);
+  } finally {f.close();}
+  const evaluation=await fixture({task:'evaluate'});
+  try {
+    const result=await prepareTrainingPlan(evaluation.env,evaluation.owner,{provider:'huggingface_space',
+      registration_id:evaluation.plan.registration_id,runtime_seconds:60,max_cost_microusd:1,
+      idempotency_key:'hf-paid-forbidden'},async()=>null,()=>true);
+    assert.equal(result.blocking_reason,'FREE_PROVIDER_PLAN_INVALID');
+    assert.equal(evaluation.sql.prepare('SELECT count(*) n FROM training_plans WHERE idempotency_key=?').get('hf-paid-forbidden').n,0);
+  } finally {evaluation.close();}
+});
+
+test('Kaggle prepare saves an owner-bound fixed plan without enabling execution', async()=>{
+  const f=await fixture();
+  try {
+    delete f.env.OWNER_KAGGLE_RELEASE_ENABLED;
+    const input={provider:'kaggle',registration_id:f.plan.registration_id,idempotency_key:'draft-one'};
+    const result=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(result.machine_state.state,'prepared');
+    assert.equal(result.machine_state.executable,false);
+    assert.equal(result.machine_state.dataset_limit.max_source_and_wheel_bytes,64*1024*1024);
+    assert.equal(result.machine_state.dataset_limit.actual_size,'unknown_until_cpu_staging');
+    assert.equal(result.machine_state.result_collection_reserve_seconds,60);
+    assert.equal(result.machine_state.setup_and_execution_max_seconds,240);
+    assert.match(result.human_summary,/64 MiB/);
+    assert.ok(!result.next_allowed_actions.includes('training_submit'));
+    assert.equal(result.approved_plan.commit,f.plan.commit);
+    assert.equal(result.approved_plan.provider_max_cost_microusd,0);
+    assert.equal(result.approved_plan.paid_fallback_allowed,false);
+    assert.equal(result.approved_plan.staging_max_cost_microusd,100000);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    const repeated=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(repeated.machine_state.run_id,result.machine_state.run_id);
+    const status=await trainingPlanState(f.env,f.owner,result.machine_state.run_id,false,()=>true);
+    assert.equal(status.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+    assert.ok(!status.next_allowed_actions.includes('training_submit'));
+    await assert.rejects(prepareTrainingPlan(f.env,'other',input,async()=>null,()=>true),/TRAINING_REGISTRATION_NOT_FOUND/);
+  } finally { f.close(); }
+});
+
+test('configured Kaggle plan exposes a submit preflight without claiming provider readiness', async()=>{
+  const f=await fixture();
+  try {
+    const result=await prepareTrainingPlan(f.env,f.owner,{provider:'kaggle',registration_id:f.plan.registration_id,
+      idempotency_key:'configured-kaggle'},async()=>null,()=>true);
+    assert.equal(result.machine_state.executable,false);
+    assert.equal(result.machine_state.provider_readiness,'unverified');
+    assert.equal(result.machine_state.submission_preflight_available,true);
+    assert.ok(result.next_allowed_actions.includes('training_submit'));
+    const status=await trainingPlanState(f.env,f.owner,result.machine_state.run_id,false,()=>true);
+    assert.ok(status.next_allowed_actions.includes('training_submit'));
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    delete f.env.OWNER_KAGGLE_RELEASE_ENABLED;
+    const closed=await trainingPlanState(f.env,f.owner,result.machine_state.run_id,false,()=>true);
+    assert.ok(!closed.next_allowed_actions.includes('training_submit'));
+  } finally {f.close();}
+});
+
+test('removing Kaggle release gate prevents submit before any provider call', async()=>{
+  const f=await fixture();
+  try {
+    delete f.env.OWNER_KAGGLE_RELEASE_ENABLED;
+    const result=await submitTrainingPlan(f.env,f.owner,args(f),async()=>assert.fail('provider must not be called'),
+      ()=>true,async()=>assert.fail('source token must not be fetched'));
+    assert.equal(result.blocking_reason,'OWNER_KAGGLE_ADMISSION_DISABLED');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+  } finally {f.close();}
+});
+
+test('Kaggle prepare fails closed when staging quote or free policy is unavailable', async()=>{
+  for (const missing of ['quote','free']) {
+    const f=await fixture();
+    try {
+      if(missing==='quote') delete f.env.OWNER_KAGGLE_STAGE_IMAGE_ID;
+      else f.sql.prepare("UPDATE provider_free_policies SET paid_fallback_allowed=1 WHERE provider='kaggle'").run();
+      const result=await prepareTrainingPlan(f.env,f.owner,{provider:'kaggle',registration_id:f.plan.registration_id,
+        idempotency_key:'draft-fail'},async()=>null,()=>true);
+      assert.equal(result.status,'blocked');
+      assert.equal(result.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+      assert.equal(f.sql.prepare('SELECT count(*) n FROM training_plans WHERE idempotency_key=?').get('draft-fail').n,0);
+    } finally { f.close(); }
+  }
+});
+
+test('owner Kaggle submission reserves CPU budget once and forwards only the approved source', async()=>{
+  const f=await fixture(), calls=[];
+  try {
+    const delegate=async (_env,owner,tool,input)=>{calls.push({owner,tool,input});
+      return tool==='experiment_capabilities'?{machine_state:{owner_kaggle_stage:f.readiness}}:{state:'staging'};};
+    const result=await submitTrainingPlan(f.env,f.owner,args(f),delegate,()=>true,async()=> 'source-token-private-0123456789');
+    assert.equal(result.machine_state.state,'staging');
+    assert.deepEqual(calls.map(x=>x.tool),['experiment_capabilities','training_submit']);
+    assert.equal(calls[1].input.plan.commit,f.plan.commit);
+    assert.equal(calls[1].input.authorization.authorized_by,f.owner);
+    assert.equal(calls[1].input.source_token,'source-token-private-0123456789');
+    assert.equal(f.sql.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(f.runId).reserved_microusd,100000);
+    assert.equal(f.sql.prepare('SELECT admission_enabled FROM modal_gpu_admission_policy').get().admission_enabled,0);
+    const auth=f.sql.prepare('SELECT consumed_at FROM training_authorizations WHERE plan_id=?').get(f.runId);
+    assert.ok(auth.consumed_at);
+    assert.equal(JSON.stringify(auth).includes('source-token-private-0123456789'),false);
+  } finally {f.close();}
+});
+
+test('Kaggle broad temporary role requires explicit matching isolation evidence', async()=>{
+  for (const mode of ['allowed', 'site-disabled', 'unverified', 'wrong-mode']) {
+    const f=await fixture(), calls=[];
+    try {
+      f.env.OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED = mode === 'site-disabled' ? 'false' : 'true';
+      Object.assign(f.readiness, {personal_dataset_scopes_verified:false, personal_kernel_scopes_verified:false,
+        credential_mode:mode === 'wrong-mode' ? 'other' : 'trusted_ephemeral_admin',
+        trusted_ephemeral_admin_verified:mode !== 'unverified'});
+      const result=await submitTrainingPlan(f.env,f.owner,args(f),async (_env,_owner,tool)=>{
+        calls.push(tool);
+        return tool === 'experiment_capabilities' ? {machine_state:{owner_kaggle_stage:f.readiness}} : {state:'staging'};
+      },()=>true,async()=>null);
+      if (mode === 'allowed') {
+        assert.equal(result.machine_state.state,'staging');
+        assert.deepEqual(calls,['experiment_capabilities','training_submit']);
+      } else {
+        assert.equal(result.blocking_reason,'OWNER_KAGGLE_READINESS_UNAVAILABLE',mode);
+        assert.deepEqual(calls,['experiment_capabilities']);
+        assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+      }
+    } finally { f.close(); }
+  }
+});
+
+test('prepared Kaggle plan can reach one bound staging dispatch after preflight', async()=>{
+  const f=await fixture(), calls=[];
+  try {
+    const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'kaggle',registration_id:f.plan.registration_id,
+      idempotency_key:'end-to-end-preflight'},async()=>null,()=>true);
+    assert.equal(prepared.machine_state.executable,false);
+    assert.equal(prepared.machine_state.submission_preflight_available,true);
+    assert.equal(prepared.blocking_reason,null);
+    assert.ok(prepared.next_allowed_actions.includes('training_submit'));
+    const input={run_id:prepared.machine_state.run_id,plan_fingerprint:prepared.machine_state.plan_fingerprint,
+      approved_plan:prepared.approved_plan};
+    const delegate=async (_env,owner,tool,request)=>{
+      calls.push(tool);assert.equal(owner,f.owner);
+      if(tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:f.readiness}};
+      assert.equal(tool,'training_submit');assert.equal(request.plan.run_id,input.run_id);
+      assert.equal(request.authorization.plan_fingerprint,input.plan_fingerprint);
+      return {state:'staging'};
+    };
+    const result=await submitTrainingPlan(f.env,f.owner,input,delegate,()=>true,async()=>null);
+    assert.equal(result.machine_state.state,'staging');
+    assert.deepEqual(calls,['experiment_capabilities','training_submit']);
+    const replay=await submitTrainingPlan(f.env,f.owner,input,delegate,()=>true,async()=>null);
+    assert.ok(['staging','dispatching'].includes(replay.machine_state.state));
+    assert.deepEqual(calls,['experiment_capabilities','training_submit']);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations WHERE run_id=?').get(input.run_id).n,1);
+  } finally {f.close();}
+});
+
+test('plan-selected runtime packages stay bound across prepare and the one-shot staging dispatch', async()=>{
+  const f=await fixture(), calls=[];
+  try {
+    const args={provider:'kaggle',registration_id:f.plan.registration_id,
+      kaggle_runtime_package_names:['torch'],idempotency_key:'runtime-plan-binding'};
+    assert.equal(validTrainingToolArguments('training_prepare',args,f.env),true);
+    const prepared=await prepareTrainingPlan(f.env,f.owner,args,async()=>null,()=>true);
+    assert.deepEqual(prepared.approved_plan.kaggle_runtime_package_names,['torch']);
+    assert.deepEqual(prepared.approved_plan.kaggle_runtime_packages,{torch:'2.0.0'});
+    const submit={run_id:prepared.machine_state.run_id,plan_fingerprint:prepared.machine_state.plan_fingerprint,
+      approved_plan:prepared.approved_plan};
+    assert.equal(validTrainingToolArguments('training_submit',submit,f.env),true);
+    const response=await submitTrainingPlan(f.env,f.owner,submit,async (_env,_owner,tool,input)=>{
+      calls.push(tool);
+      if (tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:f.readiness}};
+      assert.deepEqual(input.plan.kaggle_runtime_package_names,['torch']);
+      assert.deepEqual(input.plan.kaggle_runtime_packages,{torch:'2.0.0'});
+      return {state:'staging'};
+    },()=>true,async()=>null);
+    assert.equal(response.machine_state.state,'staging');
+    assert.deepEqual(calls,['experiment_capabilities','training_submit']);
+    assert.equal(validTrainingToolArguments('training_preview',{provider:'huggingface_space',
+      registration_id:f.plan.registration_id,kaggle_runtime_package_names:['torch']},f.env),false);
+  } finally {f.close();}
+});
+
+test('owner can bind an explicit manifest and lock without changing the fixed repository', async()=>{
+  const f=await fixture(), calls=[];
+  try {
+    const manifest={...f.plan.manifest,dependencies_lock:'.gpu-control/generated-requirements.lock',
+      arguments:['--output','{output_dir}','--steps','3']};
+    const lock=`torch==2.0.0 --hash=sha256:${'d'.repeat(64)}\n`;
+    const input={provider:'kaggle',registration_id:f.plan.registration_id,
+      experiment_manifest:manifest,dependency_lock_text:lock,kaggle_runtime_package_names:['torch'],
+      idempotency_key:'owner-inline-plan'};
+    assert.equal(validTrainingToolArguments('training_prepare',input,f.env),true);
+    const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.deepEqual(JSON.parse(prepared.approved_plan.experiment_overlay.manifest_json),manifest);
+    assert.equal(prepared.approved_plan.experiment_overlay.lock_text,lock);
+    assert.equal(prepared.approved_plan.commit,f.plan.commit);
+    assert.deepEqual(prepared.approved_plan.kaggle_runtime_packages,{torch:'2.0.0'});
+    assert.deepEqual(prepared.approved_plan.command,['python','train.py','--output','{output_dir}','--steps','3']);
+    const submit={run_id:prepared.machine_state.run_id,plan_fingerprint:prepared.machine_state.plan_fingerprint,
+      approved_plan:prepared.approved_plan};
+    assert.equal(validTrainingToolArguments('training_submit',submit,f.env),true);
+    const result=await submitTrainingPlan(f.env,f.owner,submit,async (_env,_owner,tool,request)=>{
+      calls.push(tool);
+      if (tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:f.readiness}};
+      assert.deepEqual(request.plan.experiment_overlay,prepared.approved_plan.experiment_overlay);
+      assert.deepEqual(request.plan.command,prepared.approved_plan.command);
+      return {state:'staging'};
+    },()=>true,async()=>null);
+    assert.equal(result.machine_state.state,'staging');
+    assert.deepEqual(calls,['experiment_capabilities','training_submit']);
+    const invalid=await prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'inline-unsafe-lock',
+      dependency_lock_text:'--extra-index-url https://example.com\n'},async()=>null,()=>true);
+    assert.equal(invalid.blocking_reason,'TRAINING_EXPERIMENT_MANIFEST_INVALID');
+  } finally {f.close();}
+});
+
+test('Kaggle source staging never starts when a downstream lane is unavailable', async()=>{
+  for (const field of ['dataset_sender_ready','kernel_sender_ready','output_reader_ready',
+    'OWNER_KAGGLE_DATASET_ADMISSION_ENABLED','OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED','OWNER_KAGGLE_OUTPUT_READ_ENABLED']) {
+    const f=await fixture(), calls=[];
+    try {
+      if (field.startsWith('OWNER_')) f.env[field]='false'; else f.readiness[field]=false;
+      const result=await submitTrainingPlan(f.env,f.owner,args(f),async (_env,_owner,tool)=>{
+        calls.push(tool);return {machine_state:{owner_kaggle_stage:f.readiness}};
+      },()=>true,async()=>null);
+      assert.equal(result.blocking_reason,'OWNER_KAGGLE_PIPELINE_NOT_READY',field);
+      assert.ok(!calls.includes('training_submit'));
+      assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+      assert.equal(f.sql.prepare('SELECT count(*) n FROM training_authorizations').get().n,0);
+    } finally {f.close();}
+  }
+});
+
+test('unknown quota, closed admission and different owner never allocate a stage', async()=>{
+  for(const mode of ['quota','admission','owner']) {
+    const f=await fixture(), sent=[];
+    try {
+      if(mode==='admission') f.env.OWNER_KAGGLE_ADMISSION_ENABLED='false';
+      const delegate=async (_env,_owner,tool)=>{sent.push(tool);return {machine_state:{owner_kaggle_stage:{...f.readiness,free_quota_available:false}}};};
+      if(mode==='owner') await assert.rejects(submitTrainingPlan(f.env,'other',args(f),delegate,()=>true,async()=>null),/RUN_NOT_FOUND/);
+      else assert.equal((await submitTrainingPlan(f.env,f.owner,args(f),delegate,()=>true,async()=>null)).status,'blocked');
+      assert.ok(!sent.includes('training_submit'));
+      assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    } finally {f.close();}
+  }
+});
+
+test('ambiguous stage dispatch retains its budget and does not launch a second stage', async()=>{
+  const f=await fixture(), sent=[];
+  try {
+    const delegate=async (_env,_owner,tool)=>{sent.push(tool);if(tool==='experiment_capabilities')return {machine_state:{owner_kaggle_stage:f.readiness}};throw Error('timeout');};
+    const result=await submitTrainingPlan(f.env,f.owner,args(f),delegate,()=>true,async()=>null);
+    assert.equal(result.machine_state.state,'uncertain');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,1);
+    await submitTrainingPlan(f.env,f.owner,args(f),delegate,()=>true,async()=>null);
+    assert.deepEqual(sent,['experiment_capabilities','training_submit']);
+  } finally {f.close();}
+});
+
+test('a prior owner run is surfaced for recovery without starting another stage or exposing another owner', async()=>{
+  const f=await fixture(), sent=[];
+  try {
+    const previous='f'.repeat(32), other='0'.repeat(32);
+    f.sql.prepare('INSERT INTO training_plans(id,owner_id,fingerprint,plan_json,expires_at,dispatch_claimed_at) VALUES(?,?,?,?,?,?)')
+      .run(previous,f.owner,'1'.repeat(64),JSON.stringify({max_cost_microusd:100000}),f.plan.quote_expires_at,1);
+    f.sql.prepare('INSERT INTO training_plans(id,owner_id,fingerprint,plan_json,expires_at,dispatch_claimed_at) VALUES(?,?,?,?,?,?)')
+      .run(other,'other','2'.repeat(64),JSON.stringify({max_cost_microusd:100000}),f.plan.quote_expires_at,0);
+    const delegate=async (_env,_owner,tool)=>{sent.push(tool);return {machine_state:{owner_kaggle_stage:f.readiness}};};
+    const result=await submitTrainingPlan(f.env,f.owner,args(f),delegate,()=>true,async()=>null);
+    assert.equal(result.blocking_reason,'TRAINING_DISPATCH_NOT_RESERVED');
+    assert.equal(result.machine_state.possible_previous_run_id,previous);
+    assert.equal(result.machine_state.run_id,f.runId);
+    assert.ok(result.next_allowed_actions.includes('training_status'));
+    assert.deepEqual(sent,['experiment_capabilities']);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    assert.equal(f.sql.prepare('SELECT dispatch_claimed_at FROM training_plans WHERE id=?').get(f.runId).dispatch_claimed_at,null);
+  } finally {f.close();}
+});
+
+test('modified source, stage image, paid fallback or low budget cannot reserve resources', async()=>{
+  for(const [key,value] of [['commit','9'.repeat(40)],['image_digest','im-OtherImage12345'],
+    ['paid_fallback_allowed',true],['max_cost_microusd',1],['command',['python','other.py']]]) {
+    const f=await fixture(), sent=[];
+    try {
+      const changed={...f.plan,[key]:value}, text=JSON.stringify(changed);
+      f.fingerprint=await sha256Hex(JSON.stringify([f.owner,text])); f.plan=changed;
+      f.sql.prepare('UPDATE training_plans SET plan_json=?,fingerprint=? WHERE id=?').run(text,f.fingerprint,f.runId);
+      const result=await submitTrainingPlan(f.env,f.owner,args(f),async (_env,_owner,tool)=>{
+        sent.push(tool);return {machine_state:{owner_kaggle_stage:f.readiness}};
+      },()=>true,async()=>null);
+      assert.equal(result.status,'blocked',key);
+      assert.ok(!sent.includes('training_submit'),key);
+      assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0,key);
+    } finally { f.close(); }
+  }
+});
+
+
+test('unavailable readiness cannot repeatedly invoke billable control functions', async()=>{
+  const f=await fixture(), sent=[];
+  try {
+    const delegate=async (_env,_owner,tool)=>{sent.push(tool);return {machine_state:{owner_kaggle_stage:{...f.readiness,free_quota_available:false}}};};
+    assert.equal((await submitTrainingPlan(f.env,f.owner,args(f),delegate,()=>true,async()=>null)).status,'blocked');
+    assert.equal((await submitTrainingPlan(f.env,f.owner,args(f),delegate,()=>true,async()=>null)).status,'blocked');
+    assert.deepEqual(sent,['experiment_capabilities']);
+    assert.equal(f.sql.prepare('SELECT call_count FROM owner_kaggle_status_limits').get().call_count,1);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+  } finally {f.close();}
+});
+
+
+test('invalid repository token is rejected before reservation or adapter calls', async()=>{
+  const f=await fixture(), sent=[];
+  try {
+    const result=await submitTrainingPlan(f.env,f.owner,args(f),async (_env,_owner,tool)=>{sent.push(tool);},()=>true,async()=> 'bad');
+    assert.equal(result.blocking_reason,'TRAINING_SOURCE_TOKEN_INVALID');
+    assert.deepEqual(sent,[]);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+  } finally {f.close();}
+});
+
+test('user GPU quota does not substitute for exact personal identity, scopes, or stage image', async()=>{
+  for(const field of ['personal_namespace_verified','personal_dataset_scopes_verified','personal_kernel_scopes_verified','stage_image_digest']) {
+    const f=await fixture(), sent=[];
+    try {
+      const readiness={...f.readiness,[field]:field==='stage_image_digest'?null:false,account_authorized:true};
+      const result=await submitTrainingPlan(f.env,f.owner,args(f),async (_env,_owner,tool)=>{
+        sent.push(tool);return {machine_state:{owner_kaggle_stage:readiness}};
+      },()=>true,async()=>null);
+      assert.equal(result.blocking_reason,'OWNER_KAGGLE_READINESS_UNAVAILABLE');
+      assert.deepEqual(sent,['experiment_capabilities']);
+      assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    } finally {f.close();}
+  }
+});
+
+
+test('pre-create image rejection closes the run and releases its staging reservation', async()=>{
+  const f=await fixture(), sent=[];
+  try {
+    const delegate=async (_env,_owner,tool)=>{sent.push(tool);return tool==='experiment_capabilities'
+      ? {machine_state:{owner_kaggle_stage:f.readiness}} : {state:'blocked',reason:'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH'};};
+    const result=await submitTrainingPlan(f.env,f.owner,args(f),delegate,()=>true,async()=>null);
+    assert.equal(result.blocking_reason,'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH');
+    assert.equal(f.sql.prepare('SELECT dispatch_rejection FROM training_plans WHERE id=?').get(f.runId).dispatch_rejection,
+      'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    assert.deepEqual(sent,['experiment_capabilities','training_submit']);
+  } finally {f.close();}
+});
+
+
+test('image rejection cannot release a reservation after a provider claim', async()=>{
+  const f=await fixture();
+  try {
+    const delegate=async (_env,_owner,tool)=>{
+      if(tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:f.readiness}};
+      f.sql.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?)')
+        .run(f.runId,f.owner,f.fingerprint,'kaggle_dataset_create','sending');
+      return {state:'blocked',reason:'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH'};
+    };
+    const result=await submitTrainingPlan(f.env,f.owner,args(f),delegate,()=>true,async()=>null);
+    assert.equal(result.machine_state.state,'uncertain');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,1);
+    assert.equal(f.sql.prepare('SELECT dispatch_rejection FROM training_plans WHERE id=?').get(f.runId).dispatch_rejection,null);
+  } finally {f.close();}
+});
+
+test('status recovers a lost pre-create image rejection and releases the reservation', async()=>{
+  const f=await fixture();
+  try {
+    const submit=async (_env,_owner,tool)=>{
+      if(tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:f.readiness}};
+      throw new Error('lost response');
+    };
+    assert.equal((await submitTrainingPlan(f.env,f.owner,args(f),submit,()=>true,async()=>null)).machine_state.state,'uncertain');
+    f.sql.prepare('UPDATE owner_kaggle_status_limits SET last_checked_at=last_checked_at-10').run();
+    const result=await handleTrainingTool('training_status',{run_id:f.runId},{env:f.env,owner:f.owner,isConfigured:()=>true,
+      delegate:async()=>({state:'blocked',reason:'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH'})});
+    assert.equal(result.machine_state.state,'blocked');
+    assert.equal(result.machine_state.cleanup_state,'not_required');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+  } finally {f.close();}
+});
+
+test('pipeline readiness lost before dispatch releases reservation, including after response loss', async()=>{
+  for (const loseResponse of [false,true]) {
+    const f=await fixture();
+    try {
+      const delegate=async (_env,_owner,tool)=>{
+        if(tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:f.readiness}};
+        if(loseResponse) throw new Error('lost response');
+        return {state:'blocked',reason:'OWNER_KAGGLE_PIPELINE_NOT_READY'};
+      };
+      let result=await submitTrainingPlan(f.env,f.owner,args(f),delegate,()=>true,async()=>null);
+      if (loseResponse) {
+        assert.equal(result.machine_state.state,'uncertain');
+        f.sql.prepare('UPDATE owner_kaggle_status_limits SET last_checked_at=last_checked_at-10').run();
+        result=await handleTrainingTool('training_status',{run_id:f.runId},{env:f.env,owner:f.owner,isConfigured:()=>true,
+          delegate:async()=>({state:'blocked',reason:'OWNER_KAGGLE_PIPELINE_NOT_READY'})});
+        assert.equal(result.machine_state.state,'blocked');
+      } else assert.equal(result.blocking_reason,'OWNER_KAGGLE_PIPELINE_NOT_READY');
+      assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+      assert.equal(f.sql.prepare('SELECT dispatch_rejection FROM training_plans WHERE id=?').get(f.runId).dispatch_rejection,
+        'OWNER_KAGGLE_PIPELINE_NOT_READY');
+    } finally {f.close();}
+  }
+});
+
+test('quota shortage and unavailable quota report distinct blockers without launching', async()=>{
+  for(const [quotaState,expected] of [['insufficient','KAGGLE_GPU_QUOTA_INSUFFICIENT'],['unknown','KAGGLE_GPU_QUOTA_UNAVAILABLE']]) {
+    const f=await fixture(), sent=[];
+    try {
+      const result=await submitTrainingPlan(f.env,f.owner,args(f),async (_env,_owner,tool)=>{
+        sent.push(tool);return {machine_state:{owner_kaggle_stage:{...f.readiness,quota_state:quotaState,free_quota_available:false}}};
+      },()=>true,async()=>null);
+      assert.equal(result.blocking_reason,expected);
+      assert.deepEqual(sent,['experiment_capabilities']);
+      assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    } finally {f.close();}
+  }
+});
+
+test('Kaggle credential rate limiting is reported before any stage or reservation', async()=>{
+  const f=await fixture(), sent=[];
+  try {
+    const result=await submitTrainingPlan(f.env,f.owner,args(f),async (_env,_owner,tool)=>{
+      sent.push(tool);return {machine_state:{owner_kaggle_stage:{...f.readiness,quota_state:'unknown',
+        credential_state:'rate_limited',credential_retry_after_seconds:120,credential_rate_limit_operation:'introspect',free_quota_available:false}}};
+    },()=>true,async()=>null);
+    assert.equal(result.blocking_reason,'KAGGLE_CREDENTIAL_RATE_LIMITED');
+    assert.equal(result.machine_state.retry_after_seconds,120);
+    assert.equal(result.machine_state.rate_limit_operation,'introspect');
+    assert.deepEqual(sent,['experiment_capabilities']);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    assert.equal(f.sql.prepare('SELECT dispatch_claimed_at FROM training_plans WHERE id=?').get(f.runId).dispatch_claimed_at,null);
+  } finally {f.close();}
+});
+
+test('Kaggle plan includes upload Sandbox estimate and rejects inadequate combined budget', async()=>{
+  const f=await fixture();
+  try {
+    const input={provider:'kaggle',registration_id:f.plan.registration_id,idempotency_key:'total-budget'};
+    const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(prepared.approved_plan.dataset_upload_runtime_seconds,60);
+    assert.equal(prepared.approved_plan.kernel_push_runtime_seconds,60);
+    assert.equal(prepared.approved_plan.estimated_total_sandbox_cost_microusd,Math.ceil(360000*720/3240));
+    assert.match(prepared.human_summary,/制御関数・通信・保存/);
+    // 75k covers stage+dataset (73,334) but not all three Sandboxes (80,000).
+    f.env.OWNER_TRAINING_MAX_COST_MICROUSD='75000';
+    const insufficient=await prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'too-low'},async()=>null,()=>true);
+    assert.equal(insufficient.status,'blocked');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM training_plans WHERE idempotency_key=?').get('too-low').n,0);
+  } finally { f.close(); }
+});
+
+test('verification-inclusive plans cannot start before the verification pipeline is connected', async()=>{
+  const f=await fixture();
+  try {
+    const extended={...f.plan,dataset_verification_runtime_seconds:300,
+      estimated_total_sandbox_cost_microusd:Math.ceil(360000*1020/3240)};
+    const json=JSON.stringify(extended), fingerprint=await sha256Hex(JSON.stringify([f.owner,json]));
+    f.sql.prepare('UPDATE training_plans SET plan_json=?,fingerprint=? WHERE id=?').run(json,fingerprint,f.runId);
+    const result=await submitTrainingPlan(f.env,f.owner,{run_id:f.runId,plan_fingerprint:fingerprint,approved_plan:extended},
+      async()=>assert.fail('provider must not be called'),()=>true,async()=>assert.fail('token must not be read'));
+    assert.equal(result.blocking_reason,'OWNER_KAGGLE_VERIFIER_NOT_READY');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+  } finally {f.close();}
+});
+
+test('large-input draft binds capacity and all Sandbox time without advertising submit', async()=>{
+  const f=await fixture();
+  try {
+    f.env.OWNER_KAGGLE_LARGE_INPUT_DRAFT_ENABLED='true';
+    f.env.OWNER_TRAINING_MAX_COST_MICROUSD='200000';
+    const input={provider:'kaggle',registration_id:f.plan.registration_id,idempotency_key:'large-draft'};
+    const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(prepared.approved_plan.dataset_source_wheel_bytes_limit,4*1024**3);
+    assert.equal(prepared.approved_plan.dataset_upload_runtime_seconds,300);
+    assert.equal(prepared.approved_plan.dataset_verification_runtime_seconds,300);
+    assert.equal(prepared.approved_plan.estimated_total_sandbox_cost_microusd,Math.ceil(360000*1260/3240));
+    assert.equal(prepared.machine_state.dataset_limit.max_source_and_wheel_bytes,4*1024**3);
+    assert.equal(prepared.machine_state.submission_preflight_available,false);
+    assert.equal(prepared.machine_state.executable,false);
+    assert.ok(!prepared.next_allowed_actions.includes('training_submit'));
+    const stored=f.sql.prepare('SELECT plan_json,fingerprint FROM training_plans WHERE id=?').get(prepared.machine_state.run_id);
+    assert.equal(stored.fingerprint,await sha256Hex(JSON.stringify([f.owner,stored.plan_json])));
+    assert.deepEqual(JSON.parse(stored.plan_json),prepared.approved_plan);
+    const status=await handleTrainingTool('training_status',{run_id:prepared.machine_state.run_id},
+      {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async()=>assert.fail('no provider call for prepared draft')});
+    assert.equal(status.machine_state.submission_preflight_available,false);
+    assert.ok(!status.next_allowed_actions.includes('training_submit'));
+    assert.equal(status.blocking_reason,'OWNER_KAGGLE_VERIFIER_NOT_READY');
+    const submitted=await submitTrainingPlan(f.env,f.owner,{run_id:prepared.machine_state.run_id,
+      plan_fingerprint:stored.fingerprint,approved_plan:prepared.approved_plan},
+      async()=>assert.fail('draft cannot contact provider'),()=>true,async()=>assert.fail('draft cannot read a token'));
+    assert.equal(submitted.blocking_reason,'OWNER_KAGGLE_VERIFIER_NOT_READY');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    assert.match(prepared.human_summary,/4 GiB/);
+    assert.match(prepared.human_summary,/大きなcheckpointは回収できない/);
+    assert.match(prepared.human_summary,/保存等の料金は別/);
+    f.env.OWNER_TRAINING_MAX_COST_MICROUSD='100000';
+    const insufficient=await prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'large-no-budget'},async()=>null,()=>true);
+    assert.equal(insufficient.status,'blocked');
+  } finally {f.close();}
+});
+
+test('large-input plan dispatches only after both Sites and adapter verifier readiness', async()=>{
+  const f=await fixture();
+  try {
+    f.env.OWNER_KAGGLE_LARGE_INPUT_DRAFT_ENABLED='true';
+    f.env.OWNER_TRAINING_MAX_COST_MICROUSD='200000';
+    const prepared=await prepareTrainingPlan(f.env,f.owner,
+      {provider:'kaggle',registration_id:f.plan.registration_id,idempotency_key:'large-preflight'},async()=>null,()=>true);
+    const args={run_id:prepared.machine_state.run_id,plan_fingerprint:prepared.machine_state.plan_fingerprint,
+      approved_plan:prepared.approved_plan};
+    f.env.OWNER_KAGGLE_LARGE_INPUT_RELEASE_ENABLED='true';
+    f.env.OWNER_KAGGLE_VERIFY_SENDER_ENABLED='true';
+    f.env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED='true';
+    const visible=await prepareTrainingPlan(f.env,f.owner,
+      {provider:'kaggle',registration_id:f.plan.registration_id,idempotency_key:'large-preflight'},async()=>null,()=>true);
+    assert.equal(visible.machine_state.plan_fingerprint,args.plan_fingerprint);
+    assert.equal(visible.machine_state.submission_preflight_available,true);
+    assert.equal(visible.machine_state.executable,false);
+    assert.ok(visible.next_allowed_actions.includes('training_submit'));
+    let submits=0;
+    const delegate=async (_env,_owner,tool)=>{
+      if (tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:{...f.readiness,verifier_sender_ready:false}}};
+      submits++; return {state:'staging'};
+    };
+    const notReady=await submitTrainingPlan(f.env,f.owner,args,delegate,()=>true,async()=>null);
+    assert.equal(notReady.blocking_reason,'OWNER_KAGGLE_PIPELINE_NOT_READY');
+    assert.equal(submits,0);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    f.sql.prepare('DELETE FROM owner_kaggle_status_limits').run();
+    f.sql.exec(`ALTER TABLE owner_provider_operation_claims ADD COLUMN binding_sha256 TEXT;
+      ALTER TABLE owner_provider_operation_claims ADD COLUMN dataset_id TEXT;
+      ALTER TABLE owner_provider_operation_claims ADD COLUMN dataset_version INTEGER;
+      ALTER TABLE owner_provider_operation_claims ADD COLUMN provider_version INTEGER;
+      CREATE TABLE owner_kaggle_sandboxes(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,sandbox_id TEXT,stopped_at INTEGER,not_created_at INTEGER);
+      CREATE TABLE owner_kaggle_stage_stops(plan_id TEXT,owner_id TEXT,fingerprint TEXT,source_commit TEXT,observed_at INTEGER);
+      CREATE TABLE owner_kaggle_kernel_observations(plan_id TEXT,owner_id TEXT,fingerprint TEXT,binding_sha256 TEXT,provider_version INTEGER,provider_state TEXT,observed_at INTEGER);
+      CREATE TABLE owner_kaggle_dataset_verifications(plan_id TEXT,owner_id TEXT,fingerprint TEXT,binding_sha256 TEXT,dataset_id TEXT,dataset_version INTEGER,state TEXT,sandbox_id TEXT,sandbox_stopped_at INTEGER,verified_at INTEGER,not_created_at INTEGER);`);
+    const ready=await submitTrainingPlan(f.env,f.owner,args,async (_env,_owner,tool,body)=>{
+      if (tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:{...f.readiness,verifier_sender_ready:true}}};
+      assert.equal(tool,'training_submit'); assert.equal(body.plan.dataset_source_wheel_bytes_limit,4*1024**3);
+      submits++;return {state:'staging'};
+    },()=>true,async()=>null);
+    assert.equal(ready.machine_state.state,'staging'); assert.equal(submits,1);
+    assert.equal(f.sql.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(args.run_id).reserved_microusd,200000);
+  } finally {f.close();}
+});
+
+test('old Kaggle plan remains readable but cannot start under new budget conditions', async()=>{
+  const f=await fixture();
+  try {
+    const legacy={...f.plan}; delete legacy.dataset_upload_runtime_seconds; delete legacy.estimated_total_sandbox_cost_microusd;
+    const fingerprint=await sha256Hex(JSON.stringify([f.owner,JSON.stringify(legacy)]));
+    f.sql.prepare('UPDATE training_plans SET plan_json=?,fingerprint=? WHERE id=?').run(JSON.stringify(legacy),fingerprint,f.runId);
+    const state=await trainingPlanState(f.env,f.owner,f.runId,false,()=>true);
+    assert.equal(state.machine_state.run_id,f.runId);
+    const submitted=await submitTrainingPlan(f.env,f.owner,{run_id:f.runId,plan_fingerprint:fingerprint,approved_plan:legacy},
+      async()=>assert.fail('legacy plan must not contact a provider'),()=>true,async()=>null);
+    assert.equal(submitted.blocking_reason,'OWNER_KAGGLE_PLAN_INVALID');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+  } finally { f.close(); }
+});

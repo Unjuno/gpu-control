@@ -1,23 +1,76 @@
 import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizationUrl } from "./training_authorization.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
-import { MAP_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
+import { MAP_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD, ownerKaggleDatasetLimit } from "./training_policy.js";
 import { ownerTrainingAdmissionEnabled, ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { previewTrainingPlan } from "./training_preview.js";
 import { sha256Hex } from "./sha256.js";
+import { buildOwnerKagglePlan } from "./owner_kaggle_plan.js";
+import { getOwnedTrainingSource } from "./training_source.js";
+import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from "./owner_kaggle_admission.js";
+import { buildOwnerRunpodDraft } from "./owner_runpod_plan.js";
+import { ownerRunpodPipelineConfigured } from "./owner_runpod_admission.js";
 
 /** Persist the exact preview plan under the owner's idempotency key. */
 export async function prepareTrainingPlan(env, owner, args, getSourceToken = async () => null, isConfigured = () => true) {
   const mapConfig = mapTrainingConfiguration(env);
   const { idempotency_key: key, ...inputs } = args;
-  const preview = await previewTrainingPlan(env, owner, inputs, getSourceToken);
+  let preview = await previewTrainingPlan(env, owner, inputs, getSourceToken);
+  if (inputs.provider==='runpod_gpu' && preview.blocking_reason==='OWNER_RUNPOD_ADAPTER_NOT_READY' &&
+      preview.machine_state?.registration_id) {
+    const source=await getOwnedTrainingSource(env.DB,owner,preview.machine_state.registration_id);
+    const matches=source.repository===preview.machine_state.repository && source.commit===preview.machine_state.commit;
+    const draft=matches ? buildOwnerRunpodDraft(env,preview) : null;
+    if (draft) preview={...preview,status:'ok',blocking_reason:null,machine_state:draft};
+  }
+  if (inputs.provider === 'kaggle' && preview.blocking_reason === 'OWNER_SELECTED_PROVIDER_NOT_READY' &&
+      preview.machine_state?.registration_id) {
+    const source = await getOwnedTrainingSource(env.DB, owner, preview.machine_state.registration_id);
+    // An explicitly selected free-provider plan still requires scoped access
+    // and a validated manifest, even for a legacy registration.
+    const matchesSource = preview.machine_state.repository === source.repository &&
+      preview.machine_state.commit === source.commit;
+    const draft = matchesSource
+      ? await buildOwnerKagglePlan(env, preview, Math.floor(Date.now() / 1000)) : null;
+    if (draft) preview = { ...preview, status: 'ok', blocking_reason: null, machine_state: draft };
+  }
+  if (inputs.provider === 'huggingface_space' && preview.blocking_reason === 'OWNER_SELECTED_PROVIDER_NOT_READY' &&
+      preview.machine_state?.registration_id && preview.machine_state?.candidate_plan) {
+    const source = await getOwnedTrainingSource(env.DB, owner, preview.machine_state.registration_id);
+    const candidate = preview.machine_state.candidate_plan;
+    const manifest = preview.machine_state.manifest;
+    if (manifest?.task === 'evaluate' &&
+        candidate.task === 'evaluate' && candidate.repository === source.repository && candidate.commit === source.commit &&
+        candidate.paid_fallback_allowed === false && candidate.requested_gpu_cost_ceiling_microusd === 0 &&
+        candidate.entrypoint === manifest.entrypoint && candidate.dependencies_lock === manifest.dependencies_lock &&
+        candidate.manifest_sha256 === preview.machine_state.manifest_sha256 &&
+        candidate.lock_sha256 === preview.machine_state.dependency_lock?.sha256 &&
+        Number.isSafeInteger(candidate.runtime_seconds) && candidate.runtime_seconds >= 1 && candidate.runtime_seconds <= 60) {
+      const plan = { execution_kind: 'owner_selected_python', provider: 'huggingface_space',
+        registration_id: source.registration_id, execution_spec_id: candidate.execution_spec_id,
+        repository: source.repository, commit: source.commit, manifest,
+        ...(candidate.experiment_overlay ? {experiment_overlay:candidate.experiment_overlay} : {}),
+        manifest_sha256: candidate.manifest_sha256, lock_sha256: candidate.lock_sha256,
+        dependencies_lock: candidate.dependencies_lock, command: ['python', candidate.entrypoint, ...(manifest.arguments || [])],
+        accelerator: 'ZeroGPU', gpu_count: 1, runtime_seconds: candidate.runtime_seconds,
+        provider_max_cost_microusd: 0, paid_fallback_allowed: false,
+        staging_and_control_cost: 'unknown', quota_state: 'unverified', isolation_state: 'unverified',
+        ...(candidate.checkpoint_source ? { checkpoint_source:candidate.checkpoint_source,
+          checkpoint_source_cleanup:candidate.checkpoint_source_cleanup } : {}) };
+      preview = { ...preview, status: 'ok', blocking_reason: null, machine_state: plan };
+    }
+  }
   if (preview.status !== "ok") return preview;
 
   const { executable, ...plan } = preview.machine_state;
   const json = JSON.stringify(plan);
+  if (plan.experiment_overlay && new TextEncoder().encode(json).length > 48 * 1024) return {
+    schema_version:2,status:'blocked',human_summary:'実験設定と依存lockの合計が送信上限を超えています。計画は保存していません。',
+    machine_state:{repository:plan.repository,commit:plan.commit},next_allowed_actions:[],
+    blocking_reason:'TRAINING_EXPERIMENT_PLAN_TOO_LARGE' };
   const fingerprint = await sha256Hex(JSON.stringify([owner, json]));
   const now = Math.floor(Date.now() / 1000);
-  const expires = Math.min(now + 600, plan.quote_expires_at);
+  const expires = plan.provider === 'huggingface_space' ? now + 600 : Math.min(now + 600, plan.quote_expires_at);
   if (expires <= now) throw new Error("TRAINING_PLAN_EXPIRED");
   await env.DB.prepare(`INSERT INTO training_plans
     (id, owner_id, registration_id, idempotency_key, fingerprint, plan_json, created_at, expires_at)
@@ -35,8 +88,12 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
     authorization?.consumed_at === null;
   const mcpSubmitAuthorization = supportsMcpTrainingSubmit(plan);
   const ownerSelected = plan.execution_kind === "owner_selected_python";
+  const kaggleDraft = ownerSelected && plan.provider === 'kaggle';
+  const hfDraft = ownerSelected && plan.provider === 'huggingface_space';
+  const runpodDraft = ownerSelected && plan.provider === 'runpod_gpu';
+  const largeKaggleDraft = kaggleDraft && Object.hasOwn(plan, 'dataset_verification_runtime_seconds');
   const ownerConfig = ownerTrainingExecutionConfig(env);
-  const admission = ownerSelected
+  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? false : runpodDraft ? ownerRunpodPipelineConfigured(env) : ownerSelected
     ? ownerTrainingAdmissionEnabled(env) &&
       ownerConfig.max_runtime_seconds >= plan.runtime_seconds
     : mapConfig.admission_enabled &&
@@ -47,13 +104,31 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const providerConfigured = isConfigured(env);
   const currentBudgetPolicy = await readProviderBudgetPolicy(env.DB);
   const planMonthlyBudget = plan.monthly_budget_microusd ?? mapConfig.monthly_microusd;
-  const gpuBudgetReady = assessModalTrainingBudget(currentBudgetPolicy, { maxCostMicrousd: plan.max_cost_microusd,
-    monthlyLimitMicrousd: planMonthlyBudget, requireGpuAdmission: true }).ready;
-  const executableNow = state === "prepared" && admission && gpuBudgetReady && providerConfigured &&
+  const runpodPolicy=currentBudgetPolicy?.provider_budgets?.find(item=>item.provider==='runpod_gpu');
+  const runpodBudgetReady=runpodDraft && runpodPolicy?.policy_available===true && Number.isSafeInteger(plan.max_cost_microusd) &&
+    plan.max_cost_microusd<=runpodPolicy.per_run_limit_microusd && assessModalTrainingBudget(currentBudgetPolicy,
+      {maxCostMicrousd:plan.estimated_staging_cost_microusd,monthlyLimitMicrousd:ownerConfig.monthly_microusd,
+        requireRemaining:true,requireGpuAdmission:false}).ready;
+  const gpuBudgetReady = runpodDraft ? runpodBudgetReady : assessModalTrainingBudget(currentBudgetPolicy, { maxCostMicrousd: plan.max_cost_microusd,
+    monthlyLimitMicrousd: planMonthlyBudget, requireRemaining:true, requireGpuAdmission: !kaggleDraft }).ready;
+  const executableNow = state === "prepared" && (!largeKaggleDraft || ownerKaggleLargeInputConfigured(env)) && admission && gpuBudgetReady && providerConfigured &&
     (authorized || mcpSubmitAuthorization);
   if (executableNow) actions.unshift("training_submit");
   return { ...preview, approved_plan: plan, next_allowed_actions: actions,
-    human_summary: !admission
+    human_summary: runpodDraft
+      ? 'RunPodの固定commit・GPU・費用条件を計画として保存しました。' +
+        (plan.estimated_staging_cost_microusd === null ? 'ソース準備用CPUの料金は未確認です。'
+          : `ソース準備用CPUを含む計算費用の見積もりは最大$${(plan.estimated_total_compute_microusd/1_000_000).toFixed(6)}です。`) +
+        '通信・保存・制御処理は別途発生し得て、見積もりは請求の上限保証ではありません。' +
+        (executableNow ? '送信時に料金と実行環境を再確認します。' : '実行経路・料金・資源解放が未確認のため、まだ送信できません。')
+      : hfDraft
+      ? "ZeroGPU評価計画を保存しました。無料quota、秘密情報の隔離、成果物とcleanupの経路は未確認のため送信できません。一部の契約では無料quota超過後にプリペイド残高を消費し得ます。$0の計画値はプロバイダー側の課金停止を証明しません。準備・制御処理の費用も未確認です。"
+      : kaggleDraft
+      ? `Kaggle計画を保存しました。sourceと依存wheelは合計${largeKaggleDraft ? `${plan.dataset_source_wheel_bytes_limit / (1024 ** 3)} GiB` : '64 MiB'}までです。GPUセッションの時間上限には、結果の保存に最大60秒を確保します。準備と実験に使える時間はそれより短くなります。CPU準備は最大600秒、Dataset送信は最大${plan.dataset_upload_runtime_seconds}秒、kernel投入は最大60秒${largeKaggleDraft ? '、Dataset照合は最大300秒' : ''}として同じ予算枠で見積もります。通常の結果取得は合計64 MiB・12秒以内で、大きなcheckpointは回収できない場合があります。制御関数・通信・保存等の料金は別です。` +
+        (plan.experiment_overlay ? "実験設定と依存lockはこの計画に保存し、リポジトリは変更しません。" : "") +
+        (plan.manifest?.kaggle_runtime_packages || plan.kaggle_runtime_packages ? "指定された組み込みパッケージはバージョン確認のみでハッシュ固定されず、他の組み込みパッケージも参照できます。" : "") +
+        (executableNow ? "送信時にquota・権限・実行経路を再確認します。" : "quota・権限・実行経路が未確認のため、まだ送信できません。")
+      : !admission
       ? "学習計画は保存しましたが、現在この条件の実行受付は停止中です。"
       : !gpuBudgetReady
       ? "Modal GPUの共通受付またはアカウント予算ポリシーを確認できないため、送信できません。"
@@ -64,7 +139,18 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       : mcpSubmitAuthorization
       ? "学習計画を保存しました。このMCPクライアントから送信するときに、固定commit・GPU・予算上限を1回だけ確認します。"
       : "学習計画を保存しました。送信前にauthorization_urlを開き、このplanの有料実行を確認してください。Modalへのログインは不要です。",
-    machine_state: { ...plan, executable: executableNow, run_id: existing.id,
+    machine_state: { ...plan, ...(kaggleDraft ? { dataset_limit: largeKaggleDraft
+        ? {...ownerKaggleDatasetLimit(),max_source_and_wheel_bytes:plan.dataset_source_wheel_bytes_limit,
+          readback_timeout_seconds:plan.dataset_verification_runtime_seconds} : ownerKaggleDatasetLimit(),
+      result_collection_reserve_seconds: Math.min(60, Math.floor(plan.runtime_seconds / 3)),
+      setup_and_execution_max_seconds: plan.runtime_seconds - Math.min(60, Math.floor(plan.runtime_seconds / 3)) } : {}),
+      ...(hfDraft ? { provider_cost_cap_verified: false, prepaid_credit_spend_possible: true,
+        execution_blockers: ['source_transport_unverified', 'isolation_unverified',
+        'quota_unverified', 'result_recovery_unverified'] } : {}),
+      ...(runpodDraft ? { provider_cost_cap_verified:false,execution_blockers:['owner_adapter_unverified',
+        'provider_price_unverified','source_transport_unverified','isolation_unverified','cleanup_unverified'] } : {}),
+      ...(kaggleDraft ? { submission_preflight_available:executableNow, provider_readiness:'unverified' } : {}),
+      executable: kaggleDraft ? false : executableNow, run_id: existing.id,
       plan_fingerprint: fingerprint, idempotency_key: key, expires_at: existing.expires_at, state,
       authorization_state: !admission || !gpuBudgetReady ? "unavailable" : authorized ? "authorized" : "required",
       ...(admission && gpuBudgetReady && providerConfigured && !authorized && state === "prepared" && !mcpSubmitAuthorization

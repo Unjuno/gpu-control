@@ -1,0 +1,106 @@
+import json
+import time
+import requests
+import pytest
+
+from owner_kaggle_kernel_stage import stage_owner_kernel
+from owner_kaggle_kernel_entrypoint import main, push_once
+from owner_kaggle_token_guard import KERNEL_WRITE_SCOPES
+
+
+def inputs(tmp_path):
+    root = tmp_path / 'kernel'
+    staged = stage_owner_kernel(root, owner='example', run_id='a' * 32, accelerator='NvidiaTeslaT4',
+        source_sha256='1' * 64, manifest_sha256='2' * 64, lock_sha256='3' * 64,
+        wheelhouse_sha256='4' * 64, entrypoint='train.py', runtime_seconds=60)
+    return dict(owner='example', run_id='a' * 32, accelerator='NvidiaTeslaT4', runtime_seconds=60,
+        runner_sha256=staged['runner_sha256'], dataset_version=1, stage=root, token='private-test-token')
+
+
+def test_real_sdk_kernel_push_is_single_private_bounded_and_no_redirect(tmp_path, monkeypatch):
+    calls = []
+    def send(session, request, **kwargs):
+        calls.append((request, kwargs))
+        response = requests.Response(); response.status_code = 200; response.request = request
+        response._content_consumed = True; response.headers['Content-Type'] = 'application/json'
+        response._content = (json.dumps({'active':True, 'username':'example', 'exp':int(time.time())+600,
+                                        'scope':' '.join(sorted(KERNEL_WRITE_SCOPES))}).encode()
+                             if request.url.endswith('/IntrospectToken') else b'{}')
+        return response
+    monkeypatch.setattr(requests.Session, 'send', send)
+    assert push_once(**inputs(tmp_path)) == {'state': 'uncertain'}
+    assert len(calls) == 3
+    assert calls[0][0].url.endswith('/IntrospectToken') and calls[1][0].url.endswith('/ListKernels') and calls[2][0].url.endswith('/SaveKernel')
+    body = json.loads(calls[2][0].body)
+    assert body['isPrivate'] is True and body['enableGpu'] is True and body['enableInternet'] is False
+    assert body['sessionTimeoutSeconds'] == 60 and body['slug'] == 'example/gc-run-' + 'a' * 32
+    assert all(kwargs['allow_redirects'] is False and kwargs['proxies'] == {} for _, kwargs in calls)
+
+
+@pytest.mark.parametrize('allowed', [False, True])
+def test_temporary_admin_role_requires_explicit_isolated_sender_mode(tmp_path, monkeypatch, allowed):
+    calls=[]
+    def send(session, request, **_kwargs):
+        calls.append(request.url)
+        response=requests.Response(); response.status_code=200; response.request=request
+        response._content_consumed=True; response.headers['Content-Type']='application/json'
+        response._content=(json.dumps({'active':True,'username':'example','exp':int(time.time())+60,
+                                       'scope':'resources.admin:*'}).encode()
+                           if request.url.endswith('/IntrospectToken') else b'{}')
+        return response
+    monkeypatch.setattr(requests.Session,'send',send)
+    if allowed:
+        assert push_once(**inputs(tmp_path), allow_trusted_ephemeral_admin=True) == {'state':'uncertain'}
+        assert calls[-1].endswith('/SaveKernel')
+    else:
+        with pytest.raises(ValueError, match='kaggle_write_identity_unverified'):
+            push_once(**inputs(tmp_path))
+        assert len(calls) == 1 and calls[0].endswith('/IntrospectToken')
+
+
+def test_existing_slug_or_http_failure_never_pushes_or_retries(tmp_path, monkeypatch):
+    for status, existing in [(200, True), (503, False)]:
+        folder = tmp_path / str(status); folder.mkdir()
+        calls=[]
+        def send(session, request, **_kwargs):
+            calls.append(request.url)
+            response=requests.Response(); response.status_code=200 if request.url.endswith('/IntrospectToken') else status; response.request=request
+            response._content_consumed=True; response.headers['Content-Type']='application/json'
+            value = ({'active':True,'username':'example','exp':int(time.time())+600,'scope':' '.join(sorted(KERNEL_WRITE_SCOPES))}
+                     if request.url.endswith('/IntrospectToken') else {'kernels':[{'ref':'example/gc-run-'+'a'*32}]} if existing else {})
+            response._content=json.dumps(value).encode()
+            return response
+        monkeypatch.setattr(requests.Session,'send',send)
+        with pytest.raises(ValueError): push_once(**inputs(folder))
+        assert len(calls)==2 and calls[1].endswith('/ListKernels')
+
+
+def test_tampered_runner_never_contacts_provider(tmp_path, monkeypatch):
+    args=inputs(tmp_path)
+    (args['stage'] / 'runner.py').write_text('tampered')
+    monkeypatch.setattr(requests.Session,'send',lambda *a,**kw: pytest.fail('must not contact provider'))
+    with pytest.raises(ValueError): push_once(**args)
+
+
+@pytest.mark.parametrize('change', [{'active':False}, {'username':'other'}, {'exp':1},
+                                    {'scope':' '.join(sorted(KERNEL_WRITE_SCOPES)) + ' admin:*'}])
+def test_changed_token_never_lists_or_pushes_a_kernel(tmp_path, monkeypatch, change):
+    calls = []
+    def send(session, request, **_kwargs):
+        calls.append(request.url)
+        response = requests.Response(); response.status_code = 200; response.request = request
+        response._content_consumed = True; response.headers['Content-Type'] = 'application/json'
+        response._content = json.dumps({'active':True,'username':'example','exp':int(time.time())+600,
+                                        'scope':' '.join(sorted(KERNEL_WRITE_SCOPES)), **change}).encode()
+        return response
+    monkeypatch.setattr(requests.Session, 'send', send)
+    with pytest.raises(ValueError, match='kaggle_write_identity_unverified'):
+        push_once(**inputs(tmp_path))
+    assert len(calls) == 1 and calls[0].endswith('/IntrospectToken')
+
+
+def test_entrypoint_suppresses_secret_and_uncertain_error(monkeypatch, capsys):
+    monkeypatch.setattr('owner_kaggle_kernel_entrypoint.push_once', lambda **_: (_ for _ in ()).throw(ValueError('secret')))
+    main()
+    result=capsys.readouterr()
+    assert result.out.strip() == '{"state":"uncertain"}' and result.err == ''

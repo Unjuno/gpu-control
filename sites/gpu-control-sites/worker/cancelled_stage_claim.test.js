@@ -17,8 +17,15 @@ function fixture({failAt=-1}={}) {
     INSERT INTO modal_compute_budget_policy VALUES('workspace',1000000,30000000);
     CREATE TABLE modal_gpu_admission_policy(scope TEXT,admission_enabled INTEGER);
     INSERT INTO modal_gpu_admission_policy VALUES('workspace',1);
+    CREATE TABLE provider_free_policies(provider TEXT,max_cost_microusd INTEGER,paid_fallback_allowed INTEGER);
+    INSERT INTO provider_free_policies VALUES('kaggle',0,0);
+    CREATE TABLE provider_budget_policies(provider TEXT,monthly_limit_microusd INTEGER,per_run_limit_microusd INTEGER);
+    INSERT INTO provider_budget_policies VALUES('runpod_gpu',NULL,1000000);
+    CREATE TABLE provider_budget_reservations(run_id TEXT,provider TEXT,period_key TEXT,reserved_microusd INTEGER);
     CREATE TABLE modal_compute_budget_reservations(run_id TEXT PRIMARY KEY,source TEXT,plan_fingerprint TEXT,
-      period_key TEXT,reserved_microusd INTEGER,created_at INTEGER);`);
+      period_key TEXT,reserved_microusd INTEGER,created_at INTEGER);
+    CREATE TABLE owner_kaggle_dataset_verifications(plan_id TEXT,owner_id TEXT,fingerprint TEXT,binding_sha256 TEXT,
+      dataset_id TEXT,dataset_version INTEGER,state TEXT,sandbox_id TEXT,sandbox_stopped_at INTEGER,verified_at INTEGER,not_created_at INTEGER);`);
   const db={prepare(sql){return {bind(...values){return {sql,values};}};},async batch(statements){
     raw.exec("BEGIN"); try {const results=statements.map(({sql,values},index)=>{
       if(index===failAt)throw Error("injected batch failure");
@@ -51,10 +58,44 @@ test("cancelled CPU-stage evidence permits one active new plan while preserving 
   assert.equal(raw.prepare("SELECT cleanup_confirmed_at FROM training_plans WHERE id=?").get(old).cleanup_confirmed_at,null);
   assert.equal(raw.prepare("SELECT count(*) n FROM training_cancelled_stage_admissions").get().n,1);
   assert.equal(raw.prepare("SELECT count(*) n FROM modal_compute_budget_reservations").get().n,2);
+  assert.equal(await claimTrainingDispatch(db,owner,one,one[0].repeat(64),now+1,30000000,
+    auth[one],30000000,{source:"owner_selected_training",requestedMicrousd:500000,legacyFenceReady:true}),null);
+  assert.equal(raw.prepare("SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?").get(one).reserved_microusd,
+    500000,"retrying an existing Modal run must preserve its reservation");
   raw.prepare("UPDATE training_plans SET cleanup_confirmed_at=? WHERE id=?").run(now+1,one);
   assert.ok(await attempt(db,two,auth[two]));
   assert.equal(raw.prepare("SELECT count(*) n FROM modal_compute_budget_reservations").get().n,3);
   assert.equal(raw.prepare("SELECT cleanup_confirmed_at FROM training_plans WHERE id=?").get(old).cleanup_confirmed_at,null);
+  raw.close();
+});
+
+test('RunPod CPU stage reserves only its own Modal cost and enforces its provider policy', async()=>{
+  const {raw,db}=fixture(), auth=setup(raw,{proof:false}), run='b'.repeat(32);
+  raw.prepare('DELETE FROM training_plans WHERE id=?').run(old);
+  raw.prepare('DELETE FROM modal_compute_budget_reservations WHERE run_id=?').run(old);
+  raw.prepare('UPDATE modal_gpu_admission_policy SET admission_enabled=0').run();
+  const plan={execution_kind:'owner_selected_python',provider:'runpod_gpu',paid:true,paid_fallback_allowed:false,
+    max_cost_microusd:100000,staging_hourly_microusd:18000,staging_max_seconds:1800,
+    staging_quote_expires_at:now+600,quote_expires_at:now+600,estimated_staging_cost_microusd:10000,
+    estimated_provider_cost_microusd:80000,estimated_total_compute_microusd:90000};
+  const update=raw.prepare('UPDATE training_plans SET plan_json=? WHERE id=?');update.run(JSON.stringify(plan),run);
+  const reserve=(overrides={})=>claimTrainingDispatch(db,owner,run,run[0].repeat(64),now,30000000,
+    auth[run],30000000,{kind:'owner_runpod_stage',source:'owner_selected_training',requestedMicrousd:10000,...overrides});
+  assert.equal(await reserve({requestedMicrousd:1}),null);
+  for(const change of [{provider:'modal'},{paid:false},{paid_fallback_allowed:true},{estimated_total_compute_microusd:100001}]) {
+    update.run(JSON.stringify({...plan,...change}),run);assert.equal(await reserve(),null);
+  }
+  update.run(JSON.stringify(plan),run);
+  raw.prepare("UPDATE provider_budget_policies SET per_run_limit_microusd=99999 WHERE provider='runpod_gpu'").run();
+  assert.equal(await reserve(),null);
+  raw.prepare("UPDATE provider_budget_policies SET per_run_limit_microusd=1000000,monthly_limit_microusd=120000 WHERE provider='runpod_gpu'").run();
+  raw.prepare("INSERT INTO provider_budget_reservations VALUES('previous','runpod_gpu','2026-12',30000)").run();
+  assert.equal(await reserve(),null);
+  raw.prepare("UPDATE provider_budget_policies SET monthly_limit_microusd=NULL WHERE provider='runpod_gpu'").run();
+  assert.ok(await reserve());
+  assert.equal(raw.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(run).reserved_microusd,10000);
+  assert.equal(await reserve(),null);
+  assert.equal(raw.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,1);
   raw.close();
 });
 
@@ -71,4 +112,131 @@ test("a failed D1 transaction rolls back the new claim and budget reservation",a
   assert.equal(raw.prepare("SELECT count(*) n FROM training_cancelled_stage_admissions").get().n,1);
   assert.equal(raw.prepare("SELECT dispatch_claimed_at FROM training_plans WHERE id=?").get(one).dispatch_claimed_at,null);
   assert.equal(raw.prepare("SELECT count(*) n FROM modal_compute_budget_reservations").get().n,1);raw.close();
+});
+
+test("Kaggle CPU staging reserves the shared Modal budget without enabling Modal GPU", async () => {
+  const {raw,db}=fixture(), auth=setup(raw), run="b".repeat(32);
+  raw.prepare("DELETE FROM training_plans WHERE id=?").run(old);
+  raw.prepare("DELETE FROM modal_compute_budget_reservations WHERE run_id=?").run(old);
+  raw.prepare("UPDATE modal_gpu_admission_policy SET admission_enabled=0").run();
+  const plan={execution_kind:"owner_selected_python",provider:"kaggle",max_cost_microusd:500000,
+    staging_max_cost_microusd:500000,provider_max_cost_microusd:0,paid_fallback_allowed:false};
+  const update=raw.prepare("UPDATE training_plans SET plan_json=? WHERE id=?");
+  update.run(JSON.stringify(plan),run);
+  const reserve=(overrides={})=>claimTrainingDispatch(db,owner,run,run[0].repeat(64),now,30000000,
+    auth[run],30000000,{kind:"owner_kaggle_stage",source:"owner_selected_training",requestedMicrousd:500000,...overrides});
+  for(const change of [{provider:"modal"},{provider_max_cost_microusd:1},{provider_max_cost_microusd:false},
+    {paid_fallback_allowed:true},{paid_fallback_allowed:0},{staging_max_cost_microusd:499999}]) {
+    update.run(JSON.stringify({...plan,...change}),run);
+    assert.equal(await reserve(),null);
+    assert.equal(raw.prepare("SELECT count(*) n FROM modal_compute_budget_reservations").get().n,0);
+  }
+  update.run(JSON.stringify(plan),run);
+  raw.prepare("UPDATE provider_free_policies SET paid_fallback_allowed=1 WHERE provider='kaggle'").run();
+  assert.equal(await reserve(),null,"free provider policy must remain enabled without paid fallback");
+  raw.prepare("UPDATE provider_free_policies SET paid_fallback_allowed=0 WHERE provider='kaggle'").run();
+  assert.equal(await reserve({requestedMicrousd:1}),null, "the reservation must equal the approved staging ceiling");
+  assert.ok(await reserve());
+  assert.equal(raw.prepare("SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?").get(run).reserved_microusd,500000);
+  assert.equal(raw.prepare("SELECT admission_enabled FROM modal_gpu_admission_policy").get().admission_enabled,0);
+  assert.equal(await reserve(),null,"a repeated claim cannot create a second stage");
+  assert.equal(await claimTrainingDispatch(db,owner,run,run[0].repeat(64),now+1,30000000,
+    auth[run],30000000,{kind:"owner_kaggle_stage",source:"owner_selected_training",requestedMicrousd:500000}),null);
+  assert.equal(raw.prepare("SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?").get(run).reserved_microusd,
+    500000, "a retry in a later second must not release an existing reservation");
+  const otherAuth={...auth[run],authorized_by:'other'};
+  assert.equal(await claimTrainingDispatch(db,'other',run,run[0].repeat(64),now+2,30000000,
+    otherAuth,30000000,{kind:'owner_kaggle_stage',source:'owner_selected_training',requestedMicrousd:500000}),null);
+  assert.equal(raw.prepare("SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?").get(run).reserved_microusd,
+    500000, "another owner must not release the run reservation");
+  raw.close();
+});
+
+test("Kaggle stage cannot use the legacy Modal cancelled-stage exception", async () => {
+  const {raw,db}=fixture(), auth=setup(raw), run="b".repeat(32);
+  const plan={execution_kind:'owner_selected_python',provider:'kaggle',max_cost_microusd:500000,
+    staging_max_cost_microusd:500000,provider_max_cost_microusd:0,paid_fallback_allowed:false};
+  raw.prepare('UPDATE training_plans SET plan_json=? WHERE id=?').run(JSON.stringify(plan),run);
+  assert.equal(await claimTrainingDispatch(db,owner,run,run[0].repeat(64),now,30000000,auth[run],30000000,
+    {kind:'owner_kaggle_stage',source:'owner_selected_training',requestedMicrousd:500000,legacyFenceReady:true}),null);
+  assert.equal(raw.prepare('SELECT dispatch_claimed_at FROM training_plans WHERE id=?').get(run).dispatch_claimed_at,null);
+  assert.equal(raw.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,1);
+  raw.close();
+});
+
+test('stopped source and fenced sender release only the active lease, retaining budget and cleanup', async () => {
+  for (const defect of ['none','disabled','wrong_owner','wrong_commit','sender_created','missing_tombstone','kernel_claim']) {
+    const {raw,db}=fixture(), auth=setup(raw,{proof:false}), next='b'.repeat(32), commit='d'.repeat(40), digest='e'.repeat(64);
+    raw.exec(`CREATE TABLE owner_kaggle_stage_stops(plan_id TEXT,owner_id TEXT,fingerprint TEXT,source_commit TEXT,observed_at INTEGER);
+      CREATE TABLE owner_provider_operation_claims(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,state TEXT,provider_version INTEGER,dataset_id TEXT,dataset_version INTEGER);
+      CREATE TABLE owner_kaggle_sandboxes(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,sandbox_id TEXT,stopped_at INTEGER,not_created_at INTEGER);
+      CREATE TABLE owner_kaggle_kernel_observations(plan_id TEXT,owner_id TEXT,fingerprint TEXT,binding_sha256 TEXT,provider_version INTEGER,provider_state TEXT,observed_at INTEGER);`);
+    raw.prepare('UPDATE training_plans SET plan_json=? WHERE id=?').run(JSON.stringify({provider:'kaggle',commit,max_cost_microusd:500000}),old);
+    raw.prepare('INSERT INTO owner_kaggle_stage_stops VALUES(?,?,?,?,?)').run(old,defect==='wrong_owner'?'other':owner,oldFp,defect==='wrong_commit'?'a'.repeat(40):commit,now);
+    raw.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?,?,?,?)').run(old,owner,oldFp,'kaggle_dataset_create',digest,'preflight_blocked',null,'user/dataset',null);
+    raw.prepare('INSERT INTO owner_kaggle_sandboxes VALUES(?,?,?,?,?,?,?,?)').run(old,owner,oldFp,'kaggle_dataset_create',digest,defect==='sender_created'?'sb-created':null,null,defect==='missing_tombstone'?null:now);
+    if(defect==='kernel_claim') raw.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?,?,?,?)').run(old,owner,oldFp,'kaggle_kernel_push',digest,'sending',null,'user/dataset',1);
+    const result=await claimTrainingDispatch(db,owner,next,next[0].repeat(64),now,30000000,auth[next],30000000,
+      {source:'owner_selected_training',requestedMicrousd:500000,kaggleStoppedFenceReady:defect!=='disabled'});
+    assert.equal(Boolean(result),defect==='none',defect);
+    assert.equal(raw.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(old).cleanup_confirmed_at,null);
+    assert.equal(raw.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(old).reserved_microusd,500000);
+    raw.close();
+  }
+});
+
+test('a stopped dataset sender and a fenced kernel sender release only the active lease', async () => {
+  for (const defect of ['none','dataset_running','dataset_wrong_version','dataset_uncreated','kernel_absent','kernel_created','kernel_missing_tombstone','kernel_wrong_owner','kernel_wrong_dataset','kernel_wrong_version','verifier_missing','verifier_running','verifier_wrong_binding','verifier_stopped']) {
+    const {raw,db}=fixture(), auth=setup(raw,{proof:false}), next='b'.repeat(32), commit='d'.repeat(40), digest='e'.repeat(64);
+    raw.exec(`CREATE TABLE owner_kaggle_stage_stops(plan_id TEXT,owner_id TEXT,fingerprint TEXT,source_commit TEXT,observed_at INTEGER);
+      CREATE TABLE owner_provider_operation_claims(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,state TEXT,provider_version INTEGER,dataset_id TEXT,dataset_version INTEGER);
+      CREATE TABLE owner_kaggle_sandboxes(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,sandbox_id TEXT,stopped_at INTEGER,not_created_at INTEGER);
+      CREATE TABLE owner_kaggle_kernel_observations(plan_id TEXT,owner_id TEXT,fingerprint TEXT,binding_sha256 TEXT,provider_version INTEGER,provider_state TEXT,observed_at INTEGER);`);
+    const large=defect.startsWith('verifier_');
+    raw.prepare('UPDATE training_plans SET plan_json=? WHERE id=?').run(JSON.stringify({provider:'kaggle',commit,max_cost_microusd:500000,
+      ...(large ? {dataset_verification_runtime_seconds:300} : {})}),old);
+    raw.prepare('INSERT INTO owner_kaggle_stage_stops VALUES(?,?,?,?,?)').run(old,owner,oldFp,commit,now);
+    const insert=raw.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?,?,?,?)');
+    insert.run(old,owner,oldFp,'kaggle_dataset_create',digest,'completed',defect==='dataset_wrong_version'?2:1,'user/dataset',null);
+    if(defect!=='kernel_absent') insert.run(old,defect==='kernel_wrong_owner'?'other':owner,oldFp,'kaggle_kernel_push',digest,'preflight_blocked',null,defect==='kernel_wrong_dataset'?'other/dataset':'user/dataset',defect==='kernel_wrong_version'?2:1);
+    const sandbox=raw.prepare('INSERT INTO owner_kaggle_sandboxes VALUES(?,?,?,?,?,?,?,?)');
+    sandbox.run(old,owner,oldFp,'kaggle_dataset_create',digest,'sb-dataset123',defect==='dataset_running'?null:now,defect==='dataset_uncreated'?now:null);
+    sandbox.run(old,defect==='kernel_wrong_owner'?'other':owner,oldFp,'kaggle_kernel_push',digest,defect==='kernel_created'?'sb-kernel123':null,null,defect==='kernel_missing_tombstone'?null:now);
+    if (large && defect !== 'verifier_missing') raw.prepare('INSERT INTO owner_kaggle_dataset_verifications VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+      .run(old,owner,oldFp,defect==='verifier_wrong_binding'?'f'.repeat(64):digest,'user/dataset',1,
+        defect==='verifier_running'?'sending':'verified','sb-verify123',defect==='verifier_running'?null:now,
+        defect==='verifier_running'?null:now,null);
+    const result=await claimTrainingDispatch(db,owner,next,next[0].repeat(64),now,30000000,auth[next],30000000,
+      {source:'owner_selected_training',requestedMicrousd:500000,kaggleStoppedFenceReady:true});
+    assert.equal(Boolean(result),defect==='none' || defect==='verifier_stopped',defect);
+    assert.equal(raw.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(old).cleanup_confirmed_at,null);
+    assert.equal(raw.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(old).reserved_microusd,500000);
+    raw.close();
+  }
+});
+
+test('a recently observed terminal kernel with stopped senders releases only the active lease', async () => {
+  for (const defect of ['none','stale','future','running','wrong_owner','wrong_binding','sender_running','stage_missing','dataset_running','kernel_not_completed']) {
+    const {raw,db}=fixture(), auth=setup(raw,{proof:false}), next='b'.repeat(32), commit='d'.repeat(40), digest='e'.repeat(64);
+    raw.exec(`CREATE TABLE owner_kaggle_stage_stops(plan_id TEXT,owner_id TEXT,fingerprint TEXT,source_commit TEXT,observed_at INTEGER);
+      CREATE TABLE owner_provider_operation_claims(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,state TEXT,provider_version INTEGER,dataset_id TEXT,dataset_version INTEGER);
+      CREATE TABLE owner_kaggle_sandboxes(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,sandbox_id TEXT,stopped_at INTEGER,not_created_at INTEGER);
+      CREATE TABLE owner_kaggle_kernel_observations(plan_id TEXT,owner_id TEXT,fingerprint TEXT,binding_sha256 TEXT,provider_version INTEGER,provider_state TEXT,observed_at INTEGER);`);
+    raw.prepare('UPDATE training_plans SET plan_json=? WHERE id=?').run(JSON.stringify({provider:'kaggle',commit,max_cost_microusd:500000}),old);
+    if(defect!=='stage_missing') raw.prepare('INSERT INTO owner_kaggle_stage_stops VALUES(?,?,?,?,?)').run(old,owner,oldFp,commit,now);
+    const insert=raw.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?,?,?,?)');
+    insert.run(old,owner,oldFp,'kaggle_dataset_create',digest,'completed',1,'user/dataset',null);
+    insert.run(old,owner,oldFp,'kaggle_kernel_push',digest,defect==='kernel_not_completed'?'sending':'completed',1,'user/dataset',1);
+    const sandbox=raw.prepare('INSERT INTO owner_kaggle_sandboxes VALUES(?,?,?,?,?,?,?,?)');
+    sandbox.run(old,owner,oldFp,'kaggle_dataset_create',digest,'sb-dataset123',defect==='dataset_running'?null:now,null);
+    sandbox.run(old,owner,oldFp,'kaggle_kernel_push',digest,'sb-kernel123',defect==='sender_running'?null:now,null);
+    raw.prepare('INSERT INTO owner_kaggle_kernel_observations VALUES(?,?,?,?,?,?,?)').run(old,defect==='wrong_owner'?'other':owner,oldFp,
+      defect==='wrong_binding'?'f'.repeat(64):digest,1,defect==='running'?'running':'complete',defect==='stale'?now-61:defect==='future'?now+1:now);
+    const result=await claimTrainingDispatch(db,owner,next,next[0].repeat(64),now,30000000,auth[next],30000000,
+      {source:'owner_selected_training',requestedMicrousd:500000,kaggleStoppedFenceReady:true});
+    assert.equal(Boolean(result),defect==='none',defect);
+    assert.equal(raw.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(old).cleanup_confirmed_at,null);
+    assert.equal(raw.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(old).reserved_microusd,500000);
+    raw.close();
+  }
 });

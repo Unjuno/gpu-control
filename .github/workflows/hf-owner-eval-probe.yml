@@ -1,0 +1,33 @@
+name: Private owner evaluation CPU probe
+
+on:
+  push:
+    branches: [codex/owner-selected-free-gpu]
+    paths:
+      - .github/hf-owner-eval-probe.trigger
+
+permissions: {}
+
+jobs:
+  probe:
+    if: github.repository == 'Unjuno/gpu-control' && github.ref == 'refs/heads/codex/owner-selected-free-gpu'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout the exact push
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Install hash-locked diagnostic dependencies
+        run: python -m pip install --require-hashes -r .github/requirements-hf-owner-probe.txt
+      - name: Run the fixed CPU-only filesystem fixture
+        env:
+          HF_OIDC_RESOURCE: spaces/Unjuno/gpu-control-owner-eval
+        run: python examples/huggingface_zero_gpu_remote_probe.py

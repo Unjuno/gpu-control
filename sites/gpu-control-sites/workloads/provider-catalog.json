@@ -56,12 +56,14 @@
     "kaggle": {
       "provider": "kaggle",
       "requires_gpu": true,
-      "adapter_hosted": true
+      "adapter_hosted": true,
+      "execution_interface": "registered_workload_only"
     },
     "huggingface_space": {
       "provider": "huggingface_space",
       "requires_gpu": true,
-      "adapter_hosted": true
+      "adapter_hosted": true,
+      "execution_interface": "registered_workload_only"
     },
     "google_colab": {
       "provider": "google_colab",

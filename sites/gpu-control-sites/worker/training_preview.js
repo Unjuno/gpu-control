@@ -7,9 +7,67 @@ import { MAP_TRAINING_MAX_COST_MICROUSD, MAP_TRAINING_MAX_RUNTIME_SECONDS,
   MAP_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
 import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
+import { inspectOwnerFreePlan } from "./free_owner_training_plan.js";
+import { resolveOwnerEvaluationCheckpoint } from "./owner_evaluation_checkpoint.js";
+import { buildOwnerKagglePlan } from "./owner_kaggle_plan.js";
+import { inspectOwnerRunpodSource } from "./owner_runpod_preview.js";
+import { buildOwnerRunpodDraft } from "./owner_runpod_plan.js";
 
 /** Resolve an owner source and build the currently supported exact plan. */
 export async function previewTrainingPlan(env, owner, args, getSourceToken = async () => null) {
+  // Do not silently route a new or unsupported explicit provider to Modal.
+  // The public schema rejects unknown providers too, but internal callers must
+  // have the same boundary until a provider-specific execution lane exists.
+  if (args.provider !== undefined && !['modal', 'kaggle', 'huggingface_space', 'runpod_gpu'].includes(args.provider)) {
+    return { schema_version: 2, status: 'blocked', blocking_reason: 'OWNER_SELECTED_PROVIDER_NOT_READY',
+      human_summary: '指定されたプロバイダーでのリポジトリ実行はまだ利用できません。別のプロバイダーには切り替えていません。',
+      machine_state: { provider: args.provider, paid_fallback_allowed: false }, next_allowed_actions: [] };
+  }
+  if (args.provider === 'runpod_gpu') {
+    if (!env.DB || typeof env.DB.prepare !== 'function') return {schema_version:2,status:'blocked',
+      blocking_reason:'OWNER_RUNPOD_ADAPTER_NOT_READY',human_summary:'RunPodの独自リポジトリ実行はまだ準備中です。',
+      machine_state:{provider:'runpod_gpu',execution_available:false,paid_fallback_allowed:false},next_allowed_actions:[]};
+    const source = args.registration_id ? await getOwnedTrainingSource(env.DB,owner,args.registration_id)
+      : await findOwnedTrainingSource(env.DB,owner,args);
+    const preview=await inspectOwnerRunpodSource(source,args,getSourceToken);
+    if (buildOwnerRunpodDraft(env,preview)) {
+      preview.machine_state.plan_prepare_available=true;
+      preview.next_allowed_actions=['training_prepare'];
+      preview.human_summary+=' 有料実行はまだできませんが、固定条件の計画を保存できます。';
+    }
+    return preview;
+  }
+  if (args.provider === "kaggle" || args.provider === "huggingface_space") {
+    if (env.DB && typeof env.DB.prepare === "function") {
+      const source = args.registration_id
+        ? await getOwnedTrainingSource(env.DB, owner, args.registration_id)
+        : await findOwnedTrainingSource(env.DB, owner, args);
+      const preview = await inspectOwnerFreePlan(source, args, getSourceToken);
+      if (args.provider === 'huggingface_space' && args.source_run_id !== undefined && preview.machine_state?.candidate_plan) {
+        const checkpoint = await resolveOwnerEvaluationCheckpoint(env.DB, owner, args.source_run_id,
+          {allowKaggleEarlyRead:env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true',
+           allowVerifiedExport:env.OWNER_KAGGLE_EXPORT_READ_ENABLED === 'true'});
+        preview.machine_state.candidate_plan.checkpoint_source = checkpoint.reference;
+        preview.machine_state.candidate_plan.checkpoint_source_cleanup = checkpoint.cleanup_state;
+      }
+      // Preview can be blocked for execution while an exact plan can still be
+      // prepared. Tell agents about that read/prepare step without claiming
+      // that provider quota, admission or the execution route is available.
+      if (preview.blocking_reason === 'OWNER_SELECTED_PROVIDER_NOT_READY' && preview.machine_state?.candidate_plan) {
+        const preparable = args.provider === 'huggingface_space' ||
+          Boolean(await buildOwnerKagglePlan(env, preview, Math.floor(Date.now() / 1000)));
+        if (preparable) {
+          preview.machine_state.plan_prepare_available = true;
+          preview.next_allowed_actions = ['training_prepare'];
+          preview.human_summary += ' 実行せずに正確な計画を準備できます。';
+        }
+      }
+      return preview;
+    }
+    return { schema_version: 2, status: "blocked", blocking_reason: "OWNER_SELECTED_PROVIDER_NOT_READY",
+      human_summary: "指定された無料プロバイダーでは、所有者の任意リポジトリ実行はまだ利用できません。有料プロバイダーには切り替えていません。",
+      machine_state: { provider: args.provider, paid_fallback_allowed: false }, next_allowed_actions: [] };
+  }
   const ownerConfig = ownerTrainingExecutionConfig(env);
   const mapConfig = mapTrainingConfiguration(env);
   const source = args.registration_id

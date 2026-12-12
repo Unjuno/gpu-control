@@ -12,6 +12,7 @@ from provider_adapter_core import (
     MODAL_GPU_IMAGE_DIGEST, MODAL_GPU_SOURCE_SHA, MODAL_GPU_WORKLOAD, ProviderAdapter, REPOSITORY,
     SOURCE_SHA, prepare, provider_submission_failure_state,
 )
+from provider_runtime.contracts import ProviderObservationUnknown
 
 
 def provider_evidence():
@@ -190,6 +191,34 @@ def test_terminal_observation_requires_cleanup_and_kaggle_cancel_is_blocked():
     assert observed["machine_state"]["result"]["cleanup_state"] == "confirmed"
     cancelled = adapter.observe("experiment_cancel", {"run_id": args["run_id"], "provider_handle": handle})
     assert cancelled["blocking_reason"] == "CANCELLATION_UNSUPPORTED"
+
+
+def test_huggingface_cancel_is_not_claimed_when_the_space_cannot_stop():
+    class NeverCancel(FakeBackend):
+        def cancel(self,handle):
+            pytest.fail('Space has no verified cancellation operation')
+    run='a'*32
+    adapter=ProviderAdapter(None,NeverCancel('huggingface_space'),clock=lambda:1000)
+    result=adapter.observe('experiment_cancel',{'run_id':run,
+        'provider_handle':{'run_id':run,'provider':'huggingface_space'}})
+    assert result['blocking_reason']=='CANCELLATION_UNSUPPORTED'
+    assert result['machine_state']['cancellation_supported'] is False
+    assert 'state' not in result['machine_state']
+
+
+def test_unknown_provider_status_is_explicit_and_never_claims_cleanup():
+    class UnknownBackend(FakeBackend):
+        def capture(self,handle): raise ProviderObservationUnknown('private details')
+        def cleanup(self,handle): pytest.fail('unknown status cannot authorize cleanup')
+    run='a'*32
+    adapter=ProviderAdapter(None,UnknownBackend('huggingface_space'),clock=lambda:1000)
+    result=adapter.observe('experiment_status',{'run_id':run,
+        'provider_handle':{'run_id':run,'provider':'huggingface_space'}})
+    assert result['status']=='pending'
+    assert result['blocking_reason']=='PROVIDER_STATE_UNCERTAIN'
+    assert result['machine_state']['state']=='uncertain'
+    assert result['machine_state']['cleanup_state']=='unknown'
+    assert 'private details' not in repr(result)
 
 
 def test_external_artifact_is_read_only_through_exact_run_binding():

@@ -8,7 +8,7 @@ import math
 import re
 from typing import Any, Callable, Mapping
 
-from .contracts import Observation
+from .contracts import Observation, ProviderObservationUnknown
 from .settings import ProviderSettings
 
 
@@ -129,7 +129,7 @@ class HuggingFaceSpaceBackend:
         if not isinstance(value, dict) or value.get("request_id") != request_id:
             raise RuntimeError("Hugging Face Space response is not bound to the request")
         state = value.get("state")
-        if state not in {"queued", "running", "succeeded", "failed", "cancelled"}:
+        if state not in {"queued", "running", "succeeded", "failed", "cancelled", "unknown"}:
             raise RuntimeError("Hugging Face Space returned an invalid state")
         if len(json.dumps(value, allow_nan=False).encode("utf-8")) > 64 * 1024:
             raise RuntimeError("Hugging Face Space response exceeds the result bound")
@@ -217,10 +217,13 @@ class HuggingFaceSpaceBackend:
             request_id,
         )
         self.verify_space(space_id, manifest["source_revision"])
+        if response["state"] in {"unknown", "cancelled"}:
+            raise ProviderObservationUnknown("Hugging Face Space execution state is unknown")
         handle = self._handle(run, space_id, request_id, source_sha)
         handle["space_revision"] = manifest["source_revision"]
         if response["state"] not in {"queued", "running"}:
             handle["observation"] = response
+            handle["observation_origin"] = "evaluate"
         return handle
 
     @staticmethod
@@ -258,6 +261,12 @@ class HuggingFaceSpaceBackend:
             self._client(space_id).predict(request_id, api_name="/status"), request_id,
         )
         self.verify_space(space_id, manifest["source_revision"])
+        # Older deployed Space revisions also return "failed" when their
+        # volatile journal has disappeared, and its cancel endpoint could
+        # record cancellation without stopping a job. Neither status-only
+        # failure nor cancellation proves terminal state or cleanup.
+        if response["state"] in {"unknown", "failed", "cancelled"}:
+            return None
         handle = self._handle(run, space_id, request_id, source_sha)
         handle["space_revision"] = manifest["source_revision"]
         handle["observation"] = response
@@ -274,6 +283,7 @@ class HuggingFaceSpaceBackend:
         self.verify_space(space_id, revision)
         self.verify_contract(space_id)
         response = handle.get("observation")
+        direct_observation = handle.get("observation_origin") == "evaluate"
         if response is None:
             response = self._response(
                 self._client(space_id).predict(request_id, api_name="/status"),
@@ -281,6 +291,8 @@ class HuggingFaceSpaceBackend:
             )
             self.verify_space(space_id, revision)
         state = response["state"]
+        if state in {"unknown", "cancelled"} or state == "failed" and not direct_observation:
+            raise ProviderObservationUnknown("Hugging Face Space execution state is unknown")
         if state in {"queued", "running"}:
             return Observation("running")
         handle["observation"] = response
@@ -355,15 +367,6 @@ class HuggingFaceSpaceBackend:
         return self.inspect(handle).state != "running"
 
     def cancel(self, handle: dict) -> None:
-        request_id = handle.get("request_id")
-        space_id = handle.get("space_id")
-        revision = handle.get("space_revision")
-        if (not isinstance(request_id, str) or _REQUEST_RE.fullmatch(request_id) is None or
-                not isinstance(space_id, str) or space_id not in self.settings.hf_space_allowlist or
-                not isinstance(revision, str) or _SHA_RE.fullmatch(revision) is None):
-            raise ValueError("Hugging Face Space handle is invalid")
-        self.verify_space(space_id, revision)
-        self.verify_contract(space_id)
-        response = self._client(space_id).predict(request_id, api_name="/cancel")
-        self._response(response, request_id)
-        self.verify_space(space_id, revision)
+        # The Space endpoint only echoes its journal; it cannot interrupt a
+        # running ZeroGPU function. Never report that as a cancellation.
+        raise NotImplementedError("Hugging Face Space cancellation is unsupported")

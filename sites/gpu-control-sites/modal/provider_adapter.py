@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import hmac
 import json
@@ -24,18 +25,31 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from canonical_json import canonical_json_bytes
 from custom_training_tool_args import uses_custom_training_lane
+from owner_kaggle_adapter_readback import bounded_chunk_scratch, validate_kaggle_chunk_request, validate_kaggle_status_request, validate_kaggle_output_request, validate_kaggle_dataset_recovery_request
+from owner_kaggle_readback_runner import readback_owner_kaggle
+from owner_kaggle_token_cache import EphemeralControlTokenCache
+from owner_kaggle_token_guard import KaggleTokenRateLimited
 from provider_image_manifest import ignore_provider_image_path, provider_source_root
 
 
 APP_NAME = "gpu-control-provider-adapter"
 SOURCE_SHA = "44a1b806160ab5bc721a370d034a6dfcb28f27a8"
 MAX_BODY_BYTES = 64 * 1024
+# RunPod source recovery carries both the exact saved plan bytes and its
+# parsed projection; the latter must be checked against the former. Keep the
+# larger bound limited to the two signed training lifecycle endpoints.
+MAX_TRAINING_BODY_BYTES = 160 * 1024
 MAX_CLOCK_SKEW_SECONDS = 60
 MAX_LIFETIME_SECONDS = 120
 TOOLS = re.compile(r"^(?:experiment_(?:capabilities|prepare|submit|status|result|artifact|cancel|list)|runpod_queue_request|training_(?:submit|status|cancel|checkpoint|artifact))$")
 OWNER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$")
 NONCE = re.compile(r"^[0-9a-f]{32}$")
 RUNPOD_ENDPOINT_ID = "wwlos460xbfw5q"
+# Kaggle introspection reports the personal username as a lowercase slug.
+# Keep the historical spelling for the fixed registered workload's manifests;
+# new owner-selected resources and credentials use the canonical slug.
+KAGGLE_ACCOUNT = "unjunoorg"
+LEGACY_KAGGLE_ACCOUNT = "UnjunoOrg"
 
 MODAL_ROOT = provider_source_root(__file__)
 
@@ -104,7 +118,8 @@ def _auth_key() -> tuple[str, bytes]:
 
 
 def _verify(raw: bytes, signature: str | None, expected_tool: str) -> tuple[str, str, dict[str, Any]]:
-    if not raw or len(raw) > MAX_BODY_BYTES or not isinstance(signature, str) or re.fullmatch(r"[0-9a-f]{64}", signature) is None:
+    limit = MAX_TRAINING_BODY_BYTES if expected_tool in {'training_submit','training_status'} else MAX_BODY_BYTES
+    if not raw or len(raw) > limit or not isinstance(signature, str) or re.fullmatch(r"[0-9a-f]{64}", signature) is None:
         raise ValueError("invalid_delegation")
     try:
         payload = json.loads(raw)
@@ -151,17 +166,21 @@ def _service():
     kaggle_token = os.environ.get("KAGGLE_API_TOKEN", "")
     hf_write = os.environ.get("HF_ARTIFACT_WRITE_TOKEN", "")
     hf_read = os.environ.get("HF_SPACE_READ_TOKEN", "")
+    hf_artifact_read = os.environ.get("HF_ARTIFACT_READ_TOKEN", "")
     settings = ProviderSettings(
         enable_kaggle=bool(kaggle_token), kaggle_api_token=kaggle_token,
-        kaggle_username="UnjunoOrg", kaggle_staging_root="/data/kaggle-stage",
+        kaggle_username=LEGACY_KAGGLE_ACCOUNT, kaggle_staging_root="/data/kaggle-stage",
         kaggle_source_cache_root="/opt/orbitune-cache",
         enable_huggingface_space=bool(hf_read), hf_space_read_token=hf_read,
         hf_artifact_write_token=hf_write,
+        hf_artifact_read_token=hf_artifact_read,
         hf_artifact_repositories=(WORKLOADS["huggingface_evaluation"]["artifact_repository"],),
         hf_space_allowlist=(WORKLOADS["huggingface_evaluation"]["adapter_manifest"]["provider_resource_id"],),
         max_output_bytes=65536,
     )
     settings.validate()
+    # The existing shared adapter store also publishes Kaggle artifacts, so a
+    # read credential alone must never make it appear write-capable.
     artifact_store = HuggingFaceArtifactStore(settings) if hf_write else None
     kaggle = KaggleBackend(settings, artifact_store=artifact_store) if kaggle_token else None
     huggingface = HuggingFaceSpaceBackend(settings) if hf_read else None
@@ -246,6 +265,41 @@ def _custom_training_backend():
     )
 
 
+def _owner_kaggle_stage_backend():
+    from owner_kaggle_stage_backend import OwnerKaggleStageBackend
+
+    def lookup(name):
+        try:
+            return modal.Sandbox.from_name(APP_NAME, name, include_terminated=True)
+        except modal.exception.NotFoundError:
+            return None
+
+    # The stage runs the identical, already-built image of this worker. The
+    # runtime-provided ID is compared with the signed plan before creation.
+    image_id = os.environ.get("MODAL_IMAGE_ID", "")
+    image = modal.Image.from_id(image_id) if re.fullmatch(r"im-[A-Za-z0-9]{8,128}", image_id) else None
+    return OwnerKaggleStageBackend(app=app, image=image,
+        source_volume=custom_source_volume, checkpoint_volume=custom_checkpoint_volume,
+        create=modal.Sandbox.create, lookup=lookup,
+        reload_source=custom_source_volume.reload, reload_output=custom_checkpoint_volume.reload)
+
+
+def _owner_runpod_input_backend():
+    from owner_runpod_input_backend import OwnerRunpodInputBackend
+
+    def lookup(name):
+        try:
+            return modal.Sandbox.from_name(APP_NAME, name, include_terminated=True)
+        except modal.exception.NotFoundError:
+            return None
+
+    image_id = os.environ.get('MODAL_IMAGE_ID', '')
+    image = modal.Image.from_id(image_id) if re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) else None
+    return OwnerRunpodInputBackend(app=app, image=image, source_volume=custom_source_volume,
+        checkpoint_volume=custom_checkpoint_volume, create=modal.Sandbox.create, lookup=lookup,
+        reload_source=custom_source_volume.reload, reload_output=custom_checkpoint_volume.reload)
+
+
 def _custom_holder_terminal(holder_id, *, lookup=None):
     """Release a lock only on a terminal result for its exact spawned call."""
     if not isinstance(holder_id, str) or re.fullmatch(r"fc-[A-Za-z0-9]{8,128}", holder_id) is None:
@@ -301,6 +355,44 @@ def _dispatch_custom_training(owner, tool, arguments, *, holder_id):
             record.get("plan") if isinstance(record, dict) else arguments.get("approved_plan"))
     if not isinstance(plan, dict):
         raise ValueError("custom_training_plan_missing")
+    if plan.get('provider') == 'runpod_gpu':
+        if 'runpod_upload_ticket' in arguments:
+            from owner_runpod_upload_lifecycle import dispatch_owner_runpod_upload
+            return dispatch_owner_runpod_upload(submission_store, _owner_runpod_input_backend(), owner, tool, arguments,
+                admission_enabled=os.environ.get('OWNER_RUNPOD_SOURCE_STAGE_ENABLED') == 'true',
+                image_id=os.environ.get('MODAL_IMAGE_ID', ''), secret_factory=modal.Secret.from_dict)
+        if 'runpod_describe_ticket' in arguments:
+            from owner_runpod_describe_lifecycle import dispatch_owner_runpod_describe
+            return dispatch_owner_runpod_describe(submission_store, _owner_runpod_input_backend(), owner, tool, arguments,
+                admission_enabled=os.environ.get('OWNER_RUNPOD_SOURCE_STAGE_ENABLED') == 'true',
+                image_id=os.environ.get('MODAL_IMAGE_ID', ''))
+        from owner_runpod_source_lifecycle import dispatch_owner_runpod_source
+        return dispatch_owner_runpod_source(submission_store, _owner_runpod_input_backend(), owner, tool, arguments,
+            admission_enabled=os.environ.get('OWNER_RUNPOD_SOURCE_STAGE_ENABLED') == 'true',
+            image_id=os.environ.get('MODAL_IMAGE_ID', ''))
+    if plan.get("provider") == "kaggle":
+        if tool == "training_submit":
+            if (not _owner_kaggle_upload_worker_ready() or not _owner_kaggle_kernel_worker_ready() or
+                    os.environ.get('OWNER_KAGGLE_OUTPUT_READ_ENABLED') != 'true' or
+                    ('dataset_verification_runtime_seconds' in plan and not _owner_kaggle_verifier_worker_ready()) or
+                    owner_kaggle_readback_worker is None):
+                from owner_kaggle_stage_lifecycle import reject_owner_kaggle_stage_image
+                return reject_owner_kaggle_stage_image(submission_store, owner, arguments, account=KAGGLE_ACCOUNT,
+                                                      reason='OWNER_KAGGLE_PIPELINE_NOT_READY')
+            image_id = os.environ.get("MODAL_IMAGE_ID", "")
+            if (re.fullmatch(r"im-[A-Za-z0-9]{8,128}", image_id) is None or
+                    plan.get("image_digest") != image_id):
+                from owner_kaggle_stage_lifecycle import reject_owner_kaggle_stage_image
+                return reject_owner_kaggle_stage_image(submission_store, owner, arguments, account=KAGGLE_ACCOUNT)
+        from owner_kaggle_stage_lifecycle import dispatch_owner_kaggle_stage
+        result = dispatch_owner_kaggle_stage(submission_store, _owner_kaggle_stage_backend(),
+            owner, tool, arguments, account=KAGGLE_ACCOUNT,
+            admission_enabled=os.environ.get("OWNER_KAGGLE_ADMISSION_ENABLED") == "true")
+        if tool == 'training_status' and result.get('phase') == 'source_ready':
+            # Do not advertise the next step until the separately isolated
+            # uploader is available in this exact running adapter.
+            result = {**result, 'dataset_upload_ready': _owner_kaggle_upload_worker_ready()}
+        return result
 
     def validate(plan_owner, fingerprint, candidate):
         profile = owner_training_profile_settings(os.environ)
@@ -331,7 +423,8 @@ def _seal_custom_worker(owner, tool, arguments):
     derived = hmac.new(key, b"gpu-control-owner-training-worker-v1", hashlib.sha256).digest()
     payload = canonical_json_bytes({"owner": owner, "tool": tool, "arguments": arguments,
                                     "issued_at": int(time.time())})
-    if len(payload) > MAX_BODY_BYTES:
+    limit = MAX_TRAINING_BODY_BYTES if tool in {'training_submit','training_status'} else MAX_BODY_BYTES
+    if len(payload) > limit:
         raise ValueError("invalid_worker_envelope")
     nonce = os.urandom(12)
     ciphertext = AESGCM(derived).encrypt(nonce, payload, key_id.encode())
@@ -345,24 +438,68 @@ def _open_custom_worker(envelope):
         if not isinstance(envelope, dict) or set(envelope) != {"key_id", "nonce", "ciphertext"}:
             raise ValueError()
         key_id, key = _auth_key()
-        if envelope["key_id"] != key_id or not isinstance(envelope["ciphertext"], str) or len(envelope["ciphertext"]) > 100000:
+        if (envelope["key_id"] != key_id or not isinstance(envelope["ciphertext"], str) or
+                len(envelope["ciphertext"]) > 4 * ((MAX_TRAINING_BODY_BYTES + 18) // 3)):
             raise ValueError()
         nonce = base64.b64decode(envelope["nonce"], validate=True)
         ciphertext = base64.b64decode(envelope["ciphertext"], validate=True)
         if len(nonce) != 12:
             raise ValueError()
         derived = hmac.new(key, b"gpu-control-owner-training-worker-v1", hashlib.sha256).digest()
-        value = json.loads(AESGCM(derived).decrypt(nonce, ciphertext, key_id.encode()))
+        plaintext = AESGCM(derived).decrypt(nonce, ciphertext, key_id.encode())
+        if len(plaintext) > MAX_TRAINING_BODY_BYTES:
+            raise ValueError()
+        value = json.loads(plaintext)
         now = int(time.time())
         if (not isinstance(value, dict) or set(value) != {"owner", "tool", "arguments", "issued_at"} or
                 not isinstance(value["owner"], str) or OWNER.fullmatch(value["owner"]) is None or
                 value["tool"] not in {"training_submit", "training_status", "training_cancel"} or
+                value["tool"] == 'training_cancel' and len(plaintext) > MAX_BODY_BYTES or
                 not isinstance(value["arguments"], dict) or type(value["issued_at"]) is not int or
                 not now - MAX_LIFETIME_SECONDS <= value["issued_at"] <= now + MAX_CLOCK_SKEW_SECONDS):
             raise ValueError()
         return value["owner"], value["tool"], value["arguments"]
     except Exception as exc:
         raise ValueError("invalid_worker_envelope") from exc
+
+
+def _stage_binding_aad(owner, arguments):
+    return canonical_json_bytes({'owner': owner, 'run_id': arguments.get('run_id'),
+                                 'fingerprint': arguments.get('plan_fingerprint')})
+
+
+def _seal_stage_binding(owner, arguments, binding, purpose=b'gpu-control-kaggle-stage-binding-v1'):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    key_id, key = _auth_key()
+    payload = canonical_json_bytes(binding)
+    if len(payload) > 8192:
+        raise ValueError('invalid_stage_binding')
+    derived = hmac.new(key, purpose, hashlib.sha256).digest()
+    nonce = os.urandom(12)
+    ciphertext = AESGCM(derived).encrypt(nonce, payload, _stage_binding_aad(owner, arguments))
+    return {'key_id': key_id, 'nonce': base64.b64encode(nonce).decode(),
+            'ciphertext': base64.b64encode(ciphertext).decode()}
+
+
+def _open_stage_binding(owner, arguments, envelope, purpose=b'gpu-control-kaggle-stage-binding-v1'):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    try:
+        key_id, key = _auth_key()
+        if (not isinstance(envelope, dict) or set(envelope) != {'key_id', 'nonce', 'ciphertext'} or
+                envelope['key_id'] != key_id or not isinstance(envelope['ciphertext'], str) or
+                len(envelope['ciphertext']) > 12000):
+            raise ValueError()
+        nonce = base64.b64decode(envelope['nonce'], validate=True)
+        ciphertext = base64.b64decode(envelope['ciphertext'], validate=True)
+        if len(nonce) != 12:
+            raise ValueError()
+        derived = hmac.new(key, purpose, hashlib.sha256).digest()
+        result = json.loads(AESGCM(derived).decrypt(nonce, ciphertext, _stage_binding_aad(owner, arguments)))
+        if not isinstance(result, dict):
+            raise ValueError()
+        return result
+    except Exception as exc:
+        raise ValueError('invalid_stage_binding') from exc
 
 
 def _run_custom_training_worker(envelope_input):
@@ -373,10 +510,34 @@ def _run_custom_training_worker(envelope_input):
     try:
         owner, tool, arguments = _open_custom_worker(envelope_input)
         result = _dispatch_custom_training(owner, tool, arguments, holder_id=holder_id)
+        stage_binding = result.pop('stage_binding', None)
+        if stage_binding is not None:
+            if tool != 'training_status' or result.get('phase') != 'source_ready':
+                raise ValueError('invalid_stage_binding')
+            result['sealed_stage_binding'] = _seal_stage_binding(owner, arguments, stage_binding)
+        input_metadata = result.pop('input_metadata', None)
+        if input_metadata is not None:
+            if tool != 'training_status' or result.get('phase') not in ('inputs_described','inputs_uploaded'):
+                raise ValueError('invalid_input_metadata')
+            result['sealed_input_metadata'] = _seal_stage_binding(owner, arguments, input_metadata,
+                purpose=b'gpu-control-runpod-input-metadata-v1')
+        if 'dataset_upload_ready' in result and (tool != 'training_status' or
+                result.get('phase') != 'source_ready' or stage_binding is None or
+                type(result['dataset_upload_ready']) is not bool):
+            raise ValueError('invalid_stage_readiness')
+        stage_stop = result.get('stage_stop')
+        if stage_stop is not None and (tool != 'training_status' or result.get('phase') not in ('source_ready','inputs_described','inputs_uploaded') or
+                (stage_binding is None and input_metadata is None) or not isinstance(stage_stop, dict) or
+                set(stage_stop) != {'sandbox_id','commit','exit_code'} or
+                not isinstance(stage_stop['sandbox_id'], str) or
+                re.fullmatch(r'sb-[A-Za-z0-9]{8,128}',stage_stop['sandbox_id']) is None or
+                stage_stop['commit'] != (stage_binding if stage_binding is not None else input_metadata).get('commit') or
+                type(stage_stop['exit_code']) is not int or stage_stop['exit_code'] != 0):
+            raise ValueError('invalid_stage_stop')
         # FunctionCall results can be retained by Modal. Do not copy private
         # metrics, logs, checkpoints or artifact metadata into that store.
         return {**envelope, "result": {key: result[key] for key in
-            ("state", "phase", "execution_state", "reason", "cancelled_stage_proof") if key in result}}
+            ("state", "phase", "execution_state", "reason", "cancelled_stage_proof", "sealed_stage_binding", "sealed_input_metadata", "dataset_upload_ready", "stage_stop") if key in result}}
     except ValueError as exc:
         # Never print exception text or inputs: they may contain credentials.
         # Only fixed labels derived from an allowlisted source location are
@@ -415,6 +576,17 @@ def _call_custom_training_worker(owner, tool, arguments):
     if value.get("error") is not None or not isinstance(value.get("result"), dict):
         raise RuntimeError("custom_training_worker_failed")
     result = value["result"]
+    sealed_stage_binding = result.pop('sealed_stage_binding', None)
+    if sealed_stage_binding is not None:
+        if tool != 'training_status' or result.get('phase') != 'source_ready':
+            raise ValueError('invalid_stage_binding')
+        result['stage_binding'] = _open_stage_binding(owner, arguments, sealed_stage_binding)
+    sealed_input_metadata = result.pop('sealed_input_metadata', None)
+    if sealed_input_metadata is not None:
+        if tool != 'training_status' or result.get('phase') not in ('inputs_described','inputs_uploaded'):
+            raise ValueError('invalid_input_metadata')
+        result['input_metadata'] = _open_stage_binding(owner, arguments, sealed_input_metadata,
+            purpose=b'gpu-control-runpod-input-metadata-v1')
     if result.get("state") in {"succeeded", "failed", "cancelled"}:
         run_id = arguments.get("run_id")
         record = submission_store.get(f"custom-training:{run_id}") if isinstance(run_id, str) else None
@@ -789,10 +961,609 @@ def health() -> dict[str, Any]:
             "paid_fallback": False}
 
 
+def _linux_readback_ready():
+    return sys.platform == 'linux' and all(hasattr(os, name) for name in
+        ('waitid', 'P_PID', 'WEXITED', 'WNOHANG', 'WNOWAIT'))
+
+
+def _run_owner_kaggle_readback_worker(**options):
+    """Read provider data without the adapter's authentication or other provider secrets."""
+    scratch = bounded_chunk_scratch()
+    if not _linux_readback_ready() or scratch is None:
+        raise RuntimeError('owner_kaggle_scratch_unavailable')
+    return readback_owner_kaggle(**options, trusted_root=scratch, timeout_seconds=12)
+
+
+def _run_owner_kaggle_read_only_worker(**options):
+    if options.get('operation') not in {'dataset', 'dataset_discover', 'kernel', 'status', 'output', 'chunk', 'page'}:
+        raise ValueError('invalid_readback')
+    return _run_owner_kaggle_readback_worker(**options)
+
+
+def _run_owner_kaggle_quota_worker(**options):
+    if options.get('operation') != 'quota':
+        raise ValueError('invalid_readback')
+    return _run_owner_kaggle_readback_worker(**options)
+
+
+def _run_owner_kaggle_kernel_scope_worker(**options):
+    if options.get('operation') != 'kernel_token':
+        raise ValueError('invalid_readback')
+    return _run_owner_kaggle_readback_worker(**options)
+
+
+# Ordinary deployments do not require a Kaggle secret. Opting in to this
+# unreleased worker is a deployment-time choice; admission remains separate.
+owner_kaggle_readback_worker = None
+owner_kaggle_quota_worker = None
+owner_kaggle_kernel_scope_worker = None
+if os.environ.get('OWNER_KAGGLE_ISOLATED_READBACK_ENABLED') == 'true':
+    _readback_ephemeral_admin = os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true'
+    def _readback_secrets(name):
+        return [] if _readback_ephemeral_admin else [modal.Secret.from_name(name, required_keys=['KAGGLE_API_TOKEN'])]
+    owner_kaggle_readback_worker = app.function(
+        image=adapter_image,
+        secrets=_readback_secrets('gpu-control-kaggle-read-only'),
+        timeout=20, cpu=1, memory=1024, max_containers=2, retries=0,
+        single_use_containers=True, restrict_modal_access=True,
+    )(_run_owner_kaggle_read_only_worker)
+    owner_kaggle_quota_worker = app.function(
+        image=adapter_image,
+        secrets=_readback_secrets('gpu-control-kaggle-dataset-only'),
+        timeout=20, cpu=1, memory=1024, max_containers=2, retries=0,
+        single_use_containers=True, restrict_modal_access=True,
+    )(_run_owner_kaggle_quota_worker)
+    owner_kaggle_kernel_scope_worker = app.function(
+        image=adapter_image,
+        secrets=_readback_secrets('gpu-control-kaggle-kernel-only'),
+        timeout=20, cpu=1, memory=1024, max_containers=2, retries=0,
+        single_use_containers=True, restrict_modal_access=True,
+    )(_run_owner_kaggle_kernel_scope_worker)
+
+
+def _isolated_owner_kaggle_readback(**options):
+    worker = (owner_kaggle_quota_worker if options.get('operation') == 'quota' else
+              owner_kaggle_kernel_scope_worker if options.get('operation') == 'kernel_token' else
+              owner_kaggle_readback_worker)
+    if worker is None:
+        raise RuntimeError('isolated_readback_unavailable')
+    if os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true':
+        # with_options replaces the function's secrets. The root credential and
+        # other provider keys do not enter the single-use readback container.
+        secret = _owner_kaggle_control_secret('gpu-control-kaggle-read-only', 180)
+        worker = worker.with_options(secrets=[secret], env={'GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN':'true'})
+    return worker.remote(**options)
+
+
+def _dispatch_owner_kaggle_chunk(owner, tool, arguments):
+    """Read only a signed, owner-bound Kaggle result in bounded scratch space."""
+    options = validate_kaggle_chunk_request(owner, tool, arguments, account=KAGGLE_ACCOUNT)
+    if options['operation'] == 'page' and os.environ.get('OWNER_KAGGLE_PAGE_READ_ENABLED') != 'true':
+        raise RuntimeError('page_read_disabled')
+    result = _isolated_owner_kaggle_readback(**options)
+    if result.get('state') != 'succeeded':
+        raise RuntimeError('owner_kaggle_readback_failed')
+    return result
+
+
+def _dispatch_owner_kaggle_status(owner, arguments):
+    options = validate_kaggle_status_request(owner, arguments, account=KAGGLE_ACCOUNT)
+    result = _isolated_owner_kaggle_readback(**options)
+    if result.get('state') not in {'staging', 'running', 'cleanup_pending'}:
+        raise RuntimeError('owner_kaggle_readback_failed')
+    return result
+
+
+def _dispatch_owner_kaggle_output(owner, arguments):
+    options = validate_kaggle_output_request(owner, arguments, account=KAGGLE_ACCOUNT)
+    if os.environ.get('OWNER_KAGGLE_OUTPUT_READ_ENABLED') != 'true':
+        raise RuntimeError('output_read_disabled')
+    result = _isolated_owner_kaggle_readback(**options)
+    if result.get('state') not in {'completed_gpu_unverified', 'failed', 'cleanup_pending'}:
+        raise RuntimeError('owner_kaggle_readback_failed')
+    return result
+
+
+def _dispatch_owner_kaggle_dataset_recovery(owner, arguments):
+    options = validate_kaggle_dataset_recovery_request(owner, arguments, account=KAGGLE_ACCOUNT)
+    result = _isolated_owner_kaggle_readback(**options)
+    if result.get('state') != 'verified':
+        raise RuntimeError('owner_kaggle_readback_failed')
+    return result
+
+
+def _dispatch_owner_kaggle_sandbox_status(owner, arguments):
+    """Read one deterministic control Sandbox; absence never proves cleanup."""
+    if not isinstance(arguments, dict) or set(arguments) != {
+            'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_sandbox_receipt'}:
+        raise ValueError('invalid_sandbox_receipt')
+    receipt = arguments['kaggle_sandbox_receipt']
+    if (not isinstance(receipt, dict) or set(receipt) != {'owner','run_id','fingerprint','operation','binding_sha256'} or
+            receipt['owner'] != owner or receipt['run_id'] != arguments['run_id'] or
+            receipt['fingerprint'] != arguments['plan_fingerprint'] or
+            receipt['operation'] not in {'kaggle_dataset_create','kaggle_kernel_push'} or
+            not isinstance(receipt['binding_sha256'], str) or re.fullmatch(r'[a-f0-9]{64}', receipt['binding_sha256']) is None):
+        raise ValueError('invalid_sandbox_receipt')
+    from owner_kaggle_stage_lifecycle import _validate_identity
+    _validate_identity(owner, arguments['run_id'], arguments['plan_fingerprint'], arguments['approved_plan'], KAGGLE_ACCOUNT)
+    key = ('owner-kaggle-dataset-ticket:' if receipt['operation'] == 'kaggle_dataset_create'
+           else 'owner-kaggle-kernel-ticket:') + receipt['run_id']
+    tombstone = {'owner': owner, 'fingerprint': receipt['fingerprint'],
+                 'binding_sha256': receipt['binding_sha256'], 'state':'precreate_blocked'}
+    if submission_store.get(key) == tombstone:
+        return {'state':'precreate_blocked', 'owner':owner, 'run_id':receipt['run_id'],
+                'fingerprint':receipt['fingerprint'], 'operation':receipt['operation'],
+                'binding_sha256':receipt['binding_sha256']}
+    prefix = 'owner-kaggle-upload-' if receipt['operation'] == 'kaggle_dataset_create' else 'owner-kaggle-kernel-'
+    try:
+        expected_tags = {'gpu-control-run': receipt['run_id'], 'gpu-control-operation': receipt['operation'],
+                         'gpu-control-binding': receipt['binding_sha256']}
+        sandbox = modal.Sandbox.from_name(APP_NAME, prefix + receipt['run_id'], environment_name='main', include_terminated=True)
+        tags = sandbox.get_tags()
+        if not isinstance(tags, dict) or any(tags.get(k) != v for k, v in expected_tags.items()):
+            return {'state': 'unknown'}
+        sandbox_id, code = sandbox.object_id, sandbox.poll()
+        if not isinstance(sandbox_id, str) or re.fullmatch(r'sb-[A-Za-z0-9]{8,128}', sandbox_id) is None:
+            return {'state': 'unknown'}
+        if code is None:
+            return {'state': 'running', 'sandbox_id': sandbox_id}
+        if type(code) is int:
+            return {'state': 'stopped', 'sandbox_id': sandbox_id}
+    except Exception:
+        pass
+    return {'state': 'unknown'}
+
+
+def _claim_owner_kaggle_ticket(owner, ticket, operation, ready):
+    prefix = 'owner-kaggle-dataset-ticket:' if operation == 'kaggle_dataset_create' else 'owner-kaggle-kernel-ticket:'
+    key = prefix + ticket['run_id']
+    marker = {'owner':owner, 'fingerprint':ticket['fingerprint'], 'binding_sha256':ticket['binding_sha256'],
+              'state':'claimed' if ready else 'precreate_blocked'}
+    inserted = submission_store.put(key, marker, skip_if_exists=True) is True
+    if not inserted and (ready or submission_store.get(key) != marker):
+        raise ValueError('kaggle_ticket_already_consumed')
+    if not ready:
+        return {'state':'precreate_blocked', 'owner':owner, 'run_id':ticket['run_id'],
+                'fingerprint':ticket['fingerprint'], 'operation':operation, 'binding_sha256':ticket['binding_sha256']}
+    return None
+
+
+def _dispatch_owner_kaggle_dataset_ticket(owner, arguments):
+    """Consume one short-lived Sites/D1 send grant; no Sandbox exists yet."""
+    if (not isinstance(arguments, dict) or set(arguments) !=
+            {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_dataset_send_ticket'}):
+        raise ValueError('invalid_dataset_send_ticket')
+    ticket, plan = arguments['kaggle_dataset_send_ticket'], arguments['approved_plan']
+    if not isinstance(ticket, dict) or set(ticket) != {
+            'owner', 'run_id', 'fingerprint', 'binding_sha256', 'dataset_id',
+            'source_sha256', 'wheelhouse_sha256', 'issued_at', 'expires_at'}:
+        raise ValueError('invalid_dataset_send_ticket')
+    # Reuse the strict plan/owner/account/resource and hash validation.
+    from owner_kaggle_adapter_readback import validate_kaggle_dataset_recovery_request
+    validate_kaggle_dataset_recovery_request(owner, {
+        'run_id': arguments['run_id'], 'plan_fingerprint': arguments['plan_fingerprint'],
+        'approved_plan': plan, 'kaggle_dataset_receipt': {
+            'owner': ticket['owner'], 'run_id': ticket['run_id'], 'fingerprint': ticket['fingerprint'],
+            'commit': plan.get('commit') if isinstance(plan, dict) else None, 'account': KAGGLE_ACCOUNT,
+            'dataset_id': ticket['dataset_id'], 'source_sha256': ticket['source_sha256'],
+            'wheelhouse_sha256': ticket['wheelhouse_sha256']}}, account=KAGGLE_ACCOUNT)
+    now = int(time.time())
+    if (type(ticket['issued_at']) is not int or type(ticket['expires_at']) is not int or
+            ticket['issued_at'] > now + 5 or ticket['issued_at'] < now - 30 or
+            not now <= ticket['expires_at'] <= ticket['issued_at'] + 30 or
+            ticket['expires_at'] <= ticket['issued_at']):
+        raise ValueError('invalid_dataset_send_ticket')
+    expected = {'owner': owner, 'run_id': ticket['run_id'], 'fingerprint': ticket['fingerprint'],
+        'operation': 'kaggle_dataset_create', 'dataset_version': None,
+        'descriptor': {'resource': ticket['dataset_id'], 'source_sha256': ticket['source_sha256'],
+                       'wheelhouse_sha256': ticket['wheelhouse_sha256']}}
+    digest = hashlib.sha256(canonical_json_bytes(expected)).hexdigest()
+    if not isinstance(ticket['binding_sha256'], str) or not hmac.compare_digest(ticket['binding_sha256'], digest):
+        raise ValueError('invalid_dataset_send_ticket')
+    image_id = os.environ.get('MODAL_IMAGE_ID', '')
+    ready = (_owner_kaggle_upload_worker_ready() and re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) is not None
+             and plan.get('image_digest') == image_id)
+    image = secret = None
+    ephemeral_admin = os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true'
+    if ready:
+        try:
+            image = modal.Image.from_id(image_id)
+            upload_seconds = plan.get('dataset_upload_runtime_seconds')
+            if type(upload_seconds) is not int or upload_seconds not in (60, 300):
+                raise ValueError('invalid_upload_runtime')
+            secret = _owner_kaggle_control_secret('gpu-control-kaggle-dataset-only', upload_seconds + 120)
+            ready = image is not None and secret is not None
+        except Exception:
+            ready = False
+    # The atomic marker fences any competing sender even when release is off.
+    blocked = _claim_owner_kaggle_ticket(owner, ticket, 'kaggle_dataset_create', ready)
+    if blocked is not None:
+        return blocked
+    from custom_training_sandbox import create_owner_kaggle_upload_sandbox
+    # Only a dedicated scoped credential or an ephemeral control credential
+    # enters this fixed worker; the root and other provider secrets stay out.
+    sandbox = create_owner_kaggle_upload_sandbox(plan, ticket, app=app, image=image,
+        source_volume=custom_source_volume, create=modal.Sandbox.create, kaggle_secret=secret,
+        ephemeral_admin=ephemeral_admin)
+    sandbox_id = getattr(sandbox, 'object_id', None)
+    # Creating a sandbox is not evidence of upload or cleanup.
+    return {'state': 'uncertain', **({'sandbox_id': sandbox_id} if isinstance(sandbox_id, str) and
+        re.fullmatch(r'sb-[A-Za-z0-9]{8,128}', sandbox_id) else {})}
+
+
+def _validate_owner_kaggle_verify_ticket(owner, arguments):
+    """Bind a signed verifier request to the original Dataset create claim."""
+    if (not isinstance(arguments, dict) or set(arguments) !=
+            {'run_id','plan_fingerprint','approved_plan','kaggle_verify_ticket'}):
+        raise ValueError('invalid_verify_ticket')
+    t, plan = arguments['kaggle_verify_ticket'], arguments['approved_plan']
+    if not isinstance(t, dict) or set(t) != {'owner','run_id','fingerprint','binding_sha256',
+            'dataset_id','dataset_version','source_sha256','wheelhouse_sha256','issued_at','expires_at'}:
+        raise ValueError('invalid_verify_ticket')
+    from owner_kaggle_adapter_readback import validate_kaggle_dataset_recovery_request
+    validate_kaggle_dataset_recovery_request(owner, {'run_id':arguments['run_id'],
+        'plan_fingerprint':arguments['plan_fingerprint'], 'approved_plan':plan, 'kaggle_dataset_receipt':{
+            'owner':t['owner'],'run_id':t['run_id'],'fingerprint':t['fingerprint'],
+            'commit':plan.get('commit') if isinstance(plan,dict) else None,'account':KAGGLE_ACCOUNT,
+            'dataset_id':t['dataset_id'],'source_sha256':t['source_sha256'],'wheelhouse_sha256':t['wheelhouse_sha256']}},
+        account=KAGGLE_ACCOUNT)
+    now = int(time.time())
+    if (type(t['dataset_version']) is not int or t['dataset_version'] != 1 or
+            type(t['issued_at']) is not int or type(t['expires_at']) is not int or
+            t['issued_at'] > now + 5 or t['issued_at'] < now - 30 or
+            not now <= t['expires_at'] <= t['issued_at'] + 30 or t['expires_at'] <= t['issued_at']):
+        raise ValueError('invalid_verify_ticket')
+    descriptor = {'resource':t['dataset_id'],'source_sha256':t['source_sha256'],'wheelhouse_sha256':t['wheelhouse_sha256']}
+    expected = {'owner':owner,'run_id':t['run_id'],'fingerprint':t['fingerprint'],
+        'operation':'kaggle_dataset_create','dataset_version':None,'descriptor':descriptor}
+    digest = hashlib.sha256(canonical_json_bytes(expected)).hexdigest()
+    if not isinstance(t['binding_sha256'],str) or not hmac.compare_digest(t['binding_sha256'],digest):
+        raise ValueError('invalid_verify_ticket')
+    return plan,t
+
+
+def _dispatch_owner_kaggle_verify_ticket(owner, arguments):
+    """Consume a single verifier ticket; a lost response never retries."""
+    plan,t = _validate_owner_kaggle_verify_ticket(owner,arguments)
+    image_id = os.environ.get('MODAL_IMAGE_ID','')
+    ready = (_owner_kaggle_sender_configured('OWNER_KAGGLE_VERIFY_SENDER_ENABLED') and
+             re.fullmatch(r'im-[A-Za-z0-9]{8,128}',image_id) is not None and plan.get('image_digest') == image_id)
+    image = secret = None
+    ephemeral_admin = os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true'
+    if ready:
+        try:
+            image = modal.Image.from_id(image_id)
+            seconds = plan.get('dataset_verification_runtime_seconds')
+            if type(seconds) is not int or not 30 <= seconds <= 600:
+                raise ValueError('invalid_verify_runtime')
+            secret = _owner_kaggle_control_secret('gpu-control-kaggle-read-only', max(60, seconds + 120))
+            ready = image is not None and secret is not None
+        except Exception:
+            ready = False
+    key = 'owner-kaggle-verify-ticket:' + t['run_id']
+    marker = {'owner':owner,'fingerprint':t['fingerprint'],'binding_sha256':t['binding_sha256'],
+              'state':'claimed' if ready else 'precreate_blocked'}
+    inserted = submission_store.put(key,marker,skip_if_exists=True) is True
+    if not inserted and (ready or submission_store.get(key) != marker):
+        raise ValueError('kaggle_ticket_already_consumed')
+    if not ready:
+        return {'state':'precreate_blocked','owner':owner,'run_id':t['run_id'],
+                'fingerprint':t['fingerprint'],'operation':'kaggle_dataset_verify','binding_sha256':t['binding_sha256']}
+    from custom_training_sandbox import create_owner_kaggle_verify_sandbox
+    sandbox = create_owner_kaggle_verify_sandbox(plan,t,app=app,image=image,create=modal.Sandbox.create,
+                                                   kaggle_read_secret=secret,ephemeral_admin=ephemeral_admin)
+    sandbox_id = getattr(sandbox,'object_id',None)
+    return {'state':'uncertain', **({'sandbox_id':sandbox_id} if isinstance(sandbox_id,str) and
+        re.fullmatch(r'sb-[A-Za-z0-9]{8,128}',sandbox_id) else {})}
+
+
+def _inspect_owner_kaggle_verify_sandbox(owner, arguments):
+    """Inspect the exact named verifier; never create or restart it."""
+    if (not isinstance(arguments,dict) or set(arguments) !=
+            {'run_id','plan_fingerprint','approved_plan','kaggle_verify_receipt'} or
+            not isinstance(arguments['kaggle_verify_receipt'],dict)):
+        raise ValueError('invalid_verify_receipt')
+    receipt = arguments['kaggle_verify_receipt']
+    if set(receipt) != {'owner','run_id','fingerprint','binding_sha256','dataset_id','dataset_version',
+                        'source_sha256','wheelhouse_sha256'}:
+        raise ValueError('invalid_verify_receipt')
+    # Status uses the durable receipt rather than the expired send ticket.
+    now = int(time.time())
+    _,t = _validate_owner_kaggle_verify_ticket(owner, {'run_id':arguments['run_id'],
+        'plan_fingerprint':arguments['plan_fingerprint'],'approved_plan':arguments['approved_plan'],
+        'kaggle_verify_ticket':{**receipt,'issued_at':now,'expires_at':now+30}})
+    key = 'owner-kaggle-verify-ticket:' + t['run_id']
+    claimed = {'owner':owner,'fingerprint':t['fingerprint'],'binding_sha256':t['binding_sha256'],'state':'claimed'}
+    recorded = submission_store.get(key)
+    if recorded == {**claimed,'state':'precreate_blocked'}:
+        return {'state':'precreate_blocked','owner':owner,'run_id':t['run_id'],
+                'fingerprint':t['fingerprint'],'operation':'kaggle_dataset_verify','binding_sha256':t['binding_sha256']}
+    # A signed, D1-derived receipt can recover an expired adapter marker,
+    # but may only inspect the deterministic tagged Sandbox, never create it.
+    if recorded is not None and recorded != claimed:
+        return {'state':'unknown'}
+    try:
+        sandbox = modal.Sandbox.from_name(APP_NAME,'owner-kaggle-verify-'+t['run_id'],
+                                           environment_name='main',include_terminated=True)
+        tags=sandbox.get_tags()
+        if (not isinstance(tags,dict) or tags.get('gpu-control-run') != t['run_id'] or
+                tags.get('gpu-control-operation') != 'kaggle_dataset_verify' or
+                tags.get('gpu-control-binding') != t['binding_sha256']):
+            return {'state':'unknown'}
+        sandbox_id,code=sandbox.object_id,sandbox.poll()
+        if not isinstance(sandbox_id,str) or re.fullmatch(r'sb-[A-Za-z0-9]{8,128}',sandbox_id) is None:
+            return {'state':'unknown'}
+        if code is None:
+            return {'state':'running','sandbox_id':sandbox_id}
+        if type(code) is not int:
+            return {'state':'unknown'}
+        stopped_unverified = {'state':'stopped_unverified', 'sandbox_id':sandbox_id,
+                              'binding_sha256':t['binding_sha256'], 'cleanup':'unknown'}
+        if code != 0:
+            return stopped_unverified
+        output=bytearray()
+        for chunk in sandbox.stdout:
+            raw=chunk.encode('utf-8') if isinstance(chunk,str) else bytes(chunk)
+            if len(output)+len(raw)>8192:
+                return stopped_unverified
+            output.extend(raw)
+        try:
+            result=json.loads(bytes(output).decode('utf-8'))
+        except (ValueError,UnicodeError):
+            return stopped_unverified
+        expected={'state':'verified','run_id':t['run_id'],'dataset_id':t['dataset_id'],'version':1,
+            'source_sha256':t['source_sha256'],'wheelhouse_sha256':t['wheelhouse_sha256'],
+            'binding_sha256':t['binding_sha256']}
+        if code != 0 or not isinstance(result,dict) or type(result.get('version')) is not int or result != expected:
+            return stopped_unverified
+        # Process termination and complete run cleanup are different facts.
+        return {'state':'verified','sandbox_state':'stopped','sandbox_id':sandbox_id,
+                'dataset_id':t['dataset_id'],'dataset_version':1,'source_sha256':t['source_sha256'],
+                'wheelhouse_sha256':t['wheelhouse_sha256'],'binding_sha256':t['binding_sha256'],
+                'cleanup':'unknown'}
+    except Exception:
+        return {'state':'unknown'}
+
+
+def _dispatch_owner_kaggle_kernel_ticket(owner, arguments):
+    """Consume a signed Sites/D1 kernel claim; readiness stays disabled."""
+    if (not isinstance(arguments, dict) or set(arguments) !=
+            {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_kernel_send_ticket'}):
+        raise ValueError('invalid_kernel_send_ticket')
+    t, plan = arguments['kaggle_kernel_send_ticket'], arguments['approved_plan']
+    if (not isinstance(t, dict) or set(t) != {'owner', 'run_id', 'fingerprint', 'binding_sha256',
+            'dataset_id', 'dataset_version', 'kernel_id', 'runner_sha256', 'issued_at', 'expires_at'} or
+            not isinstance(plan, dict) or plan.get('run_id') != arguments['run_id'] or
+            plan.get('provider') != 'kaggle' or plan.get('execution_kind') != 'owner_selected_python' or
+            plan.get('kaggle_owner') != KAGGLE_ACCOUNT or t['owner'] != owner or
+            t['run_id'] != arguments['run_id'] or t['fingerprint'] != arguments['plan_fingerprint'] or
+            not isinstance(t['run_id'], str) or re.fullmatch(r'[a-f0-9]{32}', t['run_id']) is None or
+            not isinstance(t['fingerprint'], str) or re.fullmatch(r'[a-f0-9]{64}', t['fingerprint']) is None or
+            t['dataset_id'] != f"{KAGGLE_ACCOUNT}/gc-source-{t['run_id']}" or
+            t['kernel_id'] != f"{KAGGLE_ACCOUNT}/gc-run-{t['run_id']}" or
+            type(t['dataset_version']) is not int or t['dataset_version'] != 1 or
+            not isinstance(t['runner_sha256'], str) or re.fullmatch(r'[a-f0-9]{64}', t['runner_sha256']) is None):
+        raise ValueError('invalid_kernel_send_ticket')
+    now = int(time.time())
+    if (type(t['issued_at']) is not int or type(t['expires_at']) is not int or
+            t['issued_at'] > now + 5 or t['issued_at'] < now - 30 or
+            not now <= t['expires_at'] <= t['issued_at'] + 30 or t['expires_at'] <= t['issued_at']):
+        raise ValueError('invalid_kernel_send_ticket')
+    expected = {'owner': owner, 'run_id': t['run_id'], 'fingerprint': t['fingerprint'],
+        'operation': 'kaggle_kernel_push', 'dataset_version': t['dataset_version'],
+        'descriptor': {'resource': t['kernel_id'], 'dataset_id': t['dataset_id'],
+            'dataset_version': t['dataset_version'], 'runner_sha256': t['runner_sha256']}}
+    digest = hashlib.sha256(canonical_json_bytes(expected)).hexdigest()
+    if not isinstance(t['binding_sha256'], str) or not hmac.compare_digest(t['binding_sha256'], digest):
+        raise ValueError('invalid_kernel_send_ticket')
+    image_id = os.environ.get('MODAL_IMAGE_ID', '')
+    ready = (_owner_kaggle_kernel_worker_ready() and re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) is not None
+             and plan.get('image_digest') == image_id)
+    image = secret = None
+    ephemeral_admin = os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true'
+    if ready:
+        try:
+            image = modal.Image.from_id(image_id)
+            secret = _owner_kaggle_control_secret('gpu-control-kaggle-kernel-only', 180)
+            ready = image is not None and secret is not None
+        except Exception:
+            ready = False
+    blocked = _claim_owner_kaggle_ticket(owner, t, 'kaggle_kernel_push', ready)
+    if blocked is not None:
+        return blocked
+    from custom_training_sandbox import create_owner_kaggle_kernel_sandbox
+    sandbox = create_owner_kaggle_kernel_sandbox(plan, t, app=app, image=image,
+        source_volume=custom_source_volume, create=modal.Sandbox.create, kaggle_secret=secret,
+        ephemeral_admin=ephemeral_admin)
+    sandbox_id = getattr(sandbox, 'object_id', None)
+    return {'state': 'uncertain', **({'sandbox_id': sandbox_id} if isinstance(sandbox_id, str) and
+        re.fullmatch(r'sb-[A-Za-z0-9]{8,128}', sandbox_id) else {})}
+
+
+_owner_kaggle_token_cache = EphemeralControlTokenCache()
+
+
+def _owner_kaggle_control_secret(named_secret, ttl_seconds):
+    """Use a short-lived, broad role only for fixed control-plane workers.
+
+    This role is not resource-scoped and must never be provided to a Kaggle
+    notebook or owner code. The normal path retains separately scoped secrets.
+    """
+    if os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') != 'true':
+        return modal.Secret.from_name(named_secret, required_keys=['KAGGLE_API_TOKEN'])
+    from owner_kaggle_token_guard import mint_trusted_ephemeral_admin
+    child = _owner_kaggle_token_cache.get(os.environ.get('KAGGLE_API_TOKEN', ''), KAGGLE_ACCOUNT,
+                                          ttl_seconds, mint_trusted_ephemeral_admin)
+    return modal.Secret.from_dict({'KAGGLE_API_TOKEN': child})
+
+
+def _owner_kaggle_kernel_worker_ready():
+    return _owner_kaggle_sender_configured('OWNER_KAGGLE_KERNEL_SENDER_ENABLED')
+
+
+def _owner_kaggle_upload_worker_ready():
+    return _owner_kaggle_sender_configured('OWNER_KAGGLE_DATASET_SENDER_ENABLED')
+
+
+def _owner_kaggle_sender_configured(flag):
+    """Configuration evidence only; token scope and quota are checked separately."""
+    image_id = os.environ.get('MODAL_IMAGE_ID', '')
+    return (os.environ.get('OWNER_KAGGLE_SENDER_RELEASE_ENABLED') == 'true' and
+            os.environ.get('OWNER_KAGGLE_ADMISSION_ENABLED') == 'true' and
+            os.environ.get(flag) == 'true' and
+            re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) is not None and
+            custom_source_volume is not None and
+            callable(getattr(getattr(modal, 'Sandbox', None), 'create', None)) and
+            callable(getattr(getattr(modal, 'Image', None), 'from_id', None)) and
+            callable(getattr(getattr(modal, 'Secret', None), 'from_name', None)))
+
+
+def _owner_kaggle_verifier_worker_ready():
+    # from_name is lazy. Hydration asks Modal to resolve the exact Secret and
+    # assert the required key exists, without reading or exposing its value.
+    if not _owner_kaggle_sender_configured('OWNER_KAGGLE_VERIFY_SENDER_ENABLED'):
+        return False
+    if os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true':
+        # Configuration evidence only; the API process independently mints
+        # and verifies the role before any verifier Sandbox is created.
+        return callable(getattr(modal.Secret, 'from_dict', None))
+    try:
+        secret = modal.Secret.from_name('gpu-control-kaggle-read-only',required_keys=['KAGGLE_API_TOKEN'])
+        secret.hydrate()
+        return True
+    except Exception:
+        return False
+
+
+def _dispatch_owner_kaggle_readiness(arguments):
+    if (not isinstance(arguments, dict) or set(arguments) != {'owner_kaggle_readiness'} or
+            not isinstance(arguments['owner_kaggle_readiness'], dict) or
+            set(arguments['owner_kaggle_readiness']) != {'runtime_seconds'} or
+            type(arguments['owner_kaggle_readiness']['runtime_seconds']) is not int or
+            not 1 <= arguments['owner_kaggle_readiness']['runtime_seconds'] <= 3000):
+        raise ValueError('invalid_kaggle_readiness')
+    remaining, personal_namespace_verified, personal_dataset_scopes_verified, personal_kernel_scopes_verified = None, False, False, False
+    trusted_ephemeral_admin_verified = False
+    credential_retry_after = None
+    credential_rate_limit_operation = None
+    dataset_ready = _owner_kaggle_upload_worker_ready()
+    kernel_ready = _owner_kaggle_kernel_worker_ready()
+    output_ready = (os.environ.get('OWNER_KAGGLE_OUTPUT_READ_ENABLED') == 'true'
+                    and owner_kaggle_readback_worker is not None)
+    if (os.environ.get('OWNER_KAGGLE_ADMISSION_ENABLED') == 'true' and
+            dataset_ready and kernel_ready and output_ready):
+        try:
+            # Each worker has its own timeout. Run independent checks together
+            # so the readiness request is not their sum in the common case.
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                quota_future = pool.submit(_isolated_owner_kaggle_readback, operation='quota', owner=KAGGLE_ACCOUNT)
+                kernel_future = pool.submit(_isolated_owner_kaggle_readback, operation='kernel_token', owner=KAGGLE_ACCOUNT)
+                quota, kernel = quota_future.result(), kernel_future.result()
+            if (quota.get('state') == 'ok' and type(quota.get('remaining_seconds')) is int and
+                    0 <= quota['remaining_seconds'] <= 315360000):
+                remaining = quota['remaining_seconds']
+                personal_namespace_verified = quota.get('personal_namespace_verified') is True
+                personal_dataset_scopes_verified = personal_namespace_verified and quota.get('personal_dataset_scopes_verified') is True
+                personal_kernel_scopes_verified = (kernel.get('state') == 'ok' and
+                    kernel.get('personal_kernel_scopes_verified') is True)
+                trusted_ephemeral_admin_verified = (os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true' and
+                    personal_namespace_verified and quota.get('trusted_ephemeral_admin_verified') is True and
+                    kernel.get('state') == 'ok' and kernel.get('trusted_ephemeral_admin_verified') is True)
+        except KaggleTokenRateLimited as error:
+            credential_retry_after = error.retry_after_seconds
+            credential_rate_limit_operation = error.operation
+        except Exception:
+            pass
+    return {'schema_version': 2, 'status': 'ok', 'human_summary': 'Kaggle GPU利用枠の確認結果です。' if remaining is not None else 'Kaggle GPU利用枠を確認できません。',
+        'machine_state': {'owner_kaggle_stage': {
+            'admission_enabled': os.environ.get('OWNER_KAGGLE_ADMISSION_ENABLED') == 'true',
+            'account': KAGGLE_ACCOUNT,
+            # The personal namespace must match even when an explicitly
+            # configured ephemeral control credential is used.
+            'personal_namespace_verified': personal_namespace_verified,
+            'personal_dataset_scopes_verified': personal_dataset_scopes_verified,
+            'personal_kernel_scopes_verified': personal_kernel_scopes_verified,
+            'trusted_ephemeral_admin_verified': trusted_ephemeral_admin_verified,
+            'credential_mode': ('trusted_ephemeral_admin' if
+                os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true' else 'separate_scopes'),
+            'credential_state': ('rate_limited' if credential_retry_after is not None else 'verified'
+                if trusted_ephemeral_admin_verified or personal_dataset_scopes_verified and personal_kernel_scopes_verified
+                else 'unknown'),
+            'credential_retry_after_seconds': credential_retry_after,
+            'credential_rate_limit_operation': credential_rate_limit_operation,
+            # Configuration/readiness evidence only, not proof of live provider access.
+            'dataset_sender_ready': dataset_ready,
+            'kernel_sender_ready': kernel_ready,
+            'verifier_sender_ready': _owner_kaggle_verifier_worker_ready(),
+            'output_reader_ready': output_ready,
+            # Scopes do not prove resource IAM or every fine-grained permission.
+            'account_authorized': False,
+            'quota_scope': 'authenticated_user', 'quota_remaining_seconds': remaining,
+            'quota_state': ('unknown' if remaining is None else 'sufficient'
+                if remaining >= arguments['owner_kaggle_readiness']['runtime_seconds'] else 'insufficient'),
+            'free_quota_available': remaining is not None and remaining >= arguments['owner_kaggle_readiness']['runtime_seconds'],
+            # Modal injects this reserved variable for the running container.
+            # The stage worker must independently match it before sandbox creation.
+            'stage_image_digest': (os.environ.get('MODAL_IMAGE_ID')
+                if re.fullmatch(r'im-[A-Za-z0-9]{8,128}', os.environ.get('MODAL_IMAGE_ID', '')) else None),
+            'control_plane_sha': os.environ.get('MAP_TRAINING_CONTROL_PLANE_SHA'),
+        }}, 'next_allowed_actions': [], 'blocking_reason': None}
+
+
+def _dispatch_owner_hf_readiness(arguments):
+    """Read-only quota observation; never authorizes or dispatches a job."""
+    import math
+    if (not isinstance(arguments, dict) or set(arguments) != {'owner_hf_readiness'} or
+            not isinstance(arguments['owner_hf_readiness'], dict) or
+            set(arguments['owner_hf_readiness']) != {'runtime_seconds'} or
+            type(arguments['owner_hf_readiness']['runtime_seconds']) is not int or
+            not 1 <= arguments['owner_hf_readiness']['runtime_seconds'] <= 60):
+        raise ValueError('invalid_hf_readiness')
+    state, account_match = 'unknown', False
+    expected = os.environ.get('OWNER_HF_EXPECTED_ACCOUNT', '')
+    if (os.environ.get('OWNER_HF_QUOTA_READ_ENABLED') == 'true' and
+            re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}', expected)):
+        try:
+            if os.environ.get('OWNER_HF_SEPARATE_SECRET_ENABLED') == 'true':
+                # This read-only token belongs to the owner's private Space;
+                # do not replace the legacy registered-workload credential.
+                from huggingface_hub import HfApi
+                token = os.environ.get('HF_TOKEN', '')
+                if not token or token != token.strip() or len(token) > 4096 or any(c.isspace() for c in token):
+                    raise ValueError('owner_hf_credential_unavailable')
+                api = HfApi(token=token)
+                identity = api.whoami(token=token)
+                read_quota = lambda: api.get_zero_gpu_quota(token=token)
+            else:
+                backend = _service().huggingface
+                identity = backend.api.whoami(token=backend.settings.hf_space_read_token) if backend is not None else None
+                read_quota = backend.quota_snapshot if backend is not None else lambda: None
+            account_match = (isinstance(identity, dict) and identity.get('type') == 'user' and
+                isinstance(identity.get('name'), str) and identity['name'].lower() == expected.lower())
+            quota = read_quota() if account_match else None
+            remaining = getattr(quota, 'remaining', None)
+            used = getattr(quota, 'overquota_used', None)
+            if (isinstance(remaining, (int, float)) and not isinstance(remaining, bool) and
+                    math.isfinite(remaining) and 0 <= remaining <= 315360000 and
+                    isinstance(used, (int, float)) and not isinstance(used, bool) and
+                    math.isfinite(used) and used >= 0):
+                state = ('unsafe' if used != 0 else 'sufficient' if
+                    remaining >= arguments['owner_hf_readiness']['runtime_seconds'] else 'insufficient')
+        except Exception:
+            pass  # No provider exception or credential is returned to the client.
+    return {'schema_version': 2, 'status': 'ok', 'human_summary': 'ZeroGPU利用枠の読み取り結果です。',
+        'machine_state': {'owner_hf_readiness': {'quota_state': state,
+            'quota_observation_only': True, 'provider_cost_cap_verified': False,
+            'configured_account_match': account_match,
+            'isolation_verified': False, 'execution_available': False}},
+        'next_allowed_actions': [], 'blocking_reason': None}
+
+
 @api.post("/internal/sites/v1/tools/{tool}")
 async def invoke(tool: str, request: Request):
     content_length = request.headers.get("content-length")
-    if content_length is not None and (not content_length.isdigit() or int(content_length) > MAX_BODY_BYTES):
+    limit = MAX_TRAINING_BODY_BYTES if tool in {'training_submit','training_status'} else MAX_BODY_BYTES
+    if content_length is not None and (not content_length.isdigit() or int(content_length) > limit):
         return _error("request_too_large", 413)
     raw = await request.body()
     try:
@@ -800,34 +1571,70 @@ async def invoke(tool: str, request: Request):
             raw, request.headers.get("x-gpu-control-sites-signature"), tool)
         if verified_tool == "runpod_queue_request":
             result = _runpod_relay(owner, arguments)
+        elif verified_tool == "experiment_capabilities" and arguments:
+            if "owner_hf_readiness" in arguments:
+                result = await asyncio.to_thread(_dispatch_owner_hf_readiness, arguments)
+            else:
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_readiness, arguments)
         elif verified_tool in {"training_submit", "training_status", "training_cancel", "training_checkpoint", "training_artifact"}:
             if "/root/site-modal" not in sys.path:
                 sys.path.insert(0, "/root/site-modal")
-            custom_run_id = arguments.get("run_id")
-            existing_custom = (submission_store.get(f"custom-training:{custom_run_id}")
-                               if isinstance(custom_run_id, str) else None)
-            if uses_custom_training_lane(verified_tool, arguments, existing_custom):
-                if verified_tool in {"training_checkpoint", "training_artifact"}:
-                    result = await asyncio.to_thread(_dispatch_custom_training, owner, verified_tool, arguments,
-                                                     holder_id=None)
-                else:
-                    # Web request IDs do not support FunctionCall.get recovery.
-                    result = await asyncio.to_thread(_call_custom_training_worker, owner, verified_tool, arguments)
-                proof = result.pop("cancelled_stage_proof", None)
-                if proof is not None:
-                    if (verified_tool != "training_cancel" or not isinstance(proof, dict) or
-                            proof.get("owner") != owner or proof.get("run_id") != arguments.get("run_id") or
-                            proof.get("plan_fingerprint") != arguments.get("plan_fingerprint")):
-                        raise ValueError("invalid_cancelled_stage_proof")
-                    result["cancelled_stage_attestation"] = _sign_cancelled_stage_attestation(proof)
+            approved_plan = arguments.get('approved_plan')
+            if (verified_tool == 'training_status' and 'kaggle_sandbox_receipt' in arguments):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_sandbox_status, owner, arguments)
+            elif (verified_tool == 'training_status' and 'kaggle_kernel_readiness' in arguments):
+                if (set(arguments) != {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_kernel_readiness'} or
+                        arguments['kaggle_kernel_readiness'] != {}):
+                    raise ValueError('invalid_kernel_readiness')
+                from owner_kaggle_stage_lifecycle import _validate_identity
+                _validate_identity(owner, arguments['run_id'], arguments['plan_fingerprint'], approved_plan, KAGGLE_ACCOUNT)
+                result = {'ready': _owner_kaggle_kernel_worker_ready()}
+            elif (verified_tool == 'training_submit' and 'kaggle_kernel_send_ticket' in arguments):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_kernel_ticket, owner, arguments)
+            elif (verified_tool == 'training_submit' and 'kaggle_dataset_send_ticket' in arguments):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_dataset_ticket, owner, arguments)
+            elif (verified_tool == 'training_submit' and 'kaggle_verify_ticket' in arguments):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_verify_ticket, owner, arguments)
+            elif (verified_tool == 'training_status' and 'kaggle_verify_receipt' in arguments):
+                result = await asyncio.to_thread(_inspect_owner_kaggle_verify_sandbox, owner, arguments)
+            elif (verified_tool == 'training_status' and isinstance(approved_plan, dict) and
+                    approved_plan.get('provider') == 'kaggle' and 'kaggle_dataset_receipt' in arguments):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_dataset_recovery, owner, arguments)
+            elif (verified_tool == 'training_status' and isinstance(approved_plan, dict) and
+                    approved_plan.get('provider') == 'kaggle' and 'kaggle_status_receipt' in arguments):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_status, owner, arguments)
+            elif (verified_tool == 'training_status' and isinstance(approved_plan, dict) and
+                    approved_plan.get('provider') == 'kaggle' and 'kaggle_output_receipt' in arguments):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_output, owner, arguments)
+            elif (verified_tool in {'training_checkpoint', 'training_artifact'} and
+                    isinstance(approved_plan, dict) and approved_plan.get('provider') == 'kaggle'):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_chunk, owner, verified_tool, arguments)
             else:
-                if verified_tool == "training_artifact":
-                    raise ValueError("artifact_not_available_for_registered_workload")
-                from map_training_backend import MapTrainingBackend, dispatch_training_tool
-                result = await asyncio.to_thread(
-                    dispatch_training_tool, submission_store, MapTrainingBackend(), owner, verified_tool, arguments,
-                    admission_enabled=os.environ.get("MAP_TRAINING_ADMISSION_ENABLED") == "true",
-                )
+                custom_run_id = arguments.get("run_id")
+                existing_custom = (submission_store.get(f"custom-training:{custom_run_id}")
+                                   if isinstance(custom_run_id, str) else None)
+                if uses_custom_training_lane(verified_tool, arguments, existing_custom):
+                    if verified_tool in {"training_checkpoint", "training_artifact"}:
+                        result = await asyncio.to_thread(_dispatch_custom_training, owner, verified_tool, arguments,
+                                                         holder_id=None)
+                    else:
+                        # Web request IDs do not support FunctionCall.get recovery.
+                        result = await asyncio.to_thread(_call_custom_training_worker, owner, verified_tool, arguments)
+                    proof = result.pop("cancelled_stage_proof", None)
+                    if proof is not None:
+                        if (verified_tool != "training_cancel" or not isinstance(proof, dict) or
+                                proof.get("owner") != owner or proof.get("run_id") != arguments.get("run_id") or
+                                proof.get("plan_fingerprint") != arguments.get("plan_fingerprint")):
+                            raise ValueError("invalid_cancelled_stage_proof")
+                        result["cancelled_stage_attestation"] = _sign_cancelled_stage_attestation(proof)
+                else:
+                    if verified_tool == "training_artifact":
+                        raise ValueError("artifact_not_available_for_registered_workload")
+                    from map_training_backend import MapTrainingBackend, dispatch_training_tool
+                    result = await asyncio.to_thread(
+                        dispatch_training_tool, submission_store, MapTrainingBackend(), owner, verified_tool, arguments,
+                        admission_enabled=os.environ.get("MAP_TRAINING_ADMISSION_ENABLED") == "true",
+                    )
         elif verified_tool == "experiment_submit":
             result = _async_submit(owner, arguments)
         elif verified_tool in {"experiment_status", "experiment_result", "experiment_cancel"}:
@@ -836,7 +1643,15 @@ async def invoke(tool: str, request: Request):
                 result = _service().invoke(owner, verified_tool, arguments)
         else:
             result = _service().invoke(owner, verified_tool, arguments)
-        if len(canonical_json_bytes(result)) > MAX_BODY_BYTES:
+        response_limit = MAX_BODY_BYTES
+        if (verified_tool in {'training_checkpoint', 'training_artifact'} and
+                isinstance(arguments, dict) and arguments.get('kaggle_page') is True and
+                isinstance(arguments.get('approved_plan'), dict) and
+                arguments['approved_plan'].get('provider') == 'kaggle' and
+                os.environ.get('OWNER_KAGGLE_PAGE_READ_ENABLED') == 'true'):
+            from owner_kaggle_chunk_readback import PAGE_BYTES
+            response_limit = 4 * ((PAGE_BYTES + 2) // 3) + 8192
+        if len(canonical_json_bytes(result)) > response_limit:
             return _error("response_too_large", 502)
         if not verified_tool.startswith("training_"):
             data_volume.commit()
@@ -866,7 +1681,14 @@ def _training_environment():
         "OWNER_TRAINING_STAGING_HOURLY_MICROUSD",
         "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
         "OWNER_TRAINING_MONTHLY_MICROUSD",
-        "OWNER_TRAINING_ADMISSION_ENABLED",
+        "OWNER_TRAINING_ADMISSION_ENABLED", "OWNER_KAGGLE_ADMISSION_ENABLED", "OWNER_KAGGLE_ISOLATED_READBACK_ENABLED",
+        "OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED",
+        "OWNER_KAGGLE_SENDER_RELEASE_ENABLED", "OWNER_KAGGLE_VERIFY_SENDER_ENABLED",
+        "OWNER_KAGGLE_DATASET_SENDER_ENABLED", "OWNER_KAGGLE_KERNEL_SENDER_ENABLED",
+        "OWNER_KAGGLE_PAGE_READ_ENABLED",
+        "OWNER_KAGGLE_OUTPUT_READ_ENABLED",
+        "OWNER_RUNPOD_SOURCE_STAGE_ENABLED", "OWNER_HF_QUOTA_READ_ENABLED", "OWNER_HF_EXPECTED_ACCOUNT",
+        "OWNER_HF_SEPARATE_SECRET_ENABLED",
     ) if key in os.environ}
 
 
@@ -879,8 +1701,12 @@ def custom_training_worker(envelope: dict[str, str]) -> dict[str, Any]:
     return _run_custom_training_worker(envelope)
 
 
+_owner_hf_api_secrets = ([modal.Secret.from_name('gpu-control-hf-owner-eval', required_keys=['HF_TOKEN'])]
+                         if os.environ.get('OWNER_HF_SEPARATE_SECRET_ENABLED') == 'true' else [])
+
+
 @app.function(
-    image=adapter_image, secrets=[provider_secret, adapter_auth_secret],
+    image=adapter_image, secrets=[provider_secret, adapter_auth_secret, *_owner_hf_api_secrets],
     env=_training_environment(),
     volumes={"/data": data_volume, "/source-store": custom_source_volume,
              "/checkpoint-store": custom_checkpoint_volume}, timeout=120, cpu=1, memory=1024,
