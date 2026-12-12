@@ -64,6 +64,22 @@ test('owner RunPod status and cancellation never fall through to the Modal deleg
     assert.equal(cancelled.machine_state.state,'cancel_requested');
     assert.equal(cancelled.machine_state.provider_terminal_state,'cancelled');
     assert.equal(cancelled.machine_state.cleanup_state,'unknown');assert.equal(calls,0);
+    db.prepare('UPDATE training_plans SET cancel_requested_at=NULL,provider_observation_json=?')
+      .run(JSON.stringify({state:'running',observed_at:1}));
+    const methods=[];
+    globalThis.fetch=async(_url,init)=>{methods.push(init.method);
+      if(init.method==='POST') throw new Error('lost response');
+      return new Response(JSON.stringify({id:'job_1234',status:'CANCELLED'}));};
+    try {
+      const ambiguous=await handleTrainingTool('training_cancel',{run_id:runId},services);
+      assert.equal(ambiguous.machine_state.state,'cancel_requested');
+      const recovered=await handleTrainingTool('training_status',{run_id:runId},services);
+      assert.equal(recovered.machine_state.state,'cancel_requested');
+      assert.equal(recovered.machine_state.provider_terminal_state,'cancelled');
+      assert.equal(recovered.machine_state.cleanup_state,'unknown');
+      await handleTrainingTool('training_status',{run_id:runId},services);
+      assert.deepEqual(methods,['POST','GET']);
+    } finally {globalThis.fetch=originalFetch;}
   } finally {db.close();}
 });
 

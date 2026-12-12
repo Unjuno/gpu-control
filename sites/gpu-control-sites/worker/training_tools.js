@@ -185,6 +185,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     if (approvedPlan.provider === 'runpod_gpu' && approvedPlan.execution_kind === 'owner_selected_python') {
       // Only the configured owner endpoint may be observed. A terminal job is
       // not proof of a verified result or provider resource cleanup.
+      if (name === 'training_status' && local.machine_state.provider_terminal_state) {
+        return {...local,human_summary:'RunPodジョブの終端を記録済みです。結果と資源解放は未確認です。',
+          machine_state:{...local.machine_state,cleanup_state:'unknown'},next_allowed_actions:['training_status']};
+      }
       if (name === 'training_cancel' && env.OWNER_RUNPOD_CANCEL_ENABLED === 'true' &&
           local.machine_state.cancel_requested_at !== null && !local.machine_state.provider_terminal_state) {
         try {
@@ -200,8 +204,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         } catch { /* Cancellation intent remains durable when outcome is uncertain. */ }
       }
       if (name === 'training_status' && env.OWNER_RUNPOD_STATUS_ENABLED === 'true' &&
-          ['dispatching','staging','running','uncertain'].includes(local.machine_state.state) &&
-          local.machine_state.cancel_requested_at === null) {
+          ['dispatching','staging','running','uncertain','cancel_requested'].includes(local.machine_state.state)) {
         try {
           const observed=await observeOwnerRunpodSubmission(env.DB,{owner,runId:args.run_id,
             planFingerprint:local.machine_state.plan_fingerprint,getStatus:createOwnerRunpodStatusReader(env)});
@@ -213,6 +216,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             const saved=await trainingPlanState(env,owner,args.run_id,false,isConfigured);
             return {...saved,human_summary:state==='cleanup_pending'
               ? 'RunPodジョブは終端です。結果と資源解放は未確認です。'
+              : saved.machine_state.cancel_requested_at !== null ? '中止要求済みです。RunPodジョブと資源解放の確認を続けます。'
               : state==='uncertain' ? 'RunPodの状態は未確認です。同じ実行を照合してください。'
               : 'RunPodジョブの現在の状態です。',
               machine_state:{...saved.machine_state,cleanup_state:'unknown'},next_allowed_actions:['training_status'],
