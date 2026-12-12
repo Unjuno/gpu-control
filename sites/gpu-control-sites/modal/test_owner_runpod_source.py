@@ -83,7 +83,8 @@ def test_staged_git_and_wheel_inputs_are_accepted_by_runpod_worker(tmp_path,monk
     fingerprint=hashlib.sha256(json.dumps(worker_plan,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()).hexdigest()
     events=[]
     async def claim(*_args): events.append('claim');return True
-    async def fetch(_run,_owner,kind,destination):
+    async def fetch(_run,_owner,kind,destination,*,deadline):
+        assert deadline>time.monotonic()
         events.append(kind);destination.write(source_data if kind=='source' else wheel_data);return True
     async def execute(source_dir,output,_wheels,*_args):
         events.append('execute')

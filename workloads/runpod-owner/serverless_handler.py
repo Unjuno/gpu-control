@@ -31,6 +31,7 @@ from owner_source_bundle import extract_owner_source_bundle
 from claim_transport import OwnerClaimTransport
 from artifact_transport import OwnerArtifactTransport
 from input_transport import OwnerInputTransport
+from control_transport import OwnerControlTransport
 from owner_bootstrap import validate_profile
 
 _MAX_INPUT = 7 * 1024 * 1024
@@ -98,7 +99,7 @@ def _plan(value, fingerprint, expected_image, now):
     return value
 
 
-def _unpack_wheels(data, expected, destination):
+def _unpack_wheels(data, expected, destination, *, deadline=None):
     """Extract a verified wheelhouse without holding individual wheels in RAM.
 
     ``data`` may be an already bounded byte string or a trusted, seekable
@@ -125,6 +126,8 @@ def _unpack_wheels(data, expected, destination):
         if not 1 <= len(entries) <= 128:
             raise ValueError("invalid_wheelhouse")
         for item in entries:
+            if deadline is not None and time.monotonic()>=deadline:
+                raise TimeoutError('input_deadline_expired')
             mode = item.external_attr >> 16
             name = item.filename
             if (name in seen or re.fullmatch(r"[A-Za-z0-9_.+-]{1,251}\.whl", name) is None or
@@ -138,6 +141,8 @@ def _unpack_wheels(data, expected, destination):
             digest, count = hashlib.sha256(), 0
             with archive.open(item) as src, (destination / name).open('xb') as dst:
                 while chunk := src.read(1024 * 1024):
+                    if deadline is not None and time.monotonic()>=deadline:
+                        raise TimeoutError('input_deadline_expired')
                     count += len(chunk)
                     if count > item.file_size:
                         raise ValueError("invalid_wheelhouse")
@@ -292,8 +297,44 @@ async def _store_outputs(root, paths, plan, store):
     return artifacts, metrics
 
 
+async def _execute_with_control(task_factory,control,run_id,owner_binding,*,deadline=None):
+    """Fail closed on cancellation or an unavailable control channel.
+
+    The caller still must reconcile provider job termination. Polling is not
+    an atomic guarantee that a process never starts after a cancellation.
+    """
+    async def poll():
+        limit=5 if deadline is None else min(5,deadline-time.monotonic())
+        if limit<=0: return None
+        try: return await asyncio.wait_for(control(run_id,owner_binding),timeout=limit)
+        except asyncio.TimeoutError: return None
+    state=await poll()
+    if state is not False:
+        return {'state':'cancelled' if state is True else 'cleanup_unknown','gpu_used':None}
+    task=asyncio.create_task(task_factory())
+    try:
+        while True:
+            timeout=2 if deadline is None else min(2,max(0,deadline-time.monotonic()))
+            done,_=await asyncio.wait({task},timeout=timeout)
+            if done: return task.result()
+            state=await poll()
+            # The workload may finish while the control request is in flight.
+            # Preserve its result instead of misreporting it as cancelled.
+            if task.done(): return task.result()
+            if state is not False:
+                task.cancel()
+                try: await task
+                except asyncio.CancelledError: pass
+                return {'state':'cancelled' if state is True else 'cleanup_unknown','gpu_used':None}
+    except BaseException:
+        task.cancel()
+        try: await task
+        except asyncio.CancelledError: pass
+        raise
+
+
 class OwnerWorker:
-    def __init__(self, *, execution_claim=None, artifact_store=None, input_transport=None):
+    def __init__(self, *, execution_claim=None, artifact_store=None, input_transport=None, control_transport=None):
         self._lock, self._claimed = threading.Lock(), False
         # The production adapter must supply an authenticated, durable atomic
         # claim keyed by run ID and bound to owner/fingerprint across workers.
@@ -302,13 +343,14 @@ class OwnerWorker:
         self._execution_claim = execution_claim
         self._artifact_store = artifact_store
         self._input_transport = input_transport
+        self._control_transport = control_transport
 
     async def handler(self, job):
         with self._lock:
             if self._claimed:
                 return {"state": "rejected", "reason": "WORKER_ALREADY_USED"}
             self._claimed = True
-        callback_claim = callback_store = callback_input = None
+        callback_claim = callback_store = callback_input = callback_control = None
         try:
             body = job.get("input") if isinstance(job, dict) else None
             required = {"plan", "plan_fingerprint", "source_base64", "wheelhouse_base64"}
@@ -318,14 +360,16 @@ class OwnerWorker:
                     'staged_inputs' in body and body['staged_inputs'] is not True):
                 raise ValueError("invalid_input")
             plan = _plan(body["plan"], body["plan_fingerprint"], os.environ.get("GPU_CONTROL_IMAGE_DIGEST", ""), int(time.time()))
+            deadline=time.monotonic()+plan['runtime_seconds']
             execution_claim, artifact_store, input_transport = self._execution_claim, self._artifact_store, self._input_transport
+            control_transport=self._control_transport
             if 'callback_key_b64' in body:
                 # A run-specific key is only accepted from the trusted queue
                 # payload when the immutable worker configuration opts in.
                 # Remove it before source code or result handling can see it.
                 key_text = body.pop('callback_key_b64')
                 if (os.environ.get('GPU_CONTROL_OWNER_CALLBACKS_ENABLED') != 'true' or
-                        execution_claim is not None or artifact_store is not None or input_transport is not None or
+                        execution_claim is not None or artifact_store is not None or input_transport is not None or control_transport is not None or
                         not isinstance(key_text, str) or re.fullmatch(r'[A-Za-z0-9+/]{43}=', key_text) is None):
                     raise ValueError('invalid_callback_credential')
                 try:
@@ -338,6 +382,8 @@ class OwnerWorker:
                     artifact_store = callback_store
                     callback_input = OwnerInputTransport(body['plan_fingerprint'], bytes(key))
                     input_transport = callback_input
+                    callback_control = OwnerControlTransport(body['plan_fingerprint'],bytes(key))
+                    control_transport = callback_control
                 finally:
                     if 'key' in locals():
                         key[:] = bytes(len(key))
@@ -358,19 +404,21 @@ class OwnerWorker:
                     if claimed is not True:
                         return {"state":"blocked", "reason":"RUNPOD_EXECUTION_NOT_CLAIMED"}
                     with tempfile.TemporaryFile() as source_file, tempfile.TemporaryFile() as wheel_file:
-                        if await input_transport(plan['run_id'],plan['owner_binding_sha256'],'source',source_file) is not True:
+                        if await input_transport(plan['run_id'],plan['owner_binding_sha256'],'source',source_file,deadline=deadline) is not True:
+                            if time.monotonic()>=deadline: raise TimeoutError('input_deadline_expired')
                             raise ValueError('source_transport_failed')
-                        if await input_transport(plan['run_id'],plan['owner_binding_sha256'],'wheelhouse',wheel_file) is not True:
+                        if await input_transport(plan['run_id'],plan['owner_binding_sha256'],'wheelhouse',wheel_file,deadline=deadline) is not True:
+                            if time.monotonic()>=deadline: raise TimeoutError('input_deadline_expired')
                             raise ValueError('wheelhouse_transport_failed')
                         source_file.seek(0)
-                        extract_owner_source_bundle(source_file.read(68*1024*1024+1),plan['source_sha256'],source)
-                        _unpack_wheels(wheel_file,plan['wheelhouse_sha256'],wheels)
+                        extract_owner_source_bundle(source_file.read(68*1024*1024+1),plan['source_sha256'],source,deadline=deadline)
+                        _unpack_wheels(wheel_file,plan['wheelhouse_sha256'],wheels,deadline=deadline)
                 else:
                     source_bytes, wheel_bytes = _decode(body["source_base64"]), _decode(body["wheelhouse_base64"])
                     if len(source_bytes) + len(wheel_bytes) > _MAX_INPUT:
                         raise ValueError("invalid_bundle")
-                    extract_owner_source_bundle(source_bytes, plan["source_sha256"], source)
-                    _unpack_wheels(wheel_bytes, plan["wheelhouse_sha256"], wheels)
+                    extract_owner_source_bundle(source_bytes, plan["source_sha256"], source,deadline=deadline)
+                    _unpack_wheels(wheel_bytes, plan["wheelhouse_sha256"], wheels,deadline=deadline)
                 output.mkdir(mode=0o700)
                 profile = _verify_manifest(source, plan)
                 # False, ambiguous or failed claim results never trigger a GPU
@@ -379,9 +427,17 @@ class OwnerWorker:
                     claimed = await execution_claim(plan["run_id"], body["plan_fingerprint"], plan["owner_binding_sha256"])
                 if claimed is not True:
                     return {"state": "blocked", "reason": "RUNPOD_EXECUTION_NOT_CLAIMED"}
-                result = await run_isolated_cancellable(source, output, wheels, plan["entrypoint"], plan["arguments"],
-                    plan["dependencies_lock"], plan["lock_sha256"], plan["runtime_seconds"],
-                    **({'profile':profile} if profile else {}))
+                remaining=int(deadline-time.monotonic())
+                if remaining<1:
+                    return {'state':'timeout','gpu_used':None,'cleanup':'unknown'}
+                def start():
+                    return run_isolated_cancellable(source, output, wheels, plan["entrypoint"], plan["arguments"],
+                        plan["dependencies_lock"], plan["lock_sha256"], remaining,
+                        **({'profile':profile} if profile else {}))
+                # Injected test primitives can omit control; callback-backed
+                # production workers always construct it from the run key.
+                result = await _execute_with_control(start,control_transport,plan['run_id'],plan['owner_binding_sha256'],deadline=deadline) \
+                    if callable(control_transport) else await start()
                 if not isinstance(result, dict):
                     raise ValueError("invalid_runtime_result")
                 if result.get("state") != "succeeded":
@@ -400,6 +456,8 @@ class OwnerWorker:
                     "artifact_transport": "owner_store"}
         except asyncio.CancelledError:
             raise
+        except TimeoutError:
+            return {"state":"timeout","gpu_used":None,"cleanup":"unknown"}
         except Exception:
             return {"state": "failed", "reason": "OWNER_RUNPOD_EXECUTION_FAILED", "gpu_used": None, "cleanup": "unknown"}
         finally:
@@ -409,6 +467,8 @@ class OwnerWorker:
                 callback_store.close()
             if callback_input is not None:
                 callback_input.close()
+            if callback_control is not None:
+                callback_control.close()
 
 
 if __name__ == "__main__":

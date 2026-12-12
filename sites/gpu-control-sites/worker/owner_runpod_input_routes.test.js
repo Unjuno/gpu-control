@@ -5,6 +5,7 @@ import test from 'node:test';
 import { registerOwnerRunpodExecution,claimOwnerRunpodExecution } from './owner_runpod_execution_claim.js';
 import { storeOwnerRunpodClaimCredential } from './owner_runpod_claim_credentials.js';
 import { handleOwnerRunpodInput } from './owner_runpod_input_routes.js';
+import { handleOwnerRunpodControl } from './owner_runpod_control_routes.js';
 
 test('input read is scoped to an authenticated claimed worker and immutable object',async()=>{
   const sqlite=new DatabaseSync(':memory:');
@@ -45,7 +46,17 @@ test('input read is scoped to an authenticated claimed worker and immutable obje
     const response=await handleOwnerRunpodInput(request(body),env,100);
     assert.equal(response.status,200); assert.equal(await response.text(),'abc');
     assert.equal(response.headers.get('x-gpu-control-sha256'),digest);
+    const control={run_id:body.run_id,worker_fingerprint:body.worker_fingerprint,
+      owner_binding_sha256:body.owner_binding_sha256,issued_at:100};
+    const controlMessage=['gpu-control/runpod-owner-control/v1',control.run_id,control.worker_fingerprint,
+      control.owner_binding_sha256,String(control.issued_at)].join('\n');
+    control.signature=Buffer.from(await crypto.subtle.sign('HMAC',sign,new TextEncoder().encode(controlMessage))).toString('hex');
+    const controlRequest=(value)=>new Request('https://example.test/internal/runpod/owner-control',{
+      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(value)});
+    assert.deepEqual(await (await handleOwnerRunpodControl(controlRequest(control),env,100)).json(),{stop:false});
+    assert.equal((await handleOwnerRunpodControl(controlRequest({...control,signature:'0'.repeat(64)}),env,100)).status,403);
     sqlite.exec('UPDATE training_plans SET cancel_requested_at=100');
     assert.equal((await handleOwnerRunpodInput(request(body),env,100)).status,403);
+    assert.deepEqual(await (await handleOwnerRunpodControl(controlRequest(control),env,100)).json(),{stop:true});
   } finally {sqlite.close();}
 });

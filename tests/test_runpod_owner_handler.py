@@ -127,6 +127,11 @@ def test_configured_worker_connects_one_run_callbacks_without_exposing_key(job_r
         def close(self): seen.append(('closed',))
     monkeypatch.setattr(handler,'OwnerClaimTransport',Claim)
     monkeypatch.setattr(handler,'OwnerArtifactTransport',Store)
+    class Control:
+        def __init__(self,*_args): pass
+        async def __call__(self,*_args): return False
+        def close(self): pass
+    monkeypatch.setattr(handler,'OwnerControlTransport',Control)
     async def run(_source,output,_wheels,*_args):
         assert 'callback_key_b64' not in job_request['input']
         (output/'metrics.json').write_text('{"loss":1}')
@@ -190,6 +195,13 @@ def test_file_wheelhouse_rejects_mismatched_digest(tmp_path):
             handler._unpack_wheels(staged, '0' * 64, tmp_path / 'staged')
 
 
+def test_wheelhouse_extraction_obeys_shared_deadline(tmp_path):
+    data=archive({'example-1.0-py3-none-any.whl':b'wheel'})
+    expected=hashlib.sha256(hashlib.sha256(b'wheel').hexdigest().encode()).hexdigest()
+    with pytest.raises(TimeoutError,match='input_deadline_expired'):
+        handler._unpack_wheels(data,expected,tmp_path/'staged',deadline=time.monotonic()-1)
+
+
 def test_staged_inputs_claim_before_fetch_and_verify_before_execution(job_request, monkeypatch):
     payload=job_request['input']
     source=base64.b64decode(payload.pop('source_base64'))
@@ -198,7 +210,8 @@ def test_staged_inputs_claim_before_fetch_and_verify_before_execution(job_reques
     events=[]
     async def claim(*_args):
         events.append('claim'); return True
-    async def fetch(_run,_owner,kind,destination):
+    async def fetch(_run,_owner,kind,destination,*,deadline):
+        assert deadline>time.monotonic()
         events.append(kind)
         destination.write(source if kind=='source' else wheels)
         return True
@@ -222,6 +235,44 @@ def test_staged_inputs_do_not_fetch_or_execute_after_failed_claim(job_request, m
     monkeypatch.setattr(handler,'run_isolated_cancellable',forbidden)
     result=asyncio.run(handler.OwnerWorker(execution_claim=reject,artifact_store=store_output,input_transport=forbidden).handler(job_request))
     assert result=={'state':'blocked','reason':'RUNPOD_EXECUTION_NOT_CLAIMED'}
+
+
+@pytest.mark.parametrize('control_state,expected',[(True,'cancelled'),(None,'cleanup_unknown')])
+def test_control_stops_before_start_on_cancel_or_unknown(control_state,expected):
+    async def control(*_args): return control_state
+    def start(): raise AssertionError('must not start')
+    result=asyncio.run(handler._execute_with_control(start,control,'a'*32,'b'*64))
+    assert result=={'state':expected,'gpu_used':None}
+
+
+def test_control_cancels_running_workload():
+    events=[]
+    async def control(*_args):
+        events.append('poll')
+        return len(events)>1
+    async def execute():
+        try: await asyncio.Event().wait()
+        finally: events.append('stopped')
+    result=asyncio.run(handler._execute_with_control(execute,control,'a'*32,'b'*64))
+    assert result=={'state':'cancelled','gpu_used':None}
+    assert events==['poll','poll','stopped']
+
+
+def test_completed_workload_is_not_misreported_when_cancel_reply_races():
+    async def scenario():
+        ready=asyncio.Event();calls=0
+        async def control(*_args):
+            nonlocal calls
+            calls+=1
+            if calls==1: return False
+            ready.set()
+            await asyncio.sleep(0.01)
+            return True
+        async def execute():
+            await ready.wait()
+            return {'state':'succeeded','exit_code':0}
+        return await handler._execute_with_control(execute,control,'a'*32,'b'*64)
+    assert asyncio.run(scenario())=={'state':'succeeded','exit_code':0}
 
 
 def test_changed_dependency_lock_is_rejected_before_the_durable_claim(job_request):

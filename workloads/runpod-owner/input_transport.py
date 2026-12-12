@@ -6,10 +6,7 @@ worker claims the exact run before invoking this transport.
 import asyncio
 import hashlib
 import hmac
-import http.client
-import json
 import re
-import ssl
 import time
 
 _HOST='gpu-control-sites.unjuno.chatgpt.site'
@@ -39,32 +36,37 @@ class OwnerInputTransport:
     def close(self):
         self._key[:]=bytes(len(self._key))
 
-    async def __call__(self,run_id,owner_binding,kind,destination):
+    async def __call__(self,run_id,owner_binding,kind,destination,*,deadline):
+        if not isinstance(deadline,(int,float)) or isinstance(deadline,bool) or deadline<=time.monotonic():
+            return False
         if kind in self._attempted:
             return False
         envelope=input_envelope(run_id,self._fingerprint,owner_binding,kind,int(time.time()),bytes(self._key))
         self._attempted.add(kind)
-        return await asyncio.to_thread(self._receive_once,envelope,destination)
+        return await self._receive_once(envelope,destination,deadline)
 
     @staticmethod
-    def _receive_once(envelope,destination):
-        connection=http.client.HTTPSConnection(_HOST,timeout=30,context=ssl.create_default_context())
+    async def _receive_once(envelope,destination,deadline):
+        remaining_time=deadline-time.monotonic()
+        if remaining_time<=0: return False
         try:
-            body=json.dumps(envelope,sort_keys=True,separators=(',',':')).encode('ascii')
-            connection.request('POST',_PATH,body=body,headers={'Content-Type':'application/json'})
-            response=connection.getresponse()
-            raw_size=response.getheader('Content-Length','')
-            checksum=response.getheader('X-Gpu-Control-Sha256','')
-            if (response.status!=200 or not raw_size.isascii() or not raw_size.isdigit() or
-                    not _H64.fullmatch(checksum) or not 1<=int(raw_size)<=_LIMITS[envelope['kind']]):
-                return False
-            remaining=int(raw_size);digest=hashlib.sha256()
-            while remaining:
-                chunk=response.read(min(1024*1024,remaining))
-                if not chunk: return False
-                remaining-=len(chunk);digest.update(chunk);destination.write(chunk)
-            return digest.hexdigest()==checksum
-        except (OSError,ValueError,http.client.HTTPException):
+            import aiohttp
+            # Bound DNS, connect, response headers and streaming together;
+            # cancellation closes sockets instead of leaving a blocked thread.
+            async with asyncio.timeout(remaining_time):
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=remaining_time),trust_env=False) as session:
+                    async with session.post('https://'+_HOST+_PATH,json=envelope,allow_redirects=False) as response:
+                        raw_size=response.headers.get('Content-Length','')
+                        checksum=response.headers.get('X-Gpu-Control-Sha256','')
+                        if (response.status!=200 or not raw_size.isascii() or not raw_size.isdigit() or
+                                not _H64.fullmatch(checksum) or not 1<=int(raw_size)<=_LIMITS[envelope['kind']]):
+                            return False
+                        remaining=int(raw_size);digest=hashlib.sha256()
+                        while remaining:
+                            if time.monotonic()>=deadline: return False
+                            chunk=await response.content.read(min(1024*1024,remaining))
+                            if not chunk: return False
+                            remaining-=len(chunk);digest.update(chunk);destination.write(chunk)
+                        return time.monotonic()<deadline and digest.hexdigest()==checksum
+        except Exception:
             return False
-        finally:
-            connection.close()

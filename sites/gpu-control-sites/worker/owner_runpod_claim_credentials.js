@@ -43,3 +43,17 @@ export async function loadOwnerRunpodClaimCredential(db, runId, stateKey, now, {
     binding:{runId,ownerId:row.owner_id,planFingerprint:row.plan_fingerprint,keyId:row.key_id},purpose:'owner-claim'});
   return {owner:row.owner_id,planFingerprint:row.plan_fingerprint,key,expiresAt:row.expires_at};
 }
+
+/** Control polling must still authenticate after the owner requests cancel. */
+export async function loadOwnerRunpodControlCredential(db,runId,stateKey,now) {
+  if (!HEX32.test(runId) || !Number.isSafeInteger(now) || now<0) return null;
+  const row=await db.prepare(`SELECT c.owner_id,c.plan_fingerprint,k.key_id,k.iv_b64,k.ciphertext_b64,k.expires_at
+    FROM owner_runpod_execution_claims c JOIN owner_runpod_claim_credentials k
+      ON k.plan_id=c.plan_id AND k.owner_id=c.owner_id AND k.plan_fingerprint=c.plan_fingerprint
+    JOIN training_plans p ON p.id=c.plan_id AND p.owner_id=c.owner_id AND p.fingerprint=c.plan_fingerprint
+    WHERE c.plan_id=? AND c.claimed_at IS NOT NULL AND k.expires_at>?`).bind(runId,now).first();
+  if (!row) return null;
+  const key=await openCompletionKey({stateEncryptionKeyB64:stateKey,ivB64:row.iv_b64,ciphertextB64:row.ciphertext_b64,
+    binding:{runId,ownerId:row.owner_id,planFingerprint:row.plan_fingerprint,keyId:row.key_id},purpose:'owner-claim'});
+  return {owner:row.owner_id,planFingerprint:row.plan_fingerprint,key};
+}

@@ -61,3 +61,8 @@ The sender and kernel sender were never started. No GPU result exists for
 this candidate. Its one-shot marker and existing run identity must be
 preserved; any later resumption must first use this recorded pre-submit
 evidence, honor the issuer's cooldown, and avoid a duplicate submission.
+After a cooldown exceeding three minutes, the same pre-submit attempt was
+resumed once. The issuer again returned a rate-limit error before dataset
+creation or either sender started. GPU submission remains unattempted. No
+further token-issuance retries were made; the provider's longer-term limit
+or reset time is unknown.

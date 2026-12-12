@@ -21,6 +21,12 @@ export async function getOwnerRunpodInputStream(env,key) {
   return env.BUCKET.get(key);
 }
 
+export async function deleteOwnerRunpodInputObject(env,key) {
+  if (typeof env?.BUCKET?.delete!=='function' || !OWNER_RUNPOD_INPUT_KEY.test(key||''))
+    throw new Error('RUNPOD_INPUT_STORAGE_INVALID');
+  return env.BUCKET.delete(key);
+}
+
 /** R2 verifies the complete incoming stream against the signed SHA-256.
  * D1 reservation, owner binding, and declared output validation happen first. */
 export async function putOwnerRunpodArtifactStream(env, {key,body,sha256,metadata}) {
