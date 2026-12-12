@@ -39,6 +39,14 @@ response was uncertain and exact readback returned 403, which is also returned
 for absent private kernels. Its existence and state are unknown; do not retry
 or assume absence without a definitive provider observation.
 
+An authenticated, read-only `kernels_list_with_response(mine=True, user=...,
+search=..., page_size=100)` lookup returned zero exact matches for this
+diagnostic and the earlier uncertain run. It also returned zero matches for
+the known private `64298867b1bcf84c408c8f39a3f0dfbf` kernel, whose exact
+version had already been observed. This list query therefore cannot establish
+that a private kernel does not exist; both uncertain submissions remain
+unresolved. No kernel was submitted in the inventory checks.
+
 Neither diagnostic used the live ChatGPT Sites execution path. Kaggle owner
 source support is still unreleased and not complete. The older independent
 uncertain kernel `0acf6fb70f4d806dad67345e56adcdbf` also remains unresolved.
