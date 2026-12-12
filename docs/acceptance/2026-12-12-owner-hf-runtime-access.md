@@ -32,3 +32,13 @@ its returned checksum matched the expected value. No repository code or user
 checkpoint was used. The diagnostic Modal app stopped, but independent
 provider GPU cleanup and the complete owner-selected execution path remain
 unverified. This is not evidence that the candidate has been deployed.
+
+An additional CPU-only check on the existing private Space, using its fixed
+`namespace_diagnostic` entrypoint, returned `state=unavailable`, exit code 1,
+and `operation_not_permitted` for `unshare --user --map-root-user --net`.
+This establishes that this attempted user-plus-network namespace configuration
+is unavailable in the current Space runtime; it does not prove that every
+isolation mechanism is unavailable. In particular, the RunPod bubblewrap
+approach cannot be assumed to work here. No new GPU or repository code was
+run in this check. Arbitrary-code execution remains disabled until a separate
+isolation boundary and the end-to-end execution path are verified.
