@@ -26,6 +26,7 @@ async function fixture({ task = 'train' } = {}) {
       max_cost_microusd INTEGER,consumed_at INTEGER);
     CREATE TABLE provider_budget_policies(provider TEXT,monthly_limit_microusd INTEGER,per_run_limit_microusd INTEGER);
     INSERT INTO provider_budget_policies VALUES('runpod_gpu',NULL,1000000);
+    CREATE TABLE provider_budget_reservations(run_id TEXT,provider TEXT,period_key TEXT,reserved_microusd INTEGER);
     CREATE TABLE provider_free_policies(provider TEXT,max_cost_microusd INTEGER,paid_fallback_allowed INTEGER);
     INSERT INTO provider_free_policies VALUES('kaggle',0,0),('huggingface_space',0,0);
     CREATE TABLE modal_compute_budget_policy(scope TEXT,per_run_limit_microusd INTEGER,monthly_limit_microusd INTEGER);
@@ -214,6 +215,40 @@ test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while
     const cancel=await handleTrainingTool('training_cancel',{run_id:result.machine_state.run_id},
       {env:f.env,owner:f.owner,delegate:async()=>assert.fail('no provider cancel for draft'),isConfigured:()=>true});
     assert.equal(cancel.machine_state.state,'cancelled');assert.equal(cancel.machine_state.cleanup_state,'not_required');
+  } finally {f.close();}
+});
+
+test('explicitly enabled RunPod source stage reserves both provider policy and CPU before one signed delegation',async()=>{
+  const f=await fixture(),calls=[];
+  try {
+    const image='example/owner@sha256:'+'a'.repeat(64), endpoint='endpoint-1234';
+    Object.assign(f.env,{OWNER_RUNPOD_WORKER_IMAGE:image,OWNER_RUNPOD_ENDPOINT_ID:endpoint,
+      OWNER_RUNPOD_GPU_PROFILE:'T4',OWNER_RUNPOD_GPU_ID:'NVIDIA T4',OWNER_RUNPOD_GPU_POOL_ID:'T4_POOL',
+      OWNER_RUNPOD_MAX_HOURLY_MICROUSD:'500000',OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:f.env.OWNER_TRAINING_QUOTE_EXPIRES_AT,
+      OWNER_RUNPOD_STAGE_IMAGE_ID:f.env.OWNER_KAGGLE_STAGE_IMAGE_ID,OWNER_RUNPOD_RELEASE_ENABLED:'true',
+      OWNER_RUNPOD_STAGE_ENABLED:'true',OWNER_RUNPOD_CLAIM_ENDPOINT_ENABLED:'true',RUNPOD_API_KEY:'test-key-with-enough-characters',BUCKET:{}});
+    const githubFetch=globalThis.fetch;
+    globalThis.fetch=async(url,options)=>{
+      if (!String(url).startsWith('https://api.runpod.io/')) return githubFetch(url,options);
+      const data=String(url).endsWith('/catalog/gpus') ? {gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.4}}]} :
+        {id:endpoint,type:'QUEUE',image,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},
+          timeout:30000,ports:[],networkVolumes:[],mounts:{network:[],global:[]},args:'',
+          env:{GPU_CONTROL_IMAGE_DIGEST:'sha256:'+'a'.repeat(64),GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}};
+      return new Response(JSON.stringify(data));
+    };
+    const input={provider:'runpod_gpu',registration_id:f.plan.registration_id,idempotency_key:'runpod-source-test'};
+    const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    const {run_id:runId,plan_fingerprint:fingerprint}=prepared.machine_state;
+    const submit={run_id:runId,plan_fingerprint:fingerprint,approved_plan:prepared.approved_plan};
+    const delegate=async(...args)=>{calls.push(args);return {state:'preparing'};};
+    const result=await submitTrainingPlan(f.env,f.owner,submit,delegate,()=>true,async()=>null);
+    assert.equal(result.machine_state.state,'staging');assert.equal(calls.length,1);
+    assert.equal(calls[0][2],'training_submit');
+    assert.equal(calls[0][3].staging_budget_reservation.reserved_microusd,200000);
+    assert.equal(f.sql.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(runId).reserved_microusd,200000);
+    assert.equal(f.sql.prepare('SELECT provider,dispatch_claimed_at FROM (SELECT json_extract(plan_json,\'$.provider\') provider,dispatch_claimed_at FROM training_plans WHERE id=?)').get(runId).provider,'runpod_gpu');
+    await submitTrainingPlan(f.env,f.owner,submit,delegate,()=>true,async()=>null);
+    assert.equal(calls.length,1);
   } finally {f.close();}
 });
 

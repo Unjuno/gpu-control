@@ -1,17 +1,22 @@
-import { readRunpodApiKey } from '../worker/runpod_configuration.js';
-import { readBoundedResponseBytes } from '../worker/http_response_body.js';
-import { loadApprovedTrainingPlan } from '../worker/training_plan_state.js';
+import { readRunpodApiKey } from './runpod_configuration.js';
+import { readBoundedResponseBytes } from './http_response_body.js';
+import { loadApprovedTrainingPlan } from './training_plan_state.js';
 import { verifyOwnerRunpodOffer } from './owner_runpod_offer.js';
 
 /** Read-only authenticated preflight for an already claimed owner plan.
  * It never sends a job. It must not be used as a provider-enforced spend cap.
  */
 export async function readOwnerRunpodOffer(env,{owner,runId,planFingerprint,fetchImpl=fetch,clock=Date.now,timeoutMs=20000}) {
+  const plan=await loadApprovedTrainingPlan(env.DB,owner,runId,planFingerprint);
+  return readOwnerRunpodOfferForPlan(env,{plan,fetchImpl,clock,timeoutMs});
+}
+
+/** Caller must load and authenticate the exact plan before passing it here. */
+export async function readOwnerRunpodOfferForPlan(env,{plan,fetchImpl=fetch,clock=Date.now,timeoutMs=20000}) {
   const endpoint=env?.OWNER_RUNPOD_ENDPOINT_ID,key=readRunpodApiKey(env);
   if (!env?.DB || !/^[A-Za-z0-9_-]{4,128}$/.test(endpoint||'') || !key || typeof fetchImpl!=='function' ||
       typeof clock!=='function' || !Number.isSafeInteger(timeoutMs) || timeoutMs<100 || timeoutMs>30000)
     throw new Error('OWNER_RUNPOD_OFFER_UNAVAILABLE');
-  const plan=await loadApprovedTrainingPlan(env.DB,owner,runId,planFingerprint);
   if (plan.provider_resource_id!==endpoint || plan.image!==env.OWNER_RUNPOD_WORKER_IMAGE ||
       plan.gpu_profile!==env.OWNER_RUNPOD_GPU_PROFILE) throw new Error('OWNER_RUNPOD_OFFER_UNAVAILABLE');
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);

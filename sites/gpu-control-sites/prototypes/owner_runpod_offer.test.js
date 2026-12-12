@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { verifyOwnerRunpodOffer } from './owner_runpod_offer.js';
+import { verifyOwnerRunpodOffer } from '../worker/owner_runpod_offer.js';
 
 function fixture() {
   const digest='sha256:'+'a'.repeat(64),image='ghcr.io/unjuno/owner@'+digest;

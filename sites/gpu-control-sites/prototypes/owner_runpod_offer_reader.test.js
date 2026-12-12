@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { sha256Hex } from '../worker/sha256.js';
-import { readOwnerRunpodOffer } from './owner_runpod_offer_reader.js';
+import { readOwnerRunpodOffer } from '../worker/owner_runpod_offer_reader.js';
 
 async function fixture() {
   const sqlite=new DatabaseSync(':memory:');

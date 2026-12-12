@@ -1,4 +1,4 @@
-import { readOwnerRunpodOffer } from './owner_runpod_offer_reader.js';
+import { readOwnerRunpodOffer } from '../worker/owner_runpod_offer_reader.js';
 import { createOwnerRunpodSender } from './owner_runpod_transport.js';
 import { submitOwnerRunpodOnce } from './owner_runpod_submit_once.js';
 

@@ -39,7 +39,7 @@ test('inline overlay remains attached to the exact draft',()=>{
 });
 
 test('preparation CPU and GPU estimates share the requested ceiling',()=>{
-  const priced={...env,OWNER_TRAINING_RUNTIME_IMAGE_ID:'im-12345678',
+  const priced={...env,OWNER_RUNPOD_STAGE_IMAGE_ID:'im-12345678',
     OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'10000',OWNER_TRAINING_QUOTE_EXPIRES_AT:'1500'};
   const plan=buildOwnerRunpodDraft(priced,preview,now);
   assert.equal(plan.staging_max_seconds,1800);

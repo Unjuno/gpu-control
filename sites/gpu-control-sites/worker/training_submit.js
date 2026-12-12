@@ -4,6 +4,7 @@ import { trainingRuntimeProfileFingerprint } from "./training_contract.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { claimTrainingDispatch } from "./training_dispatch_claim.js";
 import { submitOwnerKaggleStage } from "./owner_kaggle_submit.js";
+import { submitOwnerRunpodSource } from "./owner_runpod_submit.js";
 import { observeOwnerHfQuota } from "./owner_hf_quota_observation.js";
 import { trainingPlanState } from "./training_plan_state.js";
 import { readModalGpuAccountEvidence } from "./modal_account_evidence.js";
@@ -53,6 +54,9 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
   }
   if (ownerSelected && plan.provider === "kaggle") return submitOwnerKaggleStage(env, owner, runId,
     fingerprint, plan, controlPlaneSha, delegate, isConfigured, getSourceToken);
+  if (ownerSelected && plan.provider === 'runpod_gpu' && env.OWNER_RUNPOD_RELEASE_ENABLED === 'true')
+    return submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,row.plan_json,controlPlaneSha,
+      delegate,isConfigured,getSourceToken);
   // Only Modal plans may enter the Modal budget and dispatch path. A future
   // provider plan must not silently fall through to another paid provider.
   if (plan.provider !== 'modal') return { schema_version: 2, status: 'blocked',

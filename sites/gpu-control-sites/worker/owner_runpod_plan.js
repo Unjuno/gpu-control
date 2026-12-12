@@ -24,7 +24,8 @@ export function buildOwnerRunpodDraft(env,preview,now=Math.floor(Date.now()/1000
   const estimate=Math.ceil(config.hourlyMicrousd*billedSeconds/3600);
   if (!Number.isSafeInteger(estimate) || estimate<1 || estimate>ceiling) return null;
   const staging=ownerTrainingExecutionConfig(env);
-  const stagingKnown=/^im-[A-Za-z0-9]{8,128}$/.test(staging.image_id||'') &&
+  const stageImage=env.OWNER_RUNPOD_STAGE_IMAGE_ID;
+  const stagingKnown=typeof stageImage==='string' && /^im-[A-Za-z0-9]{8,128}$/.test(stageImage) &&
     Number.isSafeInteger(staging.staging_hourly_microusd) && staging.staging_hourly_microusd>0 &&
     staging.staging_hourly_microusd<=1_000_000_000 && Number.isSafeInteger(staging.quote_expires_at) &&
     staging.quote_expires_at>now && staging.quote_expires_at<=now+30*86400;
@@ -39,7 +40,7 @@ export function buildOwnerRunpodDraft(env,preview,now=Math.floor(Date.now()/1000
     provider_resource_id:config.endpointId,gpu_profile:config.gpuProfile,gpu_count:1,runtime_seconds:runtime,
     max_cost_microusd:ceiling,configured_max_hourly_microusd:config.hourlyMicrousd,
     estimated_provider_cost_microusd:estimate,estimated_billable_seconds:billedSeconds,
-    staging_image_id:stagingKnown ? staging.image_id : null,
+    staging_image_id:stagingKnown ? stageImage : null,
     staging_hourly_microusd:stagingKnown ? staging.staging_hourly_microusd : null,
     staging_quote_expires_at:stagingKnown ? staging.quote_expires_at : null,
     staging_max_seconds:OWNER_RUNPOD_PREPARATION_SECONDS,estimated_staging_cost_microusd:stagingEstimate,

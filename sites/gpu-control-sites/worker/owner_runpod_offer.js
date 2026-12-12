@@ -1,5 +1,5 @@
-import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS, RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS } from '../worker/runpod_execution_policy.js';
-import { OWNER_RUNPOD_PREPARATION_SECONDS } from '../worker/owner_runpod_plan.js';
+import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS, RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS } from './runpod_execution_policy.js';
+import { OWNER_RUNPOD_PREPARATION_SECONDS } from './owner_runpod_plan.js';
 
 /** Validate freshly authenticated RunPod endpoint and catalog responses against
  * the saved owner plan. This does not submit work, prove GPU availability, or
