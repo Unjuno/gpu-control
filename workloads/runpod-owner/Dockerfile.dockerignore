@@ -5,6 +5,7 @@
 !workloads/runpod-owner/isolated_runner.py
 !workloads/runpod-owner/owner_bootstrap.py
 !workloads/runpod-owner/serverless_handler.py
+!workloads/runpod-owner/claim_protocol.py
 !sites/
 !sites/gpu-control-sites/
 !sites/gpu-control-sites/modal/
