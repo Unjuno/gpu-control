@@ -11,11 +11,11 @@ async function fixture() {
   const sqlite=new DatabaseSync(':memory:');
   sqlite.exec(`CREATE TABLE training_plans(id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,plan_json TEXT,
     expires_at INTEGER,dispatch_claimed_at INTEGER,dispatch_rejection TEXT,cancelled_at INTEGER,
-    cancel_requested_at INTEGER,provider_result_json TEXT,cleanup_confirmed_at INTEGER);
+    cancel_requested_at INTEGER,provider_result_json TEXT,cleanup_confirmed_at INTEGER,provider_observation_json TEXT);
     CREATE TABLE training_authorizations(plan_id TEXT,owner_id TEXT,fingerprint TEXT,authorized_by TEXT,
       consumed_at INTEGER,authorized_at INTEGER,expires_at INTEGER);`);
   for (const file of ['0067_owner_runpod_execution_claims.sql','0068_owner_runpod_claim_credentials.sql',
-      '0070_owner_runpod_inputs.sql','0072_owner_runpod_submissions.sql'])
+      '0070_owner_runpod_inputs.sql','0072_owner_runpod_submissions.sql','0073_owner_runpod_submission_observation.sql'])
     sqlite.exec(readFileSync(new URL(`../drizzle/${file}`,import.meta.url),'utf8'));
   const owner='owner',runId='f'.repeat(32),endpointId='endpoint_123',now=110;
   const plan={execution_kind:'owner_selected_python',provider:'runpod_gpu',provider_resource_id:endpointId,
@@ -24,7 +24,7 @@ async function fixture() {
     image_digest:'sha256:'+'d'.repeat(64),manifest:{schema_version:1,task:'train',python_version:'3.12',
       entrypoint:'train.py',dependencies_lock:'requirements.lock',outputs:['metrics.json','checkpoints'],gpu_profiles:['T4']}};
   const json=JSON.stringify(plan),planFingerprint=await sha256Hex(JSON.stringify([owner,json]));
-  sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,200,100,NULL,NULL,NULL,NULL,NULL)').run(runId,owner,planFingerprint,json);
+  sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,200,100,NULL,NULL,NULL,NULL,NULL,NULL)').run(runId,owner,planFingerprint,json);
   sqlite.prepare('INSERT INTO training_authorizations VALUES(?,?,?,?,100,99,150)').run(runId,owner,planFingerprint,owner);
   const db={prepare(sql){return {bind(...args){return {async first(){return sqlite.prepare(sql).get(...args)||null;}};}};}};
   const env={DB:db,RUNPOD_STATE_KEY_B64:Buffer.alloc(32,8).toString('base64'),BUCKET:{async put(_key,body){return {size:body.length};}}};
@@ -52,6 +52,8 @@ test('lost response is fenced and never automatically retried',async()=>{
   try {
     const send=async()=>{sends++;throw new Error('response lost');};
     assert.deepEqual(await submitOwnerRunpodOnce(f.env,{...f.input,send}),{state:'uncertain'});
+    assert.deepEqual(JSON.parse(f.sqlite.prepare('SELECT provider_observation_json FROM training_plans').get().provider_observation_json),
+      {state:'uncertain',observed_at:f.input.now});
     assert.deepEqual(await submitOwnerRunpodOnce(f.env,{...f.input,send}),{state:'not_sent'});
     assert.equal(sends,1);assert.equal(f.sqlite.prepare('SELECT state FROM owner_runpod_submissions').get().state,'sending');
   } finally {f.sqlite.close();}
