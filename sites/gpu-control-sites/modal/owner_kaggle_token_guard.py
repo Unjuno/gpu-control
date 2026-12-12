@@ -80,11 +80,14 @@ def _guard_issuer_session(client):
     session.send = send
 
 
-def mint_trusted_ephemeral_admin(root_token, owner, ttl_seconds, *, client_factory=None, clock=time.time):
+def mint_trusted_ephemeral_admin(root_token, owner, ttl_seconds, *, client_factory=None, clock=time.time,
+                                  include_expiration=False):
     """Mint an expiring Kaggle role for fixed credential-isolated operations.
 
-    The returned value is sensitive and may only enter a per-call Modal Secret.
-    Parent and child identity, role and the child's concrete expiry are checked.
+    The token is sensitive and may only enter the trusted adapter's ephemeral
+    process cache or a per-call Modal Secret. Parent and child identity, role
+    and the child's concrete expiry are checked. ``include_expiration`` returns
+    that verified expiry alongside the token for the in-process cache.
     Exceptions never contain provider responses or either token.
     """
     from kagglesdk.kaggle_client import KaggleClient
@@ -97,7 +100,7 @@ def mint_trusted_ephemeral_admin(root_token, owner, ttl_seconds, *, client_facto
             not isinstance(root_token, str) or not 1 <= len(root_token) <= 8192 or
             root_token != root_token.strip() or any(ch.isspace() for ch in root_token) or
             type(ttl_seconds) is not int or not 60 <= ttl_seconds <= MAX_EPHEMERAL_ADMIN_SECONDS or
-            not callable(clock)):
+            not callable(clock) or type(include_expiration) is not bool):
         raise ValueError('kaggle_ephemeral_token_unavailable')
     factory = client_factory or (lambda token: KaggleClient(env=KaggleEnv.PROD, api_token=token, verbose=False))
     try:
@@ -131,7 +134,7 @@ def mint_trusted_ephemeral_admin(root_token, owner, ttl_seconds, *, client_facto
             if (not is_trusted_ephemeral_admin(verified, owner, now=now) or
                     not now + 15 < verified.exp <= now + ttl_seconds + 5):
                 raise ValueError('invalid_child')
-            return child
+            return (child, verified.exp) if include_expiration else child
     except Exception:
         raise ValueError('kaggle_ephemeral_token_unavailable') from None
 

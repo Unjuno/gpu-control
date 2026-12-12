@@ -75,3 +75,26 @@ random nonexistent kernel returned HTTP 403, so 403 is not treated as proof
 of absence. Generated runners now report a small, fixed set of setup failure
 codes without exposing raw exceptions. These fixes do not by themselves prove
 that the next GPU run will succeed or that the product is deployed.
+
+## Token issuance rate limit and continuation
+
+A later synthetic fixture was staged as a private Dataset and its input hashes
+were independently checked. Its kernel sender was not created: issuing the
+temporary control credential failed before the create call. A separate bounded
+issuer diagnostic observed HTTP 429 on `GenerateAccessToken`. After several
+minutes, a single fenced continuation rechecked quota and the same private
+Dataset, but credential issuance again failed before the sender was created.
+The continuation's sanitized error did not independently classify that failure
+as another 429. No GPU job was started for this second fixture. Its private
+Dataset remains for recovery, and no ambiguous kernel request was retried.
+
+The candidate now reuses an introspected control credential in the trusted
+adapter process while its verified expiry, with a safety margin, leaves enough
+time for the requesting operation. Concurrent readiness calls share a lock,
+and account or root-token changes cannot reuse the prior credential. A failed
+renewal discards the old entry. The credential is held only in process memory,
+is not passed to owner code, and has a maximum provider expiry of 15 minutes;
+it remains an account-wide credential during that period. Container restarts
+and separate adapter processes do not share the cache, and a provider rate
+limit can still block issuance. Offline concurrency, expiry and rotation tests
+are not evidence that this fix resolves the live rate limit.

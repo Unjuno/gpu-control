@@ -55,6 +55,8 @@ def mint(client):
 
 def test_mints_and_introspects_a_short_lived_personal_role():
     assert mint(Client()) == CHILD
+    assert mint_trusted_ephemeral_admin(ROOT, OWNER, 60, client_factory=lambda _: Client(),
+        clock=lambda: NOW, include_expiration=True) == (CHILD, 1060)
 
 
 @pytest.mark.parametrize('change', [

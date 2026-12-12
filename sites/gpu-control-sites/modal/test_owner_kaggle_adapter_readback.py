@@ -467,10 +467,12 @@ def test_readiness_never_certifies_kernel_when_token_preflight_fails(monkeypatch
 def test_ephemeral_readback_injects_only_the_short_lived_kaggle_token(monkeypatch):
     import owner_kaggle_token_guard
     seen=[]
+    monkeypatch.setattr(adapter, '_owner_kaggle_token_cache', adapter.EphemeralControlTokenCache())
     monkeypatch.setenv('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED', 'true')
     monkeypatch.setenv('KAGGLE_API_TOKEN', 'root-fixture')
     monkeypatch.setattr(owner_kaggle_token_guard, 'mint_trusted_ephemeral_admin',
-        lambda root, account, ttl: seen.append(('mint', root, account, ttl)) or 'child-fixture')
+        lambda root, account, ttl, **kw: seen.append(('mint', root, account, ttl, kw)) or
+        ('child-fixture', int(time.time()) + 900))
     monkeypatch.setattr(adapter.modal.Secret, 'from_dict',
         lambda values: seen.append(('secret', values)) or 'temporary-secret')
     class Worker:
@@ -482,7 +484,7 @@ def test_ephemeral_readback_injects_only_the_short_lived_kaggle_token(monkeypatc
             return {'state':'ok'}
     monkeypatch.setattr(adapter, 'owner_kaggle_quota_worker', Worker())
     assert adapter._isolated_owner_kaggle_readback(operation='quota', owner='unjunoorg') == {'state':'ok'}
-    assert seen[0] == ('mint','root-fixture','unjunoorg',180)
+    assert seen[0] == ('mint','root-fixture','unjunoorg',900,{'include_expiration':True})
     assert seen[1] == ('secret',{'KAGGLE_API_TOKEN':'child-fixture'})
     assert seen[2] == ('options',{'secrets':['temporary-secret'],
                                   'env':{'GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN':'true'}})
@@ -733,16 +735,17 @@ def test_dataset_ticket_uses_ephemeral_secret_or_fences_before_creation(monkeypa
         'dataset_id':desc['resource'],'source_sha256':desc['source_sha256'],
         'wheelhouse_sha256':desc['wheelhouse_sha256'],'issued_at':now,'expires_at':now+30}
     seen=[]
+    monkeypatch.setattr(adapter, '_owner_kaggle_token_cache', adapter.EphemeralControlTokenCache())
     monkeypatch.setenv('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED','true')
     monkeypatch.setenv('KAGGLE_API_TOKEN','root-fixture')
     monkeypatch.setenv('MODAL_IMAGE_ID','im-12345678')
     monkeypatch.setattr(adapter,'submission_store',type('Store',(),{'put':lambda *a,**k:True})())
     monkeypatch.setattr(adapter,'_owner_kaggle_upload_worker_ready',lambda:True)
     monkeypatch.setattr(adapter.modal.Image,'from_id',lambda _:'fixed-image')
-    def mint(root,account,ttl):
-        assert (root,account,ttl)==('root-fixture','unjunoorg',180)
+    def mint(root,account,ttl,**kw):
+        assert (root,account,ttl,kw)==('root-fixture','unjunoorg',900,{'include_expiration':True})
         if not mint_ok: raise ValueError('sensitive detail')
-        return 'child-fixture'
+        return 'child-fixture',int(time.time())+900
     monkeypatch.setattr(owner_kaggle_token_guard,'mint_trusted_ephemeral_admin',mint)
     monkeypatch.setattr(adapter.modal.Secret,'from_dict',lambda values:seen.append(('secret',values)) or 'ephemeral')
     monkeypatch.setattr(custom_training_sandbox,'create_owner_kaggle_upload_sandbox',

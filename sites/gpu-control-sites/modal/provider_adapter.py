@@ -27,6 +27,7 @@ from canonical_json import canonical_json_bytes
 from custom_training_tool_args import uses_custom_training_lane
 from owner_kaggle_adapter_readback import bounded_chunk_scratch, validate_kaggle_chunk_request, validate_kaggle_status_request, validate_kaggle_output_request, validate_kaggle_dataset_recovery_request
 from owner_kaggle_readback_runner import readback_owner_kaggle
+from owner_kaggle_token_cache import EphemeralControlTokenCache
 from provider_image_manifest import ignore_provider_image_path, provider_source_root
 
 
@@ -1324,8 +1325,11 @@ def _dispatch_owner_kaggle_kernel_ticket(owner, arguments):
         re.fullmatch(r'sb-[A-Za-z0-9]{8,128}', sandbox_id) else {})}
 
 
+_owner_kaggle_token_cache = EphemeralControlTokenCache()
+
+
 def _owner_kaggle_control_secret(named_secret, ttl_seconds):
-    """Create a short-lived, broad role only for fixed control-plane workers.
+    """Use a short-lived, broad role only for fixed control-plane workers.
 
     This role is not resource-scoped and must never be provided to a Kaggle
     notebook or owner code. The normal path retains separately scoped secrets.
@@ -1333,7 +1337,8 @@ def _owner_kaggle_control_secret(named_secret, ttl_seconds):
     if os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') != 'true':
         return modal.Secret.from_name(named_secret, required_keys=['KAGGLE_API_TOKEN'])
     from owner_kaggle_token_guard import mint_trusted_ephemeral_admin
-    child = mint_trusted_ephemeral_admin(os.environ.get('KAGGLE_API_TOKEN', ''), KAGGLE_ACCOUNT, ttl_seconds)
+    child = _owner_kaggle_token_cache.get(os.environ.get('KAGGLE_API_TOKEN', ''), KAGGLE_ACCOUNT,
+                                          ttl_seconds, mint_trusted_ephemeral_admin)
     return modal.Secret.from_dict({'KAGGLE_API_TOKEN': child})
 
 
