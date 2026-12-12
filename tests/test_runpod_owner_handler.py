@@ -111,6 +111,43 @@ def test_worker_uses_the_bound_claim_transport_before_running_repository(job_req
     assert claim._key == bytes(32)
 
 
+def test_configured_worker_connects_one_run_callbacks_without_exposing_key(job_request, monkeypatch):
+    monkeypatch.setenv('GPU_CONTROL_OWNER_CALLBACKS_ENABLED','true')
+    key=bytes([7])*32
+    job_request['input']['callback_key_b64']=base64.b64encode(key).decode()
+    seen=[]
+    class Claim:
+        def __init__(self,value): assert value==key
+        async def __call__(self,*args): seen.append(('claim',args)); return True
+        def close(self): seen.append(('claim_closed',))
+    class Store:
+        def __init__(self,fingerprint,value):
+            assert fingerprint==job_request['input']['plan_fingerprint'] and value==key
+        async def __call__(self,*args): return await store_output(*args)
+        def close(self): seen.append(('closed',))
+    monkeypatch.setattr(handler,'OwnerClaimTransport',Claim)
+    monkeypatch.setattr(handler,'OwnerArtifactTransport',Store)
+    async def run(_source,output,_wheels,*_args):
+        assert 'callback_key_b64' not in job_request['input']
+        (output/'metrics.json').write_text('{"loss":1}')
+        (output/'checkpoint').mkdir()
+        (output/'checkpoint/model.bin').write_bytes(b'checkpoint')
+        return {'state':'succeeded','exit_code':0,'gpu_used':None,'output':'','output_truncated':False}
+    monkeypatch.setattr(handler,'run_isolated_cancellable',run)
+    result=asyncio.run(handler.OwnerWorker().handler(job_request))
+    assert result['state']=='completed_gpu_unverified' and seen[-1]==('closed',)
+    assert seen[0][1] == (job_request['input']['plan']['run_id'],job_request['input']['plan_fingerprint'],
+                          job_request['input']['plan']['owner_binding_sha256'])
+    assert base64.b64encode(key).decode() not in json.dumps(result)
+
+
+def test_worker_never_enables_callbacks_from_payload_without_worker_opt_in(job_request, monkeypatch):
+    monkeypatch.delenv('GPU_CONTROL_OWNER_CALLBACKS_ENABLED',raising=False)
+    job_request['input']['callback_key_b64']=base64.b64encode(bytes(32)).decode()
+    result=asyncio.run(handler.OwnerWorker().handler(job_request))
+    assert result['state']=='failed' and 'callback_key_b64' not in job_request['input']
+
+
 def test_modified_plan_or_source_is_rejected_before_execution(job_request, monkeypatch):
     async def forbidden(*_args):
         raise AssertionError("must not run")

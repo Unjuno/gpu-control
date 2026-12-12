@@ -30,6 +30,9 @@ class OwnerClaimTransport:
         self._key = bytearray(key)
         self._attempted = False
 
+    def close(self):
+        self._key[:] = bytes(len(self._key))
+
     async def __call__(self, run_id, worker_fingerprint, owner_binding_sha256):
         # No await before the flag: concurrent calls on the worker event loop
         # cannot create multiple requests, including after an ambiguous error.
@@ -41,7 +44,7 @@ class OwnerClaimTransport:
                                      int(time.time()), bytes(self._key))
             return await asyncio.to_thread(self._send_once, body)
         finally:
-            self._key[:] = bytes(len(self._key))
+            self.close()
 
     @staticmethod
     def _send_once(body):

@@ -28,6 +28,8 @@ from pathlib import Path
 
 from isolated_runner import run_isolated_cancellable
 from owner_source_bundle import extract_owner_source_bundle
+from claim_transport import OwnerClaimTransport
+from artifact_transport import OwnerArtifactTransport
 
 _MAX_INPUT = 7 * 1024 * 1024
 _MAX_ARTIFACT_BYTES = 1024**3
@@ -224,14 +226,38 @@ class OwnerWorker:
             if self._claimed:
                 return {"state": "rejected", "reason": "WORKER_ALREADY_USED"}
             self._claimed = True
+        callback_claim = callback_store = None
         try:
             body = job.get("input") if isinstance(job, dict) else None
-            if not isinstance(body, dict) or set(body) != {"plan", "plan_fingerprint", "source_base64", "wheelhouse_base64"}:
+            required = {"plan", "plan_fingerprint", "source_base64", "wheelhouse_base64"}
+            if not isinstance(body, dict) or set(body) not in (required, required | {"callback_key_b64"}):
                 raise ValueError("invalid_input")
             plan = _plan(body["plan"], body["plan_fingerprint"], os.environ.get("GPU_CONTROL_IMAGE_DIGEST", ""), int(time.time()))
-            if not callable(self._execution_claim):
+            execution_claim, artifact_store = self._execution_claim, self._artifact_store
+            if 'callback_key_b64' in body:
+                # A run-specific key is only accepted from the trusted queue
+                # payload when the immutable worker configuration opts in.
+                # Remove it before source code or result handling can see it.
+                key_text = body.pop('callback_key_b64')
+                if (os.environ.get('GPU_CONTROL_OWNER_CALLBACKS_ENABLED') != 'true' or
+                        execution_claim is not None or artifact_store is not None or
+                        not isinstance(key_text, str) or re.fullmatch(r'[A-Za-z0-9+/]{43}=', key_text) is None):
+                    raise ValueError('invalid_callback_credential')
+                try:
+                    key = bytearray(base64.b64decode(key_text, validate=True))
+                    if len(key) != 32 or base64.b64encode(key).decode('ascii') != key_text:
+                        raise ValueError('invalid_callback_credential')
+                    callback_claim = OwnerClaimTransport(bytes(key))
+                    execution_claim = callback_claim
+                    callback_store = OwnerArtifactTransport(body['plan_fingerprint'], bytes(key))
+                    artifact_store = callback_store
+                finally:
+                    if 'key' in locals():
+                        key[:] = bytes(len(key))
+                    key_text = None
+            if not callable(execution_claim):
                 return {"state": "blocked", "reason": "RUNPOD_EXECUTION_CLAIM_UNAVAILABLE"}
-            if not callable(self._artifact_store):
+            if not callable(artifact_store):
                 return {"state": "blocked", "reason": "RUNPOD_ARTIFACT_STORE_UNAVAILABLE"}
             source_bytes, wheel_bytes = _decode(body["source_base64"]), _decode(body["wheelhouse_base64"])
             if len(source_bytes) + len(wheel_bytes) > _MAX_INPUT:
@@ -245,7 +271,7 @@ class OwnerWorker:
                 _verify_manifest(source, plan)
                 # False, ambiguous or failed claim results never trigger a GPU
                 # process; recovery must reconcile this same run identity.
-                claimed = await self._execution_claim(plan["run_id"], body["plan_fingerprint"], plan["owner_binding_sha256"])
+                claimed = await execution_claim(plan["run_id"], body["plan_fingerprint"], plan["owner_binding_sha256"])
                 if claimed is not True:
                     return {"state": "blocked", "reason": "RUNPOD_EXECUTION_NOT_CLAIMED"}
                 result = await run_isolated_cancellable(source, output, wheels, plan["entrypoint"], plan["arguments"],
@@ -260,7 +286,7 @@ class OwnerWorker:
                         not isinstance(result.get("output"), str) or len(result["output"].encode("utf-8")) > 65536 or
                         type(result.get("output_truncated")) is not bool):
                     raise ValueError("invalid_runtime_result")
-                artifacts, metrics = await _store_outputs(output, plan["outputs"], plan, self._artifact_store)
+                artifacts, metrics = await _store_outputs(output, plan["outputs"], plan, artifact_store)
                 return {"state": "completed_gpu_unverified",
                     "run_id": plan["run_id"], "plan_fingerprint": body["plan_fingerprint"],
                     "exit_code": 0, "gpu_used": None, "cleanup": "unknown", "artifacts": artifacts, "metrics": metrics,
@@ -270,6 +296,11 @@ class OwnerWorker:
             raise
         except Exception:
             return {"state": "failed", "reason": "OWNER_RUNPOD_EXECUTION_FAILED", "gpu_used": None, "cleanup": "unknown"}
+        finally:
+            if callback_claim is not None:
+                callback_claim.close()
+            if callback_store is not None:
+                callback_store.close()
 
 
 if __name__ == "__main__":
