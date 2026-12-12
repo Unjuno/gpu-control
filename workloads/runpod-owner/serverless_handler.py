@@ -33,6 +33,8 @@ from artifact_transport import OwnerArtifactTransport
 from owner_bootstrap import validate_profile
 
 _MAX_INPUT = 7 * 1024 * 1024
+_MAX_WHEEL_BYTES = 1024**3
+_MAX_WHEELHOUSE_BYTES = 2 * 1024**3
 _MAX_ARTIFACT_BYTES = 1024**3
 _MAX_TOTAL_ARTIFACT_BYTES = 2 * 1024**3
 _HEX32 = re.compile(r"[a-f0-9]{32}\Z")
@@ -96,9 +98,28 @@ def _plan(value, fingerprint, expected_image, now):
 
 
 def _unpack_wheels(data, expected, destination):
+    """Extract a verified wheelhouse without holding individual wheels in RAM.
+
+    ``data`` may be an already bounded byte string or a trusted, seekable
+    private file supplied by a future staged transport. The inline job payload
+    remains limited by _MAX_INPUT; accepting a file here does not add a remote
+    download endpoint or change admission.
+    """
     destination.mkdir(mode=0o700)
     digests, total, seen = [], 0, set()
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+    if isinstance(data, bytes):
+        if len(data) > _MAX_INPUT:
+            raise ValueError("invalid_wheelhouse")
+        source = io.BytesIO(data)
+    elif hasattr(data, 'read') and hasattr(data, 'seek') and hasattr(data, 'tell'):
+        data.seek(0, os.SEEK_END)
+        if data.tell() > _MAX_WHEELHOUSE_BYTES + 1024 * 1024:
+            raise ValueError("invalid_wheelhouse")
+        data.seek(0)
+        source = data
+    else:
+        raise ValueError("invalid_wheelhouse")
+    with zipfile.ZipFile(source) as archive:
         entries = archive.infolist()
         if not 1 <= len(entries) <= 128:
             raise ValueError("invalid_wheelhouse")
@@ -107,17 +128,23 @@ def _unpack_wheels(data, expected, destination):
             name = item.filename
             if (name in seen or re.fullmatch(r"[A-Za-z0-9_.+-]{1,251}\.whl", name) is None or
                     item.is_dir() or item.compress_type != zipfile.ZIP_STORED or item.flag_bits & ~0x800 or
-                    stat.S_IFMT(mode) not in (0, stat.S_IFREG) or not 1 <= item.file_size <= _MAX_INPUT):
+                    stat.S_IFMT(mode) not in (0, stat.S_IFREG) or not 1 <= item.file_size <= _MAX_WHEEL_BYTES):
                 raise ValueError("invalid_wheelhouse")
             seen.add(name)
             total += item.file_size
-            if total > _MAX_INPUT:
+            if total > _MAX_WHEELHOUSE_BYTES:
                 raise ValueError("invalid_wheelhouse")
-            content = archive.read(item)
-            if len(content) != item.file_size:
+            digest, count = hashlib.sha256(), 0
+            with archive.open(item) as src, (destination / name).open('xb') as dst:
+                while chunk := src.read(1024 * 1024):
+                    count += len(chunk)
+                    if count > item.file_size:
+                        raise ValueError("invalid_wheelhouse")
+                    digest.update(chunk)
+                    dst.write(chunk)
+            if count != item.file_size:
                 raise ValueError("invalid_wheelhouse")
-            digests.append(hashlib.sha256(content).hexdigest())
-            (destination / name).write_bytes(content)
+            digests.append(digest.hexdigest())
     if hashlib.sha256("\n".join(sorted(digests)).encode("ascii")).hexdigest() != expected:
         raise ValueError("invalid_wheelhouse")
 

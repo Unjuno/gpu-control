@@ -171,6 +171,25 @@ def test_wheelhouse_rejects_compression_and_path_traversal(job_request, monkeypa
         assert asyncio.run(handler.OwnerWorker(execution_claim=allow_claim, artifact_store=store_output).handler(job_request))["state"] == "failed"
 
 
+def test_file_wheelhouse_supports_large_wheel_without_changing_inline_limit(tmp_path):
+    wheel = b'x' * (handler._MAX_INPUT + 1)
+    payload = archive({'example-1.0-py3-none-any.whl': wheel})
+    expected = hashlib.sha256(hashlib.sha256(wheel).hexdigest().encode()).hexdigest()
+    with pytest.raises(ValueError, match='invalid_wheelhouse'):
+        handler._unpack_wheels(payload, expected, tmp_path / 'inline')
+    with (tmp_path / 'staged.zip').open('w+b') as staged:
+        staged.write(payload)
+        handler._unpack_wheels(staged, expected, tmp_path / 'staged')
+    assert (tmp_path / 'staged/example-1.0-py3-none-any.whl').read_bytes() == wheel
+
+
+def test_file_wheelhouse_rejects_mismatched_digest(tmp_path):
+    with (tmp_path / 'staged.zip').open('w+b') as staged:
+        staged.write(archive({'example-1.0-py3-none-any.whl': b'wheel'}))
+        with pytest.raises(ValueError, match='invalid_wheelhouse'):
+            handler._unpack_wheels(staged, '0' * 64, tmp_path / 'staged')
+
+
 def test_changed_dependency_lock_is_rejected_before_the_durable_claim(job_request):
     original = base64.b64decode(job_request["input"]["source_base64"])
     with zipfile.ZipFile(io.BytesIO(original)) as bundle:
