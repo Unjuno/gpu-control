@@ -35,6 +35,8 @@ test('rejects stale or mismatched plans, missing or excessive prices and ambiguo
     x=>x.plan.provider_charge_hard_capped=true, x=>x.gpuId='NVIDIA L4',
     x=>x.catalog.gpus[0].price.serverless=0.51, x=>x.catalog.gpus=[],
     x=>x.catalog.gpus.push({...x.catalog.gpus[0]}),
+    x=>x.catalog.gpus.push({id:'NVIDIA L4',pool:'T4_POOL',price:{serverless:2}}),
+    x=>x.catalog.gpus.push({id:'unknown',price:{serverless:0.4}}),
     x=>x.plan.estimated_billable_seconds=120,
   ]) {const input=fixture();modify(input);assert.throws(()=>verifyOwnerRunpodOffer(input),/OFFER_UNVERIFIED/);}
 });

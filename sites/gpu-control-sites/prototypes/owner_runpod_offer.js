@@ -30,8 +30,15 @@ export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,no
       !env || typeof env!=='object' || Array.isArray(env) ||
       Object.keys(env).sort().join(',')!=='GPU_CONTROL_IMAGE_DIGEST,GPU_CONTROL_OWNER_CALLBACKS_ENABLED' ||
       env.GPU_CONTROL_IMAGE_DIGEST!==plan.image_digest || env.GPU_CONTROL_OWNER_CALLBACKS_ENABLED!=='true') invalid();
-  const matches=Array.isArray(catalog?.gpus) ? catalog.gpus.filter(g=>g?.id===gpuId) : [];
-  const price=matches.length===1 && matches[0].pool===gpuPoolId ? matches[0]?.price?.serverless : null;
+  // A queue endpoint selects a pool, not an individual catalog entry. If the
+  // catalog lists additional models in that pool, pricing just one of them
+  // does not bound what the provider may allocate.
+  const entries=Array.isArray(catalog?.gpus) ? catalog.gpus : [];
+  if (entries.some(g=>!g || typeof g.id!=='string' || typeof g.pool!=='string')) invalid();
+  const matches=entries.filter(g=>g.id===gpuId);
+  const poolMembers=entries.filter(g=>g.pool===gpuPoolId);
+  const price=matches.length===1 && poolMembers.length===1 && matches[0]===poolMembers[0]
+    ? matches[0]?.price?.serverless : null;
   if (typeof price!=='number' || !Number.isFinite(price) || price<=0 || price>1000) invalid();
   const hourlyMicrousd=Math.ceil(price*1000000);
   const billedSeconds=plan.runtime_seconds+RUNPOD_DEFAULT_INITIALIZATION_SECONDS+RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS;
