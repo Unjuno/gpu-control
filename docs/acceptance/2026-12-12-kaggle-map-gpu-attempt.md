@@ -50,3 +50,14 @@ unresolved. No kernel was submitted in the inventory checks.
 Neither diagnostic used the live ChatGPT Sites execution path. Kaggle owner
 source support is still unreleased and not complete. The older independent
 uncertain kernel `0acf6fb70f4d806dad67345e56adcdbf` also remains unresolved.
+
+After the environment-forwarding change, a distinct run
+`6271e89fcc79ec2adb300f95f0c7ed66` was prepared using the same pinned source
+and a newly generated runner containing that change. The prior source run was
+already terminal `error`; the separately uncertain driver diagnostic was not
+retried. Provider quota was sufficient, but the short-lived Kaggle token
+issuer returned a rate-limit error before dataset creation or GPU submission.
+The sender and kernel sender were never started. No GPU result exists for
+this candidate. Its one-shot marker and existing run identity must be
+preserved; any later resumption must first use this recorded pre-submit
+evidence, honor the issuer's cooldown, and avoid a duplicate submission.
