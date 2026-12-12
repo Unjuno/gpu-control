@@ -84,6 +84,40 @@ def create_training_stage_sandbox(plan, *, app, image, source_volume, checkpoint
                            "/checkpoint-store": checkpoint_volume}, env=env)
 
 
+def create_owner_runpod_input_sandbox(request, *, app, image, source_volume, create, stage_secret=None):
+    """Start fixed CPU preparation against a read-only, run-scoped source mount.
+
+    The caller must own the durable dispatch claim, account for CPU spending,
+    and reconcile termination. This helper does not submit a RunPod job.
+    """
+    import json
+    from owner_hf_plan_binding import validate_owner_hf_plan_binding
+
+    common = {'mode', 'owner', 'plan_fingerprint', 'saved_plan_json', 'plan', 'stage_binding'}
+    if not isinstance(request, dict) or request.get('mode') not in ('describe', 'upload'):
+        raise ValueError('invalid_runpod_input_sandbox')
+    uploading = request['mode'] == 'upload'
+    if (set(request) != common | ({'worker_plan', 'worker_fingerprint'} if uploading else set()) or
+            (stage_secret is None) == uploading or image is None):
+        raise ValueError('invalid_runpod_input_sandbox')
+    plan = request['plan']
+    validate_owner_hf_plan_binding(request['owner'], request['plan_fingerprint'], request['saved_plan_json'], plan)
+    if plan.get('provider') != 'runpod_gpu' or plan.get('execution_kind') != 'owner_selected_python':
+        raise ValueError('invalid_runpod_input_sandbox')
+    payload = json.dumps(request, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+    if len(payload.encode('utf-8')) > 196608:
+        raise ValueError('invalid_runpod_input_sandbox')
+    run = plan['run_id']
+    network = {'outbound_domain_allowlist': ['gpu-control-sites.unjuno.chatgpt.site']} if uploading else {'block_network': True}
+    return create('python', '/root/site-modal/owner_runpod_stage_entrypoint.py',
+        app=app, image=image, name=f'owner-runpod-input-{request["mode"]}-{run}', runtime='gvisor',
+        tags={'gpu-control-run': run, 'gpu-control-operation': f'runpod_input_{request["mode"]}'},
+        cpu=(1, 1), memory=(1024, 1024), timeout=600,
+        volumes={'/source-store': source_volume.with_mount_options(sub_path=f'/{run}', read_only=True)},
+        env={'GPU_CONTROL_RUNPOD_STAGE_REQUEST': payload},
+        **({'secrets': [stage_secret]} if uploading else {}), **network)
+
+
 def create_owner_kaggle_stage_sandbox(plan, *, account, accelerator, app, image,
                                       source_volume, checkpoint_volume, create, source_token=None):
     """Create only the fixed CPU source stage; no provider or GPU secrets enter it."""
