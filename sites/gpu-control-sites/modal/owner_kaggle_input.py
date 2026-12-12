@@ -284,11 +284,12 @@ def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manif
         lock_path = manifest.get('dependencies_lock') if isinstance(manifest, dict) else None
         if (not isinstance(manifest, dict) or manifest.get('schema_version') != 1 or
                 manifest.get('task') not in {'train', 'evaluate'} or manifest.get('entrypoint') != entrypoint or
-                manifest.get('python_version') != f'{sys.version_info.major}.{sys.version_info.minor}' or
                 not isinstance(lock_path, str) or len(lock_path) > 240 or not lock_path.endswith('.lock') or
                 any(re.fullmatch(r'[A-Za-z0-9_.-]+', part) is None or part in {'.', '..'}
                     for part in lock_path.split('/'))):
             raise ValueError('invalid_manifest')
+        if manifest.get('python_version') != f'{sys.version_info.major}.{sys.version_info.minor}':
+            raise ValueError('kaggle_python_version_mismatch')
         if type(allow_evaluation_without_checkpoint) is not bool or (allow_evaluation_without_checkpoint and manifest['task'] != 'evaluate'):
             raise ValueError('invalid_evaluation_mode')
         arguments = manifest.get('arguments', [])

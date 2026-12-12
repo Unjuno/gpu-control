@@ -124,7 +124,7 @@ def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path
                             capture_output=True, timeout=90)
     assert failed.returncode != 0
     failure = verify_owner_kaggle_output(second_output, artifact_paths=[], require_checkpoint=task == 'train')
-    assert failure['state'] == 'failed' and failure['failure_code'] == 'TRAINING_SETUP_FAILED'
+    assert failure['state'] == 'failed' and failure['failure_code'] == 'KAGGLE_SOURCE_DIGEST_MISMATCH'
     assert failure['output'] == '' and failure['gpu_used'] is None
     assert not (second_output / 'checkpoint' / 'checkpoint.pt').exists()
 
@@ -144,6 +144,20 @@ def test_generated_script_reports_expired_setup_without_running_source(tmp_path)
     failure = verify_owner_kaggle_output(output, artifact_paths=[])
     assert failure['state'] == 'failed' and failure['failure_code'] == 'TRAINING_RUNTIME_LIMIT'
     assert failure['checkpoint'] is None and failure['gpu_used'] is None
+
+
+def test_generated_script_reports_missing_private_dataset_without_exposing_details(tmp_path):
+    stage_owner_kernel(tmp_path / 'kernel', **plan())
+    input_root = tmp_path / 'input'; input_root.mkdir()
+    output = tmp_path / 'output'; output.mkdir()
+    script = (tmp_path / 'kernel' / 'runner.py').read_text()
+    script = script.replace('/kaggle/input', str(input_root)).replace('/kaggle/working', str(output))
+    runner = tmp_path / 'runner.py'; runner.write_text(script)
+    result = subprocess.run([sys.executable, '-I', str(runner)], cwd=tmp_path, capture_output=True, timeout=10)
+    assert result.returncode != 0
+    failure = verify_owner_kaggle_output(output, artifact_paths=[])
+    assert failure['failure_code'] == 'KAGGLE_INPUT_MOUNT_UNAVAILABLE'
+    assert failure['output'] == '' and failure['gpu_used'] is None
 
 
 def test_generated_script_runs_plan_overlay_without_modifying_repository(tmp_path):

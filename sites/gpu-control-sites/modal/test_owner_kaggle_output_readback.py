@@ -214,7 +214,10 @@ def test_streamed_output_hashes_checkpoint_and_artifact_without_disk_copies(tmp_
 
 
 @pytest.mark.parametrize('url', ['http://storage.googleapis.com/a', 'https://127.0.0.1/a',
-    'https://storage.googleapis.com.evil.example/a', 'https://u:p@storage.googleapis.com/a'])
+    'https://storage.googleapis.com.evil.example/a', 'https://u:p@storage.googleapis.com/a',
+    'http://www.kaggleusercontent.com/a', 'https://www.kaggleusercontent.com.evil.example/a',
+    'https://other.kaggleusercontent.com/a', 'https://u:p@www.kaggleusercontent.com/a',
+    'https://www.kaggleusercontent.com/a#fragment'])
 def test_rejects_nonapproved_download_destinations(tmp_path, url):
     client = SimpleNamespace(kernels=SimpleNamespace(kernels_api_client=SimpleNamespace(
         list_kernel_session_output=lambda _: SimpleNamespace(next_page_token='', files=[
@@ -248,20 +251,34 @@ def test_refuses_ambiguous_or_unsafe_provider_results(tmp_path, problem, reader)
             artifact_paths=[], destination=tmp_path, observe_exact=observe, fetch=fetch)
 
 
-def test_failed_run_without_files_is_reported(tmp_path):
+@pytest.mark.parametrize('host', ['storage.googleapis.com', 'www.kaggleusercontent.com'])
+@pytest.mark.parametrize('reader', [read_owner_kaggle_output, read_owner_kaggle_output_streamed])
+def test_failed_run_without_files_is_reported(tmp_path, host, reader):
     import json
     body = json.dumps({'state': 'failed', 'exit_code': None, 'failure_code': 'TRAINING_RUNTIME_LIMIT',
         'output': '', 'output_truncated': False, 'gpu_activity_seen': False, 'checkpoint': None,
         'metrics': None, 'artifacts': [], 'gpu_usage_evidence': 'unverified'}).encode()
     client = SimpleNamespace(kernels=SimpleNamespace(kernels_api_client=SimpleNamespace(
         list_kernel_session_output=lambda _: SimpleNamespace(next_page_token='', files=[
-            SimpleNamespace(file_name='gpu-control-result.json', url='https://storage.googleapis.com/example/result')]))))
+            SimpleNamespace(file_name='gpu-control-result.json', url=f'https://{host}/example/result?signature=private')]))))
     observe = lambda owner, run_id, version: {'kernel_id': f'{owner}/gc-run-{run_id}',
         'private': True, 'versionNumber': version, 'status': 'error'}
-    result = read_owner_kaggle_output(SimpleNamespace(build_kaggle_client=lambda: nullcontext(client)),
+    def fetch(url, **kwargs):
+        assert url.startswith(f'https://{host}/')
+        assert kwargs['allow_redirects'] is False and 'headers' not in kwargs
+        return Response(body)
+    result = reader(SimpleNamespace(build_kaggle_client=lambda: nullcontext(client)),
         owner='example', run_id=RUN, version=1, artifact_paths=[], destination=tmp_path,
-        observe_exact=observe, fetch=lambda *a, **k: Response(body))
+        observe_exact=observe, fetch=fetch)
     assert result['state'] == 'failed' and result['checkpoint'] is None
+
+
+def test_output_host_does_not_expand_dataset_or_upload_destinations():
+    from owner_kaggle_output_readback import _safe_download_url, _safe_output_url
+    from owner_kaggle_upload_entrypoint import _safe_upload_url
+    url = 'https://www.kaggleusercontent.com/private/result?signature=fixture'
+    assert _safe_output_url(url)
+    assert not _safe_download_url(url) and not _safe_upload_url(url)
 
 
 @pytest.mark.parametrize('reader', [read_owner_kaggle_output, read_owner_kaggle_output_streamed])

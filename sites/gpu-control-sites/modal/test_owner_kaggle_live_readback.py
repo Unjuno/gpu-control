@@ -15,13 +15,18 @@ class Api:
     def __init__(self):
         self.calls = []
         self.private = True
-        self.pages = ''
         self.version = 1
+        self.ref = KERNEL
+        self.missing = False
 
-    def kernels_list_with_response(self, **kwargs):
-        self.calls.append(('list', kwargs))
-        return SimpleNamespace(next_page_token=self.pages, kernels=[SimpleNamespace(
-            ref=KERNEL, is_private=self.private, current_version_number=self.version)])
+    def build_kaggle_client(self):
+        from contextlib import nullcontext
+        def get_kernel(request):
+            self.calls.append(('get', request.user_name, request.kernel_slug, request.version_label))
+            return SimpleNamespace(metadata=None if self.missing else SimpleNamespace(
+                ref=self.ref, is_private=self.private, current_version_number=self.version))
+        return nullcontext(SimpleNamespace(kernels=SimpleNamespace(kernels_api_client=SimpleNamespace(
+            get_kernel=get_kernel))))
 
     def kernels_status(self, ref):
         self.calls.append(('status', ref))
@@ -43,14 +48,16 @@ def test_current_private_kernel_is_bound_to_exact_version():
     result = observe_private_kernel(api, owner='example', run_id=RUN, version=1)
     assert result['kernel_id'] == KERNEL and result['private'] is True
     assert result['versionNumber'] == 1 and api.calls[-1] == ('status', KERNEL + '/1')
+    assert api.calls[0] == ('get', 'example', 'gc-run-' + RUN, 'v1')
     assert 'failureMessage' not in result
 
 
-@pytest.mark.parametrize('changed', ['public', 'pages', 'version'])
+@pytest.mark.parametrize('changed', ['public', 'missing', 'wrong_identity', 'version'])
 def test_ambiguous_or_nonprivate_kernel_is_rejected(changed):
     api = Api()
     if changed == 'public': api.private = False
-    if changed == 'pages': api.pages = 'next'
+    if changed == 'missing': api.missing = True
+    if changed == 'wrong_identity': api.ref = 'example/unrelated'
     if changed == 'version': api.version = 2
     with pytest.raises(ValueError, match='kernel_identity_unverified'):
         observe_private_kernel(api, owner='example', run_id=RUN, version=1)
@@ -108,7 +115,7 @@ def test_pinned_sdk_sends_exact_kernel_version_to_provider(monkeypatch, tmp_path
         kernel_type='script', is_private=True, enable_gpu=True, enable_tpu=False,
         enable_internet=False, category_ids=[], dataset_data_sources=[DATASET],
         kernel_data_sources=[], competition_data_sources=[], model_data_sources=[],
-        docker_image='', machine_shape='NvidiaTeslaT4')
+        docker_image='', machine_shape='NvidiaTeslaT4', current_version_number=1)
 
     def get_kernel(request):
         requests.append(('pull', request.user_name, request.kernel_slug, request.version_label))
@@ -129,8 +136,7 @@ def test_pinned_sdk_sends_exact_kernel_version_to_provider(monkeypatch, tmp_path
     api = KaggleApi()
     monkeypatch.setattr(api, 'build_kaggle_client', lambda: nullcontext(client))
     monkeypatch.setattr(api, 'download_file', lambda response, outfile, *args: Path(outfile).write_bytes(b'archive'))
-    monkeypatch.setattr(api, 'kernels_list_with_response', lambda **_: SimpleNamespace(
-        next_page_token='', kernels=[SimpleNamespace(ref=KERNEL, is_private=True, current_version_number=1)]))
+    monkeypatch.setattr(api, 'kernels_list_with_response', lambda **_: pytest.fail('listing is not authoritative'))
     result = verify_private_kernel_contents(owner='example', run_id=RUN, version=1,
         accelerator='NvidiaTeslaT4', runner_sha256=sha256(b'print(1)').hexdigest(),
         observe_exact=lambda _: observe_private_kernel(api, owner='example', run_id=RUN, version=1),
@@ -140,7 +146,9 @@ def test_pinned_sdk_sends_exact_kernel_version_to_provider(monkeypatch, tmp_path
     dataset_path.mkdir()
     archive = download_exact_dataset(api, owner='example', run_id=RUN, version=2, destination=dataset_path)
     assert archive.read_bytes() == b'archive'
-    assert requests == [('status', 'example', 'gc-run-' + RUN, 'v1'),
+    assert requests == [('pull', 'example', 'gc-run-' + RUN, 'v1'),
+                        ('status', 'example', 'gc-run-' + RUN, 'v1'),
+                        ('pull', 'example', 'gc-run-' + RUN, 'v1'),
                         ('pull', 'example', 'gc-run-' + RUN, 'v1'),
                         ('status', 'example', 'gc-run-' + RUN, 'v1'),
                         ('dataset', 'example', 'gc-source-' + RUN, 2)]

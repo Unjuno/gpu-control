@@ -23,17 +23,26 @@ class _DiscardOutput:
 
 
 def observe_private_kernel(api, *, owner, run_id, version):
+    from kagglesdk.kernels.types.kernels_api_service import ApiGetKernelRequest
+
     expected = make_owner_kaggle_metadata(owner, run_id, 'NvidiaTeslaT4')['id']
     if type(version) is not int or version != 1:
         raise ValueError('invalid_kernel_version')
-    _owner, slug = expected.split('/')
-    response = api.kernels_list_with_response(mine=True, user=owner, search=slug, page_size=100)
-    if response is None or getattr(response, 'next_page_token', None):
-        raise ValueError('kernel_identity_unverified')
-    matches = [item for item in getattr(response, 'kernels', ()) or () if getattr(item, 'ref', None) == expected]
-    if (len(matches) != 1 or getattr(matches[0], 'is_private', None) is not True or
-            type(getattr(matches[0], 'current_version_number', None)) is not int or
-            matches[0].current_version_number != version):
+    owner_slug, kernel_slug = expected.split('/')
+    request = ApiGetKernelRequest()
+    request.user_name, request.kernel_slug, request.version_label = owner_slug, kernel_slug, f'v{version}'
+    try:
+        # Listing with an exact search can omit an existing private kernel.
+        # Fetch the exact owner, slug and immutable version directly instead.
+        with api.build_kaggle_client() as client:
+            response = client.kernels.kernels_api_client.get_kernel(request)
+        metadata = getattr(response, 'metadata', None)
+    except Exception:
+        raise ValueError('kernel_identity_unverified') from None
+    if (metadata is None or getattr(metadata, 'ref', None) != expected or
+            getattr(metadata, 'is_private', None) is not True or
+            type(getattr(metadata, 'current_version_number', None)) is not int or
+            metadata.current_version_number != version):
         raise ValueError('kernel_identity_unverified')
     status = _status_payload(api.kernels_status(f'{expected}/{version}'), version=version)
     return {'kernel_id': expected, 'private': True, 'versionNumber': status['versionNumber'],

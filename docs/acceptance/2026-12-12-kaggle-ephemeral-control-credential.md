@@ -48,3 +48,30 @@ it expires; the security boundary therefore depends on the trusted fixed worker,
 per-call secret handling, network controls and absence of repository execution
 inside that worker. Complete a security review and live lifecycle acceptance
 before enabling this mode for real experiments.
+
+## One synthetic GPU-enabled submission
+
+On 2026-12-12 a single synthetic, private Kaggle kernel was submitted after
+the authenticated quota check reported sufficient time. The Dataset's source
+and wheelhouse hashes were independently verified before submission. The
+sender Sandboxes terminated, but the original listing-based reconciliation
+could not find the kernel and initially left submission uncertain.
+
+The exact owner/slug/version API subsequently returned that same private
+kernel with the expected Dataset, GPU setting, disabled internet and runner
+SHA-256. Its provider state was `error`; the downloaded, schema-validated
+result reports `TRAINING_SETUP_FAILED`. The attempt did not establish actual
+GPU use or a successful training result. The synthetic Dataset is still
+private and retained for diagnosis; provider-side GPU cleanup is not
+independently confirmed.
+
+This live failure exposed two compatibility defects. Kaggle's list/search
+omitted the existing private kernel, so exact readback now uses the direct
+versioned API and still checks owner, privacy and current version. Kaggle also
+returned a `www.kaggleusercontent.com` output URL; output-only reads now
+accept that exact HTTPS host without forwarding Kaggle credentials or
+following redirects. Dataset and upload URL allowlists are unchanged. A
+random nonexistent kernel returned HTTP 403, so 403 is not treated as proof
+of absence. Generated runners now report a small, fixed set of setup failure
+codes without exposing raw exceptions. These fixes do not by themselves prove
+that the next GPU run will succeed or that the product is deployed.

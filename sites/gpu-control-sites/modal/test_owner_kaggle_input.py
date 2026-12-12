@@ -361,6 +361,11 @@ def test_provider_runtime_package_is_version_checked_before_owner_code(tmp_path,
     with pytest.raises(ValueError, match='kaggle_runtime_package_version_mismatch'):
         run()
     assert not list((tmp_path / 'output-1').iterdir())
+    manifest['kaggle_runtime_packages'][package] = provider_version
+    manifest['python_version'] = '0.0'
+    with pytest.raises(ValueError, match='kaggle_python_version_mismatch'):
+        run()
+    assert not list((tmp_path / 'output-2').iterdir())
 
 
 def test_plan_selected_runtime_package_remains_in_original_lock_with_extra_wheel(tmp_path):

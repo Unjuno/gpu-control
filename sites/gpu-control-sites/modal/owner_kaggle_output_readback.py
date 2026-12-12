@@ -159,6 +159,21 @@ def _safe_download_url(url):
         return False
 
 
+def _safe_output_url(url):
+    """Accept only fixed Kaggle output hosts; never send provider credentials."""
+    if _safe_download_url(url):
+        return True
+    if not isinstance(url, str) or len(url) > 8192:
+        return False
+    try:
+        parsed = urlsplit(url)
+        return (parsed.scheme == 'https' and parsed.hostname == 'www.kaggleusercontent.com' and
+                parsed.port in (None, 443) and parsed.username is None and parsed.password is None and
+                not parsed.fragment and bool(parsed.path) and not any(ch.isspace() for ch in url))
+    except ValueError:
+        return False
+
+
 def _terminal_status(observe_exact, owner, run_id, version, ref):
     try:
         value = observe_exact(owner, run_id, version)
@@ -195,7 +210,7 @@ def _list_allowed_urls(api, ref, version, allowed):
                         raise ValueError('invalid_output_listing')
                     if name in allowed:
                         url = getattr(item, 'url', None)
-                        if name in entries or not _safe_download_url(url):
+                        if name in entries or not _safe_output_url(url):
                             raise ValueError('invalid_output_listing')
                         entries[name] = url
                 if not next_token:
