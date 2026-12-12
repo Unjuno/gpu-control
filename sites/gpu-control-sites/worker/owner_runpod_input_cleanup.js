@@ -14,6 +14,7 @@ export async function cleanupOwnerRunpodInputs(env,{owner,runId,planFingerprint,
   const plan=await env.DB.prepare(`SELECT p.plan_json,c.worker_fingerprint FROM training_plans p
     JOIN owner_runpod_execution_claims c ON c.plan_id=p.id AND c.owner_id=p.owner_id AND c.plan_fingerprint=p.fingerprint
     JOIN owner_runpod_upload_stages u ON u.plan_id=p.id AND u.owner_id=p.owner_id AND u.fingerprint=p.fingerprint
+      AND u.worker_fingerprint=c.worker_fingerprint
     WHERE p.id=? AND p.owner_id=? AND p.fingerprint=? AND p.dispatch_claimed_at IS NOT NULL
       AND json_valid(p.provider_result_json) AND json_extract(p.provider_result_json,'$.state')='completed_gpu_unverified'
       AND c.claimed_at IS NOT NULL AND u.state='uploaded'
@@ -36,6 +37,7 @@ export async function cleanupOwnerRunpodInputs(env,{owner,runId,planFingerprint,
       SELECT i.plan_id,i.kind,i.owner_id,i.plan_fingerprint,i.worker_fingerprint,i.sha256,'deleting',?
       FROM owner_runpod_inputs i JOIN training_plans p ON p.id=i.plan_id AND p.owner_id=i.owner_id AND p.fingerprint=i.plan_fingerprint
       JOIN owner_runpod_upload_stages u ON u.plan_id=p.id AND u.owner_id=p.owner_id AND u.fingerprint=p.fingerprint
+        AND u.worker_fingerprint=i.worker_fingerprint
       WHERE i.plan_id=? AND i.owner_id=? AND i.plan_fingerprint=? AND i.worker_fingerprint=? AND i.kind=?
         AND i.sha256=? AND i.state='ready' AND json_valid(p.provider_result_json)
         AND json_extract(p.provider_result_json,'$.state')='completed_gpu_unverified' AND u.state='uploaded'
