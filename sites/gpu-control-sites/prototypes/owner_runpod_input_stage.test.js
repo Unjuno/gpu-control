@@ -71,3 +71,15 @@ test('cancelled or already claimed jobs cannot accept staged inputs',async()=>{
     assert.equal(f.writes.length,0);
   } finally {f.sqlite.close();}
 });
+
+test('cancellation during a completed upload records the object for cleanup but does not continue',async()=>{
+  const f=await fixture();
+  try {
+    f.env.BUCKET.put=async (_key,body)=>{
+      f.sqlite.exec('UPDATE training_plans SET cancel_requested_at=101');
+      return {size:body.length};
+    };
+    await assert.rejects(stageOwnerRunpodInput(f.env,f.input),/RUNPOD_INPUT_PLAN_INACTIVE/);
+    assert.equal(f.sqlite.prepare('SELECT state FROM owner_runpod_inputs').get().state,'ready');
+  } finally {f.sqlite.close();}
+});

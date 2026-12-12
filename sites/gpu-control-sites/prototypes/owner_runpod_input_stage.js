@@ -42,12 +42,17 @@ export async function stageOwnerRunpodInput(env,{owner,runId,planFingerprint,wor
   if (!object || object.size!==sizeBytes) throw new Error('RUNPOD_INPUT_UPLOAD_UNCERTAIN');
   const ready=await env.DB.prepare(`UPDATE owner_runpod_inputs SET state='ready' WHERE plan_id=? AND owner_id=?
     AND plan_fingerprint=? AND worker_fingerprint=? AND kind=? AND sha256=? AND size_bytes=? AND state='uploading'
-    AND EXISTS (SELECT 1 FROM owner_runpod_execution_claims c JOIN training_plans p ON p.id=c.plan_id
-      WHERE c.plan_id=owner_runpod_inputs.plan_id AND c.owner_id=owner_runpod_inputs.owner_id
-      AND c.plan_fingerprint=owner_runpod_inputs.plan_fingerprint AND c.worker_fingerprint=owner_runpod_inputs.worker_fingerprint
-      AND c.claimed_at IS NULL AND p.cancelled_at IS NULL AND p.cancel_requested_at IS NULL
-      AND p.dispatch_rejection IS NULL AND p.provider_result_json IS NULL AND p.cleanup_confirmed_at IS NULL)
     RETURNING plan_id`).bind(runId,owner,planFingerprint,workerFingerprint,kind,sha256,sizeBytes).first();
   if (!ready) throw new Error('RUNPOD_INPUT_UPLOAD_UNCERTAIN');
+  // Record the completed writer even when cancellation raced the R2 put, so
+  // terminal cleanup can safely remove it. This check is not a submit claim:
+  // the dispatcher must still atomically check admission before dispatch.
+  const active=await env.DB.prepare(`SELECT c.plan_id FROM owner_runpod_execution_claims c
+    JOIN training_plans p ON p.id=c.plan_id AND p.owner_id=c.owner_id AND p.fingerprint=c.plan_fingerprint
+    WHERE c.plan_id=? AND c.owner_id=? AND c.plan_fingerprint=? AND c.worker_fingerprint=?
+      AND c.claimed_at IS NULL AND p.cancelled_at IS NULL AND p.cancel_requested_at IS NULL
+      AND p.dispatch_rejection IS NULL AND p.provider_result_json IS NULL AND p.cleanup_confirmed_at IS NULL`)
+    .bind(runId,owner,planFingerprint,workerFingerprint).first();
+  if (!active) throw new Error('RUNPOD_INPUT_PLAN_INACTIVE');
   return {kind,sha256,size_bytes:sizeBytes,state:'ready'};
 }
