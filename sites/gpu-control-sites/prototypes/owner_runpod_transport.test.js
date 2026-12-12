@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createOwnerRunpodSender } from './owner_runpod_transport.js';
+import { createOwnerRunpodSender,createOwnerRunpodStatusReader } from './owner_runpod_transport.js';
 
 const env={OWNER_RUNPOD_ENDPOINT_ID:'owner_123',OWNER_RUNPOD_WORKER_IMAGE:'ghcr.io/unjuno/worker@sha256:'+'a'.repeat(64),
   RUNPOD_API_KEY:'test-runpod-secret-with-enough-length'};
@@ -26,4 +26,15 @@ test('redirects, errors and invalid responses are ambiguous and are never retrie
     await assert.rejects(send('owner_123',body),/^Error: RUNPOD_OWNER_SEND_UNCERTAIN$/);
     assert.equal(calls,1);
   }
+});
+
+test('status reader uses the pinned endpoint and never treats missing jobs as cleanup',async()=>{
+  let url;
+  const read=createOwnerRunpodStatusReader(env,{fetchImpl:async(value)=>{url=value;
+    return new Response(JSON.stringify({id:'job_1234',status:'IN_PROGRESS'}));}});
+  assert.equal((await read('owner_123','job_1234')).status,'IN_PROGRESS');
+  assert.equal(url,'https://api.runpod.ai/v2/owner_123/status/job_1234');
+  await assert.rejects(read('other_123','job_1234'),/TRANSPORT_INVALID/);
+  const missing=createOwnerRunpodStatusReader(env,{fetchImpl:async()=>new Response(null,{status:404})});
+  await assert.rejects(missing('owner_123','job_1234'),/STATUS_UNCERTAIN/);
 });
