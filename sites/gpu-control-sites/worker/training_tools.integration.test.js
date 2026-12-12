@@ -8,6 +8,32 @@ import { listTrainingSources } from "./training_source.js";
 
 const planFingerprint = (plan) => createHash('sha256').update(JSON.stringify(['owner',JSON.stringify(plan)])).digest('hex');
 
+test('owner RunPod status and cancellation never fall through to the Modal delegate',async()=>{
+  const db=new DatabaseSync(':memory:');
+  try {
+    db.exec(`CREATE TABLE training_plans(owner_id TEXT,id TEXT PRIMARY KEY,fingerprint TEXT,plan_json TEXT,
+      expires_at INTEGER,cancelled_at INTEGER,dispatch_claimed_at INTEGER,dispatch_rejection TEXT,
+      cleanup_confirmed_at INTEGER,provider_result_json TEXT,provider_observation_json TEXT,cancel_requested_at INTEGER);
+      CREATE TABLE training_authorizations(plan_id TEXT,owner_id TEXT,fingerprint TEXT,authorization_id TEXT,
+      authorization_source TEXT,authorization_reference TEXT,decision_record_id TEXT,authorized_by TEXT,
+      control_plane_sha TEXT,target_repository TEXT,target_sha TEXT,image_digest TEXT,provider TEXT,
+      provider_resource_id TEXT,gpu_count INTEGER,runtime_seconds INTEGER,max_cost_microusd INTEGER,
+      authorized_at INTEGER,expires_at INTEGER,consumed_at INTEGER);`);
+    const runId='a'.repeat(32),plan={provider:'runpod_gpu',execution_kind:'owner_selected_python'},fingerprint=planFingerprint(plan);
+    db.prepare('INSERT INTO training_plans(owner_id,id,fingerprint,plan_json,expires_at,dispatch_claimed_at) VALUES(?,?,?,?,?,?)')
+      .run('owner',runId,fingerprint,JSON.stringify(plan),2000000000,1);
+    const DB={prepare(sql){return {bind(...values){const statement=db.prepare(sql);return {
+      async first(){return statement.get(...values);},async run(){return statement.run(...values);}};}};}};
+    let calls=0;const services={env:{DB},owner:'owner',isConfigured:()=>true,delegate:async()=>{calls++;return {state:'succeeded'};}};
+    const status=await handleTrainingTool('training_status',{run_id:runId},services);
+    assert.equal(status.blocking_reason,'OWNER_RUNPOD_STATUS_NOT_CONNECTED');
+    assert.equal(status.machine_state.cleanup_state,'unknown');
+    const cancelled=await handleTrainingTool('training_cancel',{run_id:runId},services);
+    assert.equal(cancelled.machine_state.state,'cancel_requested');
+    assert.equal(cancelled.machine_state.cleanup_state,'unknown');assert.equal(calls,0);
+  } finally {db.close();}
+});
+
 for (const failureCode of ["TRAINING_RUNTIME_LIMIT", "TRAINING_OUTPUT_INVALID", "TRAINING_METRICS_MISSING", "TRAINING_PROCESS_SIGNALED"]) {
 test(`owner training ${failureCode} recovers checkpoint only after cleanup and requires assembled hash verification`, async () => {
   const db = new DatabaseSync(":memory:");

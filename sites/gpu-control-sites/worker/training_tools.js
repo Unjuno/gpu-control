@@ -176,6 +176,18 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         (local.machine_state.state !== "dispatching" && local.machine_state.cleanup_state === "confirmed")) return local;
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint);
+    if (approvedPlan.provider === 'runpod_gpu' && approvedPlan.execution_kind === 'owner_selected_python') {
+      // The generic training delegate below is the Modal transport. The owner
+      // RunPod status and cancellation candidates are not connected yet.
+      // Preserve any durable observation and cancellation request, but never
+      // infer a RunPod terminal state or cleanup from a different provider.
+      return { ...local, status:'blocked',
+        human_summary:name === 'training_cancel'
+          ? '中止要求を記録しました。RunPodへの中止と資源解放はまだ確認できません。'
+          : 'RunPodのこの実行の状態はまだ照合できません。資源解放も未確認です。',
+        machine_state:{...local.machine_state,cleanup_state:'unknown'},
+        next_allowed_actions:['training_status'],blocking_reason:'OWNER_RUNPOD_STATUS_NOT_CONNECTED' };
+    }
     if (approvedPlan.provider === 'huggingface_space' && approvedPlan.execution_kind === 'owner_selected_python') {
       // No owner-HF provider transport is connected yet. Never send an HF
       // request to the generic Modal route or infer cleanup from its response.
