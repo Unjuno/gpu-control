@@ -100,6 +100,8 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
     if (Number.isSafeInteger(readiness.credential_retry_after_seconds) &&
         readiness.credential_retry_after_seconds >= 1 && readiness.credential_retry_after_seconds <= 3600)
       result.machine_state.retry_after_seconds = readiness.credential_retry_after_seconds;
+    if (['generate','introspect','unknown'].includes(readiness.credential_rate_limit_operation))
+      result.machine_state.rate_limit_operation = readiness.credential_rate_limit_operation;
     return result;
   }
   if (readiness?.quota_state === 'insufficient') return blocked(runId, 'KAGGLE_GPU_QUOTA_INSUFFICIENT',

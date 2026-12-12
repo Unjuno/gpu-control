@@ -28,7 +28,7 @@ class EphemeralControlTokenCache:
             if self._cooldown is not None and self._cooldown[0] == owner:
                 remaining = math.ceil(self._cooldown[1] - now)
                 if remaining > 0:
-                    raise KaggleTokenRateLimited(remaining)
+                    raise KaggleTokenRateLimited(remaining, self._cooldown[2])
             self._cooldown = None
             entry = self._entry
             if (entry is not None and entry['binding'] == binding and
@@ -55,7 +55,7 @@ class EphemeralControlTokenCache:
                                'expires_at': expires_at - 10, 'deadline': deadline}
                 return token
             except KaggleTokenRateLimited as error:
-                self._cooldown = (owner, time.monotonic() + error.retry_after_seconds)
-                raise KaggleTokenRateLimited(error.retry_after_seconds) from None
+                self._cooldown = (owner, time.monotonic() + error.retry_after_seconds, error.operation)
+                raise KaggleTokenRateLimited(error.retry_after_seconds, error.operation) from None
             except Exception:
                 raise ValueError('kaggle_ephemeral_token_unavailable') from None

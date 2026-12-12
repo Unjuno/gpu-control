@@ -425,12 +425,13 @@ def test_readiness_reports_rate_limit_without_provider_details(monkeypatch):
     monkeypatch.setattr(adapter, '_owner_kaggle_kernel_worker_ready', lambda: True)
     monkeypatch.setattr(adapter, 'owner_kaggle_readback_worker', object())
     def limited(**_):
-        raise adapter.KaggleTokenRateLimited(45)
+        raise adapter.KaggleTokenRateLimited(45, 'generate')
     monkeypatch.setattr(adapter, '_isolated_owner_kaggle_readback', limited)
     result = adapter._dispatch_owner_kaggle_readiness({'owner_kaggle_readiness': {'runtime_seconds': 300}})
     state = result['machine_state']['owner_kaggle_stage']
     assert state['credential_state'] == 'rate_limited'
     assert state['credential_retry_after_seconds'] == 45
+    assert state['credential_rate_limit_operation'] == 'generate'
     assert state['quota_state'] == 'unknown' and state['free_quota_available'] is False
 
 

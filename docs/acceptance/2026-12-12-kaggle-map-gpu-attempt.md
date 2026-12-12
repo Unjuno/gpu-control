@@ -56,13 +56,13 @@ After the environment-forwarding change, a distinct run
 and a newly generated runner containing that change. The prior source run was
 already terminal `error`; the separately uncertain driver diagnostic was not
 retried. Provider quota was sufficient, but the short-lived Kaggle token
-issuer returned a rate-limit error before dataset creation or GPU submission.
+flow returned a rate-limit error before dataset creation or GPU submission.
 The sender and kernel sender were never started. No GPU result exists for
 this candidate. Its one-shot marker and existing run identity must be
 preserved; any later resumption must first use this recorded pre-submit
 evidence, honor the issuer's cooldown, and avoid a duplicate submission.
 After a cooldown exceeding three minutes, the same pre-submit attempt was
-resumed once. The issuer again returned a rate-limit error before dataset
+resumed once. The token flow again returned a rate-limit error before dataset
 creation or either sender started. GPU submission remains unattempted. No
 further token-issuance retries were made; the provider's longer-term limit
 or reset time is unknown.
@@ -88,14 +88,20 @@ resources were released. Do not resubmit either uncertain run.
 
 The account settings describe individually managed API tokens and a separate
 legacy credential. No credential was created, expired, or displayed during
-this inspection. The issuer rate limit has not been resolved by these checks.
+this inspection. The token-flow rate limit has not been resolved by these checks.
 
 At 18:04 JST, after a further approximately 20-minute cooldown, the same
 pre-submit identity `6271e89fcc79ec2adb300f95f0c7ed66` was resumed once.
-The authenticated quota check was sufficient, but the ephemeral-token issuer
+The authenticated quota check was sufficient, but the ephemeral-token flow
 again returned `KaggleTokenRateLimited` with `retry_after_seconds=120`.
 The result reported `dataset=not_started`, `sender_cleanup=not_started`,
 `kernel_sender_cleanup=not_started`, and `gpu_execution=not_started`.
 The Modal control app reported completion; no Kaggle result or GPU evidence
 was produced. This provider response does not establish when the rate limit
 will reset, and repeated issuance attempts have not resolved it.
+
+At the time, the diagnostic used the same sanitized exception for token
+introspection and generation. These records therefore cannot establish which
+operation returned 429. A later source change records only the operation label,
+without credentials or provider response bodies. It has not been deployed or
+exercised against the live rate limit.

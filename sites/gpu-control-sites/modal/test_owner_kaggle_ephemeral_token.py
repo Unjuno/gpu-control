@@ -100,17 +100,23 @@ def test_rate_limit_is_a_sanitized_bounded_signal():
     with pytest.raises(KaggleTokenRateLimited, match='^kaggle_token_rate_limited$') as error:
         client._session.send(request)
     assert error.value.retry_after_seconds == 45 and closed == [True]
+    assert error.value.operation == 'generate'
+    request = requests.Request('POST', 'https://api.kaggle.com/v1/security.OAuthService/IntrospectToken').prepare()
+    with pytest.raises(KaggleTokenRateLimited) as error:
+        client._session.send(request)
+    assert error.value.operation == 'introspect'
     assert KaggleTokenRateLimited(999999).retry_after_seconds == 120
 
 
 def test_rate_limit_survives_the_issuer_without_provider_details():
     client = Client()
     def limited(_request):
-        raise KaggleTokenRateLimited(45)
+        raise KaggleTokenRateLimited(45, 'generate')
     client.users.account_client.generate_access_token = limited
     with pytest.raises(KaggleTokenRateLimited, match='^kaggle_token_rate_limited$') as error:
         mint(client)
     assert error.value.retry_after_seconds == 45
+    assert error.value.operation == 'generate'
 
 
 def test_broad_role_is_accepted_only_for_opted_in_isolated_worker():

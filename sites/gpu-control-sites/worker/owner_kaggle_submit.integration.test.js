@@ -876,10 +876,11 @@ test('Kaggle credential rate limiting is reported before any stage or reservatio
   try {
     const result=await submitTrainingPlan(f.env,f.owner,args(f),async (_env,_owner,tool)=>{
       sent.push(tool);return {machine_state:{owner_kaggle_stage:{...f.readiness,quota_state:'unknown',
-        credential_state:'rate_limited',credential_retry_after_seconds:120,free_quota_available:false}}};
+        credential_state:'rate_limited',credential_retry_after_seconds:120,credential_rate_limit_operation:'introspect',free_quota_available:false}}};
     },()=>true,async()=>null);
     assert.equal(result.blocking_reason,'KAGGLE_CREDENTIAL_RATE_LIMITED');
     assert.equal(result.machine_state.retry_after_seconds,120);
+    assert.equal(result.machine_state.rate_limit_operation,'introspect');
     assert.deepEqual(sent,['experiment_capabilities']);
     assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
     assert.equal(f.sql.prepare('SELECT dispatch_claimed_at FROM training_plans WHERE id=?').get(f.runId).dispatch_claimed_at,null);

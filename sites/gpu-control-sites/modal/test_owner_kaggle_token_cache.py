@@ -65,7 +65,7 @@ def test_rate_limit_coalesces_concurrent_calls_and_keeps_the_same_owner_backoff(
     calls = []
     def limited(*args, **kwargs):
         calls.append('mint')
-        raise module.KaggleTokenRateLimited(120)
+        raise module.KaggleTokenRateLimited(120, 'introspect')
     def request(_):
         try:
             cache.get('root', 'owner', 180, limited)
@@ -76,6 +76,9 @@ def test_rate_limit_coalesces_concurrent_calls_and_keeps_the_same_owner_backoff(
     assert calls == ['mint'] and cache._entry is None
     with pytest.raises(module.KaggleTokenRateLimited):
         cache.get('rotated-root', 'owner', 180, limited)
+    with pytest.raises(module.KaggleTokenRateLimited) as error:
+        cache.get('root', 'owner', 180, limited)
+    assert error.value.operation == 'introspect'
     assert calls == ['mint']
     clock.wall += 120
     clock.mono += 120
