@@ -61,6 +61,18 @@ test('mismatched source or unauthorized owner cannot create a worker binding',as
   } finally {f.sqlite.close();}
 });
 
+test('external staging binds the worker before upload and does not pretend inputs are ready',async()=>{
+  const f=await fixture();
+  try {
+    const staged={...f.staged,source:{...f.staged.source,body:undefined},wheelhouse:{...f.staged.wheelhouse,body:undefined}};
+    const envelope=await prepareOwnerRunpodWorkerEnvelope(f.env,{...f,staged,externalStaging:true});
+    assert.equal(envelope.staged_inputs,true);assert.equal(f.writes.length,0);
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_inputs').get().n,0);
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_execution_claims').get().n,1);
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_claim_credentials').get().n,1);
+  } finally {f.sqlite.close();}
+});
+
 test('an interrupted input upload leaves the one-run claim reserved',async()=>{
   const f=await fixture();
   try {

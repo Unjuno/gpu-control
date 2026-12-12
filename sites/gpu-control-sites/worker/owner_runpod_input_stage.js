@@ -1,6 +1,6 @@
-import { canonicalJson } from '../worker/canonical_json.js';
-import { sha256Hex } from '../worker/sha256.js';
-import { putOwnerRunpodInputStream } from '../worker/run_artifacts.js';
+import { canonicalJson } from './canonical_json.js';
+import { sha256Hex } from './sha256.js';
+import { putOwnerRunpodInputStream } from './run_artifacts.js';
 
 const HEX32=/^[a-f0-9]{32}$/;
 const HEX64=/^[a-f0-9]{64}$/;

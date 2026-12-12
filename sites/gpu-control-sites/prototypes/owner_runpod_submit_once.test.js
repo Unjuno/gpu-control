@@ -8,7 +8,7 @@ import { submitOwnerRunpodOnce } from './owner_runpod_submit_once.js';
 import { createOwnerRunpodSender } from './owner_runpod_transport.js';
 import { submitVerifiedOwnerRunpod } from './owner_runpod_verified_submit.js';
 
-async function fixture() {
+async function fixture({externalStaging=false}={}) {
   const sqlite=new DatabaseSync(':memory:');
   sqlite.exec(`CREATE TABLE training_plans(id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,plan_json TEXT,
     expires_at INTEGER,dispatch_claimed_at INTEGER,dispatch_rejection TEXT,cancelled_at INTEGER,
@@ -35,9 +35,18 @@ async function fixture() {
   const staged={repository:plan.repository,commit:plan.commit,manifest_sha256:plan.manifest_sha256,lock_sha256:plan.lock_sha256,
     wheelhouse_digest:'e'.repeat(64),source:{sha256:await sha256Hex(source),size_bytes:source.length,body:source},
     wheelhouse:{sha256:await sha256Hex(wheelhouse),size_bytes:wheelhouse.length,body:wheelhouse}};
-  const envelope=await prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFingerprint,staged,now});
+  const envelope=await prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFingerprint,staged,now,externalStaging});
   return {sqlite,env,input:{owner,runId,planFingerprint,endpointId,envelope,now}};
 }
+
+test('external staging cannot submit until both immutable inputs are ready',async()=>{
+  const f=await fixture({externalStaging:true});let sends=0;
+  try {
+    const result=await submitOwnerRunpodOnce(f.env,{...f.input,send:async()=>{sends++;return {id:'job_1234',status:'IN_QUEUE'};}});
+    assert.equal(result.state,'not_sent');assert.equal(sends,0);
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_submissions').get().n,0);
+  } finally {f.sqlite.close();}
+});
 
 test('one exact owner plan produces only one provider submission',async()=>{
   const f=await fixture();let sends=0;

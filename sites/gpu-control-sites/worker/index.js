@@ -16,6 +16,7 @@ import { handleOwnerRunpodClaim } from "./owner_runpod_claim_routes.js";
 import { handleOwnerRunpodArtifact } from "./owner_runpod_artifact_routes.js";
 import { handleOwnerRunpodInput } from "./owner_runpod_input_routes.js";
 import { handleOwnerRunpodControl } from "./owner_runpod_control_routes.js";
+import { handleOwnerRunpodStage } from "./owner_runpod_stage_routes.js";
 
 const SITE_PUBLIC_ORIGIN = "https://gpu-control-sites.unjuno.chatgpt.site";
 
@@ -111,6 +112,7 @@ export default {
     if (url.pathname === "/internal/runpod/owner-claim") return handleOwnerRunpodClaim(request, env);
     if (url.pathname === "/internal/runpod/owner-artifact") return handleOwnerRunpodArtifact(request, env);
     if (url.pathname === "/internal/runpod/owner-input") return handleOwnerRunpodInput(request, env);
+    if (url.pathname === "/internal/runpod/owner-stage") return handleOwnerRunpodStage(request, env);
     if (url.pathname === "/internal/runpod/owner-control") return handleOwnerRunpodControl(request, env);
     if (url.pathname === "/.well-known/oauth-protected-resource" && request.method === "GET") {
       return mcpOAuthRoutes.protectedResourceMetadata(request);

@@ -2,7 +2,7 @@ import { canonicalJson } from '../worker/canonical_json.js';
 import { sha256Hex } from '../worker/sha256.js';
 import { registerOwnerRunpodExecution } from '../worker/owner_runpod_execution_claim.js';
 import { storeOwnerRunpodClaimCredential } from '../worker/owner_runpod_claim_credentials.js';
-import { stageOwnerRunpodInput } from './owner_runpod_input_stage.js';
+import { stageOwnerRunpodInput } from '../worker/owner_runpod_input_stage.js';
 
 const H32=/^[a-f0-9]{32}$/;
 const H40=/^[a-f0-9]{40}$/;
@@ -25,14 +25,15 @@ function encode(value) {return btoa(String.fromCharCode(...value));}
  * The returned payload contains a one-run secret and is for the trusted
  * provider transport only; callers must never log or expose it to MCP.
  */
-export async function prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFingerprint,staged,now}) {
+export async function prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFingerprint,staged,now,externalStaging=false}) {
   if (!env?.DB || typeof owner!=='string' || !owner || owner.length>256 || !H32.test(runId||'') ||
       !H64.test(planFingerprint||'') || !Number.isSafeInteger(now) || now<0 || !staged ||
       !H64.test(staged.source?.sha256||'') || !H64.test(staged.wheelhouse?.sha256||'') ||
       !H64.test(staged.wheelhouse_digest||'') || !Number.isSafeInteger(staged.source?.size_bytes) ||
       staged.source.size_bytes<1 || staged.source.size_bytes>68*1024*1024 ||
       !Number.isSafeInteger(staged.wheelhouse?.size_bytes) || staged.wheelhouse.size_bytes<1 ||
-      staged.wheelhouse.size_bytes>2*1024**3+1024*1024 || !staged.source?.body || !staged.wheelhouse?.body)
+      staged.wheelhouse.size_bytes>2*1024**3+1024*1024 || typeof externalStaging!=='boolean' ||
+      !externalStaging && (!staged.source?.body || !staged.wheelhouse?.body))
     throw new Error('RUNPOD_WORKER_INPUT_INVALID');
   const row=await env.DB.prepare(`SELECT p.plan_json,p.expires_at FROM training_plans p
     JOIN training_authorizations a ON a.plan_id=p.id AND a.owner_id=p.owner_id AND a.fingerprint=p.fingerprint
@@ -77,10 +78,12 @@ export async function prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFing
     if (!await registerOwnerRunpodExecution(env.DB,binding)) throw new Error('RUNPOD_WORKER_CLAIM_BINDING_FAILED');
     if (!await storeOwnerRunpodClaimCredential(env.DB,{...binding,keyId,keyBytes,stateKey:env.RUNPOD_STATE_KEY_B64,
       expiresAt:Math.min(now+3600,row.expires_at+p.runtime_seconds)})) throw new Error('RUNPOD_WORKER_CREDENTIAL_FAILED');
-    for (const kind of ['source','wheelhouse']) {
-      const input=staged[kind];
-      await stageOwnerRunpodInput(env,{...binding,workerPlan,kind,sha256:input.sha256,
-        sizeBytes:input.size_bytes,body:input.body});
+    if (!externalStaging) {
+      for (const kind of ['source','wheelhouse']) {
+        const input=staged[kind];
+        await stageOwnerRunpodInput(env,{...binding,workerPlan,kind,sha256:input.sha256,
+          sizeBytes:input.size_bytes,body:input.body});
+      }
     }
     return {plan:workerPlan,plan_fingerprint:workerFingerprint,staged_inputs:true,callback_key_b64:encode(keyBytes)};
   } finally {keyBytes.fill(0);}
