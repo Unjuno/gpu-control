@@ -64,3 +64,26 @@ def test_upload_result_rejects_extra_data_and_mismatched_source(tmp_path):
     assert backend.inspect(req) == {**result, 'cleanup':'unknown'}
     stage.stdout = io.StringIO(json.dumps({**result, 'unexpected':'not returned'}))
     assert backend.inspect(req) == {'state':'uncertain', 'cleanup':'unknown'}
+
+
+def test_source_stage_is_claimed_once_and_recovered_only_for_exact_plan(tmp_path):
+    args = fixture(tmp_path)
+    req = {key:args[key] for key in ('owner','plan_fingerprint','saved_plan_json','plan')}
+    calls, claims = [], []
+    def create(*a, **kw):
+        calls.append(kw)
+        raise TimeoutError()
+    def claim():
+        claims.append(1)
+        return len(claims) == 1
+    tags = {'gpu-control-run':args['plan']['run_id'], 'gpu-control-operation':'runpod_source',
+            'gpu-control-plan':args['plan_fingerprint'], 'gpu-control-commit':args['plan']['commit']}
+    source = Sandbox(tags, {'state':'source_ready','binding':args['stage_binding']})
+    backend = OwnerRunpodInputBackend(app=None,image=object(),source_volume=Volume(),checkpoint_volume=Volume(),
+                                      create=create,lookup=lambda _:source)
+    assert backend.start_source(req,claim=claim) == {'state':'uncertain'}
+    assert backend.start_source(req,claim=claim) == {'state':'uncertain'}
+    assert len(calls) == 1
+    assert backend.inspect_source(req) == {'state':'source_ready','binding':args['stage_binding'],'cleanup':'unknown'}
+    source.tags = {**tags, 'gpu-control-commit':'0'*40}
+    assert backend.inspect_source(req) == {'state':'uncertain','cleanup':'unknown'}

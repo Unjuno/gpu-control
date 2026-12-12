@@ -6,8 +6,10 @@ before start. This backend does not create or submit a RunPod GPU job.
 import json
 import re
 
-from custom_training_sandbox import create_owner_runpod_input_sandbox
+from custom_training_backend import CustomTrainingBackend
+from custom_training_sandbox import create_owner_runpod_input_sandbox, create_owner_runpod_source_sandbox
 from owner_hf_plan_binding import validate_owner_hf_plan_binding
+from owner_runpod_source_contract import validate_request
 
 _H64 = re.compile(r'^[a-f0-9]{64}$')
 
@@ -60,8 +62,49 @@ def _safe_result(value, request):
 
 
 class OwnerRunpodInputBackend:
-    def __init__(self, *, app, image, source_volume, create, lookup):
+    def __init__(self, *, app, image, source_volume, create, lookup, checkpoint_volume=None):
         self.app, self.image, self.source_volume, self.create, self.lookup = app, image, source_volume, create, lookup
+        self.checkpoint_volume = checkpoint_volume
+
+    def start_source(self, request, *, claim, source_token=None):
+        validate_request(request)
+        if not callable(claim) or claim() is not True:
+            return {'state': 'uncertain'}
+        try:
+            create_owner_runpod_source_sandbox(request, app=self.app, image=self.image,
+                source_volume=self.source_volume, checkpoint_volume=self.checkpoint_volume,
+                create=self.create, source_token=source_token)
+            return {'state': 'preparing'}
+        except Exception:
+            return {'state': 'uncertain'}
+
+    def inspect_source(self, request):
+        plan = validate_request(request)
+        tags = {'gpu-control-run': plan['run_id'], 'gpu-control-operation': 'runpod_source',
+                'gpu-control-plan': request['plan_fingerprint'], 'gpu-control-commit': plan['commit']}
+        try:
+            sandbox = self.lookup('owner-runpod-source-' + plan['run_id'])
+            if sandbox is None or any(sandbox.get_tags().get(k) != v for k, v in tags.items()):
+                return {'state': 'uncertain', 'cleanup': 'unknown'}
+            code = sandbox.poll()
+            if code is None:
+                return {'state': 'preparing'}
+            if type(code) is not int or code != 0:
+                return {'state': 'uncertain', 'cleanup': 'unknown'}
+            raw = sandbox.stdout.read()
+            if not isinstance(raw, str) or len(raw.encode('utf-8')) > 4096:
+                return {'state': 'uncertain', 'cleanup': 'unknown'}
+            result = json.loads(raw)
+            binding = result.get('binding') if isinstance(result, dict) else None
+            if (not isinstance(result, dict) or set(result) != {'state', 'binding'} or
+                    result['state'] != 'source_ready' or not isinstance(binding, dict) or
+                    set(binding) != {'commit', 'manifest_sha256', 'lock_sha256', 'dependencies_lock',
+                                     'entrypoint', 'wheelhouse_sha256', 'wheelhouse_packages', 'wheelhouse_bytes'} or
+                    not CustomTrainingBackend._valid_stage_binding(binding, plan)):
+                return {'state': 'uncertain', 'cleanup': 'unknown'}
+            return {**result, 'cleanup': 'unknown'}
+        except Exception:
+            return {'state': 'uncertain', 'cleanup': 'unknown'}
 
     def start(self, request, *, claim, stage_secret=None):
         _identity(request)

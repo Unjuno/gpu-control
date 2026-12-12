@@ -84,6 +84,31 @@ def create_training_stage_sandbox(plan, *, app, image, source_volume, checkpoint
                            "/checkpoint-store": checkpoint_volume}, env=env)
 
 
+def create_owner_runpod_source_sandbox(request, *, app, image, source_volume, checkpoint_volume,
+                                      create, source_token=None):
+    """Create the fixed source stage after a durable, budgeted owner claim."""
+    import json
+    from owner_runpod_source_contract import validate_request
+
+    plan = validate_request(request)
+    if image is None or source_token is not None and not valid_source_token(source_token):
+        raise ValueError('invalid_runpod_source_sandbox')
+    payload = json.dumps(request, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+    if len(payload.encode('utf-8')) > 131072:
+        raise ValueError('invalid_runpod_source_sandbox')
+    run = plan['run_id']
+    env = {'GPU_CONTROL_RUNPOD_SOURCE_REQUEST': payload}
+    if source_token is not None:
+        env['GPU_CONTROL_SOURCE_TOKEN'] = source_token
+    return create('python', '/root/site-modal/owner_runpod_source_stage.py',
+        app=app, image=image, name=f'owner-runpod-source-{run}', runtime='gvisor',
+        tags={'gpu-control-run': run, 'gpu-control-operation': 'runpod_source',
+              'gpu-control-plan': request['plan_fingerprint'], 'gpu-control-commit': plan['commit']},
+        cpu=(1, 1), memory=(1024, 1024), timeout=600,
+        outbound_domain_allowlist=['github.com', 'pypi.org', 'files.pythonhosted.org'],
+        volumes={'/source-store': source_volume, '/checkpoint-store': checkpoint_volume}, env=env)
+
+
 def create_owner_runpod_input_sandbox(request, *, app, image, source_volume, create, stage_secret=None):
     """Start fixed CPU preparation against a read-only, run-scoped source mount.
 
