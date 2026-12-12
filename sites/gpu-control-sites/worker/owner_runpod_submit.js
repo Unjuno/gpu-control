@@ -26,6 +26,9 @@ export async function submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,s
       ('owner_runpod_source_stages','owner_runpod_input_descriptions','owner_runpod_upload_stages',
        'owner_runpod_execution_claims','owner_runpod_claim_credentials','owner_runpod_inputs','owner_runpod_submissions')`).first();
     if (schema?.n!==7) return blocked(runId,'OWNER_RUNPOD_SCHEMA_NOT_READY','RunPodの実行記録が未準備のため開始しません。');
+    const multipart=await env.DB.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN
+      ('owner_runpod_multipart_uploads','owner_runpod_multipart_parts')`).first();
+    if (multipart?.n!==2) return blocked(runId,'OWNER_RUNPOD_SCHEMA_NOT_READY','RunPodの分割転送が未準備のため開始しません。');
   } catch {return blocked(runId,'OWNER_RUNPOD_SCHEMA_NOT_READY','RunPodの実行記録を確認できません。');}
   const config=ownerTrainingExecutionConfig(env);
   const cost=plan.estimated_staging_cost_microusd;

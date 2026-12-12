@@ -225,6 +225,7 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
       CREATE TABLE owner_runpod_input_descriptions(plan_id TEXT); CREATE TABLE owner_runpod_upload_stages(plan_id TEXT);
       CREATE TABLE owner_runpod_execution_claims(plan_id TEXT); CREATE TABLE owner_runpod_claim_credentials(plan_id TEXT);
       CREATE TABLE owner_runpod_inputs(plan_id TEXT);
+      CREATE TABLE owner_runpod_multipart_uploads(plan_id TEXT); CREATE TABLE owner_runpod_multipart_parts(plan_id TEXT);
       CREATE TABLE owner_runpod_submissions(plan_id TEXT,owner_id TEXT,plan_fingerprint TEXT,state TEXT);`);
     const image='example/owner@sha256:'+'a'.repeat(64), endpoint='endpoint-1234';
     Object.assign(f.env,{OWNER_RUNPOD_WORKER_IMAGE:image,OWNER_RUNPOD_ENDPOINT_ID:endpoint,
@@ -235,7 +236,7 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
       OWNER_RUNPOD_DESCRIBE_ENABLED:'true',OWNER_RUNPOD_UPLOAD_ENABLED:'true',OWNER_RUNPOD_GPU_SUBMIT_ENABLED:'true',
       OWNER_RUNPOD_STATUS_ENABLED:'true',OWNER_RUNPOD_CANCEL_ENABLED:'true',OWNER_RUNPOD_RESULT_READ_ENABLED:'true',
       RUNPOD_STATE_KEY_B64:Buffer.alloc(32,8).toString('base64'),RUNPOD_API_KEY:'test-key-with-enough-characters',
-      BUCKET:{async get(){},async put(){}}});
+      BUCKET:{async get(){},async put(){},async createMultipartUpload(){},resumeMultipartUpload(){}}});
     const githubFetch=globalThis.fetch;
     globalThis.fetch=async(url,options)=>{
       if (!String(url).startsWith('https://api.runpod.io/')) return githubFetch(url,options);

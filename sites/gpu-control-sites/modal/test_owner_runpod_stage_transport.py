@@ -60,3 +60,42 @@ def test_ambiguous_upload_is_not_retried_and_wrong_binding_is_rejected(monkeypat
         with pytest.raises(ValueError): transport.upload('source',io.BytesIO(payload),len(payload),digest,now=100)
         assert calls==[1]
     finally: transport.close()
+
+
+def test_large_input_is_split_signed_and_not_completed_on_corruption(monkeypatch):
+    payload,digest,plan,fingerprint,key=fixture();calls=[]
+    monkeypatch.setattr(module,'_MULTIPART_THRESHOLD',4)
+    monkeypatch.setattr(module,'_PART_BYTES',5)
+    class Response:
+        status=200
+        def __init__(self,value): self.value=value
+        def __enter__(self): return self
+        def __exit__(self,*_args): pass
+        def read(self,_limit): return json.dumps(self.value).encode()
+    class Opener:
+        def open(self,request,timeout):
+            assert request.full_url==module._MULTIPART_URL and timeout==30
+            encoded=request.get_header('X-gpu-control-stage')
+            body=json.loads(base64.urlsafe_b64decode(encoded+'='*((-len(encoded))%4)))
+            action=body['action'];part=request.data
+            message='\n'.join(('gpu-control/runpod-owner-multipart/v1',action,plan['run_id'],fingerprint,
+              plan['owner_binding_sha256'],'source',str(len(payload)),digest,str(body['part_number']),
+              str(len(part)),body['part_sha256'],'100')).encode('ascii')
+            assert hmac.compare_digest(body['signature'],hmac.new(key,message,hashlib.sha256).hexdigest())
+            assert body['part_sha256']==(hashlib.sha256(part).hexdigest() if part else '')
+            calls.append((action,part))
+            if action=='begin': return Response({'accepted':True,'state':'uploading','part_count':3})
+            if action=='part': return Response({'accepted':True,'state':'ready','part_number':body['part_number']})
+            return Response({'accepted':True,'state':'ready','kind':'source','sha256':digest,'size_bytes':len(payload)})
+    monkeypatch.setattr(module.urllib.request,'build_opener',lambda *_args:Opener())
+    transport=module.OwnerRunpodStageTransport(key,plan,fingerprint)
+    try:
+        assert transport.upload('source',io.BytesIO(payload),len(payload),digest,now=100)
+        assert [action for action,_ in calls]==['begin','part','part','part','complete']
+        assert b''.join(part for action,part in calls if action=='part')==payload
+    finally: transport.close()
+    calls.clear();transport=module.OwnerRunpodStageTransport(key,plan,fingerprint)
+    try:
+        assert not transport.upload('source',io.BytesIO(b'x'*len(payload)),len(payload),digest,now=100)
+        assert calls[-1][0]=='part'
+    finally: transport.close()
