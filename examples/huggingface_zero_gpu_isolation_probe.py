@@ -12,6 +12,8 @@ import select
 import signal
 import sys
 import tempfile
+import json
+import subprocess
 
 
 LANDLOCK_CREATE_RULESET = {'x86_64': 444, 'aarch64': 444}
@@ -19,6 +21,39 @@ LANDLOCK_CREATE_RULESET_VERSION = 1
 LANDLOCK_ADD_RULE = 445
 LANDLOCK_RESTRICT_SELF = 446
 _READ = (1 << 2) | (1 << 3)  # READ_FILE | READ_DIR
+
+
+def probe_seccomp_socket():
+    """Check one denied socket syscall in a clean child, not full isolation."""
+    if sys.platform != 'linux':
+        return {'state':'unavailable','isolation_verified':False}
+    source = r'''import ctypes, errno, json, platform, socket
+class Filter(ctypes.Structure):
+    _fields_=[('code',ctypes.c_ushort),('jt',ctypes.c_ubyte),('jf',ctypes.c_ubyte),('k',ctypes.c_uint)]
+class Program(ctypes.Structure):
+    _fields_=[('length',ctypes.c_ushort),('filter',ctypes.POINTER(Filter))]
+number={'x86_64':41,'aarch64':198}.get(platform.machine().lower())
+state='unavailable'
+if number is not None:
+    ins=(Filter*4)(Filter(0x20,0,0,0),Filter(0x15,0,1,number),
+                   Filter(0x06,0,0,0x00050000|errno.EPERM),Filter(0x06,0,0,0x7fff0000))
+    program=Program(4,ins);libc=ctypes.CDLL(None,use_errno=True)
+    if libc.prctl(38,1,0,0,0)==0 and libc.prctl(22,2,ctypes.byref(program),0,0)==0:
+        try:
+            sock=socket.socket();sock.close();state='failed'
+        except OSError as exc:
+            state='enforced' if exc.errno==errno.EPERM else 'failed'
+print(json.dumps({'state':state}))'''
+    try:
+        child=subprocess.run([sys.executable,'-I','-c',source],stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=8,check=True,
+            env={'PATH':'/usr/local/bin:/usr/bin:/bin','HOME':'/tmp','LANG':'C.UTF-8'})
+        value=json.loads(child.stdout)
+        state=value.get('state') if isinstance(value,dict) and set(value)=={'state'} else 'unknown'
+        return {'state':state if state in {'enforced','failed','unavailable'} else 'unknown',
+                'isolation_verified':False}
+    except (OSError,ValueError,subprocess.SubprocessError):
+        return {'state':'unavailable','isolation_verified':False}
 
 
 def probe_landlock_filesystem():

@@ -42,3 +42,14 @@ isolation mechanism is unavailable. In particular, the RunPod bubblewrap
 approach cannot be assumed to work here. No new GPU or repository code was
 run in this check. Arbitrary-code execution remains disabled until a separate
 isolation boundary and the end-to-end execution path are verified.
+
+The owner-controlled private Space was updated with a CPU-only disposable
+subprocess diagnostic and its screen returned `state=enforced` for blocking
+one `socket` syscall with seccomp. The Space itself remained private; this
+did not start a GPU or execute repository code. This shows one kernel filter
+is usable in that runtime, not that all network paths, process access,
+credentials, CUDA or the complete untrusted-code boundary are isolated.
+The earlier user/network namespace restriction still applies. Space commits
+`812b1e3dba7744dfd3a51f664be9bc3b447fe44d` and
+`c13cbf8175bda8aad4576803bb9205721769d862` contain the fixed diagnostic and
+the button respectively; they are not the GPU Control production release.
