@@ -23,19 +23,21 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
   const monthStart = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) / 1000;
   const periodKey = utcMonthKey(now);
   const kaggleStage = modalReservation?.kind === "owner_kaggle_stage";
-  if ((modalReservation?.kind !== undefined && !kaggleStage) ||
-      (kaggleStage && modalReservation.source !== "owner_selected_training")) {
+  const runpodStage = modalReservation?.kind === "owner_runpod_stage";
+  const cpuStage = kaggleStage || runpodStage;
+  if ((modalReservation?.kind !== undefined && !cpuStage) ||
+      (cpuStage && modalReservation.source !== "owner_selected_training")) {
     throw new Error("TRAINING_BUDGET_NOT_CONFIGURED");
   }
   const budgetReservation = modalReservation ? {
     runId, source: modalReservation.source, fingerprint, periodKey,
-    requestedMicrousd: modalReservation.requestedMicrousd, now, requireGpuAdmission: !kaggleStage,
+    requestedMicrousd: modalReservation.requestedMicrousd, now, requireGpuAdmission: !cpuStage,
   } : null;
   const budgetInsert = budgetReservation ? prepareModalComputeBudgetReservation(db, budgetReservation) : null;
   // This immutable, owner-bound fence covers one reviewed cancelled CPU
   // staging attempt. Its cleanup and budget remain unresolved and reserved.
   // Every other unclean run retains the normal owner-wide lease.
-  const allowCancelledStage = !kaggleStage && budgetReservation?.source === "owner_selected_training" &&
+  const allowCancelledStage = !cpuStage && budgetReservation?.source === "owner_selected_training" &&
     modalReservation?.legacyFenceReady === true;
   const cancelledStageGate = allowCancelledStage ? `AND NOT EXISTS (
     SELECT 1 FROM training_cancelled_stage_admissions f
@@ -98,11 +100,43 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
         AND json_type(plan_json, '$.staging_max_cost_microusd')='integer'
         AND json_type(plan_json, '$.max_cost_microusd')='integer'
         AND json_extract(plan_json, '$.staging_max_cost_microusd')=json_extract(plan_json, '$.max_cost_microusd')`
+        : runpodStage ? `AND json_extract(plan_json, '$.provider')='runpod_gpu'
+        AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'
+        AND json_type(plan_json, '$.paid')='true' AND json_type(plan_json, '$.paid_fallback_allowed')='false'
+        AND json_type(plan_json, '$.estimated_staging_cost_microusd')='integer'
+        AND json_extract(plan_json, '$.estimated_staging_cost_microusd')>0
+        AND json_type(plan_json, '$.staging_hourly_microusd')='integer'
+        AND json_extract(plan_json, '$.staging_hourly_microusd') BETWEEN 1 AND 1000000000
+        AND json_type(plan_json, '$.staging_max_seconds')='integer'
+        AND json_extract(plan_json, '$.staging_max_seconds')=1800
+        AND json_extract(plan_json, '$.estimated_staging_cost_microusd')=
+          (json_extract(plan_json, '$.staging_hourly_microusd')*1800+3239)/3240
+        AND json_type(plan_json, '$.staging_quote_expires_at')='integer'
+        AND json_extract(plan_json, '$.staging_quote_expires_at')>?
+        AND json_type(plan_json, '$.quote_expires_at')='integer' AND json_extract(plan_json, '$.quote_expires_at')>?
+        AND json_type(plan_json, '$.estimated_provider_cost_microusd')='integer'
+        AND json_extract(plan_json, '$.estimated_provider_cost_microusd')>0
+        AND json_type(plan_json, '$.estimated_total_compute_microusd')='integer'
+        AND json_extract(plan_json, '$.estimated_total_compute_microusd')=
+          json_extract(plan_json, '$.estimated_provider_cost_microusd')+json_extract(plan_json, '$.estimated_staging_cost_microusd')
+        AND json_type(plan_json, '$.max_cost_microusd')='integer'
+        AND json_extract(plan_json, '$.max_cost_microusd') BETWEEN 1 AND 1000000
+        AND json_extract(plan_json, '$.estimated_total_compute_microusd')<=json_extract(plan_json, '$.max_cost_microusd')
+        AND NOT EXISTS (SELECT 1 FROM training_plans q WHERE q.dispatch_claimed_at>=? AND NOT json_valid(q.plan_json))
+        AND EXISTS (SELECT 1 FROM provider_budget_policies b WHERE b.provider='runpod_gpu'
+          AND json_extract(plan_json, '$.max_cost_microusd')<=b.per_run_limit_microusd
+          AND (b.monthly_limit_microusd IS NULL OR json_extract(plan_json, '$.max_cost_microusd')+
+            COALESCE((SELECT SUM(r.reserved_microusd) FROM provider_budget_reservations r
+              WHERE r.provider='runpod_gpu' AND r.period_key=?),0)+
+            COALESCE((SELECT SUM(json_extract(q.plan_json, '$.max_cost_microusd')) FROM training_plans q
+              WHERE q.dispatch_claimed_at>=? AND json_extract(q.plan_json, '$.provider')='runpod_gpu'),0)
+            <=b.monthly_limit_microusd))`
         : `AND EXISTS (SELECT 1 FROM modal_gpu_admission_policy b
           WHERE b.scope='workspace' AND b.admission_enabled=1)`}
       AND EXISTS (SELECT 1 FROM modal_compute_budget_reservations r
         WHERE r.run_id=? AND r.source=? AND r.plan_fingerprint=? AND r.period_key=? AND r.reserved_microusd=?
-          ${kaggleStage ? "AND r.reserved_microusd=json_extract(training_plans.plan_json, '$.staging_max_cost_microusd')" : ""})` : "";
+          ${kaggleStage ? "AND r.reserved_microusd=json_extract(training_plans.plan_json, '$.staging_max_cost_microusd')" :
+            runpodStage ? "AND r.reserved_microusd=json_extract(training_plans.plan_json, '$.estimated_staging_cost_microusd')" : ""})` : "";
   const claimStatement = db.prepare(`UPDATE training_plans SET dispatch_claimed_at=?
     WHERE owner_id=? AND id=? AND fingerprint=?
       AND cancelled_at IS NULL AND cancel_requested_at IS NULL AND dispatch_claimed_at IS NULL AND expires_at>?
@@ -116,14 +150,15 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
         AND a.decision_record_id=? AND a.authorized_at IS NOT NULL
         AND a.consumed_at IS NULL AND a.expires_at>?)
       ${modalBudgetClaimGate}
-      AND json_extract(plan_json, '$.max_cost_microusd') +
+      ${runpodStage ? '' : `AND json_extract(plan_json, '$.max_cost_microusd') +
         COALESCE((SELECT SUM(json_extract(p.plan_json, '$.max_cost_microusd'))
-          FROM training_plans p WHERE p.dispatch_claimed_at>=?), 0) <= ?
+          FROM training_plans p WHERE p.dispatch_claimed_at>=?), 0) <= ?`}
     RETURNING plan_json`).bind(now, owner, runId, fingerprint, now, authorization.authorization_id,
       authorization.authorization_reference, authorization.control_plane_sha, owner,
       authorization.decision_record_id, now,
+      ...(runpodStage ? [now, now, monthStart, periodKey, monthStart] : []),
       ...(budgetReservation ? [runId, budgetReservation.source, fingerprint, periodKey,
-        budgetReservation.requestedMicrousd] : []), monthStart, monthlyLimit);
+        budgetReservation.requestedMicrousd] : []), ...(runpodStage ? [] : [monthStart, monthlyLimit]));
   const authorizationStatement = db.prepare(`UPDATE training_authorizations SET consumed_at=?
       WHERE plan_id=? AND owner_id=? AND fingerprint=? AND control_plane_sha=?
         AND authorization_id=? AND authorization_reference=?

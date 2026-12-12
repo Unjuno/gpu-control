@@ -19,6 +19,9 @@ function fixture({failAt=-1}={}) {
     INSERT INTO modal_gpu_admission_policy VALUES('workspace',1);
     CREATE TABLE provider_free_policies(provider TEXT,max_cost_microusd INTEGER,paid_fallback_allowed INTEGER);
     INSERT INTO provider_free_policies VALUES('kaggle',0,0);
+    CREATE TABLE provider_budget_policies(provider TEXT,monthly_limit_microusd INTEGER,per_run_limit_microusd INTEGER);
+    INSERT INTO provider_budget_policies VALUES('runpod_gpu',NULL,1000000);
+    CREATE TABLE provider_budget_reservations(run_id TEXT,provider TEXT,period_key TEXT,reserved_microusd INTEGER);
     CREATE TABLE modal_compute_budget_reservations(run_id TEXT PRIMARY KEY,source TEXT,plan_fingerprint TEXT,
       period_key TEXT,reserved_microusd INTEGER,created_at INTEGER);
     CREATE TABLE owner_kaggle_dataset_verifications(plan_id TEXT,owner_id TEXT,fingerprint TEXT,binding_sha256 TEXT,
@@ -63,6 +66,36 @@ test("cancelled CPU-stage evidence permits one active new plan while preserving 
   assert.ok(await attempt(db,two,auth[two]));
   assert.equal(raw.prepare("SELECT count(*) n FROM modal_compute_budget_reservations").get().n,3);
   assert.equal(raw.prepare("SELECT cleanup_confirmed_at FROM training_plans WHERE id=?").get(old).cleanup_confirmed_at,null);
+  raw.close();
+});
+
+test('RunPod CPU stage reserves only its own Modal cost and enforces its provider policy', async()=>{
+  const {raw,db}=fixture(), auth=setup(raw,{proof:false}), run='b'.repeat(32);
+  raw.prepare('DELETE FROM training_plans WHERE id=?').run(old);
+  raw.prepare('DELETE FROM modal_compute_budget_reservations WHERE run_id=?').run(old);
+  raw.prepare('UPDATE modal_gpu_admission_policy SET admission_enabled=0').run();
+  const plan={execution_kind:'owner_selected_python',provider:'runpod_gpu',paid:true,paid_fallback_allowed:false,
+    max_cost_microusd:100000,staging_hourly_microusd:18000,staging_max_seconds:1800,
+    staging_quote_expires_at:now+600,quote_expires_at:now+600,estimated_staging_cost_microusd:10000,
+    estimated_provider_cost_microusd:80000,estimated_total_compute_microusd:90000};
+  const update=raw.prepare('UPDATE training_plans SET plan_json=? WHERE id=?');update.run(JSON.stringify(plan),run);
+  const reserve=(overrides={})=>claimTrainingDispatch(db,owner,run,run[0].repeat(64),now,30000000,
+    auth[run],30000000,{kind:'owner_runpod_stage',source:'owner_selected_training',requestedMicrousd:10000,...overrides});
+  assert.equal(await reserve({requestedMicrousd:1}),null);
+  for(const change of [{provider:'modal'},{paid:false},{paid_fallback_allowed:true},{estimated_total_compute_microusd:100001}]) {
+    update.run(JSON.stringify({...plan,...change}),run);assert.equal(await reserve(),null);
+  }
+  update.run(JSON.stringify(plan),run);
+  raw.prepare("UPDATE provider_budget_policies SET per_run_limit_microusd=99999 WHERE provider='runpod_gpu'").run();
+  assert.equal(await reserve(),null);
+  raw.prepare("UPDATE provider_budget_policies SET per_run_limit_microusd=1000000,monthly_limit_microusd=120000 WHERE provider='runpod_gpu'").run();
+  raw.prepare("INSERT INTO provider_budget_reservations VALUES('previous','runpod_gpu','2026-12',30000)").run();
+  assert.equal(await reserve(),null);
+  raw.prepare("UPDATE provider_budget_policies SET monthly_limit_microusd=NULL WHERE provider='runpod_gpu'").run();
+  assert.ok(await reserve());
+  assert.equal(raw.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(run).reserved_microusd,10000);
+  assert.equal(await reserve(),null);
+  assert.equal(raw.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,1);
   raw.close();
 });
 

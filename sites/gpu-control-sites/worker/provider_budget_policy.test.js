@@ -61,7 +61,8 @@ test("provider budget reservation enforces its per-run policy and exact retry bi
         provider TEXT PRIMARY KEY, monthly_limit_microusd INTEGER, per_run_limit_microusd INTEGER);
       INSERT INTO provider_budget_policies VALUES ('runpod_gpu', NULL, 1000000);
       CREATE TABLE provider_budget_reservations (
-        run_id TEXT PRIMARY KEY, provider TEXT, period_key TEXT, reserved_microusd INTEGER, created_at INTEGER);`);
+        run_id TEXT PRIMARY KEY, provider TEXT, period_key TEXT, reserved_microusd INTEGER, created_at INTEGER);
+      CREATE TABLE training_plans(plan_json TEXT,dispatch_claimed_at INTEGER);`);
     const db = { prepare(sql) {
       const statement = sqlite.prepare(sql);
       return { bind(...values) { return {
@@ -85,6 +86,10 @@ test("provider budget reservation enforces its per-run policy and exact retry bi
     assert.equal(await reserveProviderBudget({ DB: db }, { ...reservation,
       runId: "c".repeat(32), provider: "unknown" }), false,
       "a provider without a policy cannot reserve budget");
+    sqlite.exec("UPDATE provider_budget_policies SET monthly_limit_microusd=1500000 WHERE provider='runpod_gpu'");
+    sqlite.prepare('INSERT INTO training_plans VALUES (?,?)').run(JSON.stringify({provider:'runpod_gpu',max_cost_microusd:400000}),reservation.now);
+    assert.equal(await reserveProviderBudget({ DB: db }, { ...reservation, runId:'d'.repeat(32), requestedMicrousd:200000 }),false,
+      'registered and owner-selected RunPod reservations share the provider monthly budget');
   } finally {
     sqlite.close();
   }
