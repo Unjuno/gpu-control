@@ -250,3 +250,21 @@ also says provider retries, startup and idle time can be billed. This read did
 not submit a job, verify a per-run billing cap, or prove cleanup. The temporary
 Modal client completed; its exact cost was not measured. Do not treat the
 catalog snapshot or an execution timeout as a provider-enforced cost ceiling.
+
+### 2026-12-15: OAuth privacy and CI trust remediation
+
+The Daybreak scan of PR #116 reported a trusted-publisher exposure on the
+private `Unjuno/gpu-control-owner-eval` Space. The unneeded diagnostic workflow
+was removed from the PR branch. The Space settings were independently checked
+in the owner's signed-in browser: the publisher trusted that branch and
+workflow with read-only repository access. The specific publisher was removed;
+the settings page subsequently reported no configured trusted publishers. The
+Space and its files were not removed. This addresses the observed trust binding;
+it is not a new independent security scan of the amended PR.
+
+Sites version 126 restricts external OAuth access to experiment history and
+artifact reads to the separately consented `account:private_read` scope. Native
+Sites owner access remains available; an authenticated existing-run listing
+succeeded after publication. Legacy external OAuth grants require renewed
+consent for these reads. A full external-client reconnection was not exercised.
+No GPU job was launched during these checks.
