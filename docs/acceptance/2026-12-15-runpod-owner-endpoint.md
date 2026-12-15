@@ -9,3 +9,12 @@ This is setup evidence, not an accepted owner-repository GPU execution.
 - The required callback-enable and image-digest environment settings were prepared in the provider UI but not saved. A separate endpoint-scoped run/status/cancel key was prepared but not created pending the required user confirmation.
 
 No job was submitted. GPU execution, provider-specific spending, output upload, cancellation and cleanup after a job are unverified. Sites admission remains closed.
+
+## Later read-only observations
+
+- The two callback configuration values were subsequently saved; see the current endpoint readback rather than the earlier unsaved-form observation above. Saving endpoint configuration initialized a worker; it was terminated and the UI then showed no workers. Initialization charges have not been independently established.
+- On 2026-12-15 the Developer API v2 returned the endpoint's single `AMPERE_24` pool, three excluded GPU types, worker minimum zero and maximum one, five-second idle timeout, and a 30-second endpoint timeout. This is an exclusion list, not a provider-guaranteed exact GPU allowlist. A newly added pool member could be eligible without changing the stored exclusion list.
+- The published legacy v1 OpenAPI describes an explicit `gpuTypeIds` list and identifies `https://rest.runpod.io/v1` as its server. A read-only request from a short-lived Modal CPU function failed with `ConnectionError`; a separate local DNS lookup also failed. Thus we cannot establish from that API whether it is currently usable or imposes an exact allowlist. An earlier probe to the v2 host using the v1 path returned 404 and is not evidence about the legacy API.
+- GPU Control Sites version 124 includes a separate owner endpoint credential path, which fails closed if explicitly configured with an invalid key. The fixed canary credential remains separate. The owner endpoint credential has not been created or registered. Successful build, CI and authenticated list checks do not establish GPU execution or cleanup.
+
+The owner endpoint admission remains closed. No RunPod job was submitted in these read-only checks.
