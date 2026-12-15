@@ -104,6 +104,9 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
       result.machine_state.rate_limit_operation = readiness.credential_rate_limit_operation;
     return result;
   }
+  if (readiness?.scratch_state === 'unavailable')
+    return blocked(runId, 'OWNER_KAGGLE_SCRATCH_UNAVAILABLE',
+      'Kaggle照会用の安全な一時領域を確保できません。実験は開始していません。');
   if (readiness?.quota_state === 'insufficient') return blocked(runId, 'KAGGLE_GPU_QUOTA_INSUFFICIENT',
     'KaggleのGPU利用枠が指定時間に足りません。実験は開始していません。');
   if (readiness?.quota_state === 'unknown') return blocked(runId, 'KAGGLE_GPU_QUOTA_UNAVAILABLE',

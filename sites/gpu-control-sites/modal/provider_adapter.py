@@ -1446,6 +1446,7 @@ def _dispatch_owner_kaggle_readiness(arguments):
     trusted_ephemeral_admin_verified = False
     credential_retry_after = None
     credential_rate_limit_operation = None
+    scratch_unavailable = False
     dataset_ready = _owner_kaggle_upload_worker_ready()
     kernel_ready = _owner_kaggle_kernel_worker_ready()
     output_ready = (os.environ.get('OWNER_KAGGLE_OUTPUT_READ_ENABLED') == 'true'
@@ -1472,6 +1473,10 @@ def _dispatch_owner_kaggle_readiness(arguments):
         except KaggleTokenRateLimited as error:
             credential_retry_after = error.retry_after_seconds
             credential_rate_limit_operation = error.operation
+        except RuntimeError as error:
+            # Return only this fixed internal classification, never provider
+            # exception text. A missing scratch boundary is not a quota error.
+            scratch_unavailable = str(error) == 'owner_kaggle_scratch_unavailable'
         except Exception:
             pass
     return {'schema_version': 2, 'status': 'ok', 'human_summary': 'Kaggle GPU利用枠の確認結果です。' if remaining is not None else 'Kaggle GPU利用枠を確認できません。',
@@ -1491,6 +1496,7 @@ def _dispatch_owner_kaggle_readiness(arguments):
                 else 'unknown'),
             'credential_retry_after_seconds': credential_retry_after,
             'credential_rate_limit_operation': credential_rate_limit_operation,
+            'scratch_state': 'unavailable' if scratch_unavailable else 'unknown',
             # Configuration/readiness evidence only, not proof of live provider access.
             'dataset_sender_ready': dataset_ready,
             'kernel_sender_ready': kernel_ready,

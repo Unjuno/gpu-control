@@ -904,6 +904,19 @@ test('pipeline readiness lost before dispatch releases reservation, including af
   }
 });
 
+test('scratch failure is not reported as an unavailable Kaggle quota', async()=>{
+  const f=await fixture(), sent=[];
+  try {
+    const result=await submitTrainingPlan(f.env,f.owner,args(f),async (_env,_owner,tool)=>{
+      sent.push(tool);return {machine_state:{owner_kaggle_stage:{...f.readiness,scratch_state:'unavailable',
+        quota_state:'unknown',free_quota_available:false}}};
+    },()=>true,async()=>null);
+    assert.equal(result.blocking_reason,'OWNER_KAGGLE_SCRATCH_UNAVAILABLE');
+    assert.deepEqual(sent,['experiment_capabilities']);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+  } finally {f.close();}
+});
+
 test('quota shortage and unavailable quota report distinct blockers without launching', async()=>{
   for(const [quotaState,expected] of [['insufficient','KAGGLE_GPU_QUOTA_INSUFFICIENT'],['unknown','KAGGLE_GPU_QUOTA_UNAVAILABLE']]) {
     const f=await fixture(), sent=[];
