@@ -115,10 +115,12 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     return {schema_version:2,status:state==='completed'?'ok':state==='blocked'?'blocked':'pending',
       human_summary:state==='completed'?'checkpointを非公開保存先へ固定revisionとSHA-256で保存しました。GPU資源の解放状態は別途確認してください。':
         state==='blocked'?'checkpoint保存の予算または状態を確認できません。':
+        state==='uncertain'?'checkpoint保存の結果は未確認です。同じ転送を照合します。新たな転送は開始していません。':
         'checkpointの保存状況を確認中です。同じrunを再確認してください。',
       machine_state:{run_id:args.run_id,export_state:state,...(result?.artifact?{artifact:result.artifact}:{})},
       next_allowed_actions:['training_status'],
-      blocking_reason:state==='blocked'?(result.reason || 'KAGGLE_EXPORT_UNAVAILABLE'):null};
+      blocking_reason:state==='blocked'?(result.reason || 'KAGGLE_EXPORT_UNAVAILABLE'):
+        state==='uncertain'?'CHECKPOINT_EXPORT_OUTCOME_UNCONFIRMED':null};
   }
   if (name === "training_checkpoint") {
     const local = await trainingPlanState(env, owner, args.run_id);
@@ -206,10 +208,19 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       }
     }
     const local = await trainingPlanState(env, owner, args.run_id, name === "training_cancel", isConfigured);
-    if (name === 'training_status' && local.machine_state.state === 'cleanup_pending' &&
-        env.OWNER_KAGGLE_EXPORT_RELEASE_ENABLED === 'true' && isConfigured(env)) {
+    if (name === 'training_status' && env.OWNER_KAGGLE_EXPORT_RELEASE_ENABLED === 'true' && isConfigured(env)) {
       const exported = await progressOwnerKaggleCheckpointExport(env,owner,args.run_id,
         checkpointExportAdapter(env,owner,delegate),{allowStart:false});
+      if (exported.state==='uncertain') {
+        // A lost export response must not indefinitely freeze independent
+        // provider-state and cleanup reconciliation for the training run.
+        let training=local;
+        try { training=await handleTrainingTool(name,args,{env:{...env,OWNER_KAGGLE_EXPORT_RELEASE_ENABLED:'false'},
+          owner,delegate,isConfigured,getSourceToken}); } catch { /* Preserve the last durable training state. */ }
+        return {...training,human_summary:'checkpoint保存の結果は未確認です。同じ転送を照合します。学習とcleanupの状態も引き続き確認します。',
+          machine_state:{...training.machine_state,checkpoint_export_state:'uncertain'},
+          next_allowed_actions:['training_status'],blocking_reason:'CHECKPOINT_EXPORT_OUTCOME_UNCONFIRMED'};
+      }
       if (exported.state !== 'not_started') return {...local,
         human_summary:exported.state==='completed'?'checkpointを非公開保存先へ保存しました。GPU資源の解放状態は別途確認してください。':
           'checkpointの保存状態を確認中です。GPU資源の解放は未確認です。',

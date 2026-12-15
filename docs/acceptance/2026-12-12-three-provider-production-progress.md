@@ -188,3 +188,10 @@ repository and independently re-downloaded and SHA-256 matched at the returned
 immutable revision; the Sandbox was terminal. This additional private
 diagnostic file remains in the repository. The Kaggle-to-Hub orchestration,
 production candidate, provider cleanup and exact charge are still unverified.
+
+The Site candidate also restores an in-flight sender from its durable,
+owner-bound checkpoint claim after the underlying training result changes.
+An ambiguous transfer no longer prevents independent training-status and
+cleanup reconciliation. Offline tests cover a lost send response, prevention
+of a second send, and export completion after the training run is terminal;
+these are not a live provider recovery test.

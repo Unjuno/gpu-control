@@ -318,6 +318,61 @@ test('ordinary status cannot create or reserve a checkpoint export', async () =>
   } finally {f.sqlite.close();}
 });
 
+test('ambiguous export remains visible and status never sends a replacement', async () => {
+  const f=await exportClaimFixture();
+  try {
+    f.env.OWNER_KAGGLE_EXPORT_RELEASE_ENABLED='true';
+    const calls=[];
+    const services={env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (_env,_owner,tool,args)=>{
+      calls.push({tool,args});
+      if (args.kaggle_export_start) throw new Error('lost response');
+      if (args.kaggle_export_inspect) return {state:'uncertain'};
+      assert.fail('unexpected provider call');
+    }};
+    const first=await handleTrainingTool('training_checkpoint_export',{run_id:f.runId},services);
+    assert.equal(first.machine_state.export_state,'uncertain');
+    assert.equal(first.blocking_reason,'CHECKPOINT_EXPORT_OUTCOME_UNCONFIRMED');
+    const second=await handleTrainingTool('training_status',{run_id:f.runId},services);
+    assert.equal(second.machine_state.checkpoint_export_state,'uncertain');
+    assert.equal(second.blocking_reason,'CHECKPOINT_EXPORT_OUTCOME_UNCONFIRMED');
+    assert.equal(calls.filter(({tool})=>tool==='training_submit').length,1);
+    // The provider can complete and cleanup can be confirmed while export is
+    // ambiguous. Both the run state and the original sender stay observable.
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=?,cleanup_confirmed_at=? WHERE id=?')
+      .run(JSON.stringify(f.result),10,f.runId);
+    const third=await handleTrainingTool('training_status',{run_id:f.runId},services);
+    assert.equal(third.machine_state.state,'succeeded');
+    assert.equal(third.machine_state.cleanup_state,'confirmed');
+    assert.equal(third.machine_state.checkpoint_export_state,'uncertain');
+    assert.equal(calls.filter(({tool})=>tool==='training_submit').length,1);
+  } finally {f.sqlite.close();}
+});
+
+test('export can finish after its training result and cleanup become terminal', async () => {
+  const f=await exportClaimFixture();
+  try {
+    f.env.OWNER_KAGGLE_EXPORT_RELEASE_ENABLED='true';
+    let sends=0;
+    const services={env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (_env,owner,_tool,args)=>{
+      const identity={owner,run_id:f.runId,plan_fingerprint:f.fingerprint,binding_sha256:args.export_binding};
+      if (args.kaggle_export_start) { sends++; return {...identity,state:'running',sandbox_id:'sb-Abcdefgh1234'}; }
+      if (args.kaggle_export_inspect) return {...identity,state:'stopped',sandbox_id:'sb-Abcdefgh1234'};
+      if (args.kaggle_export_reconcile) return {...identity,state:'verified',receipt:{service:'huggingface_hub',
+        repo_id:'example/private',repo_type:'model',path_in_repo:`runs/${f.runId}/checkpoint.pt`,revision:'a'.repeat(40),
+        sha256:'b'.repeat(64),size_bytes:70000000,run_id:f.runId,source_sha:f.plan.commit,private:true}};
+      throw new Error('unexpected_call');
+    }};
+    assert.equal((await handleTrainingTool('training_checkpoint_export',{run_id:f.runId},services)).machine_state.export_state,'running');
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=?,cleanup_confirmed_at=? WHERE id=?')
+      .run(JSON.stringify(f.result),10,f.runId);
+    const status=await handleTrainingTool('training_status',{run_id:f.runId},services);
+    assert.equal(status.machine_state.state,'succeeded');
+    assert.equal(status.machine_state.cleanup_state,'confirmed');
+    assert.equal(status.machine_state.checkpoint_export_state,'completed');
+    assert.equal(sends,1);
+  } finally {f.sqlite.close();}
+});
+
 test('export orchestration recovers a lost send without duplicating it', async () => {
   const {progressOwnerKaggleCheckpointExport}=await import('./owner_kaggle_export_orchestrator.js');
   const f=await exportClaimFixture();

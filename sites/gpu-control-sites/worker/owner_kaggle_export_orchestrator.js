@@ -2,9 +2,12 @@
 import { claimOwnerKaggleCheckpointExport, beginOwnerKaggleCheckpointExport,
   recordOwnerKaggleExportSender, recordOwnerKaggleExportStopped,
   completeOwnerKaggleCheckpointExport } from './owner_kaggle_export_claim.js';
-import { loadOwnerKagglePartialCheckpointContext } from './owner_kaggle_receipt.js';
+import { loadOwnerKagglePartialCheckpointContext, loadOwnerKaggleStatusContext,
+  ownerKaggleCheckpointArtifactPaths } from './owner_kaggle_receipt.js';
 import { loadApprovedTrainingPlan } from './training_plan_state.js';
 import { readVerifiedOwnerKaggleExport } from './owner_kaggle_export_receipt.js';
+import { canonicalJson } from './canonical_json.js';
+import { sha256Hex } from './sha256.js';
 
 async function savedExport(db, owner, runId) {
   const saved=await readVerifiedOwnerKaggleExport(db,owner,runId);
@@ -16,6 +19,28 @@ function matches(value, context, binding) {
     value.run_id===context.run_id && value.plan_fingerprint===context.fingerprint && value.binding_sha256===binding;
 }
 
+// A sender may outlive the partial observation from which it was started.
+// Reconstruct its immutable binding from the durable owner-bound claim so
+// later provider-result reconciliation does not make the sender unobservable.
+async function recoverSending(env,owner,runId,row) {
+  const context=await loadOwnerKaggleStatusContext(env.DB,owner,runId,Math.floor(Date.now()/1000));
+  const plan=await loadApprovedTrainingPlan(env.DB,owner,runId,context.fingerprint);
+  if (!row || row.state!=='sending' || row.owner_id!==owner || row.plan_id!==runId ||
+      row.fingerprint!==context.fingerprint || row.source_sha!==context.commit ||
+      row.repo_id!==env.OWNER_KAGGLE_EXPORT_HF_REPO ||
+      !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(row.repo_id || '') ||
+      !/^[a-f0-9]{64}$/.test(row.checkpoint_sha256 || '') ||
+      !Number.isSafeInteger(row.checkpoint_size) || row.checkpoint_size<1 || row.checkpoint_size>1024**3 ||
+      !Number.isSafeInteger(row.sandbox_intent_at) || row.sandbox_intent_at<1)
+    throw new Error('EXPORT_BINDING_INVALID');
+  const binding=await sha256Hex(canonicalJson(['kaggle-checkpoint-export-v1',owner,runId,context.fingerprint,
+    context.commit,row.repo_id,row.checkpoint_sha256,row.checkpoint_size]));
+  if (binding!==row.binding_sha256) throw new Error('EXPORT_BINDING_INVALID');
+  return {context:{...context,descriptor:{filename:'checkpoint.pt',size_bytes:row.checkpoint_size,
+    sha256:row.checkpoint_sha256},artifact_paths:ownerKaggleCheckpointArtifactPaths(plan)},plan,
+    claim:{state:'sending',binding_sha256:binding}};
+}
+
 /** Drive one durable export without repeating an ambiguous external write.
  * Callbacks are trusted server-to-adapter operations, never MCP arguments. */
 export async function progressOwnerKaggleCheckpointExport(env,owner,runId,adapter,{allowStart=true}={}) {
@@ -25,16 +50,15 @@ export async function progressOwnerKaggleCheckpointExport(env,owner,runId,adapte
   // Once an export is already complete, ordinary status must continue to
   // reconcile the training provider and cleanup rather than return early.
   if (saved) return allowStart ? saved : {state:'not_started'};
-  if (!allowStart) {
-    const row=await env.DB.prepare(`SELECT state FROM owner_kaggle_checkpoint_exports WHERE plan_id=? AND owner_id=?`)
-      .bind(runId,owner).first();
-    if (!row || row.state!=='sending') return {state:'not_started'};
-  }
-  const claim=await claimOwnerKaggleCheckpointExport(env,owner,runId);
+  const row=await env.DB.prepare(`SELECT * FROM owner_kaggle_checkpoint_exports WHERE plan_id=? AND owner_id=?`)
+    .bind(runId,owner).first();
+  if (!allowStart && (!row || row.state!=='sending')) return {state:'not_started'};
+  const recovered=row?.state==='sending' ? await recoverSending(env,owner,runId,row) : null;
+  const claim=recovered?.claim || await claimOwnerKaggleCheckpointExport(env,owner,runId);
   if (claim.state==='blocked') return claim;
   if (claim.state==='completed') return (await savedExport(env.DB,owner,runId)) || {state:'uncertain'};
-  const context=await loadOwnerKagglePartialCheckpointContext(env.DB,owner,runId,Math.floor(Date.now()/1000));
-  const plan=await loadApprovedTrainingPlan(env.DB,owner,runId,context.fingerprint);
+  const context=recovered?.context || await loadOwnerKagglePartialCheckpointContext(env.DB,owner,runId,Math.floor(Date.now()/1000));
+  const plan=recovered?.plan || await loadApprovedTrainingPlan(env.DB,owner,runId,context.fingerprint);
   const {integrity,...receipt}=context;
   const request={run_id:runId,plan_fingerprint:context.fingerprint,approved_plan:plan,
     kaggle_receipt:receipt,export_binding:claim.binding_sha256,artifact_repo:env.OWNER_KAGGLE_EXPORT_HF_REPO};
