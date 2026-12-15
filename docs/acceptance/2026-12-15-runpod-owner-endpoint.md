@@ -36,3 +36,16 @@ version succeeded with environment revision 82. The replacement expires on
 2027-01-15; expiry is not automatic renewal. This records configuration only:
 no endpoint operation using the replacement was verified, admission remains
 closed, and no GPU job, result, resource cleanup, or actual cost was proven.
+
+## Owner endpoint credential readback through Sites
+
+Sites version 128, environment revision 83, was deployed with the owner endpoint
+ID and the separately stored restricted owner credential. The authenticated
+`training_preview` for the existing pinned `Unjuno/model-as-a-paper` source and
+`runpod_gpu` returned `owner_endpoint_access=verified`; the request used the
+RunPod endpoint's read-only health operation. The response continued to report
+`execution_available=false` and `OWNER_RUNPOD_ADAPTER_NOT_READY`. This verifies
+that the configured credential can read this endpoint from the live Sites
+worker, not that it can submit, that GPU capacity is available, or that the
+isolation, pricing, output, and cleanup gates are satisfied. No job was sent and
+no worker was requested by this read.
