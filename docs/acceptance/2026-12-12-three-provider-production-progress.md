@@ -42,3 +42,21 @@ The solution needs an independently enforced per-worker scratch bound that
 works on Modal, followed by a fresh end-to-end preflight and the same run's
 status reconciliation. Do not treat a large reported tmpfs as bounded merely
 because the worker requested 1 GiB of memory.
+
+An additional CPU-only experiment used a disposable gVisor Sandbox with an
+explicit 128 MiB hard memory limit: writes to `/dev/shm` were stopped by the
+limit, and the Sandbox was confirmed stopped. An equivalent Modal Function
+was repeatedly restarted after OOM despite `retries=0`; its test app was
+explicitly stopped and later observed stopped with zero tasks. Modal's
+[failure documentation](https://modal.com/docs/guide/retries) says deployed
+Functions can retry container crashes indefinitely. A hard memory cap on the
+existing Function alone is therefore not an adequate retry or cost boundary.
+
+A separate 512 MiB hard-limited gVisor Sandbox ran the fixed Kaggle quota
+readback using only a temporary control token and Kaggle network access. It
+reported the expected personal namespace and a sufficient GPU quota, and its
+termination was confirmed. The new fixed sandbox readback entrypoint was then
+tested the same way with the same outcome. These CPU diagnostics do not prove
+the production orchestration, bounded cost of repeated reads, output recovery,
+or full Kaggle MCP lifecycle. The Sandbox route is not yet wired into the
+deployed adapter.
