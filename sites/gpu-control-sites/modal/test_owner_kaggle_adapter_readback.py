@@ -500,6 +500,47 @@ def test_export_dispatch_is_gated_owner_bound_and_one_shot(monkeypatch):
     assert calls[0]['kaggle_secret']=='ephemeral' and calls[0]['hf_secret']=='hf-secret'
 
 
+def test_export_inspect_recovers_exact_tagged_sender_without_creating(monkeypatch):
+    from test_owner_kaggle_export_entrypoint import request
+    from owner_kaggle_export_sender import export_sender_identity
+    args={**request(),'kaggle_export_inspect':True}
+    monkeypatch.setenv('OWNER_KAGGLE_EXPORT_HF_REPO','example/private')
+    monkeypatch.setattr(adapter,'KAGGLE_ACCOUNT','UnjunoOrg')
+    monkeypatch.setattr(adapter,'submission_store',SimpleNamespace(get=lambda _:None))
+    identity=export_sender_identity('owner',args['run_id'],args['plan_fingerprint'],args['export_binding'])
+    sandbox=SimpleNamespace(object_id='sb-12345678',get_tags=lambda:identity['tags'],poll=lambda:0)
+    lookups=[]
+    monkeypatch.setattr(adapter.modal.Sandbox,'from_name',lambda *a,**kw:lookups.append((a,kw)) or sandbox)
+    with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_export_inspect('other',args)
+    assert lookups==[]
+    result=adapter._dispatch_owner_kaggle_export_inspect('owner',args)
+    assert result['state']=='stopped' and result['sandbox_id']=='sb-12345678'
+    assert result['binding_sha256']==args['export_binding'] and result['cleanup']=='unknown'
+    assert len(lookups)==1 and lookups[0][1]['include_terminated'] is True
+    sandbox.get_tags=lambda:{'gpu-control-run':'not-the-run'}
+    assert adapter._dispatch_owner_kaggle_export_inspect('owner',args)['state']=='uncertain'
+
+
+def test_export_reconcile_requires_same_private_receipt_and_stopped_sender(monkeypatch):
+    from test_owner_kaggle_export_entrypoint import request
+    from owner_kaggle_export_sender import export_sender_identity
+    args={**request(),'kaggle_export_reconcile':'sb-12345678'}
+    monkeypatch.setenv('OWNER_KAGGLE_EXPORT_HF_REPO','example/private')
+    monkeypatch.setattr(adapter,'KAGGLE_ACCOUNT','UnjunoOrg')
+    monkeypatch.setattr(adapter,'submission_store',SimpleNamespace(get=lambda _:None))
+    tags=export_sender_identity('owner',args['run_id'],args['plan_fingerprint'],args['export_binding'])['tags']
+    receipt={'service':'huggingface_hub','repo_id':'example/private','repo_type':'model',
+        'path_in_repo':f"runs/{args['run_id']}/checkpoint.pt",'revision':'f'*40,'sha256':'d'*64,
+        'size_bytes':3,'run_id':args['run_id'],'source_sha':'c'*40,'private':True}
+    sandbox=SimpleNamespace(object_id='sb-12345678',get_tags=lambda:tags,poll=lambda:0,
+        stdout=[json.dumps({'state':'exported','receipt':receipt})])
+    monkeypatch.setattr(adapter.modal.Sandbox,'from_name',lambda *a,**kw:sandbox)
+    result=adapter._dispatch_owner_kaggle_export_reconcile('owner',args)
+    assert result['state']=='verified' and result['receipt']==receipt
+    assert result['cleanup']=='unknown' and result['binding_sha256']==args['export_binding']
+    with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_export_reconcile('other',args)
+
+
 def test_sender_readiness_requires_explicit_release_flags_and_runtime_prerequisites(monkeypatch):
     monkeypatch.setattr(adapter, 'custom_source_volume', object())
     monkeypatch.setattr(adapter, 'modal', SimpleNamespace(

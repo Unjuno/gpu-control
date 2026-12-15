@@ -134,3 +134,12 @@ The route is disabled by default and the Site has not yet been connected to
 it. Tests verify that a different owner cannot claim it, invalid configuration
 cannot start it, and a lost response cannot trigger a second launch. This is
 not evidence of a successful private Hub upload or safe production rollout.
+
+The candidate now also has internal inspect/reconcile operations. They bind
+the same owner, run, plan and checkpoint descriptor, look up only the exact
+named and tagged sender, and accept a bounded receipt only after the same
+Sandbox reports a successful terminal exit. An independent CPU-only probe
+confirmed that a named Sandbox associated with the deployed adapter app can
+be looked up after it stops, with matching tags and stdout. No checkpoint
+export was started by this probe. Site integration, a real private upload,
+and the independent security review remain incomplete.

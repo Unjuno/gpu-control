@@ -1,6 +1,7 @@
+import json
 import pytest
 
-from owner_kaggle_export_sender import export_sender_identity, inspect_export_sender
+from owner_kaggle_export_sender import export_sender_identity, inspect_export_sender, reconcile_export_sender
 
 
 OWNER='owner'; RUN='a'*32; FINGERPRINT='b'*64; BINDING='c'*64
@@ -58,6 +59,29 @@ def test_changed_tags_between_inspections_do_not_prove_stop():
             if self.calls>1: result['gpu-control-binding']='d'*64
             return result
     assert inspect(lambda _name:Changed())=={'state':'uncertain','cleanup':'unknown'}
+
+
+def test_reconcile_requires_matching_stopped_sender_and_exact_private_receipt():
+    sandbox=Sandbox(state=0)
+    receipt={'service':'huggingface_hub','repo_id':'example/private','repo_type':'model',
+        'path_in_repo':f'runs/{RUN}/checkpoint.pt','revision':'d'*40,'sha256':'e'*64,
+        'size_bytes':123,'run_id':RUN,'source_sha':'f'*40,'private':True}
+    sandbox.stdout=[json.dumps({'state':'exported','receipt':receipt})]
+    kwargs=dict(owner=OWNER,run_id=RUN,fingerprint=FINGERPRINT,binding=BINDING,
+        lookup=lambda _:sandbox,artifact_repo='example/private',source_sha='f'*40,
+        descriptor={'filename':'checkpoint.pt','size_bytes':123,'sha256':'e'*64},
+        expected_sandbox_id=sandbox.object_id)
+    result=reconcile_export_sender(**kwargs)
+    assert result['state']=='verified' and result['receipt']==receipt and result['cleanup']=='unknown'
+    for change in ({'repo_id':'example/other'},{'private':False},{'sha256':'0'*64},
+                   {'revision':'main'},{'run_id':'b'*32},{'size_bytes':124}):
+        sandbox.stdout=[json.dumps({'state':'exported','receipt':{**receipt,**change}})]
+        assert reconcile_export_sender(**kwargs)['state']=='uncertain'
+    sandbox.stdout=['x'*4097]
+    assert reconcile_export_sender(**kwargs)['state']=='uncertain'
+    sandbox.stdout=[json.dumps({'state':'exported','receipt':receipt})]
+    sandbox.state=1
+    assert reconcile_export_sender(**kwargs)['state']=='uncertain'
 
 
 @pytest.mark.parametrize('change',[{'owner':''},{'run_id':'../x'}, {'fingerprint':'x'}, {'binding':'x'}])

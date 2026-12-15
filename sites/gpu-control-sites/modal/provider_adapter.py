@@ -1295,6 +1295,51 @@ def _dispatch_owner_kaggle_export_start(owner, arguments):
                              artifact_repo=repo, store=submission_store, launch=launch)
 
 
+def _dispatch_owner_kaggle_export_inspect(owner, arguments):
+    """Recover a signed owner's exact sender without creating or stopping it."""
+    if not isinstance(arguments, dict) or arguments.get('kaggle_export_inspect') is not True:
+        raise ValueError('invalid_export_request')
+    request = {key: value for key, value in arguments.items() if key != 'kaggle_export_inspect'}
+    repo = os.environ.get('OWNER_KAGGLE_EXPORT_HF_REPO', '')
+    from owner_kaggle_adapter_readback import validate_kaggle_checkpoint_export_request
+    validated = validate_kaggle_checkpoint_export_request(owner, request, account=KAGGLE_ACCOUNT, artifact_repo=repo)
+    run_id, fingerprint, binding = request['run_id'], request['plan_fingerprint'], validated['export_binding']
+    marker = {'owner':owner, 'run_id':run_id, 'plan_fingerprint':fingerprint,
+              'binding_sha256':binding, 'state':'claimed'}
+    recorded = submission_store.get('owner-kaggle-export:' + run_id)
+    # Expired/missing markers permit only deterministic tagged inspection.
+    if recorded is not None and recorded != marker:
+        return {'state':'uncertain'}
+    from owner_kaggle_export_sender import inspect_export_sender
+    value = inspect_export_sender(owner=owner, run_id=run_id, fingerprint=fingerprint, binding=binding,
+        lookup=lambda name: modal.Sandbox.from_name(APP_NAME, name, environment_name='main', include_terminated=True))
+    return {**value, 'owner':owner, 'run_id':run_id, 'plan_fingerprint':fingerprint, 'binding_sha256':binding}
+
+
+def _dispatch_owner_kaggle_export_reconcile(owner, arguments):
+    """Read the exact stopped sender's bounded receipt without uploading again."""
+    if not isinstance(arguments, dict):
+        raise ValueError('invalid_export_request')
+    sandbox_id = arguments.get('kaggle_export_reconcile')
+    if not isinstance(sandbox_id, str) or re.fullmatch(r'sb-[A-Za-z0-9]{8,128}', sandbox_id) is None:
+        raise ValueError('invalid_export_request')
+    request = {key:value for key,value in arguments.items() if key != 'kaggle_export_reconcile'}
+    repo = os.environ.get('OWNER_KAGGLE_EXPORT_HF_REPO', '')
+    from owner_kaggle_adapter_readback import validate_kaggle_checkpoint_export_request
+    validated = validate_kaggle_checkpoint_export_request(owner, request, account=KAGGLE_ACCOUNT, artifact_repo=repo)
+    run_id, fingerprint, binding = request['run_id'], request['plan_fingerprint'], validated['export_binding']
+    marker = {'owner':owner,'run_id':run_id,'plan_fingerprint':fingerprint,'binding_sha256':binding,'state':'claimed'}
+    recorded = submission_store.get('owner-kaggle-export:' + run_id)
+    if recorded is not None and recorded != marker:
+        return {'state':'uncertain'}
+    from owner_kaggle_export_sender import reconcile_export_sender
+    result = reconcile_export_sender(owner=owner, run_id=run_id, fingerprint=fingerprint, binding=binding,
+        lookup=lambda name: modal.Sandbox.from_name(APP_NAME, name, environment_name='main', include_terminated=True),
+        artifact_repo=repo, source_sha=validated['source_sha'], descriptor=validated['descriptor'],
+        expected_sandbox_id=sandbox_id)
+    return {**result,'owner':owner,'run_id':run_id,'plan_fingerprint':fingerprint,'binding_sha256':binding}
+
+
 def _inspect_owner_kaggle_verify_sandbox(owner, arguments):
     """Inspect the exact named verifier; never create or restart it."""
     if (not isinstance(arguments,dict) or set(arguments) !=
@@ -1628,6 +1673,10 @@ async def invoke(tool: str, request: Request):
             approved_plan = arguments.get('approved_plan')
             if (verified_tool == 'training_status' and 'kaggle_sandbox_receipt' in arguments):
                 result = await asyncio.to_thread(_dispatch_owner_kaggle_sandbox_status, owner, arguments)
+            elif (verified_tool == 'training_status' and 'kaggle_export_inspect' in arguments):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_export_inspect, owner, arguments)
+            elif (verified_tool == 'training_status' and 'kaggle_export_reconcile' in arguments):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_export_reconcile, owner, arguments)
             elif (verified_tool == 'training_status' and 'kaggle_kernel_readiness' in arguments):
                 if (set(arguments) != {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_kernel_readiness'} or
                         arguments['kaggle_kernel_readiness'] != {}):
