@@ -156,3 +156,22 @@ uncertain run was resubmitted.
 
 No retry is authorized merely because later result or cleanup reads are
 inconclusive; reconcile this exact run and provider resource instead.
+
+## 2026-12-15: direct owner account recheck
+
+The signed-in Kaggle UI was used to inspect both existing private notebooks
+without starting or retrying either job. Version 1 of
+`gc-run-6271e89fcc79ec2adb300f95f0c7ed66` was displayed as a successful
+24.7-second notebook run with GPU T4 x2 configured. Its hardware artifact
+reported two visible devices and `Tesla T4`; the saved result reported exit
+code 0, ten synthetic steps and a 178,349,951-byte checkpoint. That same
+result labels GPU activity `unverified`, so device presence and notebook
+success must not be presented as independent evidence of CUDA use. The
+checkpoint's stored digest is a provider artifact assertion, not a new
+independent full-file hash verification.
+
+The earlier `gc-run-64298867b1bcf84c408c8f39a3f0dfbf` result remained failed
+with exit code 1 and a CUDA-unavailable error. Kaggle's Active Events UI showed
+zero active events at this observation. This is current UI evidence, not a
+per-resource cleanup receipt, cost statement, or proof about unrelated
+uncertain submissions. Neither notebook is a completed ChatGPT-to-Sites run.
