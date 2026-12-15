@@ -844,6 +844,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         ? ["training_checkpoint"] : [];
     if (partialKaggleOutput && env.OWNER_KAGGLE_PARTIAL_CHECKPOINT_READ_ENABLED === 'true' &&
         env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true') nextActions.push('training_checkpoint');
+    if (partialKaggleOutput && env.OWNER_KAGGLE_EXPORT_RELEASE_ENABLED === 'true' &&
+        partial?.checkpoint_state === 'unverified' && /^[a-f0-9]{64}$/.test(partial?.checkpoint_reported_sha256 || '') &&
+        Number.isSafeInteger(partial?.checkpoint_reported_size_bytes) && partial.checkpoint_reported_size_bytes > 0 &&
+        partial.checkpoint_reported_size_bytes <= 1024**3)
+      nextActions.push('training_checkpoint_export');
     if (["succeeded", "completed_gpu_unverified"].includes(state) && Array.isArray(remote.artifacts) && remote.artifacts.length > 0) {
       nextActions.push("training_artifact");
     }

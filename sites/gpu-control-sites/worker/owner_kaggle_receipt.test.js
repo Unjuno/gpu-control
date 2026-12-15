@@ -306,6 +306,47 @@ test('checkpoint export MCP action is gated, owner-bound, and recovers the same 
   } finally {f.sqlite.close();}
 });
 
+test('large Kaggle checkpoint status advertises export only when released', async () => {
+  const f=await exportClaimFixture();
+  try {
+    let state=await trainingPlanState(f.env,f.owner,f.runId);
+    assert.deepEqual(state.next_allowed_actions,['training_status']);
+    f.env.OWNER_KAGGLE_EXPORT_RELEASE_ENABLED='true';
+    state=await trainingPlanState(f.env,f.owner,f.runId);
+    assert.deepEqual(state.next_allowed_actions,['training_status','training_checkpoint_export']);
+    f.env.OWNER_KAGGLE_OUTPUT_READ_ENABLED='true';
+    f.env.OWNER_KAGGLE_PARTIAL_CHECKPOINT_READ_ENABLED='true';
+    state=await trainingPlanState(f.env,f.owner,f.runId);
+    assert.deepEqual(state.next_allowed_actions,['training_status','training_checkpoint','training_checkpoint_export']);
+    f.sqlite.prepare('UPDATE training_plans SET provider_observation_json=? WHERE id=?')
+      .run(JSON.stringify({state:'cleanup_pending',observed_at:100,checkpoint_state:'unverified',
+        checkpoint_reported_size_bytes:70000000,partial_result_reason:'CHECKPOINT_EXCEEDS_READ_LIMIT'}),f.runId);
+    state=await trainingPlanState(f.env,f.owner,f.runId);
+    assert.ok(!state.next_allowed_actions.includes('training_checkpoint_export'));
+    await assert.rejects(trainingPlanState(f.env,'other',f.runId),/RUN_NOT_FOUND/);
+  } finally {f.sqlite.close();}
+});
+
+test('first large checkpoint observation exposes the released export action', async () => {
+  const f=await exportClaimFixture();
+  try {
+    f.env.OWNER_KAGGLE_EXPORT_RELEASE_ENABLED='true';
+    f.env.OWNER_KAGGLE_OUTPUT_READ_ENABLED='true';
+    f.sqlite.prepare('UPDATE training_plans SET provider_observation_json=? WHERE id=?')
+      .run(JSON.stringify({state:'cleanup_pending',observed_at:190}),f.runId);
+    const output={state:'cleanup_pending',provider_state:'complete',checkpoint_state:'unverified',
+      checkpoint_reported_size_bytes:70000000,checkpoint_reported_sha256:'b'.repeat(64),
+      partial_result_reason:'CHECKPOINT_EXCEEDS_READ_LIMIT',gpu_used:null,
+      metrics:{filename:'metrics.json',size_bytes:10,sha256:'a'.repeat(64),values:{loss:0.5}},
+      kernel_id:`example/gc-run-${f.runId}`,version:1,runner_sha256:'2'.repeat(64),binding_verified:true,private:true};
+    const status=await handleTrainingTool('training_status',{run_id:f.runId},{env:f.env,owner:f.owner,
+      isConfigured:()=>true,delegate:async()=>output});
+    assert.ok(status.next_allowed_actions.includes('training_checkpoint_export'));
+    assert.equal(status.machine_state.cleanup_state,'unknown');
+    assert.equal(status.machine_state.gpu_used,null);
+  } finally {f.sqlite.close();}
+});
+
 test('ordinary status cannot create or reserve a checkpoint export', async () => {
   const {progressOwnerKaggleCheckpointExport}=await import('./owner_kaggle_export_orchestrator.js');
   const f=await exportClaimFixture();
