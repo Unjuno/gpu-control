@@ -1267,6 +1267,34 @@ def _dispatch_owner_kaggle_verify_ticket(owner, arguments):
         re.fullmatch(r'sb-[A-Za-z0-9]{8,128}',sandbox_id) else {})}
 
 
+def _dispatch_owner_kaggle_export_start(owner, arguments):
+    """Start only a signed Site-side durable export claim; never retry here."""
+    if (os.environ.get('OWNER_KAGGLE_EXPORT_SENDER_ENABLED') != 'true' or
+            os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') != 'true' or
+            not isinstance(arguments, dict) or arguments.get('kaggle_export_start') is not True):
+        raise ValueError('export_not_configured')
+    request = {key: value for key, value in arguments.items() if key != 'kaggle_export_start'}
+    repo = os.environ.get('OWNER_KAGGLE_EXPORT_HF_REPO', '')
+    image_id = os.environ.get('MODAL_IMAGE_ID', '')
+    hf_token = os.environ.get('HF_ARTIFACT_WRITE_TOKEN', '')
+    if (not isinstance(hf_token, str) or not 1 <= len(hf_token) <= 8192 or
+            hf_token != hf_token.strip() or any(ch.isspace() for ch in hf_token) or
+            re.fullmatch(r'im-[A-Za-z0-9]{8,128}', image_id) is None):
+        raise ValueError('export_not_configured')
+    from owner_kaggle_adapter_readback import validate_kaggle_checkpoint_export_request
+    validate_kaggle_checkpoint_export_request(owner, request, account=KAGGLE_ACCOUNT, artifact_repo=repo)
+    from owner_kaggle_export_control import begin_export_once
+    from owner_kaggle_export_sandbox import start_export_sandbox
+    def launch():
+        kaggle_secret = _owner_kaggle_control_secret('gpu-control-kaggle-read-only', 480)
+        hf_secret = modal.Secret.from_dict({'HF_ARTIFACT_WRITE_TOKEN': hf_token})
+        return start_export_sandbox(modal=modal, app=app, image_id=image_id, owner=owner,
+            arguments=request, account=KAGGLE_ACCOUNT, artifact_repo=repo,
+            kaggle_secret=kaggle_secret, hf_secret=hf_secret, ephemeral_admin=True)
+    return begin_export_once(owner=owner, arguments=request, account=KAGGLE_ACCOUNT,
+                             artifact_repo=repo, store=submission_store, launch=launch)
+
+
 def _inspect_owner_kaggle_verify_sandbox(owner, arguments):
     """Inspect the exact named verifier; never create or restart it."""
     if (not isinstance(arguments,dict) or set(arguments) !=
@@ -1613,6 +1641,8 @@ async def invoke(tool: str, request: Request):
                 result = await asyncio.to_thread(_dispatch_owner_kaggle_dataset_ticket, owner, arguments)
             elif (verified_tool == 'training_submit' and 'kaggle_verify_ticket' in arguments):
                 result = await asyncio.to_thread(_dispatch_owner_kaggle_verify_ticket, owner, arguments)
+            elif (verified_tool == 'training_submit' and 'kaggle_export_start' in arguments):
+                result = await asyncio.to_thread(_dispatch_owner_kaggle_export_start, owner, arguments)
             elif (verified_tool == 'training_status' and 'kaggle_verify_receipt' in arguments):
                 result = await asyncio.to_thread(_inspect_owner_kaggle_verify_sandbox, owner, arguments)
             elif (verified_tool == 'training_status' and isinstance(approved_plan, dict) and
@@ -1706,6 +1736,7 @@ def _training_environment():
         "OWNER_KAGGLE_DATASET_SENDER_ENABLED", "OWNER_KAGGLE_KERNEL_SENDER_ENABLED",
         "OWNER_KAGGLE_PAGE_READ_ENABLED",
         "OWNER_KAGGLE_OUTPUT_READ_ENABLED",
+        "OWNER_KAGGLE_EXPORT_SENDER_ENABLED", "OWNER_KAGGLE_EXPORT_HF_REPO",
         "OWNER_RUNPOD_SOURCE_STAGE_ENABLED", "OWNER_HF_QUOTA_READ_ENABLED", "OWNER_HF_EXPECTED_ACCOUNT",
         "OWNER_HF_SEPARATE_SECRET_ENABLED",
     ) if key in os.environ}

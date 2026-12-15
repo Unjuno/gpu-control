@@ -127,3 +127,10 @@ No file was uploaded. Offline launcher tests additionally exercise the real
 owner and destination binding validator before Sandbox creation. This does
 not establish write permission, complete checkpoint export, or authorize an
 export without an owned durable run and reserved budget.
+
+The candidate adapter now also has an opt-in, signed internal export-start
+route with an additional persistent one-shot claim keyed by the exact run.
+The route is disabled by default and the Site has not yet been connected to
+it. Tests verify that a different owner cannot claim it, invalid configuration
+cannot start it, and a lost response cannot trigger a second launch. This is
+not evidence of a successful private Hub upload or safe production rollout.

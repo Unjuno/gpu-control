@@ -468,6 +468,38 @@ def test_sandbox_readback_is_opt_in_and_requires_ephemeral_control(monkeypatch):
     assert seen[0]['options'] == {'operation': 'quota', 'owner': 'unjunoorg'}
 
 
+def test_export_dispatch_is_gated_owner_bound_and_one_shot(monkeypatch):
+    import owner_kaggle_export_sandbox
+    from test_owner_kaggle_export_entrypoint import request
+    args={**request(),'kaggle_export_start':True}
+    monkeypatch.delenv('OWNER_KAGGLE_EXPORT_SENDER_ENABLED',raising=False)
+    with pytest.raises(ValueError,match='export_not_configured'):
+        adapter._dispatch_owner_kaggle_export_start('owner',args)
+    monkeypatch.setenv('OWNER_KAGGLE_EXPORT_SENDER_ENABLED','true')
+    monkeypatch.setenv('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED','true')
+    monkeypatch.setenv('OWNER_KAGGLE_EXPORT_HF_REPO','example/private')
+    monkeypatch.setenv('MODAL_IMAGE_ID','im-12345678')
+    monkeypatch.setenv('HF_ARTIFACT_WRITE_TOKEN','test-hf-token')
+    monkeypatch.setattr(adapter,'KAGGLE_ACCOUNT','UnjunoOrg')
+    monkeypatch.setattr(adapter,'_owner_kaggle_control_secret',lambda *_:'ephemeral')
+    monkeypatch.setattr(adapter.modal.Secret,'from_dict',lambda _: 'hf-secret')
+    values={}
+    def put(key,value,skip_if_exists=False):
+        if key in values: return False
+        values[key]=value
+        return True
+    monkeypatch.setattr(adapter,'submission_store',SimpleNamespace(put=put))
+    calls=[]
+    monkeypatch.setattr(owner_kaggle_export_sandbox,'start_export_sandbox',
+        lambda **kw:calls.append(kw) or {'state':'running','sandbox_id':'sb-12345678'})
+    with pytest.raises(ValueError): adapter._dispatch_owner_kaggle_export_start('other',args)
+    assert values=={} and calls==[]
+    first=adapter._dispatch_owner_kaggle_export_start('owner',args)
+    second=adapter._dispatch_owner_kaggle_export_start('owner',args)
+    assert first['state']=='running' and second['state']=='uncertain' and len(calls)==1
+    assert calls[0]['kaggle_secret']=='ephemeral' and calls[0]['hf_secret']=='hf-secret'
+
+
 def test_sender_readiness_requires_explicit_release_flags_and_runtime_prerequisites(monkeypatch):
     monkeypatch.setattr(adapter, 'custom_source_volume', object())
     monkeypatch.setattr(adapter, 'modal', SimpleNamespace(
