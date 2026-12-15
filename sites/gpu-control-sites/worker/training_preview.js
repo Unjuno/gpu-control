@@ -10,11 +10,11 @@ import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { inspectOwnerFreePlan } from "./free_owner_training_plan.js";
 import { resolveOwnerEvaluationCheckpoint } from "./owner_evaluation_checkpoint.js";
 import { buildOwnerKagglePlan } from "./owner_kaggle_plan.js";
-import { inspectOwnerRunpodSource } from "./owner_runpod_preview.js";
+import { inspectOwnerRunpodSource, addOwnerRunpodAccessEvidence } from "./owner_runpod_preview.js";
 import { buildOwnerRunpodDraft } from "./owner_runpod_plan.js";
 
 /** Resolve an owner source and build the currently supported exact plan. */
-export async function previewTrainingPlan(env, owner, args, getSourceToken = async () => null) {
+export async function previewTrainingPlan(env, owner, args, getSourceToken = async () => null, {probeRunpodAccess=true}={}) {
   // Do not silently route a new or unsupported explicit provider to Modal.
   // The public schema rejects unknown providers too, but internal callers must
   // have the same boundary until a provider-specific execution lane exists.
@@ -30,6 +30,7 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
     const source = args.registration_id ? await getOwnedTrainingSource(env.DB,owner,args.registration_id)
       : await findOwnedTrainingSource(env.DB,owner,args);
     const preview=await inspectOwnerRunpodSource(source,args,getSourceToken);
+    if (probeRunpodAccess) await addOwnerRunpodAccessEvidence(env,preview);
     if (buildOwnerRunpodDraft(env,preview)) {
       preview.machine_state.plan_prepare_available=true;
       preview.next_allowed_actions=['training_prepare'];

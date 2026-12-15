@@ -1,11 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inspectOwnerRunpodSource } from './owner_runpod_preview.js';
+import { inspectOwnerRunpodSource, addOwnerRunpodAccessEvidence } from './owner_runpod_preview.js';
 
 const source={registration_id:'a'.repeat(32),repository:'owner/model',commit:'b'.repeat(40)};
 const manifest={schema_version:1,task:'train',entrypoint:'src/train.py',python_version:'3.12',
   dependencies_lock:'requirements.lock',gpu_profiles:['T4'],outputs:['checkpoints','metrics.json']};
 const lock=Buffer.from(`torch==2.0.0 --hash=sha256:${'c'.repeat(64)}\n`);
+
+test('endpoint access evidence reports only bounded connectivity, never secrets or readiness',async()=>{
+  const env={OWNER_RUNPOD_ENDPOINT_ID:'endpoint-123',RUNPOD_OWNER_API_KEY:'secret-marker'};
+  for(const succeeds of [true,false]) {
+    const preview={machine_state:{execution_available:false}};
+    await addOwnerRunpodAccessEvidence(env,preview,async()=>{if(!succeeds) throw Error('secret-marker');});
+    assert.equal(preview.machine_state.owner_endpoint_access,succeeds?'verified':'unverified');
+    assert.equal(preview.machine_state.execution_available,false);
+    assert.equal(JSON.stringify(preview).includes('secret-marker'),false);
+  }
+  const skipped={machine_state:{}};
+  await addOwnerRunpodAccessEvidence({},skipped,async()=>assert.fail('not configured'));
+  assert.equal(skipped.machine_state.owner_endpoint_access,undefined);
+});
 function file(path, bytes) {
   return new Response(JSON.stringify({type:'file',path,size:bytes.length,encoding:'base64',content:bytes.toString('base64')}));
 }

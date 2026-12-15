@@ -1,9 +1,24 @@
 import { inlineTrainingSourceContract, probeTrainingEntrypoint, readTrainingSourceContract } from './training_contract.js';
 import { sha256Hex } from './sha256.js';
+import { verifyOwnerRunpodEndpointAccess } from './owner_runpod_status_transport.js';
 
 const SOURCE_ERRORS = new Set(['TRAINING_SOURCE_INVALID', 'TRAINING_GITHUB_RATE_LIMITED',
   'TRAINING_EXPERIMENT_MANIFEST_NOT_FOUND', 'TRAINING_EXPERIMENT_MANIFEST_TOO_LARGE',
   'TRAINING_EXPERIMENT_MANIFEST_INVALID', 'TRAINING_GITHUB_RESPONSE_INVALID', 'TRAINING_SOURCE_FILE_INVALID']);
+
+/** Report only connectivity of the configured owner endpoint. A healthy
+ * endpoint does not establish capacity, isolation, pricing, or permission to
+ * submit; never expose the credential or provider response. */
+export async function addOwnerRunpodAccessEvidence(env, preview, verify=verifyOwnerRunpodEndpointAccess) {
+  if (!preview?.machine_state || !env?.OWNER_RUNPOD_ENDPOINT_ID || !env?.RUNPOD_OWNER_API_KEY) return preview;
+  try {
+    await verify(env);
+    preview.machine_state.owner_endpoint_access='verified';
+  } catch {
+    preview.machine_state.owner_endpoint_access='unverified';
+  }
+  return preview;
+}
 
 /** Inspect only the selected source. This does not prepare or execute a RunPod job. */
 export async function inspectOwnerRunpodSource(source, args, getSourceToken, fetchImpl = fetch) {

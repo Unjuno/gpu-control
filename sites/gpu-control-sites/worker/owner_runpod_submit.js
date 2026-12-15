@@ -58,7 +58,7 @@ export async function submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,s
     const inline=overlay ? {experiment_manifest:JSON.parse(overlay.manifest_json),dependency_lock_text:overlay.lock_text} : {};
     preview=await previewTrainingPlan(env,owner,{provider:'runpod_gpu',registration_id:plan.registration_id,
       execution_spec_id:plan.execution_spec_id,runtime_seconds:plan.runtime_seconds,
-      max_cost_microusd:plan.max_cost_microusd,...inline},async()=>token);
+      max_cost_microusd:plan.max_cost_microusd,...inline},async()=>token,{probeRunpodAccess:false});
     const source=preview?.machine_state;
     if (preview?.blocking_reason!=='OWNER_RUNPOD_ADAPTER_NOT_READY' || !source?.source_readiness?.ready ||
         ['repository','commit','execution_spec_id','manifest_sha256'].some(key=>source[key]!==plan[key]) ||
