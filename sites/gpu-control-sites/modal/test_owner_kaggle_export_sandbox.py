@@ -48,3 +48,21 @@ def test_invalid_config_rejected_before_creation(monkeypatch):
         module.start_export_sandbox(modal=modal,app='app',image_id='invalid',owner='owner',arguments=args,
             account='user',artifact_repo='owner/private',kaggle_secret='k',hf_secret='h',ephemeral_admin=True)
     assert calls==[]
+
+
+def test_real_export_binding_prevents_cross_owner_or_destination(monkeypatch):
+    from test_owner_kaggle_export_entrypoint import request
+    calls=[]
+    sandbox=SimpleNamespace(object_id='sb-12345678',stdin=SimpleNamespace(
+        write=lambda _:None,write_eof=lambda:None,drain=lambda:None))
+    modal=SimpleNamespace(Image=SimpleNamespace(from_id=lambda x:x),
+        Sandbox=SimpleNamespace(create=lambda *args,**kwargs:calls.append((args,kwargs)) or sandbox))
+    args=request()
+    base=dict(modal=modal,app='app',image_id='im-12345678',arguments=args,account='UnjunoOrg',
+              artifact_repo='example/private',kaggle_secret='k',hf_secret='h',ephemeral_admin=False)
+    for change in ({'owner':'another-owner'}, {'owner':'owner','artifact_repo':'example/other'}):
+        with pytest.raises(ValueError):
+            module.start_export_sandbox(**{**base,**change})
+    assert calls==[]
+    assert module.start_export_sandbox(**base,owner='owner')['state']=='running'
+    assert len(calls)==1

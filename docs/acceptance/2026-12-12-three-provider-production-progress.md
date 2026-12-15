@@ -119,3 +119,11 @@ stdin write it does not retry. A CPU-only, network-disabled Sandbox confirmed
 the stdin/EOF and stopped-state behavior with an intentionally invalid request.
 No checkpoint was uploaded and no Hugging Face transfer, network allowlist,
 production recovery, or end-to-end budget behavior was live-verified.
+
+The configured Hugging Face artifact credential was subsequently used for a
+read-only check of `Unjuno/gpu-control-orbitune-artifacts`: the repository was
+private and the exact prior diagnostic run's checkpoint path did not exist.
+No file was uploaded. Offline launcher tests additionally exercise the real
+owner and destination binding validator before Sandbox creation. This does
+not establish write permission, complete checkpoint export, or authorize an
+export without an owned durable run and reserved budget.
