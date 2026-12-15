@@ -1,4 +1,4 @@
-import { readRunpodApiKey } from './runpod_configuration.js';
+import { readOwnerRunpodApiKey } from './runpod_configuration.js';
 import { readBoundedResponseBytes } from './http_response_body.js';
 export { createOwnerRunpodStatusReader } from './owner_runpod_status_transport.js';
 
@@ -8,7 +8,7 @@ export { createOwnerRunpodStatusReader } from './owner_runpod_status_transport.j
  */
 export function createOwnerRunpodSender(env,{fetchImpl=fetch,timeoutMs=30000}={}) {
   const endpoint=env?.OWNER_RUNPOD_ENDPOINT_ID, image=env?.OWNER_RUNPOD_WORKER_IMAGE;
-  const key=readRunpodApiKey(env);
+  const key=readOwnerRunpodApiKey(env);
   if (!/^[A-Za-z0-9_-]{4,128}$/.test(endpoint||'') ||
       !/^[a-z0-9][a-z0-9._/-]{0,199}@sha256:[a-f0-9]{64}$/.test(image||'') || !key ||
       typeof fetchImpl!=='function' || !Number.isSafeInteger(timeoutMs) || timeoutMs<100 || timeoutMs>30000)

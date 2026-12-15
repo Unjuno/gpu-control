@@ -1,9 +1,9 @@
-import { readRunpodApiKey } from './runpod_configuration.js';
+import { readOwnerRunpodApiKey } from './runpod_configuration.js';
 import { readBoundedResponseBytes } from './http_response_body.js';
 
 /** Read-only status transport for the configured owner endpoint. */
 export function createOwnerRunpodStatusReader(env,{fetchImpl=fetch,timeoutMs=30000}={}) {
-  const endpoint=env?.OWNER_RUNPOD_ENDPOINT_ID,key=readRunpodApiKey(env);
+  const endpoint=env?.OWNER_RUNPOD_ENDPOINT_ID,key=readOwnerRunpodApiKey(env);
   if (!/^[A-Za-z0-9_-]{4,128}$/.test(endpoint||'') || !key || typeof fetchImpl!=='function' ||
       !Number.isSafeInteger(timeoutMs) || timeoutMs<100 || timeoutMs>30000)
     throw new Error('RUNPOD_OWNER_TRANSPORT_NOT_CONFIGURED');
@@ -27,7 +27,7 @@ export function createOwnerRunpodStatusReader(env,{fetchImpl=fetch,timeoutMs=300
 
 /** Send a cancellation only to the fixed owner endpoint. No automatic retry. */
 export function createOwnerRunpodCancelSender(env,{fetchImpl=fetch,timeoutMs=30000}={}) {
-  const endpoint=env?.OWNER_RUNPOD_ENDPOINT_ID,key=readRunpodApiKey(env);
+  const endpoint=env?.OWNER_RUNPOD_ENDPOINT_ID,key=readOwnerRunpodApiKey(env);
   if (!/^[A-Za-z0-9_-]{4,128}$/.test(endpoint||'') || !key || typeof fetchImpl!=='function' ||
       !Number.isSafeInteger(timeoutMs) || timeoutMs<100 || timeoutMs>30000)
     throw new Error('RUNPOD_OWNER_TRANSPORT_NOT_CONFIGURED');

@@ -41,6 +41,14 @@ export function readRunpodApiKey(env) {
   return validApiKey(env?.RUNPOD_API_KEY) ? env.RUNPOD_API_KEY : "";
 }
 
+/** Owner endpoint credential; reject a malformed explicit value instead of falling back. */
+export function readOwnerRunpodApiKey(env) {
+  if (env?.RUNPOD_OWNER_API_KEY !== undefined && env?.RUNPOD_OWNER_API_KEY !== null) {
+    return validApiKey(env.RUNPOD_OWNER_API_KEY) ? env.RUNPOD_OWNER_API_KEY : "";
+  }
+  return readRunpodApiKey(env);
+}
+
 /** Read-only Developer API credential, separate from endpoint job execution. */
 export function readRunpodReadApiKey(env) {
   if (env?.RUNPOD_READ_API_KEY !== undefined && env?.RUNPOD_READ_API_KEY !== null) {
