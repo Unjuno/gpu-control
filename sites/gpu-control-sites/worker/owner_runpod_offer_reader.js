@@ -1,4 +1,4 @@
-import { readRunpodApiKey } from './runpod_configuration.js';
+import { readRunpodReadApiKey } from './runpod_configuration.js';
 import { readBoundedResponseBytes } from './http_response_body.js';
 import { loadApprovedTrainingPlan } from './training_plan_state.js';
 import { verifyOwnerRunpodOffer } from './owner_runpod_offer.js';
@@ -13,7 +13,7 @@ export async function readOwnerRunpodOffer(env,{owner,runId,planFingerprint,fetc
 
 /** Caller must load and authenticate the exact plan before passing it here. */
 export async function readOwnerRunpodOfferForPlan(env,{plan,fetchImpl=fetch,clock=Date.now,timeoutMs=20000}) {
-  const endpoint=env?.OWNER_RUNPOD_ENDPOINT_ID,key=readRunpodApiKey(env);
+  const endpoint=env?.OWNER_RUNPOD_ENDPOINT_ID,key=readRunpodReadApiKey(env);
   if (!env?.DB || !/^[A-Za-z0-9_-]{4,128}$/.test(endpoint||'') || !key || typeof fetchImpl!=='function' ||
       typeof clock!=='function' || !Number.isSafeInteger(timeoutMs) || timeoutMs<100 || timeoutMs>30000)
     throw new Error('OWNER_RUNPOD_OFFER_UNAVAILABLE');

@@ -41,6 +41,14 @@ export function readRunpodApiKey(env) {
   return validApiKey(env?.RUNPOD_API_KEY) ? env.RUNPOD_API_KEY : "";
 }
 
+/** Read-only Developer API credential, separate from endpoint job execution. */
+export function readRunpodReadApiKey(env) {
+  if (env?.RUNPOD_READ_API_KEY !== undefined && env?.RUNPOD_READ_API_KEY !== null) {
+    return validApiKey(env.RUNPOD_READ_API_KEY) ? env.RUNPOD_READ_API_KEY : "";
+  }
+  return readRunpodApiKey(env);
+}
+
 /** Separate owner-selected image/endpoint; never reuse the fixed canary. */
 export function readOwnerRunpodDraftConfiguration(env,now=Math.floor(Date.now()/1000)) {
   const image=env?.OWNER_RUNPOD_WORKER_IMAGE;
