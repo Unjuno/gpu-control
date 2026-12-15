@@ -18,3 +18,21 @@ No job was submitted. GPU execution, provider-specific spending, output upload, 
 - GPU Control Sites version 124 includes a separate owner endpoint credential path, which fails closed if explicitly configured with an invalid key. The fixed canary credential remains separate. The owner endpoint credential has not been created or registered. Successful build, CI and authenticated list checks do not establish GPU execution or cleanup.
 
 The owner endpoint admission remains closed. No RunPod job was submitted in these read-only checks.
+
+## 2026-12-15: restricted execution credential and current capacity
+
+The owner endpoint was inspected in the signed-in RunPod UI: zero jobs were
+running or queued, active workers were zero, and the service reported the
+selected GPU capacity as unavailable at that observation. The dashboard showed
+no charges in the preceding 24 hours; this does not establish a per-job charge.
+
+A new endpoint-scoped credential was created for the owner-repository endpoint
+with Serverless read and write permissions only. The canary endpoint, Developer
+API, and GraphQL were excluded. An initial key appeared in computer-use output
+during cleanup; it was immediately disabled at RunPod and removed from Sites.
+A replacement restricted key was created without printing its value and stored
+as the `RUNPOD_OWNER_API_KEY` Sites Secret. Sites deployment of the existing
+version succeeded with environment revision 82. The replacement expires on
+2027-01-15; expiry is not automatic renewal. This records configuration only:
+no endpoint operation using the replacement was verified, admission remains
+closed, and no GPU job, result, resource cleanup, or actual cost was proven.
