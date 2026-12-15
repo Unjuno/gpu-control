@@ -115,6 +115,9 @@ def test_staged_git_and_wheel_inputs_are_accepted_by_runpod_worker(tmp_path,monk
         value=stream.read();assert len(value)==size and hashlib.sha256(value).hexdigest()==checksum
         return {'artifact_id':hashlib.sha256(path.encode()).hexdigest(),'size_bytes':size,'sha256':checksum,'durable':True}
     monkeypatch.setattr(module,'run_isolated_cancellable',execute)
+    # This test exercises source staging on a CPU-only CI runner. GPU identity
+    # checks have separate positive and negative tests in the worker suite.
+    monkeypatch.setattr(module,'_assigned_gpu_matches',lambda _profile: True)
     worker=module.OwnerWorker(execution_claim=claim,input_transport=fetch,artifact_store=store)
     result=asyncio.run(worker.handler({'input':{'plan':worker_plan,'plan_fingerprint':fingerprint,'staged_inputs':True}}))
     assert result['state']=='completed_gpu_unverified'
