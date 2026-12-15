@@ -11,7 +11,9 @@ from owner_kaggle_adapter_readback import validate_kaggle_checkpoint_export_requ
 from owner_kaggle_export_sender import export_sender_identity
 
 _DOMAINS = ['api.kaggle.com', 'www.kaggle.com', 'www.kaggleusercontent.com',
-            'huggingface.co', 'cas-server.xethub.hf.co', 'transfer.xethub.hf.co']
+            'huggingface.co', 'cas-server.xethub.hf.co', 'transfer.xethub.hf.co',
+            'cas-server.xethub-eu.hf.co', 'transfer.xethub-eu.hf.co',
+            'us.aws.cdn.hf.co', 'us.gcp.cdn.hf.co', 'cdn-lfs-us-1.hf.co', 'cdn-lfs-eu-1.hf.co']
 
 
 def start_export_sandbox(*, modal, app, image_id, owner, arguments, account, artifact_repo,
@@ -27,7 +29,10 @@ def start_export_sandbox(*, modal, app, image_id, owner, arguments, account, art
         raise ValueError('invalid_export_request')
     env = {'GPU_CONTROL_KAGGLE_ACCOUNT': account, 'GPU_CONTROL_ARTIFACT_REPO': artifact_repo,
            'GPU_CONTROL_EXPORT_SCRATCH': '/dev/shm', 'GPU_CONTROL_EXPORT_RUNTIME_SECONDS': '300',
-           'PYTHONPATH': '/root/site-modal'}
+           'PYTHONPATH': '/root/site-modal',
+           # hf-xet 1.8 may otherwise retry direct S3 uploads, which are not in
+           # our domain allowlist. Keep writes on the Xet service endpoints.
+           'HF_XET_CLIENT_LEGACY_DIRECT_XORB_UPLOAD': '1'}
     if ephemeral_admin:
         env['GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN'] = 'true'
     sandbox = None

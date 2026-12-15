@@ -152,3 +152,31 @@ quote for the export Sandbox's fixed 1 CPU / 2 GiB tuple. Its reservation must
 cover the entire 300-second deadline. A stale quote blocks a new start, while
 an already-sent export can still be inspected. This is a configured estimate,
 not a provider billing cap; separate control-function fees may also apply.
+
+### Private Hub transfer diagnostic
+
+A CPU-only fixed-domain Sandbox test timed out during a 12 MiB private Hub
+upload; the exact destination was not present after the Sandbox stopped. A
+separate diagnostic with `HF_XET_CLIENT_LEGACY_DIRECT_XORB_UPLOAD=1` reached
+the readback stage, but timed out during download. A read-only Sandbox with
+the Hugging Face documented CDN and Xet hostnames then retrieved that exact
+private diagnostic file at an immutable revision: 12,582,912 bytes, SHA-256
+`c8aa53a0ea8ebe055b5f3d8bbe017a525e189fdf962c43074ab6a4937eea51e5`.
+The upload diagnostic did not save its original hash, so this is not an
+independent source-to-destination checksum match or a checkpoint export.
+The diagnostic file remains in the private artifact repository. Both Sandboxes
+terminated; exact individual charges were not established. No GPU ran.
+
+The candidate sender now uses that legacy-Xet setting and the documented
+Hugging Face CDN/Xet hostnames, without granting general S3 access. See the
+[Hugging Face Xet firewall guidance](https://huggingface.co/docs/hub/xet/using-xet-storage)
+and [download hostname guidance](https://huggingface.co/docs/hub/main/models-downloading).
+The candidate has not yet been deployed or tested on an actual checkpoint.
+
+A final separate CPU-only diagnostic using the candidate Xet setting and the
+expanded fixed hostname list uploaded a new random 12 MiB file to the same
+private repository, downloaded it at the returned immutable revision and
+matched the original SHA-256. The Sandbox reported terminal and the Modal app
+completed. The second diagnostic file remains private in the repository. This
+proves the tested transfer combination, not an actual Kaggle checkpoint export,
+production deployment, exact cost, or GPU cleanup.

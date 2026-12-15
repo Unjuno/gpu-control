@@ -32,6 +32,12 @@ def test_export_sandbox_is_fixed_and_returns_single_sender(monkeypatch):
     assert command==('python','/root/site-modal/owner_kaggle_export_entrypoint.py')
     assert kwargs['memory']==(2048,2048) and kwargs['timeout']==300 and kwargs['runtime']=='gvisor'
     assert kwargs['secrets']==['k','h'] and kwargs['env']['GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN']=='true'
+    assert kwargs['env']['HF_XET_CLIENT_LEGACY_DIRECT_XORB_UPLOAD']=='1'
+    assert set(kwargs['outbound_domain_allowlist'])=={
+        'api.kaggle.com','www.kaggle.com','www.kaggleusercontent.com','huggingface.co',
+        'cas-server.xethub.hf.co','transfer.xethub.hf.co','cas-server.xethub-eu.hf.co',
+        'transfer.xethub-eu.hf.co','us.aws.cdn.hf.co','us.gcp.cdn.hf.co',
+        'cdn-lfs-us-1.hf.co','cdn-lfs-eu-1.hf.co'}
     assert json.loads(writes[0])=={'owner':'owner','arguments':args} and writes[1:]==['eof','drain']
 
 
