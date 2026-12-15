@@ -50,6 +50,7 @@ def fingerprint(plan):
 @pytest.fixture
 def job_request(monkeypatch):
     monkeypatch.setenv("GPU_CONTROL_IMAGE_DIGEST", IMAGE)
+    monkeypatch.setattr(handler, "_assigned_gpu_matches", lambda _profile: True)
     manifest = {"schema_version":1,"task":"train","entrypoint":"train.py","arguments":["--steps","2"],
                 "dependencies_lock":"requirements.lock","gpu_profiles":["T4"],"python_version":"3.12",
                 "outputs":["metrics.json","checkpoint/model.bin"]}
@@ -86,6 +87,27 @@ def test_pinned_job_returns_only_bounded_outputs_and_never_claims_gpu_or_provide
     assert result["artifacts"][1]["sha256"] == hashlib.sha256(b"checkpoint").hexdigest()
     assert result["metrics"] == {"loss": 1.0}
     assert asyncio.run(worker.handler(job_request))["reason"] == "WORKER_ALREADY_USED"
+
+
+def test_assigned_gpu_mismatch_stops_before_repository_execution(job_request, monkeypatch):
+    monkeypatch.setattr(handler, '_assigned_gpu_matches', lambda _profile: False)
+    async def forbidden(*_args, **_kwargs):
+        raise AssertionError('repository code must not run')
+    monkeypatch.setattr(handler, 'run_isolated_cancellable', forbidden)
+    result = asyncio.run(handler.OwnerWorker(execution_claim=allow_claim, artifact_store=store_output).handler(job_request))
+    assert result == {'state':'failed','reason':'RUNPOD_GPU_IDENTITY_UNVERIFIED','gpu_used':None,'cleanup':'unknown'}
+
+
+def test_assigned_gpu_probe_rejects_missing_wrong_and_multiple_devices(monkeypatch):
+    from types import SimpleNamespace
+    for output, expected in [(b'NVIDIA L4\n', True), (b'NVIDIA T4\n', False),
+                             (b'NVIDIA L4\nNVIDIA L4\n', False), (b'\xff', False)]:
+        monkeypatch.setattr(handler.subprocess, 'run', lambda *_a, **_k: SimpleNamespace(stdout=output))
+        assert handler._assigned_gpu_matches('L4') is expected
+    def missing(*_args, **_kwargs):
+        raise FileNotFoundError()
+    monkeypatch.setattr(handler.subprocess, 'run', missing)
+    assert handler._assigned_gpu_matches('L4') is False
 
 
 def test_worker_uses_the_bound_claim_transport_before_running_repository(job_request, monkeypatch):

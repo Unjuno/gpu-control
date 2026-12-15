@@ -20,6 +20,7 @@ import math
 import os
 import re
 import stat
+import subprocess
 import tempfile
 import threading
 import time
@@ -43,6 +44,24 @@ _HEX32 = re.compile(r"[a-f0-9]{32}\Z")
 _HEX40 = re.compile(r"[a-f0-9]{40}\Z")
 _HEX64 = re.compile(r"[a-f0-9]{64}\Z")
 _PART = re.compile(r"[A-Za-z0-9_.-]+\Z")
+
+
+def _assigned_gpu_matches(profile):
+    """Check the allocated device before untrusted code runs; not proof of use."""
+    expected = {'T4': {'NVIDIA T4', 'Tesla T4'}, 'L4': {'NVIDIA L4'}}
+    if profile not in expected:
+        return False
+    try:
+        result = subprocess.run(
+            ['/usr/bin/nvidia-smi', '--query-gpu=name', '--format=csv,noheader'],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            env={'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'}, timeout=5, check=True)
+        if len(result.stdout) > 1024:
+            return False
+        names = result.stdout.decode('utf-8', 'strict').strip().splitlines()
+        return len(names) == 1 and names[0].strip() in expected[profile]
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return False
 
 
 def _relative(value, suffix=None):
@@ -427,6 +446,9 @@ class OwnerWorker:
                     claimed = await execution_claim(plan["run_id"], body["plan_fingerprint"], plan["owner_binding_sha256"])
                 if claimed is not True:
                     return {"state": "blocked", "reason": "RUNPOD_EXECUTION_NOT_CLAIMED"}
+                if not _assigned_gpu_matches(plan['gpu']):
+                    return {'state':'failed','reason':'RUNPOD_GPU_IDENTITY_UNVERIFIED',
+                            'gpu_used':None,'cleanup':'unknown'}
                 remaining=int(deadline-time.monotonic())
                 if remaining<1:
                     return {'state':'timeout','gpu_used':None,'cleanup':'unknown'}
