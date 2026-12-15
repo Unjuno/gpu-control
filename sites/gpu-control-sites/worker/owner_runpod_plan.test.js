@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { buildOwnerRunpodDraft } from './owner_runpod_plan.js';
+
+const now=1000;
+const env={OWNER_RUNPOD_WORKER_IMAGE:'example/owner@sha256:'+'a'.repeat(64),OWNER_RUNPOD_ENDPOINT_ID:'endpoint-1234',
+  OWNER_RUNPOD_GPU_PROFILE:'T4',OWNER_RUNPOD_MAX_HOURLY_MICROUSD:'500000',
+  OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:'1600',MAP_TRAINING_CONTROL_PLANE_SHA:'b'.repeat(40)};
+const manifest={schema_version:1,task:'train',python_version:'3.12',entrypoint:'train.py',
+  dependencies_lock:'requirements.lock',arguments:['--steps','5'],gpu_profiles:['T4'],outputs:['metrics.json','checkpoints']};
+const preview={blocking_reason:'OWNER_RUNPOD_ADAPTER_NOT_READY',machine_state:{provider:'runpod_gpu',
+  registration_id:'c'.repeat(32),execution_spec_id:'d'.repeat(32),repository:'Unjuno/model',commit:'e'.repeat(40),
+  manifest_sha256:'f'.repeat(64),dependency_lock:{path:'requirements.lock',sha256:'0'.repeat(64)},
+  manifest,source_readiness:{ready:true},requested_runtime_seconds:120,requested_max_cost_microusd:100000}};
+
+test('owner RunPod draft pins source, separate worker image, GPU and a non-guaranteed price estimate',()=>{
+  const plan=buildOwnerRunpodDraft(env,preview,now);
+  assert.equal(plan.provider,'runpod_gpu');assert.equal(plan.commit,preview.machine_state.commit);
+  assert.equal(plan.provider_resource_id,'endpoint-1234');assert.equal(plan.gpu_profile,'T4');
+  assert.equal(plan.image_digest,'sha256:'+'a'.repeat(64));assert.equal(plan.price_source,'operator_configured_maximum');
+  assert.equal(plan.provider_charge_hard_capped,false);assert.equal(plan.paid,true);
+  assert.equal(plan.estimated_provider_cost_microusd,Math.ceil(500000*(120+420+5)/3600));
+  assert.deepEqual(plan.command,['python','train.py','--steps','5']);
+});
+
+test('draft rejects stale or missing configuration, incompatible source and insufficient ceiling',()=>{
+  assert.equal(buildOwnerRunpodDraft({},preview,now),null);
+  assert.equal(buildOwnerRunpodDraft({...env,OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:'999'},preview,now),null);
+  assert.equal(buildOwnerRunpodDraft({...env,OWNER_RUNPOD_GPU_PROFILE:'L4'},preview,now),null);
+  assert.equal(buildOwnerRunpodDraft(env,{...preview,machine_state:{...preview.machine_state,requested_max_cost_microusd:1}},now),null);
+  assert.equal(buildOwnerRunpodDraft(env,{...preview,machine_state:{...preview.machine_state,manifest:{...manifest,python_version:'3.13'}}},now),null);
+  assert.equal(buildOwnerRunpodDraft(env,{...preview,machine_state:{...preview.machine_state,source_readiness:{ready:false}}},now),null);
+});
+
+test('inline overlay remains attached to the exact draft',()=>{
+  const overlay={manifest_json:'{}',lock_text:'lock'};
+  const plan=buildOwnerRunpodDraft(env,{...preview,machine_state:{...preview.machine_state,experiment_overlay:overlay}},now);
+  assert.deepEqual(plan.experiment_overlay,overlay);
+});
+
+test('preparation CPU and GPU estimates share the requested ceiling',()=>{
+  const priced={...env,OWNER_RUNPOD_STAGE_IMAGE_ID:'im-12345678',
+    OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'10000',OWNER_TRAINING_QUOTE_EXPIRES_AT:'1500'};
+  const plan=buildOwnerRunpodDraft(priced,preview,now);
+  assert.equal(plan.staging_max_seconds,1800);
+  assert.equal(plan.estimated_staging_cost_microusd,5556);
+  assert.equal(plan.estimated_total_compute_microusd,plan.estimated_provider_cost_microusd+5556);
+  assert.equal(buildOwnerRunpodDraft({...priced,OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'50000'},preview,now),null);
+  assert.equal(buildOwnerRunpodDraft(env,preview,now).estimated_staging_cost_microusd,null);
+});

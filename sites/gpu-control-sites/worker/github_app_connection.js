@@ -219,16 +219,26 @@ export async function beginGithubInstallationOAuth(db, state, installationId, in
       !githubAppOAuthConfigured(env) || !Number.isSafeInteger(now)) {
     throw new Error("GITHUB_CONNECTION_INVALID");
   }
-  if (!validInstallation(installation, installationId)) throw new Error("GITHUB_INSTALLATION_SCOPE_INVALID");
   const stateHash = await sha256(state);
   const oauthState = randomHex();
   const verifier = randomBase64Url();
+  const oauthStateHash = await sha256(oauthState);
   const claimed = await db.prepare(`UPDATE github_installation_states
-    SET oauth_state_hash=?, pending_installation_id=?, pending_account_login=?
+    SET oauth_state_hash=?, pending_installation_id=?, pending_account_login=NULL
     WHERE state_hash=? AND consumed_at IS NULL AND expires_at>? AND oauth_state_hash IS NULL
-    RETURNING owner_id`).bind(await sha256(oauthState), installationId, installation.account.login,
-      stateHash, now).first();
+    RETURNING owner_id`).bind(oauthStateHash, installationId, stateHash, now).first();
   if (!claimed) throw new Error("GITHUB_INSTALLATION_STATE_REPLAYED");
+  // Claim the high-entropy owner-created state before any authenticated GitHub
+  // API call. A failed verification consumes this attempt, requiring a fresh
+  // connection link; no concurrent replay may spend shared App API quota.
+  const verified = typeof installation === 'function' ? await installation() : installation;
+  if (!validInstallation(verified, installationId)) throw new Error("GITHUB_INSTALLATION_SCOPE_INVALID");
+  const verifiedAt = Math.max(now, Math.floor(Date.now() / 1000));
+  const bound = await db.prepare(`UPDATE github_installation_states SET pending_account_login=?
+    WHERE state_hash=? AND oauth_state_hash=? AND pending_installation_id=? AND owner_id=?
+      AND consumed_at IS NULL AND expires_at>? RETURNING owner_id`)
+    .bind(verified.account.login, stateHash, oauthStateHash, installationId, claimed.owner_id, verifiedAt).first();
+  if (!bound) throw new Error("GITHUB_INSTALLATION_STATE_REPLAYED");
   return githubAuthorizationResponse(env, oauthState, verifier);
 }
 

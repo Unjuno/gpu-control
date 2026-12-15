@@ -196,8 +196,8 @@ test("GitHub App connection tools are owner-scoped and fail closed until configu
     assert.ok(byName.has("github_connection_start"));
     assert.equal(byName.get("github_repositories").annotations.readOnlyHint, true);
     assert.equal(byName.get("github_connection_disconnect").annotations.destructiveHint, true);
-    assert.match(byName.get("experiment_capabilities").description, /colab_capabilities/);
-    assert.match(byName.get("experiment_capabilities").description, /Google Colab readiness reports owner OAuth connection/);
+    assert.match(byName.get("experiment_capabilities").description, /do not propose Colab as a new execution route/);
+    assert.match(byName.get("experiment_reconcile").description, /never advances legacy Colab runs/);
   } finally { db.close(); }
 });
 
@@ -335,6 +335,10 @@ test("read-only capabilities do not call Modal", async () => {
     });
     assert.deepEqual(result.providers.map((provider) => provider.id),
       ["modal_cpu", "modal_gpu", "runpod_gpu", "kaggle", "huggingface_space", "google_colab"]);
+    assert.equal(result.providers.find((provider) => provider.id === "kaggle").execution_interface,
+      "registered_workload_only");
+    assert.equal(result.providers.find((provider) => provider.id === "huggingface_space").execution_interface,
+      "registered_workload_only");
     assert.equal(result.providers[1].enabled, false);
     assert.equal(result.providers[1].configured, false);
     assert.equal(result.provider_budgets[0].provider, "modal");
@@ -397,8 +401,16 @@ test("capabilities exposes all provider routes and enables only configured route
     assert.equal(result.providers[1].configured, true);
     assert.equal(result.providers[1].enabled, false);
     assert.equal(result.providers[1].blocker, "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED");
+    assert.equal(result.providers[3].owner_selected_repository.execution_available, false);
+    assert.equal(result.providers[3].owner_selected_repository.submission_preflight_configured, false);
+    assert.equal(result.providers[3].owner_selected_repository.dataset_limit.max_source_and_wheel_bytes, 64 * 1024 * 1024);
+    assert.equal(result.providers[3].owner_selected_repository.staging_may_incur_charges, true);
     assert.equal(result.providers[3].enabled, true);
     assert.equal(result.providers[3].blocker, null);
+    assert.equal(result.providers[4].owner_selected_repository.execution_available, false);
+    assert.equal(result.providers[4].owner_selected_repository.allowed_task, 'evaluate');
+    assert.equal(result.providers[4].owner_selected_repository.isolation_verified, false);
+    assert.equal(result.providers[4].owner_selected_repository.paid_fallback_allowed, false);
     assert.equal(result.providers[4].enabled, false);
     assert.equal(result.providers[4].blocker, "FREE_PROVIDER_NOT_CONFIGURED");
     assert.equal(result.machine_state.owner_selected_training.adapter_configured, true);
@@ -413,6 +425,16 @@ test("capabilities exposes all provider routes and enables only configured route
     assert.equal(JSON.stringify(result).includes("9".repeat(64)), false);
     assert.equal(result.workloads.find((item) => item.id === "orbitune-kaggle-100-step-v1").enabled, true);
     assert.equal(result.workloads.find((item) => item.id === "orbitune-zero-gpu-eval-v1").enabled, false);
+    for (const key of ['OWNER_KAGGLE_RELEASE_ENABLED','OWNER_KAGGLE_ADMISSION_ENABLED',
+      'OWNER_KAGGLE_DATASET_ADMISSION_ENABLED','OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED',
+      'OWNER_KAGGLE_OUTPUT_READ_ENABLED']) env[key] = 'true';
+    const configured = await capabilities(env);
+    const source = configured.providers.find(item => item.id === 'kaggle').owner_selected_repository;
+    assert.equal(source.submission_preflight_configured,true);
+    assert.equal(source.execution_available,null); // quota and adapter remain unchecked
+    delete env.OWNER_KAGGLE_OUTPUT_READ_ENABLED;
+    const incomplete = await capabilities(env);
+    assert.equal(incomplete.providers.find(item => item.id === 'kaggle').owner_selected_repository.submission_preflight_configured,false);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -1508,6 +1530,36 @@ test("prepared delegated plans answer lifecycle reads locally without contacting
   }
 });
 
+test('saved ZeroGPU result is owner-bound and readable without provider connectivity', async () => {
+  const runId='a'.repeat(32), fingerprint='b'.repeat(64), source='c'.repeat(40), image=`sha256:${'d'.repeat(64)}`;
+  const approved={provider:'huggingface_space', source_sha:source, image_digest:image};
+  const result={run_id:runId, plan_fingerprint:fingerprint, source_sha:source, image_digest:image,
+    provider:'huggingface_space', simulation:false, gpu_used:true, exit_code:0,
+    checksum:'e'.repeat(64), device:'GPU', metrics:{score:0.5}, known_cost_usd:'0', cleanup_state:'confirmed'};
+  const plan={id:runId,workload:'orbitune-zero-gpu-eval-v1',fingerprint,state:'submitted',provider_state:'succeeded',
+    approved_plan_json:JSON.stringify(approved),provider_response_json:JSON.stringify({status:'ok',
+      machine_state:{run_id:runId,state:'succeeded',cleanup_state:'confirmed',result,provider_handle:{secret:'not public'}}})};
+  const env=environment();
+  env.DB.prepare=(sql)=>({bind(...values){return {async first(){
+    if (sql.includes('FROM gateway_delegated_plans')) return values[0]==='test-owner' && values[1]===runId ? plan : null;
+    return null;
+  }};}});
+  const originalFetch=globalThis.fetch;
+  globalThis.fetch=async()=>{throw new Error('provider should not be called');};
+  try {
+    const value=await maybeDelegateRunTool(env,'test-owner','experiment_result',{run_id:runId});
+    assert.equal(value.machine_state.result_source,'saved_provider_response');
+    assert.equal(value.machine_state.provider_connection_state,'not_checked');
+    assert.equal(value.machine_state.result.metrics.score,0.5);
+    assert.equal(value.machine_state.cleanup_state,'confirmed');
+    assert.equal(JSON.stringify(value).includes('not public'),false);
+    assert.equal(await maybeDelegateRunTool(env,'another-owner','experiment_result',{run_id:runId}),null);
+    plan.provider_response_json=JSON.stringify({status:'ok',machine_state:{run_id:runId,state:'succeeded',
+      result:{...result,source_sha:'f'.repeat(40)}}});
+    await assert.rejects(maybeDelegateRunTool(env,'test-owner','experiment_result',{run_id:runId}));
+  } finally {globalThis.fetch=originalFetch;}
+});
+
 test("prepared delegated cancellation uses a durable marker compatible with the deployed state constraint", async () => {
   const runId = "6".repeat(32);
   const now = Math.floor(Date.now() / 1000);
@@ -1680,6 +1732,43 @@ test("delegated private artifact uses the exact persisted immutable reference", 
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("unsupported cancellation and uncertain status preserve saved provider evidence", async () => {
+  const runId='8'.repeat(32), saved=JSON.stringify({status:'ok',machine_state:{state:'succeeded',result:{score:1}}});
+  const plan={id:runId,owner_id:'test-owner',fingerprint:'d'.repeat(64),workload:'orbitune-zero-gpu-eval-v1',
+    approved_plan_json:JSON.stringify({provider:'huggingface_space'}),state:'submitted',
+    provider_handle_json:JSON.stringify({provider:'huggingface_space',run_id:runId}),provider_state:'succeeded',
+    provider_response_json:saved};
+  const env=environment(); let writes=0;
+  env.PROVIDER_ADAPTER_URL='https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run';
+  env.PROVIDER_ADAPTER_KEY_ID='sites-v1';
+  env.PROVIDER_ADAPTER_HMAC_KEY_B64=Buffer.alloc(32,7).toString('base64');
+  env.PROVIDER_ADAPTER_PROXY_TOKEN_ID='wk-adaptertest123';
+  env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET='ws-adaptertestsecret123';
+  env.DB.prepare=(sql)=>({bind(){return {async first(){
+    if (sql.includes('gateway_delegated_plans')) return plan;
+    if (sql.includes("p.provider='runpod_gpu'")) return null;
+    throw new Error('unexpected read');
+  },async run(){writes++; return {meta:{changes:1}};}};}});
+  const originalFetch=globalThis.fetch;
+  globalThis.fetch=async()=>Response.json({schema_version:2,status:'blocked',human_summary:'unsupported',
+    machine_state:{run_id:runId,cancellation_supported:false,provider_handle:{provider:'huggingface_space',run_id:runId}},
+    next_allowed_actions:['experiment_status'],blocking_reason:'CANCELLATION_UNSUPPORTED'});
+  try {
+    const response=await maybeDelegateRunTool(env,'test-owner','experiment_cancel',{run_id:runId});
+    assert.equal(response.blocking_reason,'CANCELLATION_UNSUPPORTED');
+    globalThis.fetch=async()=>Response.json({schema_version:2,status:'pending',human_summary:'unknown',
+      machine_state:{run_id:runId,state:'uncertain',cleanup_state:'unknown',
+        provider_handle:{provider:'huggingface_space',run_id:runId}},
+      next_allowed_actions:['experiment_status'],blocking_reason:'PROVIDER_STATE_UNCERTAIN'});
+    const uncertain=await maybeDelegateRunTool(env,'test-owner','experiment_status',{run_id:runId});
+    assert.equal(uncertain.blocking_reason,'PROVIDER_STATE_UNCERTAIN');
+    assert.equal(uncertain.machine_state.cleanup_state,'unknown');
+    assert.equal(writes,0);
+    assert.equal(plan.provider_state,'succeeded');
+    assert.equal(plan.provider_response_json,saved);
+  } finally {globalThis.fetch=originalFetch;}
 });
 
 test("explicit reconciliation advances one active delegated provider run", async () => {

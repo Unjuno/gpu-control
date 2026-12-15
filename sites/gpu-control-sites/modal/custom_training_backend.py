@@ -9,6 +9,7 @@ import stat
 
 from custom_training_sandbox import create_training_sandbox, create_training_stage_sandbox
 from custom_training_dependencies import MAX_WHEELHOUSE_BYTES
+from custom_training_plan import RECOVERABLE_CHECKPOINT_FAILURES
 
 
 def _handle(value):
@@ -66,7 +67,7 @@ class CustomTrainingBackend:
         return _handle(f"custom-training-{plan['run_id']}")
 
     @staticmethod
-    def _valid_stage_binding(staged, plan):
+    def _valid_stage_binding(staged, plan, *, allow_empty=False):
         return (isinstance(staged, dict) and staged.get("commit") == plan["commit"] and
                 staged.get("manifest_sha256") == plan["manifest_sha256"] and
                 staged.get("lock_sha256") == plan["lock_sha256"] and
@@ -75,9 +76,12 @@ class CustomTrainingBackend:
                 isinstance(staged.get("wheelhouse_sha256"), str) and
                 re.fullmatch(r"[0-9a-f]{64}", staged["wheelhouse_sha256"]) is not None and
                 type(staged.get("wheelhouse_packages")) is int and
-                1 <= staged["wheelhouse_packages"] <= 128 and
+                0 <= staged["wheelhouse_packages"] <= 128 and
                 type(staged.get("wheelhouse_bytes")) is int and
-                1 <= staged["wheelhouse_bytes"] <= MAX_WHEELHOUSE_BYTES)
+                0 <= staged["wheelhouse_bytes"] <= MAX_WHEELHOUSE_BYTES and
+                ((allow_empty is True and staged["wheelhouse_packages"] == 0 and staged["wheelhouse_bytes"] == 0 and
+                  staged["wheelhouse_sha256"] == hashlib.sha256(b'').hexdigest()) or
+                 (staged["wheelhouse_packages"] > 0 and staged["wheelhouse_bytes"] > 0)))
 
     @staticmethod
     def _valid_metrics(value):
@@ -316,10 +320,10 @@ class CustomTrainingBackend:
             result.get("state") == "succeeded" and result.get("gpu_used") is True and
             self._valid_metrics(result.get("metrics")) and
             self._valid_artifacts(result.get("artifacts")))
-        timeout_recovery = (bound and type(exit_code) is int and exit_code != 0 and not cancel_requested and
+        failed_recovery = (bound and type(exit_code) is int and exit_code != 0 and not cancel_requested and
                             result.get("state") == "failed" and
-                            result.get("failure_code") == "TRAINING_RUNTIME_LIMIT")
-        checkpoint = result.get("checkpoint") if expected or timeout_recovery else None
+                            result.get("failure_code") in RECOVERABLE_CHECKPOINT_FAILURES)
+        checkpoint = result.get("checkpoint") if expected or failed_recovery else None
         if (not isinstance(checkpoint, dict) or checkpoint.get("filename") != "checkpoint.pt" or
                 not isinstance(checkpoint.get("sha256"), str) or
                 re.fullmatch(r"[0-9a-f]{64}", checkpoint["sha256"]) is None or

@@ -6,13 +6,22 @@ import test from "node:test";
 import worker from "./index.js";
 import { authenticateMcpAccessToken, beginMcpOAuthGitHubLogin, completeMcpOAuthGitHubLogin,
   createMcpOAuthConsent, exchangeMcpOAuthToken, mcpAuthorizationServerMetadata,
-  mcpProtectedResourceMetadata, registerMcpOAuthClient, revokeMcpOAuthToken } from "./mcp_oauth.js";
+  mcpProtectedResourceMetadata, parseMcpScopes, registerMcpOAuthClient, revokeMcpOAuthToken } from "./mcp_oauth.js";
 
 const origin = "https://gpu-control.example";
 const resource = `${origin}/mcp`;
 const callback = "http://127.0.0.1:39281/oauth/callback";
 const now = 1_800_000_000;
 const verifier = "v".repeat(43);
+
+test("delegated execution and private account access are distinct consent scopes", () => {
+  assert.deepEqual(parseMcpScopes('experiments:delegated_execute'),
+    ['experiments:delegated_execute','experiments:execute','experiments:read']);
+  assert.deepEqual(parseMcpScopes('account:private_read'),['account:private_read','experiments:read']);
+  assert.deepEqual(parseMcpScopes('experiments:execute'),['experiments:execute','experiments:read']);
+  assert.ok(mcpAuthorizationServerMetadata(origin).scopes_supported.includes('account:private_read'));
+  assert.ok(mcpProtectedResourceMetadata(origin).scopes_supported.includes('experiments:delegated_execute'));
+});
 
 function b64url(bytes) { return Buffer.from(bytes).toString("base64url"); }
 async function challenge(value) {
@@ -73,7 +82,7 @@ function database({ currentSchema = false } = {}) {
 
 async function authorizeClientForLinkedOwner(db, client, at) {
   const auth = { response_type: "code", client_id: client.client_id, redirect_uri: callback,
-    scope: "experiments:read", state: "client-state", code_challenge: await challenge(verifier),
+    scope: "experiments:read account:private_read", state: "client-state", code_challenge: await challenge(verifier),
     code_challenge_method: "S256", resource };
   const consent = await createMcpOAuthConsent(db, auth, origin, "192.0.2.1", at);
   const csrf = consent.csrf;
@@ -134,6 +143,15 @@ test("Sites HTTP exposes OAuth discovery, public-client registration and owner c
     assert.match(consentHtml, /送信先（未確認の登録先）/);
     assert.match(consentHtml, /<code>https:\/\/attacker\.example<\/code>/);
     assert.doesNotMatch(consentHtml, /href="https:\/\/attacker\.example/);
+    authorizationUrl.searchParams.set('scope','experiments:delegated_execute account:private_read');
+    const delegatedConsent = await worker.fetch(new Request(authorizationUrl, {
+      headers: { 'cf-connecting-ip': '192.0.2.11' },
+    }), env);
+    assert.equal(delegatedConsent.status,200);
+    const delegatedHtml=await delegatedConsent.text();
+    assert.match(delegatedHtml,/継続的に委任/);
+    assert.match(delegatedHtml,/非公開GitHubリポジトリ/);
+    assert.match(delegatedHtml,/料金が発生する場合があります/);
 
     for (let index = 1; index < 20; index += 1) {
       const allowed = await worker.fetch(new Request(authorizationUrl, {
@@ -146,7 +164,7 @@ test("Sites HTTP exposes OAuth discovery, public-client registration and owner c
     }), env);
     assert.equal(limited.status, 429);
     assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_requests")
-      .get().count, 20);
+      .get().count, 21);
 
     const tokenWithBearerHeader = await worker.fetch(new Request(`${origin}/oauth/token`, {
       method: "POST", headers: { authorization: "Bearer ignored",

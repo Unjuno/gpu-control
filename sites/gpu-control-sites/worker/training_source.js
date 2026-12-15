@@ -51,7 +51,7 @@ async function readGithubJson(response) {
   }
 }
 
-function validGithubBranch(branch) {
+export function validGithubBranch(branch) {
   return typeof branch === "string" && branch.length <= 255 &&
     /^[A-Za-z0-9._/-]+$/.test(branch) && !branch.startsWith("/") &&
     !branch.endsWith("/") && !branch.endsWith(".") && !branch.includes("..") &&
@@ -62,8 +62,9 @@ function validGithubBranch(branch) {
 // Resolve a public repository anonymously or a private repository only with
 // the exact-repository installation token minted by the owner's GitHub App.
 // The ChatGPT GitHub connector's OAuth token is not available to this Worker.
-export async function resolvePublicDefaultBranchCommit(repository, fetchImpl = fetch, installationToken = null) {
+export async function resolvePublicDefaultBranchCommit(repository, fetchImpl = fetch, installationToken = null, selectedBranch = null) {
   const slug = parseTrainingRepository(repository);
+  if (selectedBranch !== null && !validGithubBranch(selectedBranch)) throw new Error('TRAINING_SOURCE_INVALID');
   const headers = { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites", "x-github-api-version": "2022-11-28",
     ...(installationToken ? { authorization: `Bearer ${installationToken}` } : {}) };
   const request = async (url) => {
@@ -82,6 +83,13 @@ export async function resolvePublicDefaultBranchCommit(repository, fetchImpl = f
     throw new Error(metadata?.archived === true ? "TRAINING_GITHUB_REPOSITORY_ARCHIVED"
       : metadata?.private === true ? "TRAINING_GITHUB_PRIVATE_REQUIRES_APP"
         : "TRAINING_GITHUB_RESPONSE_INVALID");
+  }
+  if (selectedBranch !== null) {
+    const branch = await request(`https://api.github.com/repos/${slug}/branches/${encodeURIComponent(selectedBranch)}`);
+    if (branch?.name !== selectedBranch || typeof branch?.commit?.sha !== 'string' ||
+        !/^[a-f0-9]{40}$/.test(branch.commit.sha)) throw new Error('TRAINING_GITHUB_DEFAULT_COMMIT_UNAVAILABLE');
+    return {repository:slug,commit:branch.commit.sha,default_branch:metadata.default_branch,
+      selected_branch:selectedBranch,visibility:metadata.private ? 'private' : 'public'};
   }
   const commitsUrl = new URL(`https://api.github.com/repos/${slug}/commits`);
   commitsUrl.searchParams.set("sha", metadata.default_branch);
@@ -108,7 +116,21 @@ export async function verifyGithubCommit(repository, commit, fetchImpl = fetch, 
   } catch { throw new Error("TRAINING_GITHUB_LOOKUP_FAILED"); }
   const value = await readGithubJson(response);
   if (value?.sha !== source.commit) throw new Error("TRAINING_GITHUB_COMMIT_UNAVAILABLE");
-  return { ...source, visibility: value.repository?.private === true ? "private" : "public" };
+  // Git's commit endpoint does not include repository visibility. Fetch the
+  // repository itself; missing metadata must never turn a private source into
+  // an assumed public one.
+  let metadataResponse;
+  try {
+    metadataResponse = await fetchImpl(`https://api.github.com/repos/${source.repository}`, {
+      method: "GET", redirect: "manual", headers: { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites",
+        "x-github-api-version": "2022-11-28", ...(installationToken ? { authorization: `Bearer ${installationToken}` } : {}) },
+      signal: AbortSignal.timeout(5_000),
+    });
+  } catch { throw new Error("TRAINING_GITHUB_LOOKUP_FAILED"); }
+  const metadata = await readGithubJson(metadataResponse);
+  if (typeof metadata?.private !== "boolean") throw new Error("TRAINING_GITHUB_RESPONSE_INVALID");
+  if (metadata.private && !installationToken) throw new Error("TRAINING_GITHUB_PRIVATE_REQUIRES_APP");
+  return { ...source, visibility: metadata.private ? "private" : "public" };
 }
 
 export async function registerTrainingSource(db, owner, input, { resolveCommit = resolvePublicDefaultBranchCommit,
@@ -197,10 +219,12 @@ export async function listTrainingSources(db, owner, env = {}) {
     }
     const observedState = ["staging", "running", "cleanup_pending", "cancel_requested", "cancelled",
       "succeeded", "failed", "uncertain"].includes(observation?.state) ? observation.state : null;
-    const state = result && ["succeeded", "failed", "cancelled"].includes(result.state)
+    const state = result && ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(result.state)
       ? result.state : cancel_requested_at != null ? "cancel_requested" : observedState || "dispatching";
     return { ...run, state, result_available: Boolean(result),
       cleanup_state: cleanup_confirmed_at !== null ? "confirmed" : "unknown",
+      ...(observedState === 'cleanup_pending' && ['completed','failed','timed_out','cancelled'].includes(observation?.provider_terminal_state)
+        ? {provider_terminal_state:observation.provider_terminal_state} : {}),
       ...(observation?.observed_at ? { observed_at: observation.observed_at } : {}) };
   });
   const { results: specs } = await db.prepare(`SELECT id AS execution_spec_id, registration_id, spec_json, created_at

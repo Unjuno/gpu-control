@@ -17,6 +17,37 @@ const MODAL_GPU_WORKLOAD = WORKLOADS.modal_gpu_canary.id;
 const GPU_CONTROL_REPOSITORY = WORKLOADS.modal_gpu_canary.repository;
 const MODAL_GPU_SOURCE_SHA = WORKLOADS.modal_gpu_canary.source_sha;
 
+// A completed fixed ZeroGPU evaluation is immutable evidence, not proof that
+// the Space is reachable now. Recover it from the owner-scoped ledger when
+// the original adapter or its retained result is no longer reachable.
+function savedZeroGpuResult(plan, approvedPlan) {
+  if (plan.workload !== ZERO_GPU_WORKLOAD || plan.provider_state !== 'succeeded' ||
+      typeof plan.provider_response_json !== 'string' || plan.provider_response_json.length > 65536) return null;
+  let response;
+  try { response = JSON.parse(plan.provider_response_json); } catch { return null; }
+  const machine = response?.machine_state, result = machine?.result || response?.result;
+  if (response?.status !== 'ok' || machine?.state !== 'succeeded' || machine.run_id !== plan.id ||
+      !result || typeof result !== 'object' || Array.isArray(result) || result.run_id !== plan.id ||
+      result.provider !== 'huggingface_space' || result.plan_fingerprint !== plan.fingerprint ||
+      result.source_sha !== approvedPlan.source_sha || result.image_digest !== approvedPlan.image_digest ||
+      result.simulation !== false || result.gpu_used !== true || result.exit_code !== 0 ||
+      typeof result.checksum !== 'string' || !/^[a-f0-9]{64}$/.test(result.checksum) ||
+      typeof result.device !== 'string' || result.device.length < 1 || result.device.length > 256 ||
+      !Number.isFinite(result.metrics?.score)) return null;
+  const cleanup = machine.cleanup_state === 'confirmed' || result.cleanup_state === 'confirmed' ||
+    response.cleanup_confirmed === true ? 'confirmed' : 'unknown';
+  return { schema_version: 2, status: 'ok',
+    human_summary: '保存済みのZeroGPU評価結果です。現在のSpace接続は確認していません。',
+    machine_state: { run_id: plan.id, state: 'succeeded', cleanup_state: cleanup,
+      result_source: 'saved_provider_response', provider_connection_state: 'not_checked',
+      result: { run_id: plan.id, source_sha: result.source_sha, provider: 'huggingface_space',
+        gpu_used: true, simulation: false, device: result.device, exit_code: 0,
+        metrics: { score: result.metrics.score }, checksum: result.checksum,
+        ...(typeof result.known_cost_usd === 'string' && /^0(?:\.0{1,6})?$/.test(result.known_cost_usd)
+          ? { known_cost_usd: result.known_cost_usd } : {}) } },
+    next_allowed_actions: [], blocking_reason: null };
+}
+
 async function authorizeFreeProviderPolicy(env, { runId, provider, fingerprint, now }) {
   const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO provider_free_run_authorizations
       (run_id, provider, plan_fingerprint, authorized_microusd, created_at)
@@ -338,6 +369,10 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
   if (!approvedPlan || typeof approvedPlan !== "object" || Array.isArray(approvedPlan)) {
     throw new Error("GATEWAY_DELEGATION_INVALID_PLAN");
   }
+  if (name === 'experiment_result') {
+    const saved = savedZeroGpuResult(plan, approvedPlan);
+    if (saved) return saved;
+  }
   if (!providerHandle && plan.submit_attempted_at) providerHandle = {
     transport: "modal_spawn_v1", run_id: plan.id, plan_fingerprint: plan.fingerprint,
     provider: approvedPlan.provider,
@@ -384,7 +419,10 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
   // Artifact reads are read-only. Persisting a chunk response would replace
   // the terminal provider result that owns the immutable external reference,
   // break subsequent chunks, and retain private artifact bytes in D1.
-  if (name !== "experiment_artifact") {
+  // An unsupported cancellation has no provider observation. Persisting it
+  // would overwrite the previous terminal result or most recent status.
+  if (name !== "experiment_artifact" && response?.blocking_reason !== "PROVIDER_STATE_UNCERTAIN" &&
+      !(name === "experiment_cancel" && response?.blocking_reason === "CANCELLATION_UNSUPPORTED")) {
     await persistProviderAdapterObservation(env, owner, args.run_id, response);
   }
   if (plan.workload === MODAL_GPU_WORKLOAD &&

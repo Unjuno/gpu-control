@@ -25,13 +25,15 @@ def test_stage_binding_obeys_the_same_wheelhouse_size_limit():
     assert not CustomTrainingBackend._valid_stage_binding({**staged, "wheelhouse_bytes": MAX_WHEELHOUSE_BYTES + 1}, plan)
 
 
-def test_timeout_checkpoint_requires_matching_source_and_a_nonzero_exit():
+@pytest.mark.parametrize('failure_code', ['TRAINING_RUNTIME_LIMIT', 'TRAINING_OUTPUT_INVALID',
+                                        'TRAINING_METRICS_MISSING', 'TRAINING_PROCESS_SIGNALED'])
+def test_failed_checkpoint_requires_matching_source_and_a_nonzero_exit(failure_code):
     plan = {"run_id": "a" * 32, "commit": "b" * 40, "manifest_sha256": "c" * 64,
             "lock_sha256": "d" * 64, "gpu": "L4"}
     checkpoint = {"filename": "checkpoint.pt", "sha256": "e" * 64, "size_bytes": 17}
     payload = {"run_id": plan["run_id"], "source_sha": plan["commit"],
         "manifest_sha256": plan["manifest_sha256"], "lock_sha256": plan["lock_sha256"],
-        "gpu_profile": "L4", "state": "failed", "failure_code": "TRAINING_RUNTIME_LIMIT",
+        "gpu_profile": "L4", "state": "failed", "failure_code": failure_code,
         "checkpoint": checkpoint}
     backend = CustomTrainingBackend(app=None, image=None, source_volume=None, checkpoint_volume=None,
         create=None, lookup=None, stage=None)

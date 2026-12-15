@@ -1,3 +1,5 @@
+import { normalizeTrainingArguments, validTrainingToolArguments } from "./training_input_contract.js";
+
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -136,6 +138,17 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     const first = await call("test-owner", "training_register", args);
     assert.equal(first.machine_state.state, "registered");
     assert.equal(first.machine_state.executable, undefined);
+    const plansBeforeFreeRequest = db.prepare("SELECT count(*) AS count FROM training_plans").get().count;
+    for (const provider of ["kaggle", "huggingface_space"]) {
+      const freeRequest = await call("test-owner", "training_prepare", {
+        registration_id: first.machine_state.registration_id, provider,
+        runtime_seconds: 60, max_cost_microusd: 0,
+      });
+      assert.equal(freeRequest.status, "blocked");
+      assert.equal(freeRequest.machine_state.provider, provider);
+      assert.equal(freeRequest.blocking_reason, "TRAINING_GITHUB_LOOKUP_FAILED");
+    }
+    assert.equal(db.prepare("SELECT count(*) AS count FROM training_plans").get().count, plansBeforeFreeRequest);
     const configured = { ...args, dataset: "papers", run_name: "map44m-first", steps: 100 };
     const spec = await call("test-owner", "training_register", configured);
     const specRetry = await call("test-owner", "training_register", configured);
@@ -224,6 +237,10 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       if (parsed.pathname === "/repos/sample-owner/sample-model/commits") return new Response(JSON.stringify([
         { sha: "d".repeat(40) },
       ]), { status: 200 });
+      if (parsed.pathname === '/repos/sample-owner/sample-model/branches/feat%2Fexperiment') {
+        assert.equal(options.headers.authorization,'Bearer single-repo-token');
+        return new Response(JSON.stringify({name:'feat/experiment',commit:{sha:'e'.repeat(40)}}),{status:200});
+      }
       if (parsed.pathname === "/repos/sample-owner/sample-model/contents/.gpu-control/experiment.json") {
         const manifest = Buffer.from(JSON.stringify({ schema_version: 1, task: "train",
           entrypoint: "src/train.py", python_version: "3.12", dependencies_lock: "requirements.lock",
@@ -236,6 +253,11 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
         const lock = Buffer.from(`torch==2.11.0 --hash=sha256:${"a".repeat(64)}\n`);
         return new Response(JSON.stringify({ type: "file", path: "requirements.lock",
           encoding: "base64", size: lock.length, content: lock.toString("base64") }), { status: 200 });
+      }
+      if (parsed.pathname === '/repos/sample-owner/sample-model/contents/src/train.py' && options.method === 'HEAD') {
+        assert.equal(options.headers.authorization, 'Bearer single-repo-token');
+        assert.equal(parsed.searchParams.get('ref'), 'd'.repeat(40));
+        return new Response(null, { status: 200 });
       }
       throw new Error(`unexpected mocked GitHub request ${parsed.pathname}`);
     };
@@ -253,6 +275,50 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
         entry.options.headers.authorization === "Bearer single-repo-token"));
       assert.ok(requests.some((entry) => entry.url.pathname === "/installation/repositories" &&
         entry.options.headers.authorization === "Bearer listing-token"));
+      const selectedBranch=await call('selected-owner','training_register',
+        {repository:'Sample-Owner/Sample-Model',branch:'feat/experiment'});
+      assert.equal(selectedBranch.machine_state.source_branch,'feat/experiment');
+      assert.equal(selectedBranch.machine_state.commit,'e'.repeat(40));
+      assert.equal((await getOwnedTrainingSource(env.DB,'selected-owner',selectedBranch.machine_state.registration_id)).commit,'e'.repeat(40));
+      assert.equal((await call('selected-owner','training_register',
+        {repository:'Sample-Owner/Sample-Model',branch:'feat/experiment',commit:'e'.repeat(40)})).error,'INVALID_ARGUMENTS');
+      // Exercise the advertised MCP input through authentication and the real
+      // GitHub App access checks, not only the internal registration handler.
+      for (const provider of ['kaggle', 'huggingface_space', 'runpod_gpu']) {
+        const registeredForProvider = await call('selected-owner', 'training_register',
+          {repository:'sample-owner/sample-model',provider});
+        assert.equal(registeredForProvider.status,'ok');
+        assert.equal(registeredForProvider.machine_state.registration_id,selectedRepo.machine_state.registration_id);
+        assert.equal(registeredForProvider.machine_state.commit,'d'.repeat(40));
+      }
+      assert.equal((await call('other-owner','training_register',
+        {repository:'sample-owner/sample-model',provider:'kaggle'})).error,'SITE_USER_NOT_AUTHORIZED');
+      const runpodCandidate = await call('selected-owner','training_prepare', {
+        registration_id:selectedRepo.machine_state.registration_id,provider:'runpod_gpu',
+        runtime_seconds:120,max_cost_microusd:10000});
+      assert.equal(runpodCandidate.status,'blocked');
+      assert.equal(runpodCandidate.blocking_reason,'OWNER_RUNPOD_ADAPTER_NOT_READY');
+      assert.equal(runpodCandidate.machine_state.commit,'d'.repeat(40));
+      assert.equal(runpodCandidate.machine_state.execution_available,false);
+      assert.equal(runpodCandidate.machine_state.provider_quote,'unverified');
+      assert.equal(runpodCandidate.next_allowed_actions.includes('training_submit'),false);
+      assert.equal(JSON.stringify(runpodCandidate).includes('single-repo-token'),false);
+      const kaggleCandidate = await call("selected-owner", "training_prepare", {
+        registration_id: selectedRepo.machine_state.registration_id, provider: "kaggle", runtime_seconds: 60, max_cost_microusd: 0 });
+      assert.equal(kaggleCandidate.blocking_reason, "OWNER_SELECTED_PROVIDER_NOT_READY");
+      assert.equal(kaggleCandidate.machine_state.candidate_plan.commit, "d".repeat(40));
+      assert.equal(kaggleCandidate.machine_state.candidate_plan.entrypoint, "src/train.py");
+      assert.equal(kaggleCandidate.machine_state.candidate_plan.staging_and_control_cost, "not_quoted");
+      assert.equal(JSON.stringify(kaggleCandidate).includes("single-repo-token"), false);
+      assert.equal(kaggleCandidate.next_allowed_actions.includes("training_submit"), false);
+      const zeroGpuCandidate = await call("selected-owner", "training_prepare", {
+        registration_id: selectedRepo.machine_state.registration_id, provider: "huggingface_space" });
+      assert.equal(zeroGpuCandidate.blocking_reason, "ZERO_GPU_EVALUATION_ONLY");
+      assert.equal(zeroGpuCandidate.machine_state.paid_fallback_allowed, false);
+      assert.equal(JSON.stringify(zeroGpuCandidate).includes("single-repo-token"), false);
+      assert.equal((await call("other-owner", "training_preview", {
+        registration_id: selectedRepo.machine_state.registration_id, provider: "kaggle" })).error,
+        "SITE_USER_NOT_AUTHORIZED");
       const inspection = await call("selected-owner", "training_inspect",
         { registration_id: selectedRepo.machine_state.registration_id });
       assert.equal(inspection.blocking_reason, "CUSTOM_TRAINING_RUNTIME_NOT_CONNECTED");
@@ -297,6 +363,14 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
           assert.equal(options.headers.authorization, "Bearer single-repo-token");
           return new Response(JSON.stringify({ sha: parsed.pathname.split("/").at(-1) }), { status: 200 });
         }
+        if (parsed.pathname === '/repos/unjuno/model-as-a-paper') {
+          assert.equal(options.headers.authorization, 'Bearer single-repo-token');
+          return new Response(JSON.stringify({private:true, default_branch:'main'}), {status:200});
+        }
+        if (parsed.pathname === '/repos/unjuno/model-as-a-paper/commits') {
+          assert.equal(options.headers.authorization, 'Bearer single-repo-token');
+          return new Response(JSON.stringify([{sha:historicalMapCommit}]), {status:200});
+        }
         if (parsed.pathname.startsWith("/repos/unjuno/model-as-a-paper/contents/")) {
           assert.equal(options.headers.authorization, "Bearer single-repo-token");
           parsed.pathname = parsed.pathname.replace("/repos/unjuno/model-as-a-paper/", "/repos/sample-owner/sample-model/");
@@ -323,6 +397,19 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
         { repository: "unjuno/model-as-a-paper", commit: historicalMapCommit }, context);
       assert.equal(collision.blocking_reason, "TRAINING_REGISTRATION_LANE_CONFLICT");
       assert.equal((await getOwnedTrainingSource(env.DB, "selected-owner", "a".repeat(32))).execution_kind, "map_training");
+      // Explicit free selection resolves the current default branch and reuses
+      // the same owned registration without changing its legacy lane.
+      for (const provider of ['kaggle', 'huggingface_space']) {
+        const normalized = normalizeTrainingArguments('training_register',
+          {repository:'unjuno/model-as-a-paper',provider},env);
+        assert.equal(normalized.commit,undefined);
+        assert.equal(validTrainingToolArguments('training_register',normalized,env),true);
+        const selected = await handleTrainingTool('training_register',normalized,context);
+        assert.equal(selected.status,'ok');
+        assert.equal(selected.machine_state.commit,historicalMapCommit);
+        assert.equal(selected.machine_state.registration_id,'a'.repeat(32));
+      }
+
       delete env.MAP_TRAINING_SOURCE_SHA;
       const beforeNoConfig = scopedReads;
       const noConfig = await handleTrainingTool("training_register",
@@ -656,6 +743,11 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     const freshAuthorization = db.prepare(`SELECT * FROM training_authorizations WHERE plan_id=?`).get(fresh.run_id);
     const claim = () => claimTrainingDispatch(env.DB, "test-owner", fresh.run_id,
       fresh.plan_fingerprint, now, 100000, freshAuthorization);
+    db.prepare("UPDATE training_plans SET cancel_requested_at=? WHERE id=?").run(now, fresh.run_id);
+    assert.equal(await claim(), null);
+    assert.equal(db.prepare("SELECT consumed_at FROM training_authorizations WHERE plan_id=?")
+      .get(fresh.run_id).consumed_at, null);
+    db.prepare("UPDATE training_plans SET cancel_requested_at=NULL WHERE id=?").run(fresh.run_id);
     const concurrentClaims = await Promise.all([claim(), claim()]);
     assert.equal(concurrentClaims.filter(Boolean).length, 1);
     assert.equal(await claim(), null);

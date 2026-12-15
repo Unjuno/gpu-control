@@ -1,0 +1,114 @@
+"""Fixed, one-attempt Kaggle kernel sender. Not live verified; admission closed.
+
+Only an isolated 60-second Sandbox after a D1-bound one-shot grant may invoke
+this worker. Kaggle's existence check and save are not atomic; its output never
+claims that a kernel ran, used a GPU, or was cleaned up.
+"""
+import contextlib
+import hashlib
+import json
+import os
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from owner_kaggle_live_readback import _DiscardOutput
+from owner_kaggle_metadata import make_owner_kaggle_metadata
+from owner_kaggle_submit import _read_regular
+from owner_kaggle_token_guard import KERNEL_WRITE_SCOPES, require_owner_kaggle_write_token
+
+
+def _safe_api_url(url):
+    try:
+        p = urlsplit(url)
+        return (p.scheme == 'https' and p.hostname == 'api.kaggle.com' and p.port in (None, 443) and
+                not p.username and not p.password and not p.query and not p.fragment and
+                p.path in {'/v1/kernels.KernelsApiService/ListKernels', '/v1/kernels.KernelsApiService/SaveKernel',
+                           '/v1/security.OAuthService/IntrospectToken'})
+    except (TypeError, ValueError):
+        return False
+
+
+def push_once(*, owner, run_id, accelerator, runtime_seconds, runner_sha256, dataset_version, stage, token,
+              client_factory=None, deadline=None, allow_trusted_ephemeral_admin=False):
+    import requests
+    from kagglesdk.kaggle_client import KaggleClient
+    from kagglesdk.kaggle_env import KaggleEnv
+    from kagglesdk.kernels.types.kernels_api_service import ApiListKernelsRequest, ApiSaveKernelRequest, KernelsListViewType
+    metadata = make_owner_kaggle_metadata(owner, run_id, accelerator)
+    if (type(runtime_seconds) is not int or not 1 <= runtime_seconds <= 3000 or
+            type(dataset_version) is not int or dataset_version != 1 or
+            not isinstance(token, str) or not 1 <= len(token) <= 8192 or token != token.strip() or
+            any(ch.isspace() for ch in token)):
+        raise ValueError('invalid_kernel_push')
+    root = Path(stage)
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError('invalid_kernel_stage')
+    code = _read_regular(root / 'runner.py', 2 * 1024 * 1024)
+    metadata_bytes = _read_regular(root / 'kernel-metadata.json', 8192)
+    if hashlib.sha256(code).hexdigest() != runner_sha256 or json.loads(metadata_bytes) != metadata:
+        raise ValueError('invalid_kernel_stage')
+    text = code.decode('utf-8', errors='strict')
+    deadline = time.monotonic() + 50 if deadline is None else deadline
+    def remaining():
+        seconds = deadline - time.monotonic()
+        if not 0 < seconds <= 50:
+            raise TimeoutError('kernel_push_timeout')
+        return max(0.1, min(10, seconds))
+    factory = client_factory or (lambda secret: KaggleClient(env=KaggleEnv.PROD, api_token=secret, verbose=False))
+    with factory(token) as client:
+        http = client.http_client()
+        http._init_session()
+        session = http._session
+        session.trust_env = False
+        session.mount('https://', requests.adapters.HTTPAdapter(max_retries=0))
+        original_send = session.send
+        def guarded_send(request, **kwargs):
+            if request.method != 'POST' or not _safe_api_url(request.url):
+                raise ValueError('invalid_api_target')
+            kwargs.update(timeout=(remaining(), remaining()), allow_redirects=False, proxies={})
+            response = original_send(request, **kwargs)
+            if not 200 <= response.status_code < 300:
+                response.close()
+                raise ValueError('kernel_push_failed')
+            return response
+        session.send = guarded_send
+        require_owner_kaggle_write_token(client, owner, token, required_scopes=KERNEL_WRITE_SCOPES,
+            allow_trusted_ephemeral_admin=allow_trusted_ephemeral_admin)
+        kernels = client.kernels.kernels_api_client
+        listing = ApiListKernelsRequest()
+        listing.user, listing.search, listing.page_size = owner, metadata['id'].split('/')[1], 100
+        listing.group = KernelsListViewType.PROFILE
+        existing = kernels.list_kernels(listing)
+        items = getattr(existing, 'kernels', None)
+        if (not isinstance(items, list) or len(items) > 100 or getattr(existing, 'next_page_token', '') or
+                any(getattr(item, 'ref', None) == metadata['id'] for item in items)):
+            raise ValueError('kernel_absence_unverified')
+        request = ApiSaveKernelRequest()
+        request.slug, request.new_title, request.text = metadata['id'], metadata['title'], text
+        request.language, request.kernel_type = 'python', 'script'
+        request.is_private, request.enable_gpu = True, True
+        request.enable_tpu, request.enable_internet = False, False
+        request.dataset_data_sources = metadata['dataset_sources']
+        request.competition_data_sources, request.kernel_data_sources, request.model_data_sources = [], [], []
+        request.machine_shape, request.session_timeout_seconds = accelerator, runtime_seconds
+        remaining()
+        kernels.save_kernel(request)
+    return {'state': 'uncertain'}
+
+
+def main():
+    try:
+        with contextlib.redirect_stdout(_DiscardOutput()), contextlib.redirect_stderr(_DiscardOutput()):
+            push_once(owner=os.environ.get('GPU_CONTROL_KAGGLE_ACCOUNT'), run_id=os.environ.get('GPU_CONTROL_RUN_ID'),
+                accelerator=os.environ.get('GPU_CONTROL_ACCELERATOR'), runtime_seconds=int(os.environ.get('GPU_CONTROL_RUNTIME_SECONDS', '0')),
+                runner_sha256=os.environ.get('GPU_CONTROL_RUNNER_SHA256'), dataset_version=int(os.environ.get('GPU_CONTROL_DATASET_VERSION', '0')),
+                stage='/kernel', token=os.environ.get('KAGGLE_API_TOKEN'),
+                allow_trusted_ephemeral_admin=os.environ.get('GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN') == 'true')
+    except BaseException:
+        pass
+    print(json.dumps({'state': 'uncertain'}, separators=(',', ':')))
+
+
+if __name__ == '__main__':
+    main()

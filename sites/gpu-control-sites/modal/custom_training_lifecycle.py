@@ -8,6 +8,7 @@ import hashlib
 import re
 import time
 from custom_training_fetch import valid_source_token
+from custom_training_plan import RECOVERABLE_CHECKPOINT_FAILURES
 import uuid
 
 
@@ -21,7 +22,7 @@ def _checkpoint_ready(result, checkpoint):
     if not isinstance(checkpoint, dict) or result.get("cleanup") != "confirmed":
         return False
     return result.get("state") == "succeeded" or (
-        result.get("state") == "failed" and result.get("failure_code") == "TRAINING_RUNTIME_LIMIT")
+        result.get("state") == "failed" and result.get("failure_code") in RECOVERABLE_CHECKPOINT_FAILURES)
 
 
 def _read_terminal_receipt(backend, owner, action, args):

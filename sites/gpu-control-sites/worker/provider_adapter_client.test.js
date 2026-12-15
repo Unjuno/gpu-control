@@ -65,6 +65,22 @@ test("delegation rejects an oversized response before JSON parsing", async () =>
   );
 });
 
+test("only an internal Kaggle page request receives the larger bounded response", async () => {
+  const response = () => new Response(JSON.stringify({ data: 'x'.repeat(100000) }), { status: 200 });
+  const page = { kaggle_page: true, approved_plan: { provider: 'kaggle' } };
+  const result = await callProviderAdapterTool(env, 'owner-123', 'training_checkpoint', page, response, 1000);
+  assert.equal(result.data.length, 100000);
+  for (const [tool, args] of [['experiment_list', page],
+    ['training_checkpoint', { kaggle_page: true, approved_plan: { provider: 'modal_gpu' } }],
+    ['training_checkpoint', { approved_plan: { provider: 'kaggle' } }]]) {
+    await assert.rejects(callProviderAdapterTool(env, 'owner-123', tool, args, response, 1000),
+      /GATEWAY_DELEGATION_RESPONSE_TOO_LARGE/);
+  }
+  await assert.rejects(callProviderAdapterTool(env, 'owner-123', 'training_checkpoint', page,
+    async () => new Response(JSON.stringify({ data: 'x'.repeat(1400000) }), { status: 200 }), 1000),
+    /GATEWAY_DELEGATION_RESPONSE_TOO_LARGE/);
+});
+
 test("delegation returns only bounded stable remote error codes", async () => {
   await assert.rejects(
     callProviderAdapterTool(env, "owner-123", "experiment_list", {}, async () => new Response(

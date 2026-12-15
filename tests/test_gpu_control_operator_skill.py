@@ -23,8 +23,8 @@ def test_gpu_control_operator_skill_is_discoverable_and_bounded() -> None:
     assert "current release state in [`MCP_CLIENTS.md`]" in text
     assert "connected host's native confirmation" in text
     assert "current user instruction" in text
-    assert "Colab prepare/submit/status/result/artifact/cancel/reconcile" in text
-    assert "positive_compute_units_attested=true" in text
+    assert "Do not select Google Colab for new GPU Control runs" in text
+    assert "do not call status or reconcile on an unfinished Colab run" in text
     assert "does not require a ChatGPT-only browser" in text
     assert "The first `training_prepare` returns an `authorization_url`" not in text
     assert "Owner-selected Modal readiness is dynamic" in text
@@ -67,23 +67,23 @@ def test_skill_covers_the_live_mcp_lifecycle_and_registered_workloads() -> None:
     assert workloads <= set(re.findall(r"`([a-z0-9-]+-v1)`", skill))
 
 
-def test_first_verification_prompt_reports_current_colab_and_owner_training_gates() -> None:
+def test_first_verification_prompt_reports_four_providers_and_owner_training_gates() -> None:
     setup = " ".join(CHATGPT_SETUP.read_text(encoding="utf-8").split())
-    assert "Google Colabについてはcolab_capabilitiesも呼び出して" in setup
-    assert "owner_selected_trainingのready_to_prepareとblocker" in setup
+    assert "Modal、RunPod、Kaggle、 Hugging Faceについて" in setup
+    assert "owner_selected_trainingの ready_to_prepareとblocker" in setup
     assert "まだ実験は開始しないでください" in setup
     assert "GPU Controlの実行・結果・cleanupには" not in setup
     assert "connected MCP client's native write confirmation" in setup
     assert "This MAP-44M legacy lane" not in setup
 
 
-def test_mcp_client_guide_keeps_colab_cli_out_of_the_shared_run_ledger() -> None:
+def test_mcp_client_guide_preserves_retired_colab_history_without_starting_runs() -> None:
     clients = " ".join((ROOT / "sites" / "gpu-control-sites" / "MCP_CLIENTS.md")
                        .read_text(encoding="utf-8").split())
-    assert "ephemeral Colab job with" in clients
-    assert "CI still needs a Colab identity" in clients
-    assert "owner-bound run record" in clients
-    assert "same owner-bound job/lease and exact-plan protocol" in clients
+    assert "Do not prepare or start new Colab experiments" in clients
+    assert "Historical run records should remain available" in clients
+    assert "status/reconcile implementation can advance an unfinished run" in clients
+    assert "does not revoke any Google connection or delete existing data" in clients
     site_readme = " ".join((ROOT / "sites" / "gpu-control-sites" / "README.md")
                            .read_text(encoding="utf-8").split())
     assert "the exact MCP submit call is the per-run authorization checkpoint" in site_readme

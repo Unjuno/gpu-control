@@ -79,9 +79,7 @@ quota上の制約を確認してください。実験は開始しないでくだ
 
 These prompts describe the intended client-neutral workflow, not proof that
 every route is deployed. The release status above and live capability response
-take precedence. Google Colab plans can expose quota usage that the provider API
-does not report; the agent must show that limitation and obtain the required
-owner attestation instead of treating a subscription tier as free compute.
+take precedence. Do not select Google Colab for a new GPU Control experiment.
 
 ChatGPT's existing GPU Control Sites connection uses ChatGPT's authenticated
 Sites identity. It does not need the separate OAuth registration described
@@ -129,23 +127,13 @@ credential store. Disconnect/revoke the client from its MCP account settings;
 the OAuth revocation endpoint revokes that token family, and refresh-token
 reuse also revokes the family.
 
-## What remains a separate integration
+## Retired Colab route
 
-Google's official `google-colab-cli` can run an ephemeral Colab job with
-`colab run`, including from automation, and tears down the runtime when the job
-finishes. CI still needs a Colab identity already available to that runner;
-the CLI's OAuth setup is separate from this GPU Control OAuth grant. A direct
-CLI or standalone Colab MCP run does not create a GPU Control plan, owner-bound
-run record, budget reservation, artifact entry, or cleanup receipt.
-
-For a conversation in ChatGPT or another compatible remote MCP client, use the
-GPU Control MCP. Its Colab provider adapter maps the run into the shared plan
-and ledger. Do not add a second direct-CLI run path to the conversation: that
-would split ownership, recovery, budget checks, and history. If CI-hosted CLI
-execution is later needed *inside* GPU Control, the CI runner must implement
-the same owner-bound job/lease and exact-plan protocol before it is exposed as
-a provider executor. Routine repository CI remains offline and must never
-allocate Colab compute.
+Do not prepare or start new Colab experiments. Historical run records should
+remain available through the owner-scoped list. The older status/reconcile
+implementation can advance an unfinished run, so do not invoke it for a
+historical Colab run until a read-only compatibility route is deployed. This
+policy does not revoke any Google connection or delete existing data.
 
 Likewise, this OAuth flow authenticates an MCP client but does not enable a
 provider, create an experiment, or deploy the Site.

@@ -287,10 +287,36 @@ plan preparation, exact MCP-client write confirmation, owner/monthly and
 per-run reservation, authenticated Modal adapter dispatch, trusted source
 staging, isolated GPU execution, bounded result retrieval and cleanup evidence.
 The source manifest contract is `.gpu-control/experiment.json`; the workload
-does not provide a Dockerfile or arbitrary shell command. The owner-selected
-custom-code route implemented by this candidate is Modal-only. Fixed RunPod,
-Kaggle and Hugging Face workloads remain distinct and do not imply support for
-arbitrary repositories on those providers.
+does not provide a Dockerfile or arbitrary shell command. This branch also
+contains an owner-selected Kaggle route, using a bounded Modal CPU staging step
+before a free Kaggle GPU job. That is a candidate implementation, not proof of
+a live end-to-end run; staging can incur Modal charges. Hugging Face and RunPod
+fixed workloads do not imply arbitrary-repository support.
+
+For Python packages using relative imports, a free-provider manifest may set
+`entrypoint` to `src/example/train.py`, `pythonpath` to `["src"]`, and
+`entrypoint_module` to `example.train`. The pinned source file must match that
+module; ambiguous shadowing is rejected. The same fields work in an explicit
+plan-bound manifest without modifying the repository. This is candidate source,
+not evidence that Kaggle or ZeroGPU has executed the project.
+If the repository already contains GPU Control metadata, an explicitly supplied
+manifest and lock replace those two metadata files only in the private staged
+snapshot. The source commit and repository are unchanged; the exact supplied
+metadata and its hashes remain bound to the run plan.
+
+Kaggle stage-stop evidence and the sender precreation fence preserve the prior
+run's reserved budget and leave cleanup unconfirmed. If a private Dataset was
+already created, its sender must also be confirmed stopped before a fenced
+kernel sender can release the active-run lease; the Dataset remains retained.
+For a completed kernel, a fresh (at most 60 seconds old), exact-version
+provider terminal observation and both stopped sender Sandboxes are required.
+The observation is not evidence of Dataset or Volume deletion, GPU usage,
+settled cost, or overall cleanup.
+The optional
+`OWNER_KAGGLE_STOPPED_FENCE_ENABLED=true` active-lease exception must remain off
+until the matching adapter, sender fence and D1 migrations through 0061 have
+been deployed and verified together. Older runs without exact stop evidence
+remain blocked; this mechanism does not delete retained private volumes.
 
 This is candidate source, not a live capability. The code may report
 `CUSTOM_TRAINING_RUNTIME_NOT_CONNECTED` when runtime image/quote settings are

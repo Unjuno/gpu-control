@@ -4,6 +4,7 @@ import { mcpToolErrorCode } from "./mcp_tool_errors.js";
 
 test("MCP tool errors expose only registered stable domain codes", () => {
   assert.equal(mcpToolErrorCode(new Error("GOOGLE_COLAB_CONNECTION_REQUIRED")), "GOOGLE_COLAB_CONNECTION_REQUIRED");
+  assert.equal(mcpToolErrorCode(new Error("HF_ARTIFACT_READBACK_UNAVAILABLE")), "HF_ARTIFACT_READBACK_UNAVAILABLE");
   assert.equal(mcpToolErrorCode(new Error("arbitrary provider response text")), "INTERNAL_ERROR");
 });
 

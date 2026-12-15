@@ -69,6 +69,10 @@ export async function prepareGoogleColabExperiment(env, owner, args, {
       runtime_allocated: false }, next_allowed_actions: [], blocking_reason: "GOOGLE_COLAB_PRIVATE_SOURCE_UNSUPPORTED" };
   const source = parseTrainingSource(sourceHint.repository, resolved.commit);
   const contract = await readTrainingSourceContract(source.repository, source.commit, fetchImpl, installationToken);
+  if (Object.hasOwn(contract.manifest,'arguments') || Object.hasOwn(contract.manifest,'pythonpath')) return {schema_version:2,status:'blocked',
+    human_summary:'この経路は実験の引数に対応していません。runtimeは作成していません。',
+    machine_state:{repository:source.repository,commit:source.commit,runtime_allocated:false},
+    next_allowed_actions:[],blocking_reason:'PROVIDER_ARGUMENTS_UNSUPPORTED'};
   if (!contract.source_readiness.ready) return { schema_version: 2, status: "blocked",
     human_summary: "公開コミットの実験マニフェストまたはhash-locked依存関係がColab契約を満たしていません。",
     machine_state: { repository: source.repository, commit: source.commit,

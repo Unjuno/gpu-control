@@ -7,7 +7,7 @@ import { MAP_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
 // concurrent or duplicate dispatch claims.
 export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, monthlyLimit, authorization,
   maxMonthlyLimit = MAP_TRAINING_MAX_MONTHLY_MICROUSD, modalReservation = null) {
-  if (!Number.isSafeInteger(monthlyLimit) || monthlyLimit < 1 ||
+  if (!Number.isSafeInteger(now) || now < 0 || !Number.isSafeInteger(monthlyLimit) || monthlyLimit < 1 ||
       !Number.isSafeInteger(maxMonthlyLimit) || maxMonthlyLimit < 1 || monthlyLimit > maxMonthlyLimit) {
     throw new Error("TRAINING_BUDGET_NOT_CONFIGURED");
   }
@@ -22,15 +22,22 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
   const date = new Date(now * 1000);
   const monthStart = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) / 1000;
   const periodKey = utcMonthKey(now);
+  const kaggleStage = modalReservation?.kind === "owner_kaggle_stage";
+  const runpodStage = modalReservation?.kind === "owner_runpod_stage";
+  const cpuStage = kaggleStage || runpodStage;
+  if ((modalReservation?.kind !== undefined && !cpuStage) ||
+      (cpuStage && modalReservation.source !== "owner_selected_training")) {
+    throw new Error("TRAINING_BUDGET_NOT_CONFIGURED");
+  }
   const budgetReservation = modalReservation ? {
     runId, source: modalReservation.source, fingerprint, periodKey,
-    requestedMicrousd: modalReservation.requestedMicrousd, now, requireGpuAdmission: true,
+    requestedMicrousd: modalReservation.requestedMicrousd, now, requireGpuAdmission: !cpuStage,
   } : null;
   const budgetInsert = budgetReservation ? prepareModalComputeBudgetReservation(db, budgetReservation) : null;
   // This immutable, owner-bound fence covers one reviewed cancelled CPU
   // staging attempt. Its cleanup and budget remain unresolved and reserved.
   // Every other unclean run retains the normal owner-wide lease.
-  const allowCancelledStage = budgetReservation?.source === "owner_selected_training" &&
+  const allowCancelledStage = !cpuStage && budgetReservation?.source === "owner_selected_training" &&
     modalReservation?.legacyFenceReady === true;
   const cancelledStageGate = allowCancelledStage ? `AND NOT EXISTS (
     SELECT 1 FROM training_cancelled_stage_admissions f
@@ -40,17 +47,102 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
       AND f.observed_at BETWEEN p.dispatch_claimed_at AND p.dispatch_claimed_at+3600
       AND p.cancel_requested_at IS NOT NULL AND p.cancel_requested_at<=f.observed_at
       AND p.provider_result_json IS NULL)` : "";
+  // Only an identified stopped source stage and a fenced no-create sender can
+  // stop holding the active-run lease. A completed dataset is allowed only if
+  // its sender has stopped and the kernel sender is either fenced before
+  // creation or stopped with a fresh authenticated terminal provider read.
+  // Cost reservation, retained volumes/datasets and cleanup remain unchanged.
+  const stoppedKaggleGate = modalReservation?.kaggleStoppedFenceReady === true ? `AND NOT EXISTS (
+    SELECT 1 FROM owner_kaggle_stage_stops s
+    WHERE s.plan_id=p.id AND s.owner_id=p.owner_id AND s.fingerprint=p.fingerprint
+      AND s.source_commit=json_extract(p.plan_json,'$.commit') AND s.observed_at>=p.dispatch_claimed_at
+      AND json_extract(p.plan_json,'$.provider')='kaggle'
+      AND EXISTS (SELECT 1 FROM owner_provider_operation_claims c
+        JOIN owner_kaggle_sandboxes k ON k.plan_id=c.plan_id AND k.operation=c.operation
+          AND k.owner_id=c.owner_id AND k.fingerprint=c.fingerprint AND k.binding_sha256=c.binding_sha256
+        WHERE c.plan_id=s.plan_id AND c.owner_id=s.owner_id AND c.fingerprint=s.fingerprint
+          AND c.operation='kaggle_dataset_create'
+          AND (json_type(p.plan_json,'$.dataset_verification_runtime_seconds') IS NULL OR
+            (c.state='preflight_blocked' AND NOT EXISTS (SELECT 1 FROM owner_kaggle_dataset_verifications v WHERE v.plan_id=p.id)) OR
+            EXISTS (SELECT 1 FROM owner_kaggle_dataset_verifications v
+              WHERE v.plan_id=c.plan_id AND v.owner_id=c.owner_id AND v.fingerprint=c.fingerprint
+                AND v.binding_sha256=c.binding_sha256 AND v.dataset_id=c.dataset_id AND v.dataset_version=1
+                AND v.state='verified' AND v.sandbox_id IS NOT NULL AND v.sandbox_stopped_at IS NOT NULL
+                AND v.verified_at IS NOT NULL AND v.not_created_at IS NULL)) AND (
+            (c.state='preflight_blocked' AND k.sandbox_id IS NULL AND k.stopped_at IS NULL
+              AND k.not_created_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM owner_provider_operation_claims g
+                WHERE g.plan_id=p.id AND g.operation='kaggle_kernel_push'))
+            OR (c.state='completed' AND c.provider_version=1 AND k.sandbox_id IS NOT NULL
+              AND k.stopped_at IS NOT NULL AND k.not_created_at IS NULL AND EXISTS (
+                SELECT 1 FROM owner_provider_operation_claims g JOIN owner_kaggle_sandboxes t
+                  ON t.plan_id=g.plan_id AND t.owner_id=g.owner_id AND t.fingerprint=g.fingerprint
+                    AND t.operation=g.operation AND t.binding_sha256=g.binding_sha256
+                WHERE g.plan_id=c.plan_id AND g.owner_id=c.owner_id AND g.fingerprint=c.fingerprint
+                  AND g.operation='kaggle_kernel_push' AND g.dataset_id=c.dataset_id
+                  AND g.dataset_version=c.provider_version AND (
+                    (g.state='preflight_blocked' AND t.sandbox_id IS NULL AND t.stopped_at IS NULL AND t.not_created_at IS NOT NULL)
+                    OR (g.state='completed' AND g.provider_version=1 AND t.sandbox_id IS NOT NULL
+                      AND t.stopped_at IS NOT NULL AND t.not_created_at IS NULL AND EXISTS (
+                        SELECT 1 FROM owner_kaggle_kernel_observations h
+                        WHERE h.plan_id=g.plan_id AND h.owner_id=g.owner_id AND h.fingerprint=g.fingerprint
+                          AND h.binding_sha256=g.binding_sha256 AND h.provider_version=g.provider_version
+                          AND h.provider_state IN ('complete','error','cancelled')
+                          AND h.observed_at BETWEEN ${now - 60} AND ${now}))))))))` : "";
   const modalBudgetClaimGate = budgetReservation ? `
-      AND EXISTS (SELECT 1 FROM modal_gpu_admission_policy b
-        WHERE b.scope='workspace' AND b.admission_enabled=1)
+      ${kaggleStage ? `AND json_extract(plan_json, '$.provider')='kaggle'
+        AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'
+        AND json_type(plan_json, '$.provider_max_cost_microusd')='integer'
+        AND json_extract(plan_json, '$.provider_max_cost_microusd')=0
+        AND json_type(plan_json, '$.paid_fallback_allowed')='false'
+        AND json_extract(plan_json, '$.paid_fallback_allowed')=0
+        AND EXISTS (SELECT 1 FROM provider_free_policies f WHERE f.provider='kaggle'
+          AND f.max_cost_microusd=0 AND f.paid_fallback_allowed=0)
+        AND json_type(plan_json, '$.staging_max_cost_microusd')='integer'
+        AND json_type(plan_json, '$.max_cost_microusd')='integer'
+        AND json_extract(plan_json, '$.staging_max_cost_microusd')=json_extract(plan_json, '$.max_cost_microusd')`
+        : runpodStage ? `AND json_extract(plan_json, '$.provider')='runpod_gpu'
+        AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'
+        AND json_type(plan_json, '$.paid')='true' AND json_type(plan_json, '$.paid_fallback_allowed')='false'
+        AND json_type(plan_json, '$.estimated_staging_cost_microusd')='integer'
+        AND json_extract(plan_json, '$.estimated_staging_cost_microusd')>0
+        AND json_type(plan_json, '$.staging_hourly_microusd')='integer'
+        AND json_extract(plan_json, '$.staging_hourly_microusd') BETWEEN 1 AND 1000000000
+        AND json_type(plan_json, '$.staging_max_seconds')='integer'
+        AND json_extract(plan_json, '$.staging_max_seconds')=1800
+        AND json_extract(plan_json, '$.estimated_staging_cost_microusd')=
+          (json_extract(plan_json, '$.staging_hourly_microusd')*1800+3239)/3240
+        AND json_type(plan_json, '$.staging_quote_expires_at')='integer'
+        AND json_extract(plan_json, '$.staging_quote_expires_at')>?
+        AND json_type(plan_json, '$.quote_expires_at')='integer' AND json_extract(plan_json, '$.quote_expires_at')>?
+        AND json_type(plan_json, '$.estimated_provider_cost_microusd')='integer'
+        AND json_extract(plan_json, '$.estimated_provider_cost_microusd')>0
+        AND json_type(plan_json, '$.estimated_total_compute_microusd')='integer'
+        AND json_extract(plan_json, '$.estimated_total_compute_microusd')=
+          json_extract(plan_json, '$.estimated_provider_cost_microusd')+json_extract(plan_json, '$.estimated_staging_cost_microusd')
+        AND json_type(plan_json, '$.max_cost_microusd')='integer'
+        AND json_extract(plan_json, '$.max_cost_microusd') BETWEEN 1 AND 1000000
+        AND json_extract(plan_json, '$.estimated_total_compute_microusd')<=json_extract(plan_json, '$.max_cost_microusd')
+        AND NOT EXISTS (SELECT 1 FROM training_plans q WHERE q.dispatch_claimed_at>=? AND NOT json_valid(q.plan_json))
+        AND EXISTS (SELECT 1 FROM provider_budget_policies b WHERE b.provider='runpod_gpu'
+          AND json_extract(plan_json, '$.max_cost_microusd')<=b.per_run_limit_microusd
+          AND (b.monthly_limit_microusd IS NULL OR json_extract(plan_json, '$.max_cost_microusd')+
+            COALESCE((SELECT SUM(r.reserved_microusd) FROM provider_budget_reservations r
+              WHERE r.provider='runpod_gpu' AND r.period_key=?),0)+
+            COALESCE((SELECT SUM(json_extract(q.plan_json, '$.max_cost_microusd')) FROM training_plans q
+              WHERE q.dispatch_claimed_at>=? AND json_extract(q.plan_json, '$.provider')='runpod_gpu'),0)
+            <=b.monthly_limit_microusd))`
+        : `AND EXISTS (SELECT 1 FROM modal_gpu_admission_policy b
+          WHERE b.scope='workspace' AND b.admission_enabled=1)`}
       AND EXISTS (SELECT 1 FROM modal_compute_budget_reservations r
-        WHERE r.run_id=? AND r.source=? AND r.plan_fingerprint=? AND r.period_key=? AND r.reserved_microusd=?)` : "";
+        WHERE r.run_id=? AND r.source=? AND r.plan_fingerprint=? AND r.period_key=? AND r.reserved_microusd=?
+          ${kaggleStage ? "AND r.reserved_microusd=json_extract(training_plans.plan_json, '$.staging_max_cost_microusd')" :
+            runpodStage ? "AND r.reserved_microusd=json_extract(training_plans.plan_json, '$.estimated_staging_cost_microusd')" : ""})` : "";
   const claimStatement = db.prepare(`UPDATE training_plans SET dispatch_claimed_at=?
     WHERE owner_id=? AND id=? AND fingerprint=?
-      AND cancelled_at IS NULL AND dispatch_claimed_at IS NULL AND expires_at>?
+      AND cancelled_at IS NULL AND cancel_requested_at IS NULL AND dispatch_claimed_at IS NULL AND expires_at>?
       AND NOT EXISTS (SELECT 1 FROM training_plans p WHERE p.owner_id=training_plans.owner_id
         AND p.id<>training_plans.id AND p.dispatch_claimed_at IS NOT NULL
-        AND p.dispatch_rejection IS NULL AND p.cleanup_confirmed_at IS NULL ${cancelledStageGate})
+        AND p.dispatch_rejection IS NULL AND p.cleanup_confirmed_at IS NULL ${cancelledStageGate} ${stoppedKaggleGate})
       AND EXISTS (SELECT 1 FROM training_authorizations a WHERE a.plan_id=training_plans.id
         AND a.owner_id=training_plans.owner_id AND a.fingerprint=training_plans.fingerprint
         AND a.authorization_id=? AND a.authorization_reference=? AND a.control_plane_sha=?
@@ -58,14 +150,15 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
         AND a.decision_record_id=? AND a.authorized_at IS NOT NULL
         AND a.consumed_at IS NULL AND a.expires_at>?)
       ${modalBudgetClaimGate}
-      AND json_extract(plan_json, '$.max_cost_microusd') +
+      ${runpodStage ? '' : `AND json_extract(plan_json, '$.max_cost_microusd') +
         COALESCE((SELECT SUM(json_extract(p.plan_json, '$.max_cost_microusd'))
-          FROM training_plans p WHERE p.dispatch_claimed_at>=?), 0) <= ?
+          FROM training_plans p WHERE p.dispatch_claimed_at>=?), 0) <= ?`}
     RETURNING plan_json`).bind(now, owner, runId, fingerprint, now, authorization.authorization_id,
       authorization.authorization_reference, authorization.control_plane_sha, owner,
       authorization.decision_record_id, now,
+      ...(runpodStage ? [now, now, monthStart, periodKey, monthStart] : []),
       ...(budgetReservation ? [runId, budgetReservation.source, fingerprint, periodKey,
-        budgetReservation.requestedMicrousd] : []), monthStart, monthlyLimit);
+        budgetReservation.requestedMicrousd] : []), ...(runpodStage ? [] : [monthStart, monthlyLimit]));
   const authorizationStatement = db.prepare(`UPDATE training_authorizations SET consumed_at=?
       WHERE plan_id=? AND owner_id=? AND fingerprint=? AND control_plane_sha=?
         AND authorization_id=? AND authorization_reference=?
@@ -79,10 +172,10 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
         authorization.decision_record_id, now, now);
   const cleanupReservation = budgetReservation ? db.prepare(`DELETE FROM modal_compute_budget_reservations
     WHERE run_id=? AND source=? AND plan_fingerprint=? AND period_key=? AND reserved_microusd=?
-      AND NOT EXISTS (SELECT 1 FROM training_plans p WHERE p.id=? AND p.owner_id=?
-        AND p.fingerprint=? AND p.dispatch_claimed_at=?)`)
+      AND NOT EXISTS (SELECT 1 FROM training_plans p WHERE p.id=?
+        AND (p.owner_id<>? OR p.fingerprint<>? OR p.dispatch_claimed_at IS NOT NULL))`)
     .bind(runId, budgetReservation.source, fingerprint, periodKey,
-      budgetReservation.requestedMicrousd, runId, owner, fingerprint, now) : null;
+      budgetReservation.requestedMicrousd, runId, owner, fingerprint) : null;
   const statements = budgetInsert
     ? [budgetInsert, claimStatement, authorizationStatement, cleanupReservation]
     : [claimStatement, authorizationStatement];

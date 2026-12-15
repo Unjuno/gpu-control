@@ -199,6 +199,57 @@ def test_reconcile_never_restarts_and_uses_deterministic_status_endpoint():
     assert observation.result["gpu_used"] is True
 
 
+def test_missing_space_journal_never_becomes_a_terminal_or_clean_run():
+    request_id="run-1-"+"f"*12
+    client=FakeClient([{"request_id":request_id,"state":"unknown"} for _ in range(3)])
+    backend=HuggingFaceSpaceBackend(settings(),api=FakeApi(Quota()),client_factory=lambda *_:client)
+    assert backend.reconcile(run()) is None
+    handle={"space_id":"owner/approved-zero-gpu","space_revision":"e"*40,"request_id":request_id}
+    with pytest.raises(RuntimeError,match="execution state is unknown"):
+        backend.inspect(handle)
+    with pytest.raises(RuntimeError,match="execution state is unknown"):
+        backend.is_clean(handle)
+    with pytest.raises(NotImplementedError,match="cancellation is unsupported"):
+        backend.cancel(handle)
+    assert [name for _,name in client.calls]==['/status','/status','/status']
+
+
+def test_unknown_start_response_does_not_report_success_or_retry():
+    request_id="run-1-"+"f"*12
+    client=FakeClient([{"request_id":request_id,"state":"unknown"}])
+    backend=HuggingFaceSpaceBackend(settings(),api=FakeApi(Quota()),client_factory=lambda *_:client)
+    with pytest.raises(RuntimeError,match="execution state is unknown"):
+        backend.start(run())
+    assert [name for _,name in client.calls]==['/evaluate']
+
+
+def test_legacy_failed_status_is_ambiguous_but_direct_failure_is_preserved():
+    request_id='run-1-'+'f'*12
+    client=FakeClient([{'request_id':request_id,'state':'failed'} for _ in range(3)])
+    backend=HuggingFaceSpaceBackend(settings(),api=FakeApi(Quota()),client_factory=lambda *_:client)
+    assert backend.reconcile(run()) is None
+    handle={'space_id':'owner/approved-zero-gpu','space_revision':'e'*40,'request_id':request_id}
+    with pytest.raises(RuntimeError,match='execution state is unknown'):
+        backend.inspect(handle)
+    assert [name for _,name in client.calls]==['/status','/status']
+    direct=backend.start(run())
+    assert direct['observation_origin']=='evaluate'
+    assert backend.inspect(direct).state=='failed'
+    assert [name for _,name in client.calls]==['/status','/status','/evaluate']
+
+
+def test_legacy_cancelled_status_does_not_prove_job_stopped():
+    request_id='run-1-'+'f'*12
+    client=FakeClient([{'request_id':request_id,'state':'cancelled'} for _ in range(3)])
+    backend=HuggingFaceSpaceBackend(settings(),api=FakeApi(Quota()),client_factory=lambda *_:client)
+    assert backend.reconcile(run()) is None
+    handle={'space_id':'owner/approved-zero-gpu','space_revision':'e'*40,'request_id':request_id}
+    with pytest.raises(RuntimeError,match='execution state is unknown'):
+        backend.inspect(handle)
+    with pytest.raises(RuntimeError,match='execution state is unknown'):
+        backend.start(run())
+
+
 def test_space_must_be_allowlisted_and_registry_does_not_enable_paid_jobs():
     value = run()
     value["plan"]["workload_manifest"]["provider_resource_id"] = "other/unapproved"
@@ -243,7 +294,7 @@ def test_space_parameter_contract_must_be_exact_before_any_remote_operation():
     assert client.calls == []
 
 
-def test_cancel_verifies_revision_and_contract_before_call():
+def test_cancel_does_not_claim_the_space_can_interrupt_a_running_job():
     client = FakeClient([])
     backend = HuggingFaceSpaceBackend(
         settings(), api=FakeApi(Quota(), SpaceInfo(sha="0" * 40)),
@@ -255,7 +306,7 @@ def test_cancel_verifies_revision_and_contract_before_call():
         "request_id": "run-1-" + "f" * 12,
     }
 
-    with pytest.raises(RuntimeError, match="revision"):
+    with pytest.raises(NotImplementedError, match="cancellation is unsupported"):
         backend.cancel(handle)
     assert client.calls == []
 

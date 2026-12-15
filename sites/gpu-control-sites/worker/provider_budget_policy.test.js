@@ -5,11 +5,11 @@ import test from "node:test";
 import { assessModalTrainingBudget, prepareModalComputeBudgetReservation,
   readProviderBudgetPolicy, reserveProviderBudget } from "./provider_budget_policy.js";
 
-function database({ modalMonthly = 30_000_000, modalReserved = 0, freePolicies } = {}) {
+function database({ modalMonthly = 30_000_000, modalReserved = 0, runpodMonthly = null, freePolicies } = {}) {
   const result = (value) => ({ first: async () => value, all: async () => ({ results: value }), bind() { return this; } });
   return { prepare(sql) {
     if (sql.includes("FROM provider_budget_policies")) return result({
-      provider: "runpod_gpu", monthly_limit_microusd: null, per_run_limit_microusd: 1_000_000,
+      provider: "runpod_gpu", monthly_limit_microusd: runpodMonthly, per_run_limit_microusd: 1_000_000,
     });
     if (sql.includes("FROM modal_compute_budget_policy")) return result({
       monthly_limit_microusd: modalMonthly, per_run_limit_microusd: 1_000_000,
@@ -45,6 +45,17 @@ test("capability budget terms come from the same provider-specific D1 policies u
   ]);
 });
 
+test("a configured finite RunPod monthly budget is visible without changing the unlimited policy", async () => {
+  const limited=await readProviderBudgetPolicy(database({runpodMonthly:2_500_000}));
+  assert.equal(limited.state,"ready");
+  const budget=limited.provider_budgets.find(value=>value.provider==="runpod_gpu");
+  assert.equal(budget.monthly_limit_microusd,2_500_000);
+  assert.equal(budget.monthly_limit_usd,"2.50");
+  const unlimited=await readProviderBudgetPolicy(database());
+  assert.equal(unlimited.provider_budgets.find(value=>value.provider==="runpod_gpu").monthly_limit_microusd,null);
+  assert.equal((await readProviderBudgetPolicy(database({runpodMonthly:0}))).state,"unavailable");
+});
+
 test("missing or contradictory policy fails closed without guessed dollar amounts", async () => {
   const result = await readProviderBudgetPolicy(database({ freePolicies: [
     { provider: "kaggle", max_cost_microusd: 0, paid_fallback_allowed: 1 },
@@ -61,7 +72,8 @@ test("provider budget reservation enforces its per-run policy and exact retry bi
         provider TEXT PRIMARY KEY, monthly_limit_microusd INTEGER, per_run_limit_microusd INTEGER);
       INSERT INTO provider_budget_policies VALUES ('runpod_gpu', NULL, 1000000);
       CREATE TABLE provider_budget_reservations (
-        run_id TEXT PRIMARY KEY, provider TEXT, period_key TEXT, reserved_microusd INTEGER, created_at INTEGER);`);
+        run_id TEXT PRIMARY KEY, provider TEXT, period_key TEXT, reserved_microusd INTEGER, created_at INTEGER);
+      CREATE TABLE training_plans(plan_json TEXT,dispatch_claimed_at INTEGER);`);
     const db = { prepare(sql) {
       const statement = sqlite.prepare(sql);
       return { bind(...values) { return {
@@ -85,6 +97,10 @@ test("provider budget reservation enforces its per-run policy and exact retry bi
     assert.equal(await reserveProviderBudget({ DB: db }, { ...reservation,
       runId: "c".repeat(32), provider: "unknown" }), false,
       "a provider without a policy cannot reserve budget");
+    sqlite.exec("UPDATE provider_budget_policies SET monthly_limit_microusd=1500000 WHERE provider='runpod_gpu'");
+    sqlite.prepare('INSERT INTO training_plans VALUES (?,?)').run(JSON.stringify({provider:'runpod_gpu',max_cost_microusd:400000}),reservation.now);
+    assert.equal(await reserveProviderBudget({ DB: db }, { ...reservation, runId:'d'.repeat(32), requestedMicrousd:200000 }),false,
+      'registered and owner-selected RunPod reservations share the provider monthly budget');
   } finally {
     sqlite.close();
   }

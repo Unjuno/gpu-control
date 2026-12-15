@@ -3,6 +3,9 @@ import { authorizeTrainingMcpSubmit, getTrainingAuthorization, supportsMcpTraini
 import { trainingRuntimeProfileFingerprint } from "./training_contract.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { claimTrainingDispatch } from "./training_dispatch_claim.js";
+import { submitOwnerKaggleStage } from "./owner_kaggle_submit.js";
+import { submitOwnerRunpodSource } from "./owner_runpod_submit.js";
+import { observeOwnerHfQuota } from "./owner_hf_quota_observation.js";
 import { trainingPlanState } from "./training_plan_state.js";
 import { readModalGpuAccountEvidence } from "./modal_account_evidence.js";
 import { MAP_TRAINING_MAX_MONTHLY_MICROUSD, MAP_TRAINING_WORKSPACE_USAGE_LIMIT_USD,
@@ -16,7 +19,7 @@ import { previewTrainingPlan } from "./training_preview.js";
 /** Revalidate and dispatch one exact owner-bound plan without creating a replacement. */
 export async function submitTrainingPlan(env, owner, args, delegate, isConfigured, getSourceToken = async () => null) {
   const { run_id: runId, plan_fingerprint: fingerprint, approved_plan: approved } = args;
-  const row = await env.DB.prepare(`SELECT plan_json, dispatch_claimed_at, expires_at FROM training_plans
+  const row = await env.DB.prepare(`SELECT plan_json, dispatch_claimed_at, expires_at, cancelled_at FROM training_plans
     WHERE owner_id=? AND id=? AND fingerprint=?`).bind(owner, runId, fingerprint).first();
   if (!row) throw new Error("RUN_NOT_FOUND");
   const plan = JSON.parse(row.plan_json);
@@ -33,6 +36,33 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
       blocking_reason: "TRAINING_AUTHORIZATION_NOT_CONFIGURED" };
   }
   const ownerSelected = plan.execution_kind === "owner_selected_python";
+  if (ownerSelected && plan.provider === 'huggingface_space') {
+    // Read-only, optional observation for the exact, unexpired owner plan. It
+    // shares the bounded provider-call budget and never grants execution.
+    let quotaState = 'unknown';
+    const now = Math.floor(Date.now() / 1000);
+    if (row.cancelled_at === null && Number.isSafeInteger(row.expires_at) && row.expires_at > now &&
+        plan.manifest?.task === 'evaluate' && plan.paid_fallback_allowed === false &&
+        plan.provider_max_cost_microusd === 0) {
+      quotaState = (await observeOwnerHfQuota(env, owner, plan.runtime_seconds, delegate, isConfigured)).quota_state;
+    }
+    return { schema_version: 2, status: 'blocked',
+      human_summary: 'ZeroGPUの所有者コード評価は、実行環境と秘密情報の隔離を確認できていないため開始していません。利用枠の照会は課金停止の保証ではありません。',
+      machine_state: { run_id: runId, provider: 'huggingface_space', quota_state: quotaState,
+        quota_observation_only: true, provider_cost_cap_verified: false, execution_available: false },
+      next_allowed_actions: ['training_status'], blocking_reason: 'OWNER_SELECTED_PROVIDER_NOT_READY' };
+  }
+  if (ownerSelected && plan.provider === "kaggle") return submitOwnerKaggleStage(env, owner, runId,
+    fingerprint, plan, controlPlaneSha, delegate, isConfigured, getSourceToken);
+  if (ownerSelected && plan.provider === 'runpod_gpu' && env.OWNER_RUNPOD_RELEASE_ENABLED === 'true')
+    return submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,row.plan_json,controlPlaneSha,
+      delegate,isConfigured,getSourceToken);
+  // Only Modal plans may enter the Modal budget and dispatch path. A future
+  // provider plan must not silently fall through to another paid provider.
+  if (plan.provider !== 'modal') return { schema_version: 2, status: 'blocked',
+    human_summary: '指定されたプロバイダーの学習実行経路はまだ利用できません。別のプロバイダーへ切り替えていません。',
+    machine_state: { run_id: runId, provider: plan.provider, execution_available: false },
+    next_allowed_actions: ['training_status'], blocking_reason: 'TRAINING_PROVIDER_NOT_READY' };
   const ownerConfig = ownerTrainingExecutionConfig(env);
   const mapConfig = mapTrainingConfiguration(env);
   {
@@ -161,7 +191,8 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
   const claimed = await claimTrainingDispatch(env.DB, owner, runId, fingerprint, now,
     monthlyLimit, authorization, ownerSelected ? OWNER_TRAINING_MAX_MONTHLY_MICROUSD : MAP_TRAINING_MAX_MONTHLY_MICROUSD,
     { source: ownerSelected ? "owner_selected_training" : "map_training",
-      requestedMicrousd: plan.max_cost_microusd, legacyFenceReady });
+      requestedMicrousd: plan.max_cost_microusd, legacyFenceReady,
+      kaggleStoppedFenceReady: env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED === 'true' });
   if (!claimed) {
     const active = await env.DB.prepare(`SELECT id FROM training_plans WHERE owner_id=? AND id<>?
       AND dispatch_claimed_at IS NOT NULL AND dispatch_rejection IS NULL AND cleanup_confirmed_at IS NULL

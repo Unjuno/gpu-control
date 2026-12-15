@@ -24,7 +24,21 @@ PACKAGE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]{0,127})==([A-Za-z0-9][A-Za-z0
 HASH = re.compile(r"^--hash=sha256:([0-9a-f]{64})$")
 
 
-def validate_hashed_lock(path):
+def validate_kaggle_runtime_packages(value):
+    """Exact provider-package versions, not hashes or a pinned runtime image."""
+    if (not isinstance(value, dict) or not 1 <= len(value) <= 32 or any(
+            not isinstance(name, str) or len(name) > 128 or
+            re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', name) is None or
+            not isinstance(version, str) or
+            re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.!+_-]{0,127}', version) is None
+            for name, version in value.items())):
+        raise ValueError('invalid_kaggle_runtime_packages')
+    return dict(value)
+
+
+def validate_hashed_lock(path, *, allow_empty=False):
+    if type(allow_empty) is not bool:
+        raise ValueError('training_lock_invalid')
     path = Path(path)
     if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_LOCK_BYTES:
         raise ValueError("training_lock_invalid")
@@ -49,9 +63,50 @@ def validate_hashed_lock(path):
         packages[name] = {"version": match.group(2), "hashes": {value.group(1) for value in hashes}}
         if len(packages) > MAX_PACKAGES:
             raise ValueError("training_lock_package_limit")
-    if not packages:
+    if not packages and not allow_empty:
         raise ValueError("training_lock_empty")
     return packages
+
+
+def split_kaggle_runtime_lock(path, runtime_packages):
+    """Keep the source lock intact while excluding explicitly matching runtime packages."""
+    runtime_packages = validate_kaggle_runtime_packages(runtime_packages)
+    packages = validate_hashed_lock(path, allow_empty=True)
+    for name, version in runtime_packages.items():
+        if name in packages and packages[name]['version'] != version:
+            raise ValueError('kaggle_runtime_lock_version_mismatch')
+    lines = []
+    for raw in Path(path).read_text(encoding='utf-8').splitlines():
+        fields = raw.strip().split()
+        match = PACKAGE.fullmatch(fields[0]) if fields and not fields[0].startswith('#') else None
+        name = re.sub(r'[-_.]+', '-', match.group(1)).lower() if match else None
+        if name not in runtime_packages:
+            lines.append(raw)
+    return '\n'.join(lines) + '\n'
+
+
+def resolve_kaggle_runtime_packages(path, declared, selection):
+    """Recompute a plan's explicit selection from the original hash-locked source."""
+    base = validate_kaggle_runtime_packages(declared) if declared is not None else {}
+    if selection is None:
+        return base or None
+    if (not isinstance(selection, dict) or set(selection) != {'names', 'packages'} or
+            not isinstance(selection['names'], list) or not 1 <= len(selection['names']) <= 32 or
+            any(not isinstance(name, str) for name in selection['names']) or
+            selection['names'] != sorted(set(selection['names']))):
+        raise ValueError('invalid_kaggle_runtime_packages')
+    expected = validate_kaggle_runtime_packages(selection['packages'])
+    locked = validate_hashed_lock(path, allow_empty=bool(base))
+    for name in selection['names']:
+        if name not in locked:
+            raise ValueError('kaggle_runtime_lock_version_mismatch')
+        if name in base and base[name] != locked[name]['version']:
+            raise ValueError('kaggle_runtime_lock_version_mismatch')
+        base[name] = locked[name]['version']
+    if base != expected:
+        raise ValueError('kaggle_runtime_lock_version_mismatch')
+    split_kaggle_runtime_lock(path, base)
+    return base
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -87,7 +142,8 @@ def _supports_entire_python_minor(requirement, python_version):
                for patch in (0, 1, 999999))
 
 
-def download_locked_wheels(lock_path, destination, *, python_version, timeout=220, open_url=None):
+def download_locked_wheels(lock_path, destination, *, python_version, timeout=220, open_url=None,
+                           max_total_bytes=None, allow_empty=False, kaggle_runtime_packages=None):
     """Stream locked PyPI wheels under a process-wide hard deadline.
 
     The dedicated trusted staging process is single-threaded and owns SIGALRM.
@@ -95,6 +151,9 @@ def download_locked_wheels(lock_path, destination, *, python_version, timeout=22
     """
     if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not 0 < timeout <= 300:
         raise ValueError("training_download_timeout_invalid")
+    if max_total_bytes is not None and (type(max_total_bytes) is not int or
+            not 1 <= max_total_bytes <= MAX_WHEELHOUSE_BYTES):
+        raise ValueError("training_wheelhouse_limit_invalid")
     if threading.current_thread() is not threading.main_thread() or signal.getitimer(signal.ITIMER_REAL)[0] != 0:
         raise ValueError("training_download_deadline_unavailable")
     previous = signal.getsignal(signal.SIGALRM)
@@ -104,23 +163,29 @@ def download_locked_wheels(lock_path, destination, *, python_version, timeout=22
     try:
         signal.setitimer(signal.ITIMER_REAL, timeout)
         return _download_locked_wheels(lock_path, destination, python_version=python_version,
-                                       timeout=timeout, open_url=open_url)
+                                       timeout=timeout, open_url=open_url, max_total_bytes=max_total_bytes,
+                                       allow_empty=allow_empty, kaggle_runtime_packages=kaggle_runtime_packages)
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous)
 
 
-def _download_locked_wheels(lock_path, destination, *, python_version, timeout, open_url):
-    if python_version not in {"3.11", "3.12"}:
+def _download_locked_wheels(lock_path, destination, *, python_version, timeout, open_url, max_total_bytes, allow_empty,
+                            kaggle_runtime_packages):
+    if python_version not in {"3.11", "3.12", "3.13"}:
         raise ValueError("training_python_version_invalid")
     lock_path = Path(lock_path)
-    expected = validate_hashed_lock(lock_path)
+    expected = validate_hashed_lock(lock_path, allow_empty=allow_empty)
+    if kaggle_runtime_packages is not None:
+        split_kaggle_runtime_lock(lock_path, kaggle_runtime_packages)
+        expected = {name: value for name, value in expected.items() if name not in kaggle_runtime_packages}
     destination = Path(destination)
     destination.mkdir(mode=0o700, parents=False, exist_ok=False)
     opener = open_url or build_opener(_NoRedirect()).open
     try:
         total = 0
         wheel_hashes = []
+        selected = []
         deadline = time.monotonic() + timeout
         py = tuple(int(part) for part in python_version.split("."))
         platforms = list(platform_tags())
@@ -133,7 +198,7 @@ def _download_locked_wheels(lock_path, destination, *, python_version, timeout, 
                 raise TimeoutError("training_download_timeout")
             return min(remaining, 30)
         for requested_name, record in expected.items():
-            remaining = MAX_WHEELHOUSE_BYTES - total
+            remaining = (MAX_WHEELHOUSE_BYTES if max_total_bytes is None else max_total_bytes) - total
             if remaining <= 0:
                 raise ValueError("training_wheelhouse_too_large")
             index_url = f"https://pypi.org/pypi/{quote(requested_name, safe='')}/{quote(record['version'], safe='')}/json"
@@ -150,6 +215,7 @@ def _download_locked_wheels(lock_path, destination, *, python_version, timeout, 
             if not isinstance(urls, list) or len(urls) > 10_000:
                 raise ValueError("training_package_index_invalid")
             candidates = []
+            oversized = False
             for item in urls:
                 if not isinstance(item, dict) or item.get("packagetype") != "bdist_wheel" or item.get("yanked") is True:
                     continue
@@ -157,7 +223,7 @@ def _download_locked_wheels(lock_path, destination, *, python_version, timeout, 
                 digest = item.get("digests", {}).get("sha256") if isinstance(item.get("digests"), dict) else None
                 if (not isinstance(filename, str) or len(filename) > 255 or Path(filename).name != filename or
                         not _trusted_url(url, "files.pythonhosted.org") or type(size) is not int or
-                        size <= 0 or size > remaining or digest not in record["hashes"]):
+                        size <= 0 or digest not in record["hashes"]):
                     continue
                 try:
                     package, version, _build, wheel_tags = parse_wheel_filename(filename)
@@ -170,10 +236,21 @@ def _download_locked_wheels(lock_path, destination, *, python_version, timeout, 
                     continue
                 matching = [rank[tag] for tag in wheel_tags if tag in rank]
                 if matching:
-                    candidates.append((min(matching), filename, url, size, digest))
+                    if size > remaining:
+                        oversized = True
+                    else:
+                        candidates.append((min(matching), filename, url, size, digest))
             if not candidates:
+                if oversized:
+                    raise ValueError("training_wheelhouse_too_large")
                 raise ValueError("training_locked_wheel_unavailable")
             _, filename, url, size, expected_digest = min(candidates)
+            # Resolve every locked wheel and reserve its declared size before
+            # downloading any bytes. Otherwise a late large package can waste
+            # an entire source-staging allocation and partial wheel downloads.
+            selected.append((filename, url, size, expected_digest))
+            total += size
+        for filename, url, size, expected_digest in selected:
             digest = hashlib.sha256()
             written = 0
             path = destination / filename
@@ -181,17 +258,16 @@ def _download_locked_wheels(lock_path, destination, *, python_version, timeout, 
                 with path.open("xb") as stream:
                     while True:
                         remaining_time()
-                        chunk = response.read(min(1024 * 1024, remaining - written + 1))
+                        chunk = response.read(min(1024 * 1024, size - written + 1))
                         if not chunk:
                             break
                         written += len(chunk)
-                        if written > remaining or written > size:
+                        if written > size:
                             raise ValueError("training_wheelhouse_too_large")
                         stream.write(chunk)
                         digest.update(chunk)
             if written != size or digest.hexdigest() != expected_digest:
                 raise ValueError("training_wheel_hash_mismatch")
-            total += written
             wheel_hashes.append(expected_digest)
         return {"packages": len(expected), "bytes": total,
                 "sha256": hashlib.sha256("\n".join(sorted(wheel_hashes)).encode("ascii")).hexdigest()}

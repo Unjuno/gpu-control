@@ -1,3 +1,5 @@
+import { ownerKaggleDatasetLimit } from "./training_policy.js";
+import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
 import { readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { runpodConfigured } from "./runpod_provider.js";
 import { RUNPOD_WORKLOAD } from "./runpod_plan.js";
@@ -138,6 +140,21 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
   for (const routeId of [PROVIDER_ROUTES.kaggle.id, PROVIDER_ROUTES.huggingface_space.id]) {
     Object.assign(providerByRoute.get(routeId), { blocker: "PROVIDER_ADAPTER_NOT_CONFIGURED" });
   }
+  providerByRoute.get(PROVIDER_ROUTES.kaggle.id).owner_selected_repository = {
+    // Configuration permits preflight, but does not prove quota, source,
+    // adapter readiness, cost, or that a specific plan can execute.
+    execution_available: ownerKaggleAdmissionConfigured(env) ? null : false,
+    submission_preflight_configured: ownerKaggleAdmissionConfigured(env),
+    dataset_limit: ownerKaggleDatasetLimit(), staging_may_incur_charges: true,
+  };
+  // The registered Orbitune evaluator and an arbitrary owner repository are
+  // different execution contracts. Provider enabled must not imply the latter.
+  providerByRoute.get(PROVIDER_ROUTES.huggingface_space.id).owner_selected_repository = {
+    execution_available: false, allowed_task: 'evaluate', max_runtime_seconds: 60,
+    isolation_verified: false, source_transport_verified: false, quota_verified: false,
+    result_recovery_verified: false, paid_fallback_allowed: false,
+    blocking_reason: 'OWNER_SELECTED_PROVIDER_NOT_READY',
+  };
   const enabledByWorkloadId = new Map([
     [WORKLOAD, available],
     [RUNPOD_WORKLOAD, runpodEnabled],

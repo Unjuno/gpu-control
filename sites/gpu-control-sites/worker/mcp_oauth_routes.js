@@ -37,13 +37,17 @@ export function createMcpOAuthRoutes({ htmlPage, escapeHtml }) {
           code_challenge_method: getOne("code_challenge_method"), resource: getOne("resource"),
         }, url.origin, request.headers.get("cf-connecting-ip"));
         const redirectOrigin = new URL(consent.redirect_uri).origin;
-        const scopeLabels = consent.scopes.map((scope) => scope === "experiments:read"
-          ? "実験と結果の閲覧" : "実験計画の作成と実行操作");
+        const scopeLabels = consent.scopes.map((scope) => ({
+          "experiments:read": "実験のリポジトリ名・コミット・結果・成果物の閲覧（プロバイダーからの取得に料金が発生する場合があります）",
+          "experiments:execute": "実験計画と実行操作",
+          "experiments:delegated_execute": "このクライアントに、今後の実験の準備・実行・状態更新および連携解除を継続的に委任（予算・実行制限の範囲で料金が発生する場合があります）",
+          "account:private_read": "非公開GitHubリポジトリの一覧・情報および接続済みサービスの利用情報の閲覧",
+        })[scope] || "不明な権限");
         const content = `<p><strong>${escapeHtml(consent.client_name)}</strong>（クライアントが申告した未確認の名前）がGPU Controlに接続しようとしています。</p>
           <p>認可コードと権限の送信先（未確認の登録先）: <code>${escapeHtml(redirectOrigin)}</code></p>
           <p>クライアント名と送信先はGPU Controlが運営者を確認したものではありません。知らない送信先なら接続を中止してください。</p>
           <p>許可する操作:</p><ul>${scopeLabels.map((label) => `<li>${escapeHtml(label)}</li>`).join("")}</ul>
-          <p>この許可だけでprovider設定や実験が変更されることはありません。実験の実行には、GPU Controlの個別plan・予算・admissionルールが引き続き適用されます。</p>
+          <p>許可時に実験は始まりません。継続的な実行委任を許可すると、このクライアントは今後、個別plan・予算・admissionルールの範囲で実験を開始できます。許可したクライアントを信頼できない場合は接続しないでください。</p>
           <form method="post" action="/oauth/authorize"><input type="hidden" name="csrf" value="${escapeHtml(consent.csrf)}">
           <button type="submit">GitHubで本人確認して接続</button></form>`;
         const response = htmlPage("GPU Controlへの接続", content);
