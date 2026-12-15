@@ -175,3 +175,17 @@ with exit code 1 and a CUDA-unavailable error. Kaggle's Active Events UI showed
 zero active events at this observation. This is current UI evidence, not a
 per-resource cleanup receipt, cost statement, or proof about unrelated
 uncertain submissions. Neither notebook is a completed ChatGPT-to-Sites run.
+
+### Independent checkpoint readback
+
+The exact existing `6271e89fcc79ec2adb300f95f0c7ed66` checkpoint was downloaded
+from its private Kaggle output using the authenticated owner UI. The browser
+saved it under `checkpoint.zip` despite the output entry being named
+`checkpoint.pt`; no archive unpacking or model loading is implied by that
+filename. The complete downloaded byte stream was 178,349,951 bytes, and a
+local independent SHA-256 calculation yielded
+`bc450720ff6b5a6fc09cc2a829a746b8236c271b6339ddd6596d9e1cf4565c53`, matching
+the saved provider result descriptor. This verifies these downloaded bytes
+against that descriptor; it does not prove checkpoint usability, a separate
+GPU execution measurement, provider cleanup, or automated retrieval through
+the production MCP. No job was launched for this verification.
