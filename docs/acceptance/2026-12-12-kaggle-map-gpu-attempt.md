@@ -120,3 +120,39 @@ credential mode were absent. This is a configuration observation, not proof
 that Kaggle can issue the required scoped credentials or that a newly issued
 credential would avoid the account's rate limit. No Secret values were read
 and no credential was created or revoked during the listing.
+
+## 2026-12-15: same pre-submit candidate resumed once
+
+The previously recorded candidate `6271e89fcc79ec2adb300f95f0c7ed66` was
+resumed exactly once after the earlier attempts had returned before Dataset or
+kernel submission. A new exclusive local marker prevents repeating this attempt.
+The run used the same pinned MAP repository source and runner hashes, with a
+private synthetic ten-step experiment and a 180-second runtime. No other
+uncertain run was resubmitted.
+
+- Kaggle free quota was sufficient at preflight. The private Dataset was
+  verified against the source and wheelhouse digests, and its kernel version 1
+  reported `complete` with GPU enabled, `NvidiaTeslaT4`, internet disabled and
+  the matching Dataset. An independent readback verified the runner hash.
+- The fixed diagnostic observed a `Tesla T4`. The exact pinned smoke script
+  checks CUDA availability, moves the model and input tensors to CUDA, performs
+  ten forward/backward optimizer steps and synchronizes CUDA; the result
+  reported success and ten steps. Initial loss was `9.795000076293945`, final
+  loss `9.745607376098633`. This is synthetic integration evidence, not a
+  scientific training result.
+- The initial result reader verified the checkpoint hash. A second reader with
+  a 1 MiB read limit could not recover that checkpoint and reported
+  `cleanup_pending`; it did retrieve the same metrics. The metrics do not
+  contain a `gpu_used` field: the diagnostic's `fixture_gpu_used=false` was a
+  missing-field comparison, not evidence that CUDA was unused. The general
+  provider result correctly remains `completed_gpu_unverified` until trusted
+  GPU execution evidence is carried through the product contract.
+- Both temporary Modal sender Sandboxes reported stopped. The private Kaggle
+  Dataset and output were retained, and independent GPU resource release and
+  precise usage/cost were not established. The run was invoked through the
+  diagnostic control function, not through the production ChatGPT MCP, and
+  is not present in its central run history. Therefore it does not complete
+  the ChatGPT end-to-end acceptance.
+
+No retry is authorized merely because later result or cleanup reads are
+inconclusive; reconcile this exact run and provider resource instead.
