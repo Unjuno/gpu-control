@@ -100,3 +100,12 @@ profile. Both attempts failed before review because the configured
 `gpt-6.3-astra` model was unavailable to the active ChatGPT account. No
 independent findings or approval were produced by those attempts; CI and the
 live read-only tests do not replace that review.
+
+The checkpoint-export prototype reserves its own amount under the shared
+per-run ceiling. Existing Kaggle plans reserve the full configured maximum for
+staging, leaving no room for any export reservation. The candidate adds the
+optional `OWNER_KAGGLE_STAGE_MAX_MICROUSD` setting: when configured, new Kaggle
+plans reserve that smaller amount only if it covers the full fixed Sandbox
+estimate and does not exceed the existing per-run maximum. Existing plans and
+deployments retain their prior amounts; this does not enable the export path or
+change the production budget by itself.

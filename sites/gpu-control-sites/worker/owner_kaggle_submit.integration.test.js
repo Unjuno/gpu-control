@@ -964,6 +964,28 @@ test('Kaggle plan includes upload Sandbox estimate and rejects inadequate combin
   } finally { f.close(); }
 });
 
+test('Kaggle staging can reserve only part of the existing per-run ceiling for later export', async()=>{
+  const f=await fixture();
+  try {
+    f.env.OWNER_TRAINING_MAX_COST_MICROUSD='200000';
+    f.env.OWNER_KAGGLE_STAGE_MAX_MICROUSD='100000';
+    const input={provider:'kaggle',registration_id:f.plan.registration_id,idempotency_key:'stage-share'};
+    const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(prepared.approved_plan.max_cost_microusd,100000);
+    assert.equal(prepared.approved_plan.staging_max_cost_microusd,100000);
+    for (const value of ['0','invalid','200001','75000']) {
+      f.env.OWNER_KAGGLE_STAGE_MAX_MICROUSD=value;
+      const bad=await prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:`stage-invalid-${value}`},async()=>null,()=>true);
+      assert.equal(bad.status,'blocked');
+    }
+    f.env.OWNER_KAGGLE_STAGE_MAX_MICROUSD='100000';
+    f.env.OWNER_TRAINING_MAX_COST_MICROUSD='invalid';
+    const invalidOverall=await prepareTrainingPlan(f.env,f.owner,
+      {...input,idempotency_key:'stage-invalid-overall'},async()=>null,()=>true);
+    assert.equal(invalidOverall.status,'blocked');
+  } finally {f.close();}
+});
+
 test('verification-inclusive plans cannot start before the verification pipeline is connected', async()=>{
   const f=await fixture();
   try {

@@ -13,7 +13,13 @@ export async function buildOwnerKagglePlan(env, preview, now) {
   // legacy workload keeps its historical display spelling independently.
   const account = typeof env.OWNER_KAGGLE_ACCOUNT === 'string'
     ? env.OWNER_KAGGLE_ACCOUNT.toLowerCase() : env.OWNER_KAGGLE_ACCOUNT;
-  const cost = config.max_cost_microusd;
+  // Leave room inside the same per-run ceiling for an optional, separately
+  // reserved artifact export. Existing deployments keep their prior ceiling.
+  const configuredStageCeiling = env.OWNER_KAGGLE_STAGE_MAX_MICROUSD;
+  const cost = configuredStageCeiling === undefined || configuredStageCeiling === null
+    ? config.max_cost_microusd
+    : typeof configuredStageCeiling === 'string' && /^[1-9][0-9]{0,6}$/.test(configuredStageCeiling)
+      ? Number(configuredStageCeiling) : NaN;
   // Opt-in draft only: submission remains closed until storage and full
   // provider readiness are enforceable. Never derive these bounds from MCP.
   const largeDraft = env.OWNER_KAGGLE_LARGE_INPUT_DRAFT_ENABLED === 'true';
@@ -38,7 +44,10 @@ export async function buildOwnerKagglePlan(env, preview, now) {
       typeof image !== 'string' || !/^im-[A-Za-z0-9]{8,128}$/.test(image) ||
       typeof account !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$/.test(account) ||
       !/^[a-f0-9]{40}$/.test(config.control_plane_sha || '') ||
+      !Number.isSafeInteger(config.max_cost_microusd) || config.max_cost_microusd < 1 ||
+      config.max_cost_microusd > OWNER_TRAINING_MAX_COST_MICROUSD ||
       !Number.isSafeInteger(cost) || cost < 1 || cost > OWNER_TRAINING_MAX_COST_MICROUSD ||
+      cost > config.max_cost_microusd ||
       !Number.isSafeInteger(config.staging_hourly_microusd) || config.staging_hourly_microusd < 1 ||
       !Number.isSafeInteger(estimate) || !Number.isSafeInteger(estimates?.total) || estimates.total > cost ||
       !Number.isSafeInteger(config.monthly_microusd) || config.monthly_microusd < 1 ||
