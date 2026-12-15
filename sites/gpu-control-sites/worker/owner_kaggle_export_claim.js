@@ -6,7 +6,7 @@ import { utcMonthKey } from './provider_budget_policy.js';
 
 const HEX32=/^[a-f0-9]{32}$/, HEX40=/^[a-f0-9]{40}$/, HEX64=/^[a-f0-9]{64}$/;
 const REPO=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
-// The fixed sender requests one CPU and 2 GiB for at most 300 seconds. The
+// The fixed sender requests one CPU and 4 GiB for at most 300 seconds. The
 // separately configured rate must cover that exact tuple, not the 1 GiB
 // staging rate. Provider control-function fees remain outside this estimate.
 const EXPORT_RUNTIME_SECONDS=300;

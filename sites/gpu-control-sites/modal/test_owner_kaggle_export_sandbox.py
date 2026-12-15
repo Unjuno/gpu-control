@@ -30,7 +30,7 @@ def test_export_sandbox_is_fixed_and_returns_single_sender(monkeypatch):
     assert result=={'state':'running','sandbox_id':'sb-12345678'} and len(calls)==1
     command,kwargs=calls[0]
     assert command==('python','/root/site-modal/owner_kaggle_export_entrypoint.py')
-    assert kwargs['memory']==(2048,2048) and kwargs['timeout']==300 and kwargs['runtime']=='gvisor'
+    assert kwargs['memory']==(4096,4096) and kwargs['timeout']==300 and kwargs['runtime']=='gvisor'
     assert kwargs['secrets']==['k','h'] and kwargs['env']['GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN']=='true'
     assert kwargs['env']['HF_XET_CLIENT_LEGACY_DIRECT_XORB_UPLOAD']=='1'
     assert set(kwargs['outbound_domain_allowlist'])=={

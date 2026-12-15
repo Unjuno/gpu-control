@@ -153,6 +153,12 @@ cover the entire 300-second deadline. A stale quote blocks a new start, while
 an already-sent export can still be inspected. This is a configured estimate,
 not a provider billing cap; separate control-function fees may also apply.
 
+The sender's candidate hard memory limit was later raised to 4 GiB because an
+allowed 1 GiB checkpoint can exist both as the source file and as the
+downloaded verification copy in tmpfs. The configured quote must cover the
+new 1 CPU / 4 GiB tuple before this disabled feature can be enabled. Actual
+1 GiB round-trip behavior and its full cost remain unverified.
+
 ### Private Hub transfer diagnostic
 
 A CPU-only fixed-domain Sandbox test timed out during a 12 MiB private Hub

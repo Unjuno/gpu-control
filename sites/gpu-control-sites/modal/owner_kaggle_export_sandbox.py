@@ -39,7 +39,10 @@ def start_export_sandbox(*, modal, app, image_id, owner, arguments, account, art
     try:
         sandbox = modal.Sandbox.create('python', '/root/site-modal/owner_kaggle_export_entrypoint.py',
             app=app, image=modal.Image.from_id(image_id), name=identity['name'], tags=identity['tags'],
-            runtime='gvisor', cpu=(1, 1), memory=(2048, 2048), timeout=300,
+            # Downloading the immutable revision leaves both the original and
+            # the verified Hub copy in tmpfs. Allow room for both 1 GiB files,
+            # SDK buffers and the interpreter under a fixed hard limit.
+            runtime='gvisor', cpu=(1, 1), memory=(4096, 4096), timeout=300,
             outbound_domain_allowlist=_DOMAINS, secrets=[kaggle_secret, hf_secret], env=env)
         sandbox_id = sandbox.object_id
         if not isinstance(sandbox_id, str) or re.fullmatch(r'sb-[A-Za-z0-9]{8,128}', sandbox_id) is None:
