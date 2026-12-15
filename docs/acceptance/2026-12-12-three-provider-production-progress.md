@@ -16,3 +16,29 @@ No Kaggle, Hugging Face, RunPod, or Modal GPU job was started during these check
 - A focused independent read-only security re-review of code commit `b1fd4621` reported no further actionable branch-introduced findings. It statically checked both directions of finite-budget aggregation and noted that live provider behavior, deployment configuration, credential stores and concurrency were not independently verified. The release candidate's build, migration check, 589 local tests and eight GitHub checks passed.
 
 Remaining: an independent security review, Kaggle credential issuance recovery and duplicate-safe real GPU acceptance, a verified Hugging Face owner-code isolation boundary, and a RunPod management credential/endpoint plus real GPU acceptance. The large RunPod multipart path and actual R2 behavior also require live verification. Keep all unknown cleanup and GPU evidence explicitly unconfirmed.
+
+## 2026-12-15: production Kaggle preflight diagnosis
+
+Sites version 124 was republished with environment revision 79 enabling the
+owner Kaggle submission preflight, dataset and kernel stages, output reads,
+and isolated ephemeral control-token mode. Other configured values were not
+removed. Owner authentication, the exact plan, cost reservation and provider
+readiness checks remain required. The ChatGPT MCP saved a fixed MAP-44M
+plan (`a75852a9d4154e1b9583fcd8a0c36951`) and one submit attempt returned
+`KAGGLE_GPU_QUOTA_UNAVAILABLE` before any GPU submission.
+
+A separate restricted CPU diagnostic minted a temporary control token and
+called the already deployed quota and kernel-scope workers. Both raised
+`owner_kaggle_scratch_unavailable`. A credential-free Modal diagnostic showed
+`/dev/shm` is tmpfs, but its reported capacity was hundreds of gigabytes,
+exceeding the current 64 MiB scratch ceiling. Linux process-observation
+features were present. Creating a separate 64 MiB tmpfs with `mount` was not
+permitted. A cgroup v1 memory-limit read exposed a much larger host-scale
+limit rather than a verifiable 64 MiB boundary. No quota gate was bypassed,
+no Kaggle GPU job was started by this submit attempt, and no claim is made
+that the user's actual allocation is unlimited.
+
+The solution needs an independently enforced per-worker scratch bound that
+works on Modal, followed by a fresh end-to-end preflight and the same run's
+status reconciliation. Do not treat a large reported tmpfs as bounded merely
+because the worker requested 1 GiB of memory.
