@@ -41,3 +41,25 @@ test("MCP scopes distinguish read-only calls from prepare and submit", async () 
   assert.equal(writeCall.response.status, 403);
   assert.match(writeCall.response.headers.get("www-authenticate"), /scope="experiments:execute"/);
 });
+
+test("external OAuth requires explicit delegation and private-account consent", async () => {
+  const call = (name, principal) => parseMcpProtocolRequest(request({jsonrpc:'2.0',id:20,
+    method:'tools/call',params:{name,arguments:{}}}),principal,readJson);
+  const legacy={auth_method:'mcp_oauth',scopes:['experiments:read','experiments:execute']};
+  assert.equal((await call('experiment_list',legacy)).message.method,'tools/call');
+  for (const name of ['experiment_submit','training_submit','training_status','experiment_status','experiment_result','experiment_reconcile']) {
+    const response=(await call(name,legacy)).response;
+    assert.equal(response.status,403);
+    assert.match(response.headers.get('www-authenticate'),/experiments:delegated_execute/);
+  }
+  for (const name of ['github_repositories','training_list','training_preview','training_inspect','colab_capabilities']) {
+    const response=(await call(name,legacy)).response;
+    assert.equal(response.status,403);
+    assert.match(response.headers.get('www-authenticate'),/account:private_read/);
+  }
+  const delegated={auth_method:'mcp_oauth',scopes:[...legacy.scopes,'experiments:delegated_execute','account:private_read']};
+  assert.equal((await call('training_submit',delegated)).message.method,'tools/call');
+  assert.equal((await call('github_repositories',delegated)).message.method,'tools/call');
+  const native={auth_method:'chatgpt_sites',scopes:['experiments:read','experiments:execute']};
+  assert.equal((await call('training_submit',native)).message.method,'tools/call');
+});

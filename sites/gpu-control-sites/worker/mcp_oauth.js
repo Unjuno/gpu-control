@@ -4,6 +4,8 @@ import { encodeBase64Url } from "./base64url.js";
 
 const READ_SCOPE = "experiments:read";
 const EXECUTE_SCOPE = "experiments:execute";
+const DELEGATED_EXECUTE_SCOPE = "experiments:delegated_execute";
+const PRIVATE_ACCOUNT_SCOPE = "account:private_read";
 const AUTHORIZATION_TTL_SECONDS = 600;
 const CODE_TTL_SECONDS = 120;
 const ACCESS_TTL_SECONDS = 900;
@@ -52,8 +54,9 @@ function validClientId(value) {
 function parseScopes(value) {
   if (typeof value !== "string" || value.length > 128) return null;
   const scopes = [...new Set(value.split(/\s+/).filter(Boolean))].sort();
-  if (scopes.length < 1 || scopes.some((scope) => ![READ_SCOPE, EXECUTE_SCOPE].includes(scope))) return null;
-  if (scopes.includes(EXECUTE_SCOPE) && !scopes.includes(READ_SCOPE)) scopes.push(READ_SCOPE);
+  if (scopes.length < 1 || scopes.some((scope) => ![READ_SCOPE, EXECUTE_SCOPE, DELEGATED_EXECUTE_SCOPE, PRIVATE_ACCOUNT_SCOPE].includes(scope))) return null;
+  if (scopes.includes(DELEGATED_EXECUTE_SCOPE) && !scopes.includes(EXECUTE_SCOPE)) scopes.push(EXECUTE_SCOPE);
+  if ((scopes.includes(EXECUTE_SCOPE) || scopes.includes(PRIVATE_ACCOUNT_SCOPE)) && !scopes.includes(READ_SCOPE)) scopes.push(READ_SCOPE);
   return [...new Set(scopes)].sort();
 }
 
@@ -66,7 +69,7 @@ function oauthJson(value, status = 200) {
 
 export function mcpProtectedResourceMetadata(origin) {
   return { resource: canonicalResource(origin), authorization_servers: [origin], bearer_methods_supported: ["header"],
-    scopes_supported: [READ_SCOPE, EXECUTE_SCOPE] };
+    scopes_supported: [READ_SCOPE, EXECUTE_SCOPE, DELEGATED_EXECUTE_SCOPE, PRIVATE_ACCOUNT_SCOPE] };
 }
 
 export function mcpAuthorizationServerMetadata(origin) {
@@ -76,7 +79,7 @@ export function mcpAuthorizationServerMetadata(origin) {
     response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"], registration_endpoint_auth_methods_supported: ["none"],
     token_endpoint_auth_methods_supported: ["none"],
-    scopes_supported: [READ_SCOPE, EXECUTE_SCOPE], client_id_metadata_document_supported: false };
+    scopes_supported: [READ_SCOPE, EXECUTE_SCOPE, DELEGATED_EXECUTE_SCOPE, PRIVATE_ACCOUNT_SCOPE], client_id_metadata_document_supported: false };
 }
 
 export async function registerMcpOAuthClient(db, body, remoteAddress, now = Math.floor(Date.now() / 1000)) {
@@ -428,4 +431,4 @@ export function parseMcpScopes(scope) {
   return parseScopes(scope);
 }
 
-export { EXECUTE_SCOPE, READ_SCOPE };
+export { EXECUTE_SCOPE, READ_SCOPE, DELEGATED_EXECUTE_SCOPE, PRIVATE_ACCOUNT_SCOPE };

@@ -30,6 +30,15 @@ test("GitHub OAuth setup accepts only GET", async () => {
   assert.equal(response.status, 405);
 });
 
+test("invalid setup state cannot trigger an authenticated GitHub API request", async () => {
+  let calls = 0;
+  const isolated = createGithubOAuthRoutes({ htmlPage, escapeHtml: String,
+    fetchImpl: async () => { calls++; throw new Error('unexpected GitHub call'); } });
+  const response = await isolated.setup(new Request(`https://gpu-control.example/github/setup?installation_id=98765&setup_action=update&state=${'a'.repeat(64)}`), env);
+  assert.equal(response.status, 400);
+  assert.equal(calls, 0);
+});
+
 test("GitHub setup accepts an update callback for an all-repository installation", async () => {
   const sqlite = new DatabaseSync(":memory:");
   for (const migration of ["0030_github_app_connections.sql", "0033_github_installation_user_authorization.sql",
@@ -49,7 +58,9 @@ test("GitHub setup accepts an update callback for an all-repository installation
   try {
     const setup = await createGithubInstallationUrl(db, "site-owner", env.GITHUB_APP_SLUG);
     const state = new URL(setup.authorization_url).searchParams.get("state");
+    let githubCalls = 0;
     const routes = createGithubOAuthRoutes({ htmlPage, escapeHtml: String, fetchImpl: async (url) => {
+      githubCalls++;
       assert.equal(String(url), "https://api.github.com/app/installations/98765");
       return new Response(JSON.stringify({ id: 98765, account: { login: "Unjuno" },
         repository_selection: "all", permissions: { contents: "read", metadata: "read" }, suspended_at: null }),
@@ -63,6 +74,10 @@ test("GitHub setup accepts an update callback for an all-repository installation
     const stateRow = sqlite.prepare("SELECT pending_installation_id FROM github_installation_states WHERE owner_id=?")
       .get("site-owner");
     assert.equal(stateRow.pending_installation_id, "98765");
+    const replay = await routes.setup(new Request(`https://gpu-control.example/github/setup?installation_id=98765&setup_action=update&state=${state}`),
+      { ...env, DB: db });
+    assert.equal(replay.status, 400);
+    assert.equal(githubCalls, 1);
   } finally { sqlite.close(); }
 });
 

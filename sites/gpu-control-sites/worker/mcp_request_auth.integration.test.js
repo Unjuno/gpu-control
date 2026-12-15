@@ -80,6 +80,10 @@ test("MCP bearer authentication binds audience and separates read and execute sc
   assert.match(deniedWrite.headers.get("www-authenticate"), /scope="experiments:execute"/);
 
   grantedScope = "experiments:read experiments:execute";
+  const legacyDenied = await send(token, "experiment_prepare");
+  assert.equal(legacyDenied.status, 403);
+  assert.match(legacyDenied.headers.get("www-authenticate"), /experiments:delegated_execute/);
+  grantedScope = "experiments:read experiments:execute experiments:delegated_execute";
   const allowedWrite = await send(token, "experiment_prepare");
   assert.equal(allowedWrite.status, 200);
   assert.equal((await allowedWrite.json()).result.isError, true);

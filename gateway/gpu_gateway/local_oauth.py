@@ -51,6 +51,9 @@ LOGIN_SOURCE_BUCKET_LIMIT = 1024
 LOGIN_GLOBAL_BURST = 4
 LOGIN_TOKEN_SCALE = 1_000_000
 LOGIN_GLOBAL_REFILL_MICRO_PER_SECOND = LOGIN_TOKEN_SCALE
+# Provisional dynamic clients expire; persistent owner-approved clients do not
+# count toward this capacity. The control row serializes the cap across workers.
+OAUTH_PROVISIONAL_CLIENT_LIMIT = 256
 oauth_bootstrap = Table(
     "gateway_oauth_bootstrap_v1", metadata,
     Column("id", Integer, primary_key=True),
@@ -342,6 +345,9 @@ class LocalOAuth:
         now = int(time.time())
         expires_at = now + 3600
         with self.store.transaction() as c:
+            # SQLite transactions already use BEGIN IMMEDIATE. PostgreSQL
+            # needs a stable lock even when the client table is still empty.
+            self.store.lock_control(c)
             c.execute(delete(oauth_clients).where(
                 oauth_clients.c.persistent.is_(False), oauth_clients.c.expires_at <= now,
             ))
@@ -349,6 +355,10 @@ class LocalOAuth:
                 oauth_clients.c.client_id == client_id
             ).with_for_update()).mappings().first()
             if existing is None:
+                count = c.execute(select(func.count()).select_from(oauth_clients).where(
+                    oauth_clients.c.persistent.is_(False))).scalar_one()
+                if count >= OAUTH_PROVISIONAL_CLIENT_LIMIT:
+                    raise GatewayError("temporarily_unavailable", "Client registration capacity reached", 429)
                 c.execute(insert(oauth_clients).values(
                     client_id=client_id, redirect_uris=redirect_uris, client_name=name,
                     created_at=now, expires_at=expires_at, persistent=False,

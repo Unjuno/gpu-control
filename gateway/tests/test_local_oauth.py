@@ -22,6 +22,23 @@ def challenge(verifier: str) -> str:
     return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
 
 
+def test_dynamic_registration_capacity_preserves_existing_client(tmp_path, monkeypatch):
+    import gpu_gateway.local_oauth as module
+    monkeypatch.setattr(module, "OAUTH_PROVISIONAL_CLIENT_LIMIT", 2)
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'client-cap.db'}", public_url="https://gateway.example")
+    store = Store(settings.database_url)
+    store.initialize()
+    oauth = LocalOAuth(settings, store)
+    def payload(name):
+        return {"client_name": name, "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"]}
+    first = oauth.register_client(payload("first"))
+    oauth.register_client(payload("second"))
+    with pytest.raises(GatewayError) as error:
+        oauth.register_client(payload("third"))
+    assert error.value.status == 429
+    assert oauth.register_client(payload("first"))["client_id"] == first["client_id"]
+
+
 def test_refresh_rotation_and_grant_revocation_are_atomic(tmp_path, monkeypatch):
     settings = Settings(
         database_url=f"sqlite:///{tmp_path / 'oauth-revoke-race.db'}",
