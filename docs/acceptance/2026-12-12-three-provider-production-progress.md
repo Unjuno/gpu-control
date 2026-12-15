@@ -224,3 +224,16 @@ partial output with the recorded 178,349,951-byte checkpoint descriptor and
 test receipt, rather than reading an authenticated D1 record, so it does not
 prove the ChatGPT-to-Sites lifecycle, independent checkpoint integrity or GPU
 cleanup. No new Kaggle job was submitted, and the temporary app completed.
+
+### 2026-12-15: ZeroGPU CPU isolation fixtures
+
+The existing private `Unjuno/gpu-control-owner-eval` Space reported running on
+ZeroGPU. Its fixed CPU-only filesystem fixture returned `enforced` for one
+Landlock read restriction, and its fixed CPU-only socket fixture returned
+`enforced` for one seccomp restriction. Each explicitly returned
+`isolation_verified=false`. The client observed 300 seconds of available quota
+at that time; quota is not a future allocation guarantee. No GPU or repository
+code ran. These narrow fixtures do not establish that credentials, inherited
+file descriptors, process access, all network paths or GPU resources are
+isolated; owner-selected Hugging Face execution remains disabled. The temporary
+Modal client apps completed; their exact costs were not measured.
