@@ -31,9 +31,15 @@ export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,no
       endpoint.gpu.pools[0]!==gpuPoolId || endpoint.workers?.min!==0 || endpoint.workers?.max!==1 ||
       endpoint.workers?.idleTimeout!==RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS ||
       !Number.isSafeInteger(endpoint.timeout) || endpoint.timeout<5000 || endpoint.timeout>30000 ||
-      !Array.isArray(endpoint.ports) || endpoint.ports.length || !Array.isArray(endpoint.networkVolumes) ||
+      (endpoint.ports !== undefined && (!Array.isArray(endpoint.ports) || endpoint.ports.length)) || !Array.isArray(endpoint.networkVolumes) ||
       endpoint.networkVolumes.length || !Array.isArray(endpoint.mounts?.network) || endpoint.mounts.network.length ||
-      !Array.isArray(endpoint.mounts?.global) || endpoint.mounts.global.length || !['',null,undefined].includes(endpoint.args) ||
+      !Array.isArray(endpoint.mounts?.global) || endpoint.mounts.global.length ||
+      Object.keys(endpoint.mounts).some(key=>!['network','global','external'].includes(key)) ||
+      !Array.isArray(endpoint.mounts.external) || endpoint.mounts.external.length ||
+      ![null,undefined,''].includes(endpoint.registry) ||
+      !['',null,undefined].includes(endpoint.args) ||
+      (endpoint.entrypoint !== undefined && (!Array.isArray(endpoint.entrypoint) || endpoint.entrypoint.length)) ||
+      (endpoint.cmd !== undefined && (!Array.isArray(endpoint.cmd) || endpoint.cmd.length)) ||
       !env || typeof env!=='object' || Array.isArray(env) ||
       Object.keys(env).sort().join(',')!=='GPU_CONTROL_IMAGE_DIGEST,GPU_CONTROL_OWNER_CALLBACKS_ENABLED' ||
       env.GPU_CONTROL_IMAGE_DIGEST!==plan.image_digest || env.GPU_CONTROL_OWNER_CALLBACKS_ENABLED!=='true') invalid();
@@ -41,10 +47,19 @@ export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,no
   // catalog lists additional models in that pool, pricing just one of them
   // does not bound what the provider may allocate.
   const entries=Array.isArray(catalog?.gpus) ? catalog.gpus : [];
-  if (entries.some(g=>!g || typeof g.id!=='string' || typeof g.pool!=='string')) invalid();
+  if (entries.some(g=>!g || typeof g.id!=='string' || !g.id || !(typeof g.pool==='string' || g.pool===null)) ||
+      new Set(entries.map(g=>g.id)).size!==entries.length) invalid();
+  const excluded=endpoint.gpu.excludedTypes ?? [];
+  if (!Array.isArray(excluded) || excluded.some(id=>typeof id!=='string' || !id) ||
+      new Set(excluded).size!==excluded.length) invalid();
   const matches=entries.filter(g=>g.id===gpuId);
   const poolMembers=entries.filter(g=>g.pool===gpuPoolId);
-  const price=matches.length===1 && poolMembers.length===1 && matches[0]===poolMembers[0]
+  if (excluded.some(id=>!poolMembers.some(g=>g.id===id))) invalid();
+  // A provider pool can gain a new, non-excluded GPU after this read and
+  // before allocation. Until the provider enforces an allowlist or a pool
+  // cost ceiling, do not promote a shared pool to an exact-GPU offer.
+  const eligible=poolMembers.filter(g=>!excluded.includes(g.id));
+  const price=matches.length===1 && poolMembers.length===1 && eligible.length===1 && matches[0]===eligible[0]
     ? matches[0]?.price?.serverless : null;
   if (typeof price!=='number' || !Number.isFinite(price) || price<=0 || price>1000) invalid();
   const hourlyMicrousd=Math.ceil(price*1000000);

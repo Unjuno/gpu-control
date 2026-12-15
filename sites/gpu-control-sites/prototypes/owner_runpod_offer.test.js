@@ -13,7 +13,7 @@ function fixture() {
       provider_charge_hard_capped:false,estimated_billable_seconds:545},
     endpoint:{id:'owner_123',type:'QUEUE',image,gpu:{count:1,pools:['T4_POOL']},
       workers:{min:0,max:1,idleTimeout:5},timeout:30000,ports:[],networkVolumes:[],
-      mounts:{network:[],global:[]},args:'',env:{GPU_CONTROL_IMAGE_DIGEST:digest,GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}},
+      mounts:{network:[],global:[],external:[]},args:'',env:{GPU_CONTROL_IMAGE_DIGEST:digest,GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}},
     catalog:{gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.4}}]}};
 }
 
@@ -49,4 +49,30 @@ test('includes CPU preparation in the same ceiling and refuses unknown preparati
   assert.throws(()=>verifyOwnerRunpodOffer(input),/OFFER_UNVERIFIED/);
   const missing=fixture();missing.plan.staging_hourly_microusd=null;
   assert.throws(()=>verifyOwnerRunpodOffer(missing),/OFFER_UNVERIFIED/);
+});
+
+test('rejects shared pools even when current exclusions leave only the requested GPU',()=>{
+  const input=fixture();
+  delete input.endpoint.ports;
+  input.endpoint.gpu.excludedTypes=['NVIDIA other'];
+  input.catalog.gpus.push({id:'NVIDIA other',pool:'T4_POOL',price:{serverless:0.4}});
+  input.catalog.gpus.push({id:'CPU-only GPU entry',pool:null,price:{}});
+  assert.throws(()=>verifyOwnerRunpodOffer(input),/OFFER_UNVERIFIED/);
+  input.catalog.gpus.push({id:'NVIDIA new GPU',pool:'T4_POOL',price:{serverless:0.4}});
+  assert.throws(()=>verifyOwnerRunpodOffer(input),/OFFER_UNVERIFIED/);
+});
+
+test('rejects ambiguous exclusions and explicitly exposed ports or external mounts',()=>{
+  for (const modify of [
+    x=>x.endpoint.gpu.excludedTypes=['NVIDIA T4'],
+    x=>x.endpoint.gpu.excludedTypes=['not-in-pool'],
+    x=>x.endpoint.gpu.excludedTypes=['NVIDIA T4','NVIDIA T4'],
+    x=>x.endpoint.ports=['8888/http'],
+    x=>x.endpoint.mounts.external=[{id:'external'}],
+    x=>delete x.endpoint.mounts.external,
+    x=>x.endpoint.mounts.unexpected=[{id:'external'}],
+    x=>x.endpoint.registry='registry-secret-id',
+    x=>x.endpoint.entrypoint=['/bin/sh'],
+    x=>x.endpoint.cmd=['-c','unexpected'],
+  ]) {const input=fixture();modify(input);assert.throws(()=>verifyOwnerRunpodOffer(input),/OFFER_UNVERIFIED/);}
 });

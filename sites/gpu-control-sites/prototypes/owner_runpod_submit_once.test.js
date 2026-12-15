@@ -125,7 +125,7 @@ test('verified dispatcher checks the bound endpoint and fresh quote before sendi
       RUNPOD_API_KEY:'test-secret-with-enough-characters'};
     const endpoint={id:f.input.endpointId,type:'QUEUE',image:config.OWNER_RUNPOD_WORKER_IMAGE,
       gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},timeout:30000,
-      ports:[],networkVolumes:[],mounts:{network:[],global:[]},args:'',env:{
+      ports:[],networkVolumes:[],mounts:{network:[],global:[],external:[]},args:'',env:{
         GPU_CONTROL_IMAGE_DIGEST:'sha256:'+'d'.repeat(64),GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}};
     const fetchImpl=async(url,init)=>{calls.push({url,method:init.method});
       if (url.endsWith('/v2/catalog/gpus')) return new Response(JSON.stringify({gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.04}}]}));
@@ -148,7 +148,7 @@ test('verified dispatcher refuses an excessive live quote before creating a prov
       OWNER_RUNPOD_WORKER_IMAGE:'ghcr.io/unjuno/owner@sha256:'+'d'.repeat(64),RUNPOD_API_KEY:'test-secret-with-enough-characters'};
     const endpoint={id:f.input.endpointId,type:'QUEUE',image:config.OWNER_RUNPOD_WORKER_IMAGE,
       gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},timeout:30000,
-      ports:[],networkVolumes:[],mounts:{network:[],global:[]},args:'',env:{
+      ports:[],networkVolumes:[],mounts:{network:[],global:[],external:[]},args:'',env:{
         GPU_CONTROL_IMAGE_DIGEST:'sha256:'+'d'.repeat(64),GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}};
     const fetchImpl=async(url,init)=>{if(init.method==='POST') posts++;
       return new Response(JSON.stringify(url.endsWith('/v2/catalog/gpus')

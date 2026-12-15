@@ -242,7 +242,7 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
       if (!String(url).startsWith('https://api.runpod.io/')) return githubFetch(url,options);
       const data=String(url).endsWith('/catalog/gpus') ? {gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.4}}]} :
         {id:endpoint,type:'QUEUE',image,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},
-          timeout:30000,ports:[],networkVolumes:[],mounts:{network:[],global:[]},args:'',
+          timeout:30000,ports:[],networkVolumes:[],mounts:{network:[],global:[],external:[]},args:'',
           env:{GPU_CONTROL_IMAGE_DIGEST:'sha256:'+'a'.repeat(64),GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}};
       return new Response(JSON.stringify(data));
     };
