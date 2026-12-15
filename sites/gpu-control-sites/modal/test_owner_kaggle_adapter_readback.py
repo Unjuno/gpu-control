@@ -451,6 +451,23 @@ def test_readiness_reports_scratch_failure_without_exposing_exception(monkeypatc
     assert 'owner_kaggle_scratch_unavailable' not in json.dumps(result)
 
 
+def test_sandbox_readback_is_opt_in_and_requires_ephemeral_control(monkeypatch):
+    import owner_kaggle_sandbox_readback
+    monkeypatch.setenv('OWNER_KAGGLE_SANDBOX_READBACK_ENABLED', 'true')
+    monkeypatch.delenv('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED', raising=False)
+    with pytest.raises(RuntimeError, match='sandbox_readback_not_configured'):
+        adapter._isolated_owner_kaggle_readback(operation='quota', owner='unjunoorg')
+    monkeypatch.setenv('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED', 'true')
+    monkeypatch.setenv('MODAL_IMAGE_ID', 'im-12345678')
+    monkeypatch.setattr(adapter, '_owner_kaggle_control_secret', lambda *_: 'ephemeral-secret')
+    seen = []
+    monkeypatch.setattr(owner_kaggle_sandbox_readback, 'sandbox_readback',
+                        lambda **kwargs: seen.append(kwargs) or {'state': 'ok'})
+    assert adapter._isolated_owner_kaggle_readback(operation='quota', owner='unjunoorg') == {'state': 'ok'}
+    assert seen[0]['secret'] == 'ephemeral-secret' and seen[0]['ephemeral_admin'] is True
+    assert seen[0]['options'] == {'operation': 'quota', 'owner': 'unjunoorg'}
+
+
 def test_sender_readiness_requires_explicit_release_flags_and_runtime_prerequisites(monkeypatch):
     monkeypatch.setattr(adapter, 'custom_source_volume', object())
     monkeypatch.setattr(adapter, 'modal', SimpleNamespace(

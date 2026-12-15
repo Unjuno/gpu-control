@@ -60,3 +60,12 @@ tested the same way with the same outcome. These CPU diagnostics do not prove
 the production orchestration, bounded cost of repeated reads, output recovery,
 or full Kaggle MCP lifecycle. The Sandbox route is not yet wired into the
 deployed adapter.
+
+The candidate adapter now has an opt-in Sandbox orchestration path, still
+disabled by default. Its exact orchestration returned a verified personal
+Kaggle quota through a live temporary Sandbox. However, reading the prior
+`6271e89fcc79ec2adb300f95f0c7ed66` kernel status and output through that same
+path returned `PROVIDER_READBACK_FAILED`; the cause has not yet been isolated.
+No GPU job was submitted by these read-only probes. Do not enable the new
+path for production submission or claim complete result recovery on the basis
+of the successful quota check alone.

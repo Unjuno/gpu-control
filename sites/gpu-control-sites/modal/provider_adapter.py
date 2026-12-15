@@ -1022,6 +1022,16 @@ if os.environ.get('OWNER_KAGGLE_ISOLATED_READBACK_ENABLED') == 'true':
 
 
 def _isolated_owner_kaggle_readback(**options):
+    if os.environ.get('OWNER_KAGGLE_SANDBOX_READBACK_ENABLED') == 'true':
+        # The initial deployment supports only the separately verified
+        # short-lived control-token mode. Never fall back on a broad root key.
+        if os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') != 'true':
+            raise RuntimeError('sandbox_readback_not_configured')
+        from owner_kaggle_sandbox_readback import sandbox_readback
+        image_id = os.environ.get('MODAL_IMAGE_ID', '')
+        secret = _owner_kaggle_control_secret('gpu-control-kaggle-read-only', 180)
+        return sandbox_readback(modal=modal, app=app, image_id=image_id, secret=secret,
+                                ephemeral_admin=True, options=options)
     worker = (owner_kaggle_quota_worker if options.get('operation') == 'quota' else
               owner_kaggle_kernel_scope_worker if options.get('operation') == 'kernel_token' else
               owner_kaggle_readback_worker)
@@ -1449,8 +1459,10 @@ def _dispatch_owner_kaggle_readiness(arguments):
     scratch_unavailable = False
     dataset_ready = _owner_kaggle_upload_worker_ready()
     kernel_ready = _owner_kaggle_kernel_worker_ready()
-    output_ready = (os.environ.get('OWNER_KAGGLE_OUTPUT_READ_ENABLED') == 'true'
-                    and owner_kaggle_readback_worker is not None)
+    sandbox_readback_ready = (os.environ.get('OWNER_KAGGLE_SANDBOX_READBACK_ENABLED') == 'true' and
+                              os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true')
+    output_ready = (os.environ.get('OWNER_KAGGLE_OUTPUT_READ_ENABLED') == 'true' and
+                    (owner_kaggle_readback_worker is not None or sandbox_readback_ready))
     if (os.environ.get('OWNER_KAGGLE_ADMISSION_ENABLED') == 'true' and
             dataset_ready and kernel_ready and output_ready):
         try:
@@ -1688,6 +1700,7 @@ def _training_environment():
         "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
         "OWNER_TRAINING_MONTHLY_MICROUSD",
         "OWNER_TRAINING_ADMISSION_ENABLED", "OWNER_KAGGLE_ADMISSION_ENABLED", "OWNER_KAGGLE_ISOLATED_READBACK_ENABLED",
+        "OWNER_KAGGLE_SANDBOX_READBACK_ENABLED",
         "OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED",
         "OWNER_KAGGLE_SENDER_RELEASE_ENABLED", "OWNER_KAGGLE_VERIFY_SENDER_ENABLED",
         "OWNER_KAGGLE_DATASET_SENDER_ENABLED", "OWNER_KAGGLE_KERNEL_SENDER_ENABLED",
