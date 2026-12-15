@@ -69,3 +69,23 @@ path returned `PROVIDER_READBACK_FAILED`; the cause has not yet been isolated.
 No GPU job was submitted by these read-only probes. Do not enable the new
 path for production submission or claim complete result recovery on the basis
 of the successful quota check alone.
+
+The subsequent investigation found that Kaggle's exact kernel pull resolves
+the requested default image to
+`gcr.io/kaggle-private-byod/python@sha256:fc720c15545eb096a510e1f085b17fc118387a007599424d953a4f327b71cacf`.
+The official [Kaggle GPU image releases](https://github.com/Kaggle/docker-python/releases)
+identify that repository as their GPU image repository. The previous verifier
+rejected every nonempty image, so it rejected this provider-resolved digest.
+The candidate now accepts only this exact official repository with an immutable
+lowercase SHA-256 digest; arbitrary registries, mutable tags and malformed
+digests are still rejected. This is not an attestation that the image digest
+was pinned before execution.
+
+With that fix in the same disposable Sandbox route, the exact prior kernel's
+private status read returned `complete` and the output read returned its
+metrics and a checkpoint descriptor, explicitly `cleanup_pending` and
+`gpu_used=null`. One 24 KiB checkpoint chunk was recovered with the same
+descriptor; it remains unverified until the whole file's SHA-256 is checked.
+The 178,349,951-byte checkpoint exceeds the normal single-read ceiling, and
+full artifact recovery, production deployment, total read cost and provider
+resource cleanup remain unverified. No new GPU job was submitted.

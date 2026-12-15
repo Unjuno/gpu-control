@@ -29,6 +29,29 @@ def test_private_exact_kernel_is_attested_only_after_two_status_checks(tmp_path)
     assert calls == ['example/gc-run-' + 'a' * 32 + '/1'] * 2
 
 
+def test_kaggle_resolved_immutable_gpu_image_is_accepted(tmp_path):
+    root, args, _calls = fixture(tmp_path)
+    path = root / 'kernel-metadata.json'
+    metadata = json.loads(path.read_text())
+    metadata['docker_image'] = 'gcr.io/kaggle-private-byod/python@sha256:' + 'a' * 64
+    path.write_text(json.dumps(metadata))
+    assert verify_private_kernel_contents(**args)['binding_verified'] is True
+
+
+@pytest.mark.parametrize('image', ['gcr.io/kaggle-private-byod/python:latest',
+    'gcr.io/kaggle-private-byod/python@sha256:' + 'A' * 64,
+    'gcr.io/kaggle-private-byod/python-other@sha256:' + 'a' * 64,
+    'example.com/python@sha256:' + 'a' * 64])
+def test_nonofficial_or_mutable_gpu_images_are_rejected(tmp_path, image):
+    root, args, _calls = fixture(tmp_path)
+    path = root / 'kernel-metadata.json'
+    metadata = json.loads(path.read_text())
+    metadata['docker_image'] = image
+    path.write_text(json.dumps(metadata))
+    with pytest.raises(ValueError, match='kernel_not_verified'):
+        verify_private_kernel_contents(**args)
+
+
 @pytest.mark.parametrize('mutation', ['script', 'public', 'internet', 'different_dataset'])
 def test_changed_kernel_or_metadata_is_rejected(tmp_path, mutation):
     root, args, _calls = fixture(tmp_path)

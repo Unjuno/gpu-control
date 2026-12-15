@@ -37,6 +37,12 @@ def verify_private_kernel_contents(*, owner, run_id, version, accelerator, runne
     runner = _read_regular(root / 'runner.py', 2 * 1024 * 1024)
     try:
         metadata = json.loads(_read_regular(root / 'kernel-metadata.json', 8192))
+        # Kaggle resolves an empty default GPU image to its own immutable image
+        # when a kernel is pulled. Accept only the exact official repository
+        # and digest form; this does not attest a preselected image digest.
+        if isinstance(metadata, dict) and isinstance(metadata.get('docker_image'), str) and re.fullmatch(
+                r'gcr\.io/kaggle-private-byod/python@sha256:[a-f0-9]{64}', metadata['docker_image']):
+            metadata = {**metadata, 'docker_image': ''}
         if (hashlib.sha256(runner).hexdigest() != runner_sha256 or
                 KaggleBackend._metadata_projection(metadata) != KaggleBackend._metadata_projection(expected)):
             raise ValueError('kernel_not_verified')
