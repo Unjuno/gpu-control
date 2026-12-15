@@ -6,6 +6,10 @@ import { utcMonthKey } from './provider_budget_policy.js';
 
 const HEX32=/^[a-f0-9]{32}$/, HEX40=/^[a-f0-9]{40}$/, HEX64=/^[a-f0-9]{64}$/;
 const REPO=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
+// The fixed sender requests one CPU and 2 GiB for at most 300 seconds. The
+// separately configured rate must cover that exact tuple, not the 1 GiB
+// staging rate. Provider control-function fees remain outside this estimate.
+const EXPORT_RUNTIME_SECONDS=300;
 
 function exportConfiguration(env) {
   if (typeof env?.OWNER_KAGGLE_EXPORT_HF_REPO !== 'string' || !REPO.test(env.OWNER_KAGGLE_EXPORT_HF_REPO) ||
@@ -14,6 +18,16 @@ function exportConfiguration(env) {
   const amount=Number(env.OWNER_KAGGLE_EXPORT_MAX_MICROUSD);
   if (!Number.isSafeInteger(amount) || amount > 1_000_000) throw new Error('EXPORT_CONFIGURATION_INVALID');
   return {amount,repo:env.OWNER_KAGGLE_EXPORT_HF_REPO};
+}
+
+function exportQuoteCoversReservation(env, amount, now) {
+  const rate=env?.OWNER_KAGGLE_EXPORT_HOURLY_MICROUSD;
+  const expiry=env?.OWNER_KAGGLE_EXPORT_QUOTE_EXPIRES_AT;
+  if (typeof rate!=='string' || !/^[1-9][0-9]{0,9}$/.test(rate) ||
+      typeof expiry!=='string' || !/^[1-9][0-9]{0,10}$/.test(expiry)) return false;
+  const hourly=Number(rate), until=Number(expiry);
+  return Number.isSafeInteger(hourly) && hourly<=1_000_000_000 && Number.isSafeInteger(until) &&
+    until>now && until<=now+30*86400 && Math.ceil(hourly*EXPORT_RUNTIME_SECONDS/3600)<=amount;
 }
 
 /** Reserve once against the shared Modal compute ledger; no provider call. */
@@ -32,6 +46,10 @@ export async function claimOwnerKaggleCheckpointExport(env, owner, runId) {
   if (reservation===runId) throw new Error('EXPORT_BINDING_INVALID');
   const existing=await env.DB.prepare(`SELECT * FROM owner_kaggle_checkpoint_exports WHERE plan_id=? AND owner_id=?`)
     .bind(runId,owner).first();
+  // Existing in-flight work must remain observable after its quote expires;
+  // only a new or not-yet-sent export requires a current covering quote.
+  if (existing && existing.state!=='claimed') return validateAndRoll(env.DB,existing,{runId,owner,fingerprint,binding,source,repo,d,reservation,period,amount});
+  if (!exportQuoteCoversReservation(env,amount,now)) return {state:'blocked',reason:'EXPORT_QUOTE_UNAVAILABLE'};
   if (existing) return validateAndRoll(env.DB,existing,{runId,owner,fingerprint,binding,source,repo,d,reservation,period,amount});
   // Both statements execute in a D1 batch transaction. The run's original
   // reservation plus this export must fit the per-run ceiling; all export
@@ -113,6 +131,7 @@ export async function beginOwnerKaggleCheckpointExport(env, owner, runId, bindin
   const {amount,repo}=exportConfiguration(env);
   const db=env.DB;
   const now=Math.floor(Date.now()/1000), period=utcMonthKey(now);
+  if (!exportQuoteCoversReservation(env,amount,now)) return false;
   const row=await db.prepare(`UPDATE owner_kaggle_checkpoint_exports SET state='sending',sandbox_intent_at=?,updated_at=?
     WHERE plan_id=? AND owner_id=? AND binding_sha256=? AND repo_id=? AND state='claimed'
     AND sandbox_intent_at IS NULL AND sandbox_id IS NULL AND sandbox_stopped_at IS NULL

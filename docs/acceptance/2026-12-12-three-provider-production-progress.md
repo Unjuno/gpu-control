@@ -146,3 +146,9 @@ owner-bound checkpoint-export write action and recovers an existing sender via
 training status. The feature remains disabled by default; applying the required
 D1 migrations, deploying the compatible adapter and verifying the actual
 private upload remain outstanding. Independent security review is incomplete.
+
+The candidate now also requires an unexpired, explicitly configured hourly
+quote for the export Sandbox's fixed 1 CPU / 2 GiB tuple. Its reservation must
+cover the entire 300-second deadline. A stale quote blocks a new start, while
+an already-sent export can still be inspected. This is a configured estimate,
+not a provider billing cap; separate control-function fees may also apply.
