@@ -9,6 +9,7 @@ import { sha256Hex } from './sha256.js';
 import { readOwnerRunpodOfferForPlan } from './owner_runpod_offer_reader.js';
 import { ownerRunpodPipelineConfigured } from './owner_runpod_admission.js';
 import { recordOwnerRunpodSourceRejection } from './owner_runpod_rejection.js';
+import { verifyOwnerRunpodEndpointAccess } from './owner_runpod_status_transport.js';
 
 const blocked=(runId,reason,summary)=>({schema_version:2,status:'blocked',human_summary:summary,
   machine_state:{run_id:runId,provider:'runpod_gpu'},next_allowed_actions:['training_status'],blocking_reason:reason});
@@ -18,7 +19,8 @@ const blocked=(runId,reason,summary)=>({schema_version:2,status:'blocked',human_
  * Release is disabled until the complete downstream pipeline is verified.
  */
 export async function submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,savedPlanJson,controlPlaneSha,
-    delegate,isConfigured,getSourceToken,{readOffer=readOwnerRunpodOfferForPlan,now=Math.floor(Date.now()/1000)}={}) {
+    delegate,isConfigured,getSourceToken,{readOffer=readOwnerRunpodOfferForPlan,
+      verifyEndpointAccess=verifyOwnerRunpodEndpointAccess,now=Math.floor(Date.now()/1000)}={}) {
   if (!ownerRunpodPipelineConfigured(env) || !isConfigured(env))
     return blocked(runId,'OWNER_RUNPOD_ADMISSION_DISABLED','RunPodの実行経路はまだ有効ではありません。');
   try {
@@ -67,6 +69,8 @@ export async function submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,s
       return blocked(runId,'TRAINING_PLAN_EXPIRED','固定commitの実験条件が計画と一致しません。');
     await readOffer(env,{plan});
   } catch {return blocked(runId,'OWNER_RUNPOD_PREFLIGHT_UNAVAILABLE','リポジトリまたはRunPodの現在の実行条件を確認できません。');}
+  try {await verifyEndpointAccess(env);}
+  catch {return blocked(runId,'RUNPOD_OWNER_ACCESS_UNVERIFIED','RunPodの専用キーまたはエンドポイントへの接続を確認できません。準備は開始していません。');}
   now=Math.floor(Date.now()/1000);
   let auth=await getTrainingAuthorization(env.DB,owner,runId,fingerprint);
   if (!auth || auth.expires_at<=now || auth.consumed_at!==null) {

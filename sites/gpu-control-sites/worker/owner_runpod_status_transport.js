@@ -1,6 +1,28 @@
 import { readOwnerRunpodApiKey } from './runpod_configuration.js';
 import { readBoundedResponseBytes } from './http_response_body.js';
 
+/** Verify that the dedicated owner credential can read the exact endpoint
+ * before reserving paid preparation. This does not start a worker or job. */
+export async function verifyOwnerRunpodEndpointAccess(env, {fetchImpl=fetch,timeoutMs=10000}={}) {
+  const endpoint=env?.OWNER_RUNPOD_ENDPOINT_ID,key=readOwnerRunpodApiKey(env);
+  if (!/^[A-Za-z0-9_-]{4,128}$/.test(endpoint||'') || !key || typeof fetchImpl!=='function' ||
+      !Number.isSafeInteger(timeoutMs) || timeoutMs<100 || timeoutMs>30000)
+    throw new Error('RUNPOD_OWNER_TRANSPORT_NOT_CONFIGURED');
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try {
+    const response=await fetchImpl(`https://api.runpod.ai/v2/${endpoint}/health`,{
+      method:'GET',redirect:'manual',headers:{authorization:`Bearer ${key}`,accept:'application/json'},signal:controller.signal});
+    if (response.status!==200) {try {await response.body?.cancel();} catch {} throw new Error('invalid_response');}
+    const bytes=await readBoundedResponseBytes(response,{maxBytes:65536,tooLargeCode:'invalid_response',
+      missingBodyCode:'invalid_response',cancelDeclaredOversize:true,signal:controller.signal});
+    const result=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+    if (!result || typeof result!=='object' || Array.isArray(result) || !result.workers || !result.jobs ||
+        typeof result.workers!=='object' || typeof result.jobs!=='object') throw new Error('invalid_response');
+    return true;
+  } catch {throw new Error('RUNPOD_OWNER_ACCESS_UNVERIFIED');}
+  finally {clearTimeout(timer);controller.abort();}
+}
+
 /** Read-only status transport for the configured owner endpoint. */
 export function createOwnerRunpodStatusReader(env,{fetchImpl=fetch,timeoutMs=30000}={}) {
   const endpoint=env?.OWNER_RUNPOD_ENDPOINT_ID,key=readOwnerRunpodApiKey(env);

@@ -238,7 +238,10 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
       RUNPOD_STATE_KEY_B64:Buffer.alloc(32,8).toString('base64'),RUNPOD_API_KEY:'test-key-with-enough-characters',
       BUCKET:{async get(){},async put(){},async createMultipartUpload(){},resumeMultipartUpload(){}}});
     const githubFetch=globalThis.fetch;
+    let endpointAccess=false;
     globalThis.fetch=async(url,options)=>{
+      if (String(url)===`https://api.runpod.ai/v2/${endpoint}/health`)
+        return endpointAccess ? Response.json({jobs:{inQueue:0},workers:{running:0}}) : new Response(null,{status:401});
       if (!String(url).startsWith('https://api.runpod.io/')) return githubFetch(url,options);
       const data=String(url).endsWith('/catalog/gpus') ? {gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.4}}]} :
         {id:endpoint,type:'QUEUE',image,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},
@@ -253,6 +256,11 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
     assert.ok((await trainingPlanState(f.env,f.owner,runId,false,()=>true)).next_allowed_actions.includes('training_submit'));
     const submit={run_id:runId,plan_fingerprint:fingerprint,approved_plan:prepared.approved_plan};
     const delegate=async(...args)=>{calls.push(args);return {state:'preparing'};};
+    const denied=await submitTrainingPlan(f.env,f.owner,submit,delegate,()=>true,async()=>null);
+    assert.equal(denied.blocking_reason,'RUNPOD_OWNER_ACCESS_UNVERIFIED');
+    assert.equal(calls.length,0);
+    assert.equal(f.sql.prepare('SELECT count(*) AS n FROM modal_compute_budget_reservations WHERE run_id=?').get(runId).n,0);
+    endpointAccess=true;
     const result=await submitTrainingPlan(f.env,f.owner,submit,delegate,()=>true,async()=>null);
     assert.equal(result.machine_state.state,'staging');assert.equal(calls.length,1);
     assert.equal(calls[0][2],'training_submit');
