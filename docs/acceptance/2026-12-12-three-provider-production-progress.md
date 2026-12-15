@@ -156,7 +156,8 @@ not a provider billing cap; separate control-function fees may also apply.
 The sender's candidate hard memory limit was later raised to 4 GiB because an
 allowed 1 GiB checkpoint can exist both as the source file and as the
 downloaded verification copy in tmpfs. The configured quote must cover the
-new 1 CPU / 4 GiB tuple before this disabled feature can be enabled. Actual
+new 1 CPU / 4 GiB tuple in `OWNER_KAGGLE_EXPORT_4G_HOURLY_MICROUSD` before this
+disabled feature can be enabled; a quote under the former key is not reused. Actual
 1 GiB round-trip behavior and its full cost remain unverified.
 
 ### Private Hub transfer diagnostic

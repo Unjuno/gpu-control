@@ -250,7 +250,7 @@ async function exportClaimFixture() {
     .run(JSON.stringify({state:'cleanup_pending',observed_at:100,checkpoint_state:'unverified',checkpoint_reported_size_bytes:70000000,
       checkpoint_reported_sha256:sha,partial_result_reason:'CHECKPOINT_EXCEEDS_READ_LIMIT'}),f.runId);
   f.env={DB:f.db,OWNER_KAGGLE_EXPORT_HF_REPO:'example/private',OWNER_KAGGLE_EXPORT_MAX_MICROUSD:'20000',
-    OWNER_KAGGLE_EXPORT_HOURLY_MICROUSD:'120000',
+    OWNER_KAGGLE_EXPORT_4G_HOURLY_MICROUSD:'120000',
     OWNER_KAGGLE_EXPORT_QUOTE_EXPIRES_AT:String(Math.floor(Date.now()/1000)+3600)};
   return f;
 }
@@ -258,10 +258,13 @@ async function exportClaimFixture() {
 test('export requires a current rate covering its full 300-second sandbox', async () => {
   const f=await exportClaimFixture();
   try {
-    f.env.OWNER_KAGGLE_EXPORT_HOURLY_MICROUSD='240001';
+    delete f.env.OWNER_KAGGLE_EXPORT_4G_HOURLY_MICROUSD;
+    f.env.OWNER_KAGGLE_EXPORT_HOURLY_MICROUSD='120000';
+    assert.equal((await claimOwnerKaggleCheckpointExport(f.env,f.owner,f.runId)).reason,'EXPORT_QUOTE_UNAVAILABLE');
+    f.env.OWNER_KAGGLE_EXPORT_4G_HOURLY_MICROUSD='240001';
     assert.equal((await claimOwnerKaggleCheckpointExport(f.env,f.owner,f.runId)).reason,'EXPORT_QUOTE_UNAVAILABLE');
     assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_kaggle_checkpoint_exports').get().n,0);
-    f.env.OWNER_KAGGLE_EXPORT_HOURLY_MICROUSD='240000';
+    f.env.OWNER_KAGGLE_EXPORT_4G_HOURLY_MICROUSD='240000';
     const claim=await claimOwnerKaggleCheckpointExport(f.env,f.owner,f.runId);
     assert.equal(claim.state,'claimed');
     f.env.OWNER_KAGGLE_EXPORT_QUOTE_EXPIRES_AT=String(Math.floor(Date.now()/1000)-1);

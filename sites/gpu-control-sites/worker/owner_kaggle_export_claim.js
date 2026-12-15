@@ -21,7 +21,9 @@ function exportConfiguration(env) {
 }
 
 function exportQuoteCoversReservation(env, amount, now) {
-  const rate=env?.OWNER_KAGGLE_EXPORT_HOURLY_MICROUSD;
+  // A distinct key prevents an old 2 GiB quote from silently authorizing
+  // the larger sender after a deployment changes its resource tuple.
+  const rate=env?.OWNER_KAGGLE_EXPORT_4G_HOURLY_MICROUSD;
   const expiry=env?.OWNER_KAGGLE_EXPORT_QUOTE_EXPIRES_AT;
   if (typeof rate!=='string' || !/^[1-9][0-9]{0,9}$/.test(rate) ||
       typeof expiry!=='string' || !/^[1-9][0-9]{0,10}$/.test(expiry)) return false;
