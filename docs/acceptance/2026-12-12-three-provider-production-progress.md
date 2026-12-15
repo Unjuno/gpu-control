@@ -195,3 +195,25 @@ An ambiguous transfer no longer prevents independent training-status and
 cleanup reconciliation. Offline tests cover a lost send response, prevention
 of a second send, and export completion after the training run is terminal;
 these are not a live provider recovery test.
+
+### 2026-12-15: exact candidate Kaggle readiness
+
+A temporary CPU-only Modal app loaded the 89-file snapshot of candidate commit
+`3cad56143c55b36187e3acb08f30066b9797254a` and invoked its real Kaggle
+readiness dispatcher with the fixed Sandbox readback enabled. The provider
+reported sufficient current GPU quota, the expected personal namespace and a
+verified short-lived control credential. Dataset/kernel sender, verifier and
+output-reader readiness were configuration checks only; the individual
+fine-grained dataset and kernel scopes were not verified. No Kaggle job or GPU
+was started. The temporary app completed. This does not prove dataset upload,
+kernel submission, checkpoint recovery, actual GPU allocation or provider
+cleanup, and the temporary image is not the production adapter image.
+
+The same committed adapter code was then exercised in a temporary CPU app
+against the earlier diagnostic kernel `6271e89fcc79ec2adb300f95f0c7ed66`.
+The readiness and output dispatchers returned a private, binding-verified
+partial output with the recorded 178,349,951-byte checkpoint descriptor and
+`cleanup_pending`; GPU use remained `null`. The diagnostic assembled its own
+test receipt, rather than reading an authenticated D1 record, so it does not
+prove the ChatGPT-to-Sites lifecycle, independent checkpoint integrity or GPU
+cleanup. No new Kaggle job was submitted, and the temporary app completed.
