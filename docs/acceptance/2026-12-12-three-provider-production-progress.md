@@ -237,3 +237,16 @@ code ran. These narrow fixtures do not establish that credentials, inherited
 file descriptors, process access, all network paths or GPU resources are
 isolated; owner-selected Hugging Face execution remains disabled. The temporary
 Modal client apps completed; their exact costs were not measured.
+
+### 2026-12-15: RunPod pool recheck
+
+A read-only request using the existing management-read credential observed the
+candidate endpoint in pool `AMPERE_24`. The catalog listed four members at
+$0.75/hour and the endpoint excluded three, leaving L4 among the listed
+members at observation time. This is an exclusion policy, not proof that the
+provider cannot later add another member or allocate a different GPU. RunPod's
+[failure billing guidance](https://www.runpod.io/blog/failed-requests-real-charges-how-runpod-serverless-billing-works-when-workers-fail)
+also says provider retries, startup and idle time can be billed. This read did
+not submit a job, verify a per-run billing cap, or prove cleanup. The temporary
+Modal client completed; its exact cost was not measured. Do not treat the
+catalog snapshot or an execution timeout as a provider-enforced cost ceiling.
