@@ -180,3 +180,11 @@ matched the original SHA-256. The Sandbox reported terminal and the Modal app
 completed. The second diagnostic file remains private in the repository. This
 proves the tested transfer combination, not an actual Kaggle checkpoint export,
 production deployment, exact cost, or GPU cleanup.
+
+The deployed image's actual `HuggingFaceArtifactStore.publish` implementation
+was also exercised in an isolated CPU-only Sandbox with the same restricted
+network settings. A separate 12 MiB diagnostic file was written to the private
+repository and independently re-downloaded and SHA-256 matched at the returned
+immutable revision; the Sandbox was terminal. This additional private
+diagnostic file remains in the repository. The Kaggle-to-Hub orchestration,
+production candidate, provider cleanup and exact charge are still unverified.
