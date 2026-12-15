@@ -82,7 +82,7 @@ function database({ currentSchema = false } = {}) {
 
 async function authorizeClientForLinkedOwner(db, client, at) {
   const auth = { response_type: "code", client_id: client.client_id, redirect_uri: callback,
-    scope: "experiments:read", state: "client-state", code_challenge: await challenge(verifier),
+    scope: "experiments:read account:private_read", state: "client-state", code_challenge: await challenge(verifier),
     code_challenge_method: "S256", resource };
   const consent = await createMcpOAuthConsent(db, auth, origin, "192.0.2.1", at);
   const csrf = consent.csrf;

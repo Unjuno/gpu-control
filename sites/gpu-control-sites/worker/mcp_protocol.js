@@ -3,7 +3,8 @@ import { mcpAuthorizationChallenge } from "./mcp_request_auth.js";
 import { EXECUTE_SCOPE, READ_SCOPE, DELEGATED_EXECUTE_SCOPE, PRIVATE_ACCOUNT_SCOPE } from "./mcp_oauth.js";
 
 const PRIVATE_ACCOUNT_TOOLS = new Set(["github_repositories", "github_connection_status", "training_list",
-  "training_preview", "training_inspect", "colab_connection_status", "colab_capabilities"]);
+  "training_preview", "training_inspect", "training_artifact", "training_checkpoint", "experiment_list",
+  "experiment_artifact", "colab_connection_status", "colab_capabilities"]);
 
 export const LEGACY_MCP_VERSIONS = Object.freeze(["2025-03-26", "2025-06-18", "2025-11-25"]);
 export const CURRENT_MCP_VERSION = "2026-07-28";
