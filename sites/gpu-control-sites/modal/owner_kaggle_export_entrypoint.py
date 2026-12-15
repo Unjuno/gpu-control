@@ -17,7 +17,7 @@ import time
 from owner_kaggle_adapter_readback import validate_kaggle_checkpoint_export_request
 from owner_kaggle_checkpoint_export import export_verified_owner_kaggle_checkpoint
 from owner_kaggle_live_readback import _DiscardOutput, observe_private_kernel, pull_exact_kernel
-from owner_kaggle_readback_entrypoint import _read_only_personal_scopes
+from owner_kaggle_readback_entrypoint import _authorized_readback_token
 
 
 def export_once(api, *, sites_owner, signed_args, account, artifact_repo, artifact_store,
@@ -31,7 +31,11 @@ def export_once(api, *, sites_owner, signed_args, account, artifact_repo, artifa
     if root.is_symlink() or not root.is_dir():
         raise ValueError('export_worker_not_ready')
     with contextlib.redirect_stdout(_DiscardOutput()), contextlib.redirect_stderr(_DiscardOutput()):
-        if not _read_only_personal_scopes(api, account):
+        # Accept either the restricted read-only token or the explicitly
+        # enabled, identity-verified temporary control token used by the
+        # existing isolated readback path. The parent must mint and pass the
+        # child credential; introspection cannot prove token ancestry.
+        if not _authorized_readback_token(api, account):
             raise ValueError('export_worker_not_ready')
     deadline = clock() + runtime_seconds - 10
     with TemporaryDirectory(prefix='gpu-control-export-worker-', dir=root) as temp:

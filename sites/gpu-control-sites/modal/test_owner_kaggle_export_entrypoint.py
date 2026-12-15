@@ -23,7 +23,7 @@ def request():
 
 def test_worker_binds_owner_and_confines_kernel_lookup(tmp_path, monkeypatch):
     args = request()
-    monkeypatch.setattr(worker, '_read_only_personal_scopes', lambda api, owner: owner == 'UnjunoOrg')
+    monkeypatch.setattr(worker, '_authorized_readback_token', lambda api, owner: owner == 'UnjunoOrg')
     calls = []
     monkeypatch.setattr(worker, 'observe_private_kernel', lambda api, **kw: calls.append(('observe', kw)) or {})
     monkeypatch.setattr(worker, 'pull_exact_kernel', lambda api, **kw: calls.append(('pull', kw)) or {})
@@ -46,7 +46,7 @@ def test_worker_binds_owner_and_confines_kernel_lookup(tmp_path, monkeypatch):
 
 def test_worker_rejects_wrong_owner_and_broad_kaggle_token(tmp_path, monkeypatch):
     args = request()
-    monkeypatch.setattr(worker, '_read_only_personal_scopes', lambda *_: False)
+    monkeypatch.setattr(worker, '_authorized_readback_token', lambda *_: False)
     for owner in ('owner', 'other'):
         with pytest.raises(ValueError):
             worker.export_once(None, sites_owner=owner, signed_args=args, account='UnjunoOrg',
