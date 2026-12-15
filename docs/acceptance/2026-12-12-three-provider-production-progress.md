@@ -141,5 +141,8 @@ named and tagged sender, and accept a bounded receipt only after the same
 Sandbox reports a successful terminal exit. An independent CPU-only probe
 confirmed that a named Sandbox associated with the deployed adapter app can
 be looked up after it stops, with matching tags and stdout. No checkpoint
-export was started by this probe. Site integration, a real private upload,
-and the independent security review remain incomplete.
+export was started by this probe. The candidate Site now exposes a separate
+owner-bound checkpoint-export write action and recovers an existing sender via
+training status. The feature remains disabled by default; applying the required
+D1 migrations, deploying the compatible adapter and verifying the actual
+private upload remain outstanding. Independent security review is incomplete.

@@ -22,7 +22,7 @@ import { createHash } from 'node:crypto';
 import { dispatchMcpTool } from './mcp_tool_dispatch.js';
 import { claimOwnerKaggleCheckpointExport, beginOwnerKaggleCheckpointExport,
   completeOwnerKaggleCheckpointExport, recordOwnerKaggleExportSender,
-  recordOwnerKaggleExportStopped } from '../prototypes/owner_kaggle_export_claim.js';
+  recordOwnerKaggleExportStopped } from './owner_kaggle_export_claim.js';
 
 function installTestDigestStream() {
   const original = crypto.DigestStream;
@@ -247,14 +247,59 @@ async function exportClaimFixture() {
     .run(f.runId,'owner_selected_training',f.fingerprint,period,100000,100);
   const sha='b'.repeat(64);
   f.sqlite.prepare('UPDATE training_plans SET cleanup_confirmed_at=NULL,provider_result_json=NULL,provider_observation_json=? WHERE id=?')
-    .run(JSON.stringify({state:'cleanup_pending',checkpoint_state:'unverified',checkpoint_reported_size_bytes:70000000,
+    .run(JSON.stringify({state:'cleanup_pending',observed_at:100,checkpoint_state:'unverified',checkpoint_reported_size_bytes:70000000,
       checkpoint_reported_sha256:sha,partial_result_reason:'CHECKPOINT_EXCEEDS_READ_LIMIT'}),f.runId);
   f.env={DB:f.db,OWNER_KAGGLE_EXPORT_HF_REPO:'example/private',OWNER_KAGGLE_EXPORT_MAX_MICROUSD:'20000'};
   return f;
 }
 
+test('checkpoint export MCP action is gated, owner-bound, and recovers the same sender', async () => {
+  const f=await exportClaimFixture();
+  try {
+    const calls=[];
+    const services={env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (_env,owner,tool,args)=>{
+      calls.push({tool,args});
+      const identity={owner,run_id:f.runId,plan_fingerprint:f.fingerprint,binding_sha256:args.export_binding};
+      if (args.kaggle_export_start) return {...identity,state:'running',sandbox_id:'sb-Abcdefgh1234'};
+      if (args.kaggle_export_inspect) return {...identity,state:'stopped',sandbox_id:'sb-Abcdefgh1234'};
+      if (args.kaggle_export_reconcile) return {...identity,state:'verified',receipt:{service:'huggingface_hub',
+        repo_id:'example/private',repo_type:'model',path_in_repo:`runs/${f.runId}/checkpoint.pt`,revision:'a'.repeat(40),
+        sha256:'b'.repeat(64),size_bytes:70000000,run_id:f.runId,source_sha:f.plan.commit,private:true}};
+      throw new Error('unexpected_call');
+    }};
+    assert.equal((await handleTrainingTool('training_checkpoint_export',{run_id:f.runId},services)).blocking_reason,'KAGGLE_EXPORT_UNAVAILABLE');
+    f.env.OWNER_KAGGLE_EXPORT_RELEASE_ENABLED='true';
+    await assert.rejects(handleTrainingTool('training_checkpoint_export',{run_id:f.runId},{...services,owner:'other'}),/RUN_NOT_FOUND/);
+    assert.equal(calls.length,0);
+    const first=await handleTrainingTool('training_checkpoint_export',{run_id:f.runId},services);
+    assert.equal(first.machine_state.export_state,'running');
+    const second=await handleTrainingTool('training_status',{run_id:f.runId},services);
+    assert.equal(second.machine_state.checkpoint_export_state,'completed');
+    assert.equal(second.machine_state.checkpoint_export.private,true);
+    assert.deepEqual(calls.map(x=>x.tool),['training_submit','training_status','training_status']);
+    assert.equal(calls[2].args.kaggle_export_reconcile,'sb-Abcdefgh1234');
+    const {progressOwnerKaggleCheckpointExport}=await import('./owner_kaggle_export_orchestrator.js');
+    const unused={start:()=>assert.fail('must not start'),inspect:()=>assert.fail('must not inspect'),
+      reconcile:()=>assert.fail('must not reconcile')};
+    assert.equal((await progressOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,unused,{allowStart:false})).state,'not_started');
+    assert.equal(f.sqlite.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(f.runId).cleanup_confirmed_at,null);
+  } finally {f.sqlite.close();}
+});
+
+test('ordinary status cannot create or reserve a checkpoint export', async () => {
+  const {progressOwnerKaggleCheckpointExport}=await import('./owner_kaggle_export_orchestrator.js');
+  const f=await exportClaimFixture();
+  try {
+    const adapter={start:()=>assert.fail('must not start'),inspect:()=>assert.fail('must not inspect'),
+      reconcile:()=>assert.fail('must not reconcile')};
+    assert.equal((await progressOwnerKaggleCheckpointExport(f.env,f.owner,f.runId,adapter,{allowStart:false})).state,'not_started');
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_kaggle_checkpoint_exports').get().n,0);
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM modal_compute_budget_reservations').get().n,1);
+  } finally {f.sqlite.close();}
+});
+
 test('export orchestration recovers a lost send without duplicating it', async () => {
-  const {progressOwnerKaggleCheckpointExport}=await import('../prototypes/owner_kaggle_export_orchestrator.js');
+  const {progressOwnerKaggleCheckpointExport}=await import('./owner_kaggle_export_orchestrator.js');
   const f=await exportClaimFixture();
   try {
     let sends=0, inspections=0, reconciles=0;
@@ -279,7 +324,7 @@ test('export orchestration recovers a lost send without duplicating it', async (
 });
 
 test('export orchestration rejects a mismatched adapter response', async () => {
-  const {progressOwnerKaggleCheckpointExport}=await import('../prototypes/owner_kaggle_export_orchestrator.js');
+  const {progressOwnerKaggleCheckpointExport}=await import('./owner_kaggle_export_orchestrator.js');
   const f=await exportClaimFixture();
   try {
     let sends=0, reconciles=0;

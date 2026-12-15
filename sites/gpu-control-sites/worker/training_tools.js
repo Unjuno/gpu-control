@@ -31,9 +31,10 @@ import { progressOwnerRunpodDescription } from './owner_runpod_describe.js';
 import { progressOwnerRunpodUpload } from './owner_runpod_upload.js';
 import { submitUploadedOwnerRunpod } from './owner_runpod_submit_uploaded.js';
 import { cleanupOwnerRunpodInputs } from './owner_runpod_input_cleanup.js';
+import { progressOwnerKaggleCheckpointExport } from './owner_kaggle_export_orchestrator.js';
 
 const trainingTools = new Set([
-  "training_checkpoint", "training_artifact", "training_status", "training_cancel",
+  "training_checkpoint", "training_checkpoint_export", "training_artifact", "training_status", "training_cancel",
   "training_submit", "training_prepare", "training_preview", "training_list",
   "training_inspect", "training_register",
 ]);
@@ -94,8 +95,31 @@ async function readKaggleTrainingChunk(name, args, local, approvedPlan, { env, o
 // environment flag is not evidence that expired objects will be removed.
 function cacheLifecycleEnforced() { return false; }
 
+function checkpointExportAdapter(env, owner, delegate) {
+  return {
+    start: request => delegate(env,owner,'training_submit',{...request,kaggle_export_start:true}),
+    inspect: request => delegate(env,owner,'training_status',{...request,kaggle_export_inspect:true}),
+    reconcile: (request,sandboxId) => delegate(env,owner,'training_status',{...request,kaggle_export_reconcile:sandboxId}),
+  };
+}
+
 /** Route the owner training lifecycle behind one domain boundary. */
 export async function handleTrainingTool(name, args, { env, owner, delegate, isConfigured, getSourceToken }) {
+  if (name === 'training_checkpoint_export') {
+    if (env.OWNER_KAGGLE_EXPORT_RELEASE_ENABLED !== 'true' || !isConfigured(env))
+      return {schema_version:2,status:'blocked',human_summary:'大きなcheckpointの保存経路はまだ利用できません。',
+        machine_state:{run_id:args.run_id},next_allowed_actions:['training_status'],blocking_reason:'KAGGLE_EXPORT_UNAVAILABLE'};
+    const adapter=checkpointExportAdapter(env,owner,delegate);
+    const result=await progressOwnerKaggleCheckpointExport(env,owner,args.run_id,adapter);
+    const state=result?.state;
+    return {schema_version:2,status:state==='completed'?'ok':state==='blocked'?'blocked':'pending',
+      human_summary:state==='completed'?'checkpointを非公開保存先へ固定revisionとSHA-256で保存しました。GPU資源の解放状態は別途確認してください。':
+        state==='blocked'?'checkpoint保存の予算または状態を確認できません。':
+        'checkpointの保存状況を確認中です。同じrunを再確認してください。',
+      machine_state:{run_id:args.run_id,export_state:state,...(result?.artifact?{artifact:result.artifact}:{})},
+      next_allowed_actions:['training_status'],
+      blocking_reason:state==='blocked'?(result.reason || 'KAGGLE_EXPORT_UNAVAILABLE'):null};
+  }
   if (name === "training_checkpoint") {
     const local = await trainingPlanState(env, owner, args.run_id);
     const failedRecovery = local.machine_state.state === "failed" &&
@@ -182,6 +206,17 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       }
     }
     const local = await trainingPlanState(env, owner, args.run_id, name === "training_cancel", isConfigured);
+    if (name === 'training_status' && local.machine_state.state === 'cleanup_pending' &&
+        env.OWNER_KAGGLE_EXPORT_RELEASE_ENABLED === 'true' && isConfigured(env)) {
+      const exported = await progressOwnerKaggleCheckpointExport(env,owner,args.run_id,
+        checkpointExportAdapter(env,owner,delegate),{allowStart:false});
+      if (exported.state !== 'not_started') return {...local,
+        human_summary:exported.state==='completed'?'checkpointを非公開保存先へ保存しました。GPU資源の解放状態は別途確認してください。':
+          'checkpointの保存状態を確認中です。GPU資源の解放は未確認です。',
+        machine_state:{...local.machine_state,checkpoint_export_state:exported.state,
+          ...(exported.artifact?{checkpoint_export:exported.artifact}:{})},
+        next_allowed_actions:['training_status']};
+    }
     const reconcilableStates = new Set(["dispatching", "staging", "running", "cleanup_pending",
       "cancel_requested", "uncertain", "succeeded", "completed_gpu_unverified", "failed", "cancelled"]);
     if (local.machine_state.cleanup_state === "not_required" || !reconcilableStates.has(local.machine_state.state) ||

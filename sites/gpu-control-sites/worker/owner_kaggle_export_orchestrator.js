@@ -1,11 +1,10 @@
-// Offline prototype only: callers must authenticate the owner and provide
-// authenticated adapter operations. This module has no public MCP route.
+// Callers must authenticate the owner and provide signed adapter operations.
 import { claimOwnerKaggleCheckpointExport, beginOwnerKaggleCheckpointExport,
   recordOwnerKaggleExportSender, recordOwnerKaggleExportStopped,
   completeOwnerKaggleCheckpointExport } from './owner_kaggle_export_claim.js';
-import { loadOwnerKagglePartialCheckpointContext } from '../worker/owner_kaggle_receipt.js';
-import { loadApprovedTrainingPlan } from '../worker/training_plan_state.js';
-import { readVerifiedOwnerKaggleExport } from '../worker/owner_kaggle_export_receipt.js';
+import { loadOwnerKagglePartialCheckpointContext } from './owner_kaggle_receipt.js';
+import { loadApprovedTrainingPlan } from './training_plan_state.js';
+import { readVerifiedOwnerKaggleExport } from './owner_kaggle_export_receipt.js';
 
 async function savedExport(db, owner, runId) {
   const saved=await readVerifiedOwnerKaggleExport(db,owner,runId);
@@ -19,11 +18,18 @@ function matches(value, context, binding) {
 
 /** Drive one durable export without repeating an ambiguous external write.
  * Callbacks are trusted server-to-adapter operations, never MCP arguments. */
-export async function progressOwnerKaggleCheckpointExport(env,owner,runId,adapter) {
+export async function progressOwnerKaggleCheckpointExport(env,owner,runId,adapter,{allowStart=true}={}) {
   if (!adapter || typeof adapter.start!=='function' || typeof adapter.inspect!=='function' ||
-      typeof adapter.reconcile!=='function') throw new Error('EXPORT_ADAPTER_INVALID');
+      typeof adapter.reconcile!=='function' || typeof allowStart!=='boolean') throw new Error('EXPORT_ADAPTER_INVALID');
   const saved=await savedExport(env.DB,owner,runId);
-  if (saved) return saved;
+  // Once an export is already complete, ordinary status must continue to
+  // reconcile the training provider and cleanup rather than return early.
+  if (saved) return allowStart ? saved : {state:'not_started'};
+  if (!allowStart) {
+    const row=await env.DB.prepare(`SELECT state FROM owner_kaggle_checkpoint_exports WHERE plan_id=? AND owner_id=?`)
+      .bind(runId,owner).first();
+    if (!row || row.state!=='sending') return {state:'not_started'};
+  }
   const claim=await claimOwnerKaggleCheckpointExport(env,owner,runId);
   if (claim.state==='blocked') return claim;
   if (claim.state==='completed') return (await savedExport(env.DB,owner,runId)) || {state:'uncertain'};
@@ -34,6 +40,7 @@ export async function progressOwnerKaggleCheckpointExport(env,owner,runId,adapte
     kaggle_receipt:receipt,export_binding:claim.binding_sha256,artifact_repo:env.OWNER_KAGGLE_EXPORT_HF_REPO};
   let observation;
   if (claim.state==='claimed') {
+    if (!allowStart) return {state:'not_started'};
     if (!await beginOwnerKaggleCheckpointExport(env,owner,runId,claim.binding_sha256)) return {state:'uncertain'};
     try { observation=await adapter.start(request); } catch { return {state:'uncertain'}; }
   } else {
@@ -52,7 +59,7 @@ export async function progressOwnerKaggleCheckpointExport(env,owner,runId,adapte
   if (!await recordOwnerKaggleExportStopped(env.DB,owner,runId,claim.binding_sha256,observation.sandbox_id))
     return {state:'uncertain'};
   let verified;
-  try { verified=await adapter.reconcile(request); } catch { return {state:'uncertain'}; }
+  try { verified=await adapter.reconcile(request,observation.sandbox_id); } catch { return {state:'uncertain'}; }
   if (!matches(verified,context,claim.binding_sha256) || verified.state!=='verified') return {state:'uncertain'};
   try {
     if (!await completeOwnerKaggleCheckpointExport(env.DB,owner,runId,claim.binding_sha256,verified.receipt)) return {state:'uncertain'};

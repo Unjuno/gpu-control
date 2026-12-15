@@ -94,6 +94,10 @@ test("advertises the bounded registered inference contract", async () => {
 test("keeps MCP guidance and operation annotations client-neutral", () => {
   const tools = listMcpTools("2026-07-28", "2025-03-26");
   const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
+  assert.equal(byName.training_checkpoint_export.annotations.readOnlyHint, false);
+  assert.equal(byName.training_checkpoint_export.annotations.destructiveHint, true);
+  assert.equal(validToolArguments('training_checkpoint_export', {run_id:'a'.repeat(32)}, {}), true);
+  assert.equal(validToolArguments('training_checkpoint_export', {run_id:'a'.repeat(32),repo:'other'}, {}), false);
   const { experiment_prepare: prepare, experiment_submit: submit,
     experiment_provider_health: health, training_submit: trainingSubmit,
     training_artifact: trainingArtifact } = byName;
