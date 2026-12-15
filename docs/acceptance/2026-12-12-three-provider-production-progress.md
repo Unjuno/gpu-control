@@ -109,3 +109,13 @@ plans reserve that smaller amount only if it covers the full fixed Sandbox
 estimate and does not exceed the existing per-run maximum. Existing plans and
 deployments retain their prior amounts; this does not enable the export path or
 change the production budget by itself.
+
+The candidate now includes a fixed checkpoint-export Sandbox launcher with a
+300-second deadline, explicit 2 GiB hard memory limit, a fixed network-domain
+list, separate Kaggle and Hugging Face credentials, and a deterministic
+owner/run-bound name. It requires a caller's durable claim and cost reservation;
+the launcher is not connected to a public route. On an uncertain create or
+stdin write it does not retry. A CPU-only, network-disabled Sandbox confirmed
+the stdin/EOF and stopped-state behavior with an intentionally invalid request.
+No checkpoint was uploaded and no Hugging Face transfer, network allowlist,
+production recovery, or end-to-end budget behavior was live-verified.
