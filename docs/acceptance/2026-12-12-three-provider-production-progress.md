@@ -89,3 +89,14 @@ descriptor; it remains unverified until the whole file's SHA-256 is checked.
 The 178,349,951-byte checkpoint exceeds the normal single-read ceiling, and
 full artifact recovery, production deployment, total read cost and provider
 resource cleanup remain unverified. No new GPU job was submitted.
+
+The Sandbox path also read the first 960 KiB internal page of the same
+checkpoint, returning the expected offset and descriptor. It does not verify
+the full file: the checkpoint is approximately 178 MB and the current
+pre-cleanup provider read limit prevents a complete immediate round trip.
+
+An independent Security Review was attempted twice under a read-only CLI
+profile. Both attempts failed before review because the configured
+`gpt-6.3-astra` model was unavailable to the active ChatGPT account. No
+independent findings or approval were produced by those attempts; CI and the
+live read-only tests do not replace that review.
