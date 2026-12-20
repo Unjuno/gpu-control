@@ -14,7 +14,9 @@ import { ownerRunpodPipelineConfigured } from "./owner_runpod_admission.js";
 /** Persist the exact preview plan under the owner's idempotency key. */
 export async function prepareTrainingPlan(env, owner, args, getSourceToken = async () => null, isConfigured = () => true) {
   const mapConfig = mapTrainingConfiguration(env);
-  const { idempotency_key: key, ...inputs } = args;
+  const { idempotency_key: key, expected_space_revision: revision, ...inputs } = args;
+  if (revision !== undefined && (inputs.provider !== 'huggingface_space' ||
+      typeof revision !== 'string' || !/^[a-f0-9]{40}$/.test(revision))) throw new Error('INVALID_ARGUMENTS');
   let preview = await previewTrainingPlan(env, owner, inputs, getSourceToken);
   if (inputs.provider==='runpod_gpu' && preview.blocking_reason==='OWNER_RUNPOD_ADAPTER_NOT_READY' &&
       preview.machine_state?.registration_id) {
@@ -52,6 +54,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
         ...(candidate.experiment_overlay ? {experiment_overlay:candidate.experiment_overlay} : {}),
         manifest_sha256: candidate.manifest_sha256, lock_sha256: candidate.lock_sha256,
         dependencies_lock: candidate.dependencies_lock, command: ['python', candidate.entrypoint, ...(manifest.arguments || [])],
+        ...(revision ? {expected_space_revision:revision} : {}),
         accelerator: 'ZeroGPU', gpu_count: 1, runtime_seconds: candidate.runtime_seconds,
         provider_max_cost_microusd: 0, paid_fallback_allowed: false,
         staging_and_control_cost: 'unknown', quota_state: 'unverified', isolation_state: 'unverified',

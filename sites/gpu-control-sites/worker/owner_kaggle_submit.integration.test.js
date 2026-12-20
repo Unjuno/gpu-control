@@ -1144,3 +1144,35 @@ test('403 stops automatic polling and only links to the bound owner run', async(
     assert.equal(kaggleReadDenied(local,owner,run).machine_state.provider_lookup_url,null);
   }
 });
+
+test('ZeroGPU binds the expected private Space revision and checks it independently before dispatch',async()=>{
+  for (const changed of [true,false]) {
+    const f=await fixture({task:'evaluate'});
+    try {
+      const revision='a'.repeat(40);
+      const spec={provider:'huggingface_space',registration_id:f.plan.registration_id,
+        expected_space_revision:revision,idempotency_key:'hf-space-pinned-test'};
+      assert.equal(validTrainingToolArguments('training_prepare',spec,f.env),true);
+      for (const bad of [{provider:'kaggle'},{expected_space_revision:'main'},{expected_space_revision:[revision]}])
+        assert.equal(validTrainingToolArguments('training_prepare',{...spec,...bad},f.env),false);
+      const prepared=await prepareTrainingPlan(f.env,f.owner,spec,async()=>null,()=>true);
+      assert.equal(prepared.approved_plan.expected_space_revision,revision);
+      await assert.rejects(prepareTrainingPlan(f.env,f.owner,{...spec,expected_space_revision:'c'.repeat(40)},
+        async()=>null,()=>true),/IDEMPOTENCY_KEY_CONFLICT/);
+      f.env.OWNER_HF_QUOTA_PREFLIGHT_ENABLED='true';
+      const delegate=async (_env,owner,tool)=>{
+        assert.equal(owner,f.owner);assert.equal(tool,'experiment_capabilities');
+        return {machine_state:{owner_hf_readiness:{quota_state:'sufficient',
+          quota_observation_only:true,execution_available:false,provider_cost_cap_verified:false,
+          configured_account_match:true,isolation_verified:false,space_access:'verified',space_stage:'SLEEPING',
+          zero_gpu_configured:true,space_revision:changed?'b'.repeat(40):revision}}};
+      };
+      const result=await submitTrainingPlan(f.env,f.owner,{run_id:prepared.machine_state.run_id,
+        plan_fingerprint:prepared.machine_state.plan_fingerprint,approved_plan:prepared.approved_plan},delegate,()=>true);
+      assert.equal(result.machine_state.space_revision_state,changed?'changed':'matched');
+      assert.equal(result.blocking_reason,changed?'HF_SPACE_REVISION_CHANGED':'OWNER_SELECTED_PROVIDER_NOT_READY');
+      assert.equal(result.machine_state.execution_available,false);
+      assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    } finally {f.close();}
+  }
+});

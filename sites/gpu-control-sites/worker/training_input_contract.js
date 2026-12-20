@@ -44,7 +44,9 @@ export function validTrainingToolArguments(name, args, env) {
     args.approved_plan && typeof args.approved_plan === "object" && !Array.isArray(args.approved_plan) &&
     Object.keys(args.approved_plan).length <= 36;
   if (name === "training_prepare") {
-    const { idempotency_key: key, run_label: runLabel, ...inputs } = args;
+    const { idempotency_key: key, run_label: runLabel, expected_space_revision: revision, ...inputs } = args;
+    if (revision !== undefined && (inputs.provider !== 'huggingface_space' ||
+        typeof revision !== 'string' || !/^[a-f0-9]{40}$/.test(revision))) return false;
     return typeof key === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(key) &&
       (runLabel === undefined || validRunLabel(runLabel)) &&
       validTrainingToolArguments("training_preview", inputs, env);

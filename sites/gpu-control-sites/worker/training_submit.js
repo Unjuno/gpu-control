@@ -39,16 +39,26 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
   if (ownerSelected && plan.provider === 'huggingface_space') {
     // Read-only, optional observation for the exact, unexpired owner plan. It
     // shares the bounded provider-call budget and never grants execution.
-    let quotaState = 'unknown';
+    let quotaState = 'unknown', revisionState = plan.expected_space_revision === undefined ? 'unpinned' : 'unverified';
     const now = Math.floor(Date.now() / 1000);
     if (row.cancelled_at === null && Number.isSafeInteger(row.expires_at) && row.expires_at > now &&
         plan.manifest?.task === 'evaluate' && plan.paid_fallback_allowed === false &&
         plan.provider_max_cost_microusd === 0) {
-      quotaState = (await observeOwnerHfQuota(env, owner, plan.runtime_seconds, delegate, isConfigured)).quota_state;
+      const observation = await observeOwnerHfQuota(env, owner, plan.runtime_seconds, delegate, isConfigured);
+      quotaState = observation.quota_state;
+      // A requested revision is never trusted as a provider observation.
+      if (plan.expected_space_revision !== undefined && observation.space_access === 'verified') {
+        if (plan.expected_space_revision !== observation.space_revision) return {
+          schema_version:2,status:'blocked',blocking_reason:'HF_SPACE_REVISION_CHANGED',
+          human_summary:'評価先Spaceが更新されました。GPUは起動していません。最新の評価先を確認して計画を作り直してください。',
+          machine_state:{run_id:runId,provider:'huggingface_space',space_revision_state:'changed',execution_available:false},
+          next_allowed_actions:['training_preview']};
+        revisionState = 'matched';
+      }
     }
     return { schema_version: 2, status: 'blocked',
       human_summary: 'ZeroGPUの所有者コード評価は、実行環境と秘密情報の隔離を確認できていないため開始していません。利用枠の照会は課金停止の保証ではありません。',
-      machine_state: { run_id: runId, provider: 'huggingface_space', quota_state: quotaState,
+      machine_state: { run_id: runId, provider: 'huggingface_space', quota_state: quotaState, space_revision_state:revisionState,
         quota_observation_only: true, provider_cost_cap_verified: false, execution_available: false },
       next_allowed_actions: ['training_status'], blocking_reason: 'OWNER_SELECTED_PROVIDER_NOT_READY' };
   }

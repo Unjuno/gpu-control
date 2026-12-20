@@ -174,6 +174,8 @@ export const OUTPUT_SCHEMA = {
 schemas.training_prepare = {
   ...schemas.training_preview,
   properties: { ...schemas.training_preview.properties,
+    expected_space_revision: {type:"string",pattern:"^[a-f0-9]{40}$",
+      description:"ZeroGPU only. Carry owner_hf_readiness.space_revision from the verified private Space preview. This pins the expected revision, never grants execution. Do not ask the user for it."},
     idempotency_key: { type: "string", pattern: "^[A-Za-z0-9_-]{16,128}$" },
     run_label: { type: "string", minLength: 1, maxLength: 80,
       description: "Optional display label generated from the user's experiment request to distinguish runs across chats. Do not put secrets here. This is metadata only and does not change the executable plan." } },

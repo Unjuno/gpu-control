@@ -926,6 +926,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         env.OWNER_HF_QUOTA_PREFLIGHT_ENABLED === 'true') {
       const observation = await observeOwnerHfQuota(env,owner,candidate.runtime_seconds,delegate,isConfigured);
       preview.machine_state.owner_hf_readiness = observation;
+      if (observation.space_access === 'verified' && observation.zero_gpu_configured === true) {
+        preview.machine_state.expected_space_revision = observation.space_revision;
+      }
       preview.human_summary += ({sufficient:' 照会時点の無料枠は指定時間分あります。', insufficient:' 無料枠が不足しています。',
         unsafe:' 無料枠の超過利用が報告されています。', unknown:' 無料枠は未確認です。'})[observation.quota_state];
       preview.human_summary += observation.space_access === 'verified'
