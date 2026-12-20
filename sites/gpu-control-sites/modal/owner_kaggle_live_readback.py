@@ -50,7 +50,17 @@ def observe_private_kernel(api, *, owner, run_id, version):
             type(getattr(metadata, 'current_version_number', None)) is not int or
             metadata.current_version_number != version):
         raise ValueError('kernel_identity_unverified')
-    status = _status_payload(api.kernels_status(f'{expected}/{version}'), version=version)
+    try:
+        response = api.kernels_status(f'{expected}/{version}')
+    except Exception as exc:
+        # Kaggle 2.2.5 wraps both 401 and 403 in the same ValueError.
+        # Use the original response only, never match provider error text.
+        cause = (exc.__cause__ or exc.__context__) if isinstance(exc, ValueError) else None
+        if any(getattr(getattr(error, 'response', None), 'status_code', None) == 403
+               for error in (exc, cause)):
+            raise KernelReadForbidden('kernel_read_forbidden') from None
+        raise ValueError('kernel_status_unverified') from None
+    status = _status_payload(response, version=version)
     return {'kernel_id': expected, 'private': True, 'versionNumber': status['versionNumber'],
             'status': status['status']}
 

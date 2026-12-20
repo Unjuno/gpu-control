@@ -280,3 +280,24 @@ def test_kernel_http_denial_does_not_disclose_response_or_prove_absence():
     api.build_kaggle_client = denied
     with pytest.raises(KernelReadForbidden, match='^kernel_read_forbidden$'):
         observe_private_kernel(api, owner='example', run_id=RUN, version=1)
+
+
+@pytest.mark.parametrize('code, wrapped', [(403, True), (403, False), (401, True), (404, False), (500, False)])
+def test_kernel_session_denial_uses_http_evidence_only(code, wrapped):
+    from owner_kaggle_live_readback import KernelReadForbidden
+    from requests import HTTPError
+    api = Api()
+    def status(ref):
+        api.calls.append(('status', ref))
+        try:
+            raise HTTPError('private provider text 403', response=SimpleNamespace(status_code=code))
+        except HTTPError:
+            if wrapped:
+                raise ValueError('private SDK message 403')
+            raise
+    api.kernels_status = status
+    with pytest.raises(ValueError) as err:
+        observe_private_kernel(api, owner='example', run_id=RUN, version=1)
+    assert isinstance(err.value, KernelReadForbidden) == (code == 403)
+    assert str(err.value) == ('kernel_read_forbidden' if code == 403 else 'kernel_status_unverified')
+    assert api.calls == [('get', 'example', 'gc-run-' + RUN, 'v1'), ('status', KERNEL + '/1')]
