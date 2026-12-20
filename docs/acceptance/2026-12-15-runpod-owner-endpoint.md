@@ -49,3 +49,18 @@ that the configured credential can read this endpoint from the live Sites
 worker, not that it can submit, that GPU capacity is available, or that the
 isolation, pricing, output, and cleanup gates are satisfied. No job was sent and
 no worker was requested by this read.
+
+## Replacement candidate for GPU observation
+
+[Publication run 50610252681](https://github.com/Unjuno/gpu-control/actions/runs/50610252681)
+built commit `8971ab7d443741a56bef255746d94c1711e868f2`.
+Use the immutable reference
+`ghcr.io/unjuno/gpu-control-runpod-owner@sha256:194eebe4f8a033efb47c7bc69eb345b61c760723007ae5b3aff55e5f2665a6c6`.
+Anonymous registry verification resolved the same index by tag and digest,
+verified the Linux amd64 manifest
+`sha256:74a5227584492416791b0aec4f4507d02a0a8155dff9edaae7637e15923a72ce`,
+and compared isolated_runner.py and serverless_handler.py from the image
+layers byte-for-byte with the pinned commit. The one-shot workflow was removed.
+The existing endpoint was left unchanged. Before any paid use, reconcile
+the endpoint image, callback digest, Sites configuration and offer checks.
+These registry checks do not establish allocation, isolation or GPU use.
