@@ -401,6 +401,11 @@ test("capabilities exposes all provider routes and enables only configured route
     assert.equal(result.providers[1].configured, true);
     assert.equal(result.providers[1].enabled, false);
     assert.equal(result.providers[1].blocker, "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED");
+    const runpod = result.providers[2].owner_selected_repository;
+    assert.equal(runpod.execution_available, false);
+    assert.equal(runpod.exact_paid_plan_approval_required, true);
+    assert.equal(runpod.paid_fallback_allowed, false);
+    assert.equal(runpod.blocking_reason, 'OWNER_RUNPOD_ADAPTER_NOT_READY');
     assert.equal(result.providers[3].owner_selected_repository.execution_available, false);
     assert.equal(result.providers[3].owner_selected_repository.submission_preflight_configured, false);
     assert.equal(result.providers[3].owner_selected_repository.dataset_limit.max_source_and_wheel_bytes, 64 * 1024 * 1024);
@@ -428,7 +433,14 @@ test("capabilities exposes all provider routes and enables only configured route
     for (const key of ['OWNER_KAGGLE_RELEASE_ENABLED','OWNER_KAGGLE_ADMISSION_ENABLED',
       'OWNER_KAGGLE_DATASET_ADMISSION_ENABLED','OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED',
       'OWNER_KAGGLE_OUTPUT_READ_ENABLED']) env[key] = 'true';
+    env.OWNER_RUNPOD_CATALOG_DRAFT_ENABLED='true';
     const configured = await capabilities(env);
+    const draft = configured.providers.find(item => item.id === 'runpod_gpu').owner_selected_repository;
+    assert.equal(draft.catalog_draft_only,true);
+    assert.equal(draft.submission_preflight_configured,false);
+    assert.equal(draft.execution_available,false);
+    assert.equal(draft.blocking_reason,'OWNER_RUNPOD_CATALOG_DRAFT_ONLY');
+    assert.deepEqual(draft.next_actions,['training_preview']);
     const source = configured.providers.find(item => item.id === 'kaggle').owner_selected_repository;
     assert.equal(source.submission_preflight_configured,true);
     assert.equal(source.execution_available,null); // quota and adapter remain unchecked

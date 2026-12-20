@@ -1,3 +1,4 @@
+import { ownerRunpodPipelineConfigured } from "./owner_runpod_admission.js";
 import { ownerKaggleDatasetLimit } from "./training_policy.js";
 import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
 import { readProviderBudgetPolicy } from "./provider_budget_policy.js";
@@ -140,6 +141,18 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
   for (const routeId of [PROVIDER_ROUTES.kaggle.id, PROVIDER_ROUTES.huggingface_space.id]) {
     Object.assign(providerByRoute.get(routeId), { blocker: "PROVIDER_ADAPTER_NOT_CONFIGURED" });
   }
+  // Never infer a repository execution grant from the registered canary.
+  const catalogDraft = env.OWNER_RUNPOD_CATALOG_DRAFT_ENABLED === 'true';
+  const runpodPreflight = !catalogDraft && ownerRunpodPipelineConfigured(env);
+  providerByRoute.get(PROVIDER_ROUTES.runpod_gpu.id).owner_selected_repository = {
+    execution_available: runpodPreflight ? null : false,
+    submission_preflight_configured: runpodPreflight,
+    catalog_draft_only: catalogDraft,
+    blocking_reason: runpodPreflight ? null : catalogDraft ? 'OWNER_RUNPOD_CATALOG_DRAFT_ONLY' : 'OWNER_RUNPOD_ADAPTER_NOT_READY',
+    exact_paid_plan_approval_required: true, provider_charge_hard_capped: false,
+    paid_fallback_allowed: false, staging_may_incur_charges: true,
+    next_actions: ['training_preview'],
+  };
   providerByRoute.get(PROVIDER_ROUTES.kaggle.id).owner_selected_repository = {
     // Configuration permits preflight, but does not prove quota, source,
     // adapter readiness, cost, or that a specific plan can execute.
