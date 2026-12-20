@@ -61,7 +61,18 @@ def test_price_overlay_excludes_budget_and_admission(monkeypatch):
     monkeypatch.setenv('GPU_CONTROL_REUSE_REFRESH_QUOTE', 'true')
     for key in deploy.TRAINING_KEYS:
         monkeypatch.setenv(key, '123')
-    assert adapter._training_environment() == {deploy.SANDBOX_FLAG:'true', **dict.fromkeys(deploy.PRICE_KEYS,'123')}
+    assert adapter._training_environment() == {deploy.SANDBOX_FLAG:'true', 'GPU_CONTROL_BOUND_CONFIG':'true', **dict.fromkeys(deploy.PRICE_KEYS,'123')}
     monkeypatch.delenv('OWNER_TRAINING_QUOTE_EXPIRES_AT')
     with pytest.raises(KeyError):
         adapter._training_environment()
+
+
+def test_runtime_mirrors_preserved_secret_slot(monkeypatch):
+    import provider_adapter as adapter
+    monkeypatch.setattr(adapter, '_preserve_main', False)
+    monkeypatch.setenv('GPU_CONTROL_BOUND_CONFIG', 'true')
+    monkeypatch.setattr(adapter.modal, 'is_local', lambda: False)
+    for tag in ('provider_adapter_api', 'custom_training_worker'):
+        assert len(adapter._existing_config(tag)) == 1
+    monkeypatch.delenv('GPU_CONTROL_BOUND_CONFIG')
+    assert adapter._existing_config('provider_adapter_api') == []

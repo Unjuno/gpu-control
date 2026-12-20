@@ -1770,14 +1770,18 @@ async def invoke(tool: str, request: Request):
 
 
 def _existing_config(tag):
+    # Modal hydrates dependencies by position when importing inside a container.
+    # Mirror the extra binding without serializing its ID into runtime env.
     if not _preserve_main:
+        if os.getenv('GPU_CONTROL_BOUND_CONFIG') == 'true' and not modal.is_local():
+            return [modal.Secret.from_dict({})]
         return []
     return [modal.Secret._from_id(os.environ['GPU_CONTROL_REUSE_' + tag.upper()])]
 
 
 def _training_environment():
     if _preserve_main:
-        overlay = {'OWNER_KAGGLE_SANDBOX_READBACK_ENABLED': 'true'}
+        overlay = {'OWNER_KAGGLE_SANDBOX_READBACK_ENABLED': 'true', 'GPU_CONTROL_BOUND_CONFIG': 'true'}
         if os.environ.get('GPU_CONTROL_REUSE_REFRESH_QUOTE') == 'true':
             for key in ('OWNER_TRAINING_HOURLY_MICROUSD', 'OWNER_TRAINING_STAGING_HOURLY_MICROUSD',
                         'OWNER_TRAINING_QUOTE_EXPIRES_AT'):

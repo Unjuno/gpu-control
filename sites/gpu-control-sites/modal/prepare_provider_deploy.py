@@ -80,10 +80,12 @@ def preserved_environment(bindings):
             raise ValueError('unexpected_provider_credentials')
         anonymous = rows[len(names):]
         if ([frozenset(keys) for _, _, keys in anonymous] not in
-                ([TRAINING_KEYS], [TRAINING_KEYS, {SANDBOX_FLAG}], [TRAINING_KEYS, PRICE_KEYS | {SANDBOX_FLAG}]) or
+                ([TRAINING_KEYS], [TRAINING_KEYS, {SANDBOX_FLAG}], [TRAINING_KEYS, PRICE_KEYS | {SANDBOX_FLAG}],
+                 [TRAINING_KEYS, {SANDBOX_FLAG, 'GPU_CONTROL_BOUND_CONFIG'}],
+                 [TRAINING_KEYS, PRICE_KEYS | {SANDBOX_FLAG, 'GPU_CONTROL_BOUND_CONFIG'}]) or
                 any(name for _, name, _ in anonymous)):
             raise ValueError('unexpected_training_environment')
-        if len(anonymous) == 2 and set(anonymous[1][2]) == PRICE_KEYS | {SANDBOX_FLAG}:
+        if len(anonymous) == 2 and PRICE_KEYS.issubset(anonymous[1][2]):
             result['GPU_CONTROL_REUSE_HAS_QUOTE'] = 'true'
         result['GPU_CONTROL_REUSE_' + tag.upper()] = anonymous[0][0]
     for tag in ('read_only', 'quota', 'kernel_scope'):
