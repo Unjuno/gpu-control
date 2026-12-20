@@ -141,9 +141,24 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
       auth.authorized_at === null || auth.expires_at <= now || auth.consumed_at !== null) {
     return blocked(runId, 'TRAINING_AUTHORIZATION_REQUIRED', 'この実験計画の所有者認証を確認できません。');
   }
+  // The one historical Modal cancellation can coexist with Kaggle only
+  // when the authenticated adapter still enforces the GPU start fence.
+  // The atomic claim independently checks the exact owner, run and evidence.
+  let kaggleLegacyGpuFenceVerified = false;
+  try {
+    const pending = await env.DB.prepare(`SELECT id FROM training_plans
+      WHERE owner_id=? AND id='a99f535884854069b39b332e32290c0b'
+        AND cancel_requested_at IS NOT NULL AND cleanup_confirmed_at IS NULL
+        AND dispatch_claimed_at IS NOT NULL AND dispatch_rejection IS NULL`).bind(owner).first();
+    if (pending) {
+      const caps = await delegate(env, owner, 'experiment_capabilities', {});
+      kaggleLegacyGpuFenceVerified =
+        caps?.status === 'ok' && caps.machine_state?.owner_selected_training?.legacy_cancel_gpu_fence_v1 === true;
+    }
+  } catch { /* Without proof the normal exclusive lease applies. */ }
   const claimed = await claimTrainingDispatch(env.DB, owner, runId, fingerprint, now,
     plan.monthly_budget_microusd, auth, OWNER_TRAINING_MAX_MONTHLY_MICROUSD,
-    { kind: 'owner_kaggle_stage', source: 'owner_selected_training', requestedMicrousd: budget,
+    { kind: 'owner_kaggle_stage', kaggleLegacyGpuFenceVerified, source: 'owner_selected_training', requestedMicrousd: budget,
       kaggleStoppedFenceReady: env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED === 'true' });
   if (!claimed) {
     // A previous owner run is a possible reason, not proof that the budget or

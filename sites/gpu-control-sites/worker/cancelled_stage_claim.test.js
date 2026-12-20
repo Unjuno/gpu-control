@@ -240,3 +240,21 @@ test('a recently observed terminal kernel with stopped senders releases only the
     raw.close();
   }
 });
+
+test('Kaggle requires both live GPU prevention and exact persisted evidence, retaining old reservation',async()=>{
+  for(const defect of ['none','proof','adapter','concurrent','fingerprint']){
+    const {raw,db}=fixture(), auth=setup(raw,{proof:defect!=='proof',otherPending:defect==='concurrent'}), run='b'.repeat(32);
+    const plan={execution_kind:'owner_selected_python',provider:'kaggle',max_cost_microusd:500000,
+      staging_max_cost_microusd:500000,provider_max_cost_microusd:0,paid_fallback_allowed:false};
+    raw.prepare('UPDATE training_plans SET plan_json=? WHERE id=?').run(JSON.stringify(plan),run);
+    if(defect==='fingerprint') raw.prepare('UPDATE training_plans SET fingerprint=? WHERE id=?').run('d'.repeat(64),old);
+    const claim=()=>claimTrainingDispatch(db,owner,run,run[0].repeat(64),now,30000000,auth[run],30000000,
+      {kind:'owner_kaggle_stage',source:'owner_selected_training',requestedMicrousd:500000,
+       kaggleLegacyGpuFenceVerified:defect==='adapter'?'true':true});
+    assert.equal(Boolean(await claim()),defect==='none',defect);
+    assert.equal(await claim(),null);
+    assert.equal(raw.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(old).cleanup_confirmed_at,null);
+    assert.equal(raw.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(old).reserved_microusd,500000);
+    raw.close();
+  }
+});
