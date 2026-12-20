@@ -1095,7 +1095,8 @@ def _kernel_sender_diagnostic(sandbox):
             line += chunk
         raw = json.loads(line)
         if raw.get('state') != 'uncertain' or raw.get('sender_stage') not in (
-                'validate', 'identity', 'list', 'construct', 'sending', 'responded'):
+                'validate', 'identity', 'list', 'construct', 'sending', 'responded',
+                'dataset_rejected', 'metadata_rejected', 'provider_error', 'response_unverified', 'version_reported'):
             return {}
         out = {'sender_stage': raw['sender_stage']}
         code = raw.get('http_status')

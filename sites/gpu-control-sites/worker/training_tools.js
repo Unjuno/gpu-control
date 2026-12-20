@@ -475,16 +475,24 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
               await recordOwnerKaggleSandboxObservation(env.DB,saved.identity,observed.sandbox_id,observed.state === 'stopped',Math.floor(Date.now()/1000))) {
             state=observed.state; sandboxId=observed.sandbox_id;
             if (state==='stopped' && sandboxRow.operation==='kaggle_kernel_push' &&
-                ['validate','identity','list','construct','sending','responded'].includes(observed.sender_stage)) {
+                ['validate','identity','list','construct','sending','responded',
+                 'dataset_rejected','metadata_rejected','provider_error','response_unverified','version_reported'].includes(observed.sender_stage)) {
               diagnostic.sender_stage=observed.sender_stage;
               if ([400,401,403,404,409,429].includes(observed.http_status)) diagnostic.http_status=observed.http_status;
             }
           }
         } catch { /* Unknown is not proof of absence or cleanup. */ }
+        const senderNotice = ({
+          dataset_rejected:'Kaggleが入力Datasetを拒否しました。',
+          metadata_rejected:'KaggleがNotebook設定を拒否しました。',
+          provider_error:'Kaggleが保存時にエラーを返しました。',
+          response_unverified:'Kaggleの保存応答から対象バージョンを確認できません。',
+          version_reported:'Kaggleがバージョン1を返しました。実行状態は未確認です。',
+        })[diagnostic.sender_stage];
         return { ...local, human_summary: state === 'not_created'
           ? 'この送信用Sandboxは作成されませんでした。先行する資源と予算の状態は引き続き確認が必要です。'
           : state === 'stopped'
-          ? '送信用Sandboxの停止を確認しました。次の状態確認で実験本体を照合します。'
+          ? (senderNotice || '') + '送信用Sandboxの停止を確認しました。再投入せず、次の状態確認で実験本体を照合します。'
           : '送信用Sandboxの状態を確認中です。停止を確認するまでcleanupは未確定です。',
           machine_state: { ...local.machine_state, cleanup_state:'unknown',
             control_sandbox: { operation:sandboxRow.operation, state, ...diagnostic, ...(sandboxId ? {sandbox_id:sandboxId} : {}) } },

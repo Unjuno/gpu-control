@@ -116,3 +116,33 @@ def test_only_bounded_sender_diagnostics_are_returned():
     assert read('{"state":"uncertain","sender_stage":"sending","http_status":403,"data":"secret"}') == {
         'sender_stage':'sending','http_status':403}
     assert read(' '*129+'{"state":"uncertain","sender_stage":"list"}') == {}
+
+
+@pytest.mark.parametrize('body,expected', [
+    ({'invalidDatasetSources':['sensitive'], 'error':'sensitive'}, 'dataset_rejected'),
+    ({'invalidTags':['sensitive']}, 'metadata_rejected'),
+    ({'error':'sensitive'}, 'provider_error'),
+    ({}, 'response_unverified'),
+    ({'ref':'example/gc-run-'+'a'*32,'versionNumber':2}, 'response_unverified'),
+    ({'ref':'other/gc-run-'+'a'*32,'versionNumber':1}, 'response_unverified'),
+    ({'ref':'example/gc-run-'+'a'*32,'versionNumber':1}, 'version_reported'),
+])
+def test_save_body_never_authorizes_replay_or_completion(tmp_path, monkeypatch, body, expected):
+    calls = []
+    def send(session, request, **kwargs):
+        action = request.url.split('/')[-1]
+        calls.append(action)
+        response = requests.Response()
+        response.status_code = 200
+        response.request = request
+        response._content_consumed = True
+        response.headers['Content-Type'] = 'application/json'
+        response._content = json.dumps({'IntrospectToken':{'active':True,'username':'example',
+            'exp':int(time.time())+600,'scope':' '.join(sorted(KERNEL_WRITE_SCOPES))},
+            'SaveKernel':body,'ListKernels':{}}[action]).encode()
+        return response
+    monkeypatch.setattr(requests.Session,'send',send)
+    progress = {}
+    assert push_once(**inputs(tmp_path),progress=progress) == {'state':'uncertain'}
+    assert progress == {'sender_stage':expected}
+    assert calls == ['IntrospectToken','ListKernels','SaveKernel']

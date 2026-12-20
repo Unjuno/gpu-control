@@ -29,6 +29,21 @@ def _safe_api_url(url):
         return False
 
 
+def _save_observation(response, expected_ref):
+    """Classify a SaveKernel response without trusting it as execution evidence."""
+    if getattr(response, 'invalid_dataset_sources', None):
+        return 'dataset_rejected'
+    if any(getattr(response, name, None) for name in (
+            'invalid_competition_sources', 'invalid_kernel_sources', 'invalid_model_sources', 'invalid_tags')):
+        return 'metadata_rejected'
+    if getattr(response, 'error', None):
+        return 'provider_error'
+    version = getattr(response, 'version_number', None)
+    if getattr(response, 'ref', None) != expected_ref or type(version) is not int or version != 1:
+        return 'response_unverified'
+    return 'version_reported'
+
+
 def push_once(*, owner, run_id, accelerator, runtime_seconds, runner_sha256, dataset_version, stage, token,
               client_factory=None, deadline=None, allow_trusted_ephemeral_admin=False, progress=None):
     import requests
@@ -103,8 +118,8 @@ def push_once(*, owner, run_id, accelerator, runtime_seconds, runner_sha256, dat
         request.machine_shape, request.session_timeout_seconds = accelerator, runtime_seconds
         remaining()
         record('sending')
-        kernels.save_kernel(request)
-        record('responded')
+        response = kernels.save_kernel(request)
+        record(_save_observation(response, metadata['id']))
     return {'state': 'uncertain'}
 
 
