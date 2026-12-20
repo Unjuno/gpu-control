@@ -488,6 +488,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           }
         } catch { /* Unknown is not proof of absence or cleanup. */ }
         const senderNotice = ({
+          validate:'送信用の入力検査で停止しました。',
+          identity:'Kaggleのアカウントまたは権限の確認中に停止しました。',
+          list:'既存Notebookの照合中に停止しました。',
+          construct:'Notebookの送信データ作成中に停止しました。',
+          sending:'Kaggleへの保存要求が受理されたか不明です。',
           dataset_rejected:'Kaggleが入力Datasetを拒否しました。',
           metadata_rejected:'KaggleがNotebook設定を拒否しました。',
           provider_error:'Kaggleが保存時にエラーを返しました。',

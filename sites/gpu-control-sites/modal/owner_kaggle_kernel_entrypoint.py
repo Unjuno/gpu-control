@@ -18,6 +18,16 @@ from owner_kaggle_submit import _read_regular
 from owner_kaggle_token_guard import KERNEL_WRITE_SCOPES, require_owner_kaggle_write_token
 
 
+# Stable diagnostic codes for the fixed sender only. Logs may expire before
+# the next status call. Never infer creation, cleanup or retry safety from
+# these codes. Legacy exit 0 has no stage information.
+SENDER_STAGE_CODES = {
+    'validate': 80, 'identity': 81, 'list': 82, 'construct': 83, 'sending': 84,
+    'dataset_rejected': 85, 'metadata_rejected': 86, 'provider_error': 87,
+    'response_unverified': 88, 'version_reported': 89,
+}
+
+
 def _safe_api_url(url):
     try:
         p = urlsplit(url)
@@ -165,7 +175,8 @@ def main():
     except BaseException:
         pass
     print(json.dumps({'state': 'uncertain', **progress}, separators=(',', ':')))
+    return SENDER_STAGE_CODES.get(progress.get('sender_stage'), 90)
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

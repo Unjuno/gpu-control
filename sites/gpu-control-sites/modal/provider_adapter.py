@@ -1085,7 +1085,23 @@ def _dispatch_owner_kaggle_dataset_recovery(owner, arguments):
     return result
 
 
-def _kernel_sender_diagnostic(sandbox):
+def _kernel_sender_diagnostic(sandbox, code=0):
+    from owner_kaggle_kernel_entrypoint import SENDER_STAGE_CODES
+    fallback = {}
+    if type(code) is not int:
+        return {}
+    if code != 0:
+        stage = next((key for key, value in SENDER_STAGE_CODES.items() if value == code), None)
+        if not stage:
+            return {}
+        fallback = {'sender_stage': stage}
+    logged = _kernel_sender_log(sandbox)
+    if fallback and logged and logged['sender_stage'] != stage:
+        return {}
+    return logged or fallback
+
+
+def _kernel_sender_log(sandbox):
     # Telemetry only. Neither completion nor proof that a retry is safe.
     try:
         line = ''
@@ -1143,8 +1159,8 @@ def _dispatch_owner_kaggle_sandbox_status(owner, arguments):
         if code is None:
             return {'state': 'running', 'sandbox_id': sandbox_id}
         if type(code) is int:
-            diagnostic = (_kernel_sender_diagnostic(sandbox)
-                          if code == 0 and receipt['operation'] == 'kaggle_kernel_push' else {})
+            diagnostic = (_kernel_sender_diagnostic(sandbox, code)
+                          if receipt['operation'] == 'kaggle_kernel_push' else {})
             return {'state': 'stopped', 'sandbox_id': sandbox_id, **diagnostic}
     except Exception:
         pass

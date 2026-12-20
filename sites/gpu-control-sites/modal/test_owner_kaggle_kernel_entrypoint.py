@@ -194,3 +194,32 @@ def test_unfiltered_owner_inventory_and_save_guard(tmp_path, monkeypatch, case):
             push_once(**inputs(tmp_path))
         assert 'SaveKernel' not in actions
     assert actions.count('ListKernels') == 2
+
+
+@pytest.mark.parametrize('stage,code',[
+    ('validate',80),('identity',81),('list',82),('construct',83),('sending',84),
+    ('dataset_rejected',85),('metadata_rejected',86),('provider_error',87),
+    ('response_unverified',88),('version_reported',89)])
+def test_sender_stage_survives_expired_logs(monkeypatch, capsys, stage, code):
+    from provider_adapter import _kernel_sender_diagnostic
+    class Expired:
+        @property
+        def stdout(self):
+            raise LookupError('private detail')
+    def simulate(progress, **_):
+        progress['sender_stage']=stage
+        raise RuntimeError('private detail')
+    monkeypatch.setattr('owner_kaggle_kernel_entrypoint.push_once',simulate)
+    assert main()==code
+    assert json.loads(capsys.readouterr().out)=={'state':'uncertain','sender_stage':stage}
+    assert _kernel_sender_diagnostic(Expired(),code)=={'sender_stage':stage}
+    for unknown in (0,1,90,137,-9,None,True):
+        assert _kernel_sender_diagnostic(Expired(),unknown)=={}
+
+
+def test_conflicting_sender_stage_is_inconclusive():
+    from types import SimpleNamespace
+    from provider_adapter import _kernel_sender_diagnostic
+    sandbox=SimpleNamespace(stdout=['{"state":"uncertain","sender_stage":"sending","http_status":403}'])
+    assert _kernel_sender_diagnostic(sandbox,89)=={}
+    assert _kernel_sender_diagnostic(sandbox,84)=={'sender_stage':'sending','http_status':403}
