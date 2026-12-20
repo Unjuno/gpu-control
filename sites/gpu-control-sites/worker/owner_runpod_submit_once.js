@@ -1,3 +1,4 @@
+import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS } from './runpod_execution_policy.js';
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
 import { loadOwnerRunpodClaimCredential } from './owner_runpod_claim_credentials.js';
@@ -16,6 +17,9 @@ export async function submitOwnerRunpodOnce(env,{owner,runId,planFingerprint,end
       await sha256Hex(canonicalJson(envelope.plan))!==envelope.plan_fingerprint ||
       envelope.plan.owner_binding_sha256!==await sha256Hex(owner) ||
       !/^[A-Za-z0-9+/]{43}=$/.test(envelope.callback_key_b64||'')) throw new Error('RUNPOD_SUBMISSION_INVALID');
+  // Never reserve or send a job whose signed start window may close
+  // during normal initialization. Do not extend the approved deadline.
+  if (envelope.plan.expires_at-now<=RUNPOD_DEFAULT_INITIALIZATION_SECONDS) return {state:'not_sent'};
   let binding;
   try {
     binding=await loadOwnerRunpodClaimCredential(env.DB,runId,env.RUNPOD_STATE_KEY_B64,now);

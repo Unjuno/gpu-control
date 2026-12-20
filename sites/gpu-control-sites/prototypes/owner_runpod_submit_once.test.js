@@ -107,7 +107,7 @@ test('claimed plan reaches the owner endpoint once with its bounded worker paylo
     const send=createOwnerRunpodSender(config,{fetchImpl:async(url,init)=>{
       calls++;assert.equal(url,'https://api.runpod.ai/v2/endpoint_123/run');
       const value=JSON.parse(init.body);assert.equal(value.input.plan.run_id,f.input.runId);
-      assert.deepEqual(value.policy,{executionTimeout:120000,ttl:420000});
+      assert.deepEqual(value.policy,{executionTimeout:120000,ttl:540000});
       return new Response(JSON.stringify({id:'job_1234',status:'IN_QUEUE'}));
     }});
     assert.equal((await submitOwnerRunpodOnce(f.env,{...f.input,send})).state,'accepted');
@@ -168,5 +168,17 @@ test('cancelled, wrong endpoint and wrong credential do not submit',async()=>{
     f.sqlite.exec('UPDATE training_plans SET cancel_requested_at=109');
     await assert.rejects(submitOwnerRunpodOnce(f.env,{...f.input,send}),/SUBMISSION_INVALID/);
     assert.equal(sends,0);
+  } finally {f.sqlite.close();}
+});
+
+test('a short remaining claim window cannot strand a paid job during startup',async()=>{
+  const f=await fixture();
+  let sends=0;
+  try {
+    const now=f.input.envelope.plan.expires_at-420;
+    const result=await submitOwnerRunpodOnce(f.env,{...f.input,now,send:async()=>{sends++;}});
+    assert.equal(result.state,'not_sent');
+    assert.equal(sends,0);
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_submissions').get().n,0);
   } finally {f.sqlite.close();}
 });

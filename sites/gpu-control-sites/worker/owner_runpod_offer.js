@@ -1,4 +1,4 @@
-import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS, RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS } from './runpod_execution_policy.js';
+import { ownerRunpodTtlSeconds, RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS } from './runpod_execution_policy.js';
 import { OWNER_RUNPOD_PREPARATION_SECONDS } from './owner_runpod_plan.js';
 
 /** Validate freshly authenticated RunPod endpoint and catalog responses against
@@ -63,7 +63,7 @@ export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,no
     ? matches[0]?.price?.serverless : null;
   if (typeof price!=='number' || !Number.isFinite(price) || price<=0 || price>1000) invalid();
   const hourlyMicrousd=Math.ceil(price*1000000);
-  const billedSeconds=plan.runtime_seconds+RUNPOD_DEFAULT_INITIALIZATION_SECONDS+RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS;
+  const billedSeconds=ownerRunpodTtlSeconds(plan.runtime_seconds)+RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS;
   const estimate=Math.ceil(hourlyMicrousd*billedSeconds/3600);
   if (!Number.isSafeInteger(hourlyMicrousd) || hourlyMicrousd>plan.configured_max_hourly_microusd ||
       !Number.isSafeInteger(estimate) || estimate+plan.estimated_staging_cost_microusd>plan.max_cost_microusd ||

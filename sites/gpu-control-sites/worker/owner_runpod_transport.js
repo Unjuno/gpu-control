@@ -1,3 +1,4 @@
+import { ownerRunpodTtlSeconds } from './runpod_execution_policy.js';
 import { readOwnerRunpodApiKey } from './runpod_configuration.js';
 import { readBoundedResponseBytes } from './http_response_body.js';
 export { createOwnerRunpodStatusReader } from './owner_runpod_status_transport.js';
@@ -22,7 +23,7 @@ export function createOwnerRunpodSender(env,{fetchImpl=fetch,timeoutMs=30000}={}
     // TTL starts at submission and can erase a result, so allow bounded queue
     // time in addition to the requested execution duration. TTL expiry is not
     // evidence that provider resource cleanup or billing is confirmed.
-    const payload={input,policy:{executionTimeout:runtime*1000,ttl:(runtime+300)*1000}};
+    const payload={input,policy:{executionTimeout:runtime*1000,ttl:ownerRunpodTtlSeconds(runtime)*1000}};
     const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),timeoutMs);
     try {
       const response=await fetchImpl(`https://api.runpod.ai/v2/${endpoint}/run`,{method:'POST',redirect:'manual',

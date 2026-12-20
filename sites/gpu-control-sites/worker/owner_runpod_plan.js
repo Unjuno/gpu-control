@@ -1,5 +1,5 @@
 import { readOwnerRunpodDraftConfiguration } from './runpod_configuration.js';
-import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS,RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS } from './runpod_execution_policy.js';
+import { ownerRunpodTtlSeconds,RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS } from './runpod_execution_policy.js';
 import { ownerTrainingExecutionConfig } from './training_runtime_profile.js';
 
 // Fixed source, describe and upload CPU stages, each capped at 600 seconds.
@@ -37,7 +37,7 @@ export function buildOwnerRunpodDraft(env,preview,now=Math.floor(Date.now()/1000
       typeof m.entrypoint!=='string' || m.dependencies_lock!==s.dependency_lock.path ||
       !Number.isSafeInteger(runtime) || runtime<120 || runtime>3000 ||
       !Number.isSafeInteger(ceiling) || ceiling<1 || ceiling>1_000_000) return null;
-  const billedSeconds=runtime+RUNPOD_DEFAULT_INITIALIZATION_SECONDS+RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS;
+  const billedSeconds=ownerRunpodTtlSeconds(runtime)+RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS;
   const estimate=Math.ceil(config.hourlyMicrousd*billedSeconds/3600);
   if (!Number.isSafeInteger(estimate) || estimate<1 || estimate>ceiling) return null;
   const staging=ownerTrainingExecutionConfig(env);

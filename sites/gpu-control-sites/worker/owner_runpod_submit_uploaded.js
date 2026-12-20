@@ -1,3 +1,4 @@
+import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS } from './runpod_execution_policy.js';
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
 import { loadOwnerRunpodClaimCredential } from './owner_runpod_claim_credentials.js';
@@ -29,6 +30,7 @@ export async function submitUploadedOwnerRunpod(env,{owner,runId,planFingerprint
   try {plan=JSON.parse(row.plan_json);worker=JSON.parse(row.worker_plan_json);staged=JSON.parse(row.metadata_json);}
   catch {return {state:'unavailable'};}
   if (plan?.provider!=='runpod_gpu' || plan.execution_kind!=='owner_selected_python' || worker.run_id!==runId ||
+      !Number.isSafeInteger(worker.expires_at) || worker.expires_at-now<=RUNPOD_DEFAULT_INITIALIZATION_SECONDS ||
       worker.owner_binding_sha256!==await sha256Hex(owner) || await sha256Hex(canonicalJson(worker))!==row.worker_fingerprint)
     return {state:'unavailable'};
   let binding,envelope,mayHaveSubmitted=false;

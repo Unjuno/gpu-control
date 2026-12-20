@@ -13,7 +13,7 @@ test('owner sender targets only its pinned endpoint with bounded execution polic
   assert.equal((await send('owner_123',body)).id,'job_1234');
   assert.equal(request.url,'https://api.runpod.ai/v2/owner_123/run');
   assert.equal(request.options.redirect,'manual');
-  assert.deepEqual(JSON.parse(request.options.body).policy,{executionTimeout:120000,ttl:420000});
+  assert.deepEqual(JSON.parse(request.options.body).policy,{executionTimeout:120000,ttl:540000});
   await assert.rejects(send('other_123',body),/TRANSPORT_INVALID/);
   await assert.rejects(send('owner_123',{input:{...body.input,plan:{...body.input.plan,image_digest:'sha256:'+'b'.repeat(64)}}}),/TRANSPORT_INVALID/);
 });
