@@ -1135,13 +1135,20 @@ test('403 stops automatic polling and only links to the bound owner run', async(
   const local={machine_state:{run_id:id,state:'uncertain'},next_allowed_actions:['training_status']};
   const r=kaggleReadDenied(local,'example',id);
   assert.equal(r.machine_state.provider_lookup_url,'https://www.kaggle.com/code/example/gc-run-'+id);
+  assert.equal(r.machine_state.provider_dataset_code_url,'https://www.kaggle.com/datasets/example/gc-source-'+id+'/code');
+  assert.deepEqual(r.machine_state.owner_recovery,{after:'owner_requests_recheck_after_access_restored',
+    tool:'training_status',arguments:{run_id:id},result_destination:'requesting_chat'});
+  assert.match(r.human_summary,/Your Work/);
   assert.equal(r.machine_state.cleanup_state,'unknown');
   assert.equal(r.machine_state.state,'uncertain');
   assert.equal(r.machine_state.resubmit_allowed,false);
   assert.equal(r.machine_state.automatic_retry_allowed,false);
   assert.deepEqual(r.next_allowed_actions,[]);
   for (const [owner,run] of [['example','b'.repeat(32)],['../bad',id],[null,id]]) {
-    assert.equal(kaggleReadDenied(local,owner,run).machine_state.provider_lookup_url,null);
+    const state=kaggleReadDenied(local,owner,run).machine_state;
+    assert.equal(state.provider_lookup_url,null);
+    assert.equal(state.provider_dataset_code_url,null);
+    assert.equal(state.owner_recovery,null);
   }
 });
 

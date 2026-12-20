@@ -987,10 +987,14 @@ export function kaggleReadDenied(local, account, runId) {
   const url = typeof account === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$/.test(account) &&
     typeof runId === 'string' && /^[a-f0-9]{32}$/.test(runId) && runId === local.machine_state.run_id
     ? `https://www.kaggle.com/code/${account}/gc-run-${runId}` : null;
+  const datasetUrl = url ? `https://www.kaggle.com/datasets/${account}/gc-source-${runId}/code` : null;
   return { ...local, status:'blocked',
     human_summary:'Kaggleが対象Notebookの読み取りを拒否しました（403）。実行の有無と資源解放は未確認です。自動照会と再投入を停止してください。' +
-      (url ? `所有者アカウントで確認する候補URLは ${url} です。開けない場合も未作成とは判定できません。` : ''),
+      (url ? `所有者アカウントで ${url} を確認し、開けなければ ${datasetUrl} の「Your Work」を確認してください。0件でも未作成とは判定できません。アクセスを復旧したら、このチャットで「同じ実験の結果を再確認して」と伝えてください。` : ''),
     machine_state:{...local.machine_state, cleanup_state:'unknown', provider_lookup_url:url,
+      provider_dataset_code_url:datasetUrl,
+      owner_recovery:url ? {after:'owner_requests_recheck_after_access_restored',
+        tool:'training_status', arguments:{run_id:runId}, result_destination:'requesting_chat'} : null,
       automatic_retry_allowed:false, resubmit_allowed:false},
     next_allowed_actions:[], blocking_reason:'KAGGLE_KERNEL_READ_FORBIDDEN' };
 }
