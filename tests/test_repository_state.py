@@ -245,6 +245,30 @@ def test_parked_mode_has_no_paid_entrypoint_or_provider_secret_access() -> None:
         assert "schedule:" not in content
 
 
+def test_owner_selected_acceptance_has_no_implicit_activation() -> None:
+    lane = load(STATE)["owner_selected_gpu_training_lane"]
+    cfg = lane["owner_selected_acceptance"]
+    assert cfg["inherits_live_admission"] is False
+    assert cfg["ambiguous_submission_replay"] is False
+    assert cfg["aggregate_test_ceiling_microusd"] == 1_000_000
+    assert all(cfg[k] is True for k in (
+        "require_all_parent_release_gates", "require_separate_provider_admission",
+        "authenticated_sites_owner_only", "one_run_per_exact_plan",
+        "unresolved_owner_lease_blocks_new_dispatch", "unknown_cost_bound_blocks_dispatch",
+        "include_staging_storage_control_and_retries", "private_artifacts_only",
+        "independent_gpu_evidence_required"))
+    providers = cfg["providers"]
+    assert set(providers) == {"kaggle", "huggingface_space", "runpod_gpu"}
+    assert providers["kaggle"]["internet_enabled"] is False
+    assert providers["kaggle"]["included_quota_only"] is True
+    hf = providers["huggingface_space"]
+    assert hf["tasks"] == ["evaluate"] and hf["maximum_seconds"] == 60
+    assert hf["prepaid_credit_extension_allowed"] is False and hf["paid_jobs_allowed"] is False
+    assert hf["verified_cuda_child_isolation_required"] is True
+    assert providers["runpod_gpu"]["explicit_exact_paid_plan_approval_required"] is True
+    assert providers["runpod_gpu"]["single_use_execution_claim_required"] is True
+
+
 def test_parked_mode_activation_prerequisites_remain_explicit() -> None:
     state = load(STATE)
     prerequisites = set(state["activation_prerequisites"])

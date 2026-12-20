@@ -58,8 +58,17 @@ ChatGPT, MCP results, Kaggle, or workload code. It forbids paid fallback,
 Hugging Face Jobs, ZeroGPU credit extension, ambiguous-submit retries, and
 public artifacts/Spaces. Configuration alone is not execution authorization.
 The MAP exception does not permit other commits, commands, images, providers,
-generic external containers, or unattended retries. The RunPod canary remains
-the only RunPod execution exception.
+generic external containers, or unattended retries. The existing RunPod canary remains the only pre-existing RunPod exception.
+
+For owner-selected acceptance only, the three additional providers in
+`owner_selected_gpu_training_lane.owner_selected_acceptance` may be tested
+through authenticated Sites after all parent controls, separate provider
+admission review and current exact-plan authorization. These routes never
+inherit Modal admission. Keep the combined test budget across providers and
+attempts, including preparation, storage, control and retry costs. Block if
+the remaining amount or upper bound is unknown. An unresolved submission
+retains the owner lease. This exception does not enable generic workflows,
+CLI invocation, paid fallback, automatic retries, or unattended execution.
 
 Leaving parked mode requires an explicit human request plus a reviewed repository change. Changing the mode is not itself spend authorization; all independent GitHub, provider, pricing, workload, prompt/context security, completion-evidence, and cleanup gates still apply.
 
