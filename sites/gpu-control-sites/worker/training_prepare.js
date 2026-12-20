@@ -18,6 +18,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   if (revision !== undefined && (inputs.provider !== 'huggingface_space' ||
       typeof revision !== 'string' || !/^[a-f0-9]{40}$/.test(revision))) throw new Error('INVALID_ARGUMENTS');
   let preview = await previewTrainingPlan(env, owner, inputs, getSourceToken);
+  const initializationAssumed = preview.machine_state?.pool_observation?.initialization_assumption_only === true;
   if (inputs.provider==='runpod_gpu' && preview.blocking_reason==='OWNER_RUNPOD_ADAPTER_NOT_READY' &&
       preview.machine_state?.registration_id) {
     const source=await getOwnedTrainingSource(env.DB,owner,preview.machine_state.registration_id);
@@ -120,6 +121,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   return { ...preview, approved_plan: plan, next_allowed_actions: actions,
     human_summary: runpodDraft
       ? 'RunPodの固定commit・GPU・費用条件を計画として保存しました。' +
+        (initializationAssumed ? '初期化時間は未確認で420秒を仮定しています。' : '') +
         (plan.estimated_staging_cost_microusd === null ? 'ソース準備用CPUの料金は未確認です。'
           : `ソース準備用CPUを含む計算費用の見積もりは最大$${(plan.estimated_total_compute_microusd/1_000_000).toFixed(6)}です。`) +
         '通信・保存・制御処理は別途発生し得て、見積もりは請求の上限保証ではありません。' +

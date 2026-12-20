@@ -60,6 +60,8 @@ test('live pool pricing can only back a fresh image-bound draft, never a release
     machine_state:{...preview.machine_state,owner_endpoint_access:'verified',pool_observation:{...snapshot,...change}}},now);
   assert.equal(build().quote_expires_at,86400);
   assert.equal(build().provider_charge_hard_capped,false);
+  assert.equal(build({worker_budget_matches:false,initialization_assumption_only:true}).provider_charge_hard_capped,false);
+  assert.equal(build({worker_budget_matches:false,initialization_assumption_only:true},{OWNER_RUNPOD_RELEASE_ENABLED:'true'}),null);
   for (const change of [{worker_budget_matches:false},{worker_budget_matches:undefined},{observed_at:now-61},{observed_at:now+1},{eligible_count:2},{observed_gpu_profile:'L4'},
     {owner_image_digest:'sha256:'+'b'.repeat(64)},{max_observed_hourly_microusd:500001}]) assert.equal(build(change),null);
   assert.equal(build({},{OWNER_RUNPOD_RELEASE_ENABLED:'true'}),null);

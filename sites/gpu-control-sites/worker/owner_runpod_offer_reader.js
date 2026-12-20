@@ -1,3 +1,4 @@
+import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS } from './runpod_execution_policy.js';
 import { readRunpodReadApiKey } from './runpod_configuration.js';
 import { readBoundedResponseBytes } from './http_response_body.js';
 import { loadApprovedTrainingPlan } from './training_plan_state.js';
@@ -71,6 +72,8 @@ export async function observeOwnerRunpodPool(env,fetchImpl=fetch) {
       ? e.image.split('@')[1] : null;
     return {observed_at:Math.floor(Date.now()/1000),pool_members:members.length,eligible_count:eligible.length,
       worker_budget_matches:matchesWorkerBudget(e.workers),
+      initialization_assumption_only:e.workers?.initTimeout == null &&
+        matchesWorkerBudget({...e.workers,initTimeout:RUNPOD_DEFAULT_INITIALIZATION_SECONDS}),
       initialization_timeout_seconds:Number.isSafeInteger(e.workers?.initTimeout) &&
         e.workers.initTimeout>0 && e.workers.initTimeout<=86400 ? e.workers.initTimeout : null,
       observed_gpu_profile:profile,shared_pool:members.length>1,

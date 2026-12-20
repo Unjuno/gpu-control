@@ -28,7 +28,8 @@ export async function addOwnerRunpodAccessEvidence(env, preview, verify=verifyOw
     const snapshot=await observeOwnerRunpodPool(env);
     if (snapshot) {
       preview.machine_state.pool_observation=snapshot;
-      if(!snapshot.worker_budget_matches) preview.human_summary+=' ワーカー数・起動時間・待機時間の設定を見積条件と照合できないため、計画を保存できません。';
+      if(snapshot.initialization_assumption_only) preview.human_summary+=' 初期化時間をAPIで確認できないため420秒を仮定した試算です。実行には使えません。';
+      else if(!snapshot.worker_budget_matches) preview.human_summary+=' ワーカー数・起動時間・待機時間の設定を見積条件と照合できないため、計画を保存できません。';
       if(snapshot.shared_pool) preview.human_summary+=' 共有GPUプールのため、実際の機種と課金上限は保証されません。';
     }
   }
