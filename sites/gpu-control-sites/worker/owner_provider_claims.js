@@ -217,16 +217,37 @@ export async function recordOwnerKagglePrecreateBlock(db, identity, proof, now) 
   return results?.[0]?.meta?.changes === 1 && results?.[1]?.meta?.changes === 1;
 }
 
-export async function recordOwnerKaggleSandboxObservation(db, identity, sandboxId, stopped, now) {
+export async function recordOwnerKaggleSandboxObservation(db, identity, sandboxId, stopped, now, observed=null) {
   validate(identity);
   if (typeof sandboxId !== 'string' || !/^sb-[A-Za-z0-9]{8,128}$/.test(sandboxId) ||
       typeof stopped !== 'boolean' || !Number.isSafeInteger(now) || now < 0) throw new Error('SANDBOX_OBSERVATION_INVALID');
   const { owner,runId,fingerprint,operation,bindingSha256 }=identity;
+  const diagnostic = stopped && operation==='kaggle_kernel_push' ? senderDiagnostic(observed) : null;
+  const fields = diagnostic ? ', sender_http_status=CASE WHEN sender_stage IS NULL THEN ? ELSE sender_http_status END, sender_stage=COALESCE(sender_stage,?)' : '';
   const result=await db.prepare(`UPDATE owner_kaggle_sandboxes SET sandbox_id=COALESCE(sandbox_id,?),
-      stopped_at=CASE WHEN ? THEN COALESCE(stopped_at,?) ELSE stopped_at END
+      stopped_at=CASE WHEN ? THEN COALESCE(stopped_at,?) ELSE stopped_at END${fields}
     WHERE plan_id=? AND owner_id=? AND fingerprint=? AND operation=? AND binding_sha256=?
       AND not_created_at IS NULL AND (sandbox_id IS NULL OR sandbox_id=?) AND (stopped_at IS NULL OR ?=1)
-    RETURNING sandbox_id,stopped_at`).bind(sandboxId,stopped ? 1 : 0,now,runId,owner,fingerprint,operation,
+    RETURNING sandbox_id,stopped_at`).bind(sandboxId,stopped ? 1 : 0,now,
+      ...(diagnostic ? [diagnostic.http_status??null,diagnostic.sender_stage] : []),runId,owner,fingerprint,operation,
       bindingSha256,sandboxId,stopped ? 1 : 0).first();
   return Boolean(result);
+}
+
+export function senderDiagnostic(value) {
+  if (!['validate','identity','list','construct','sending','responded','dataset_rejected',
+        'metadata_rejected','provider_error','response_unverified','version_reported'].includes(value?.sender_stage)) return null;
+  return {sender_stage:value.sender_stage,...([400,401,403,404,409,429].includes(value.http_status)
+    ? {http_status:value.http_status} : {})};
+}
+
+export async function readKernelSenderDiagnostic(db,owner,runId,fingerprint) {
+  const row=await db.prepare(`SELECT s.sender_stage,s.sender_http_status AS http_status
+    FROM owner_kaggle_sandboxes s JOIN owner_provider_operation_claims c
+      ON c.plan_id=s.plan_id AND c.owner_id=s.owner_id AND c.fingerprint=s.fingerprint
+      AND c.operation=s.operation AND c.binding_sha256=s.binding_sha256
+    WHERE s.plan_id=? AND s.owner_id=? AND s.fingerprint=? AND s.operation='kaggle_kernel_push'
+      AND s.stopped_at IS NOT NULL AND s.sandbox_id IS NOT NULL AND s.not_created_at IS NULL`)
+    .bind(runId,owner,fingerprint).first();
+  return senderDiagnostic(row);
 }

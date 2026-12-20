@@ -2731,3 +2731,29 @@ test('Kaggle exact read denied cannot become an observed submission', async () =
       /PROVIDER_RESULT_INVALID/);
   } finally { f.sqlite.close(); }
 });
+
+test('kernel sender diagnosis survives a later denied read, scoped to the same owner and plan', async()=>{
+  const {recordOwnerKaggleSandboxIntent,recordOwnerKaggleSandboxObservation,readKernelSenderDiagnostic}=
+    await import('./owner_provider_claims.js');
+  const {restoreOwnerProviderOperation}=await import('./owner_provider_dispatch.js');
+  const {kaggleReadDenied}=await import('./training_tools.js');
+  const f=await setup();
+  try {
+    if (!f.sqlite.prepare('PRAGMA table_info(owner_kaggle_sandboxes)').all().some(x=>x.name==='sender_stage'))
+      f.sqlite.exec((await import('node:fs')).readFileSync(new URL('../drizzle/0079_owner_kaggle_sender_diagnostic.sql',import.meta.url),'utf8'));
+    f.sqlite.prepare("UPDATE owner_provider_operation_claims SET state='sending',provider_version=NULL WHERE plan_id=? AND operation='kaggle_kernel_push'").run(f.runId);
+    const {identity}=await restoreOwnerProviderOperation(f.db,f.owner,f.runId,f.fingerprint,'kaggle_kernel_push',200);
+    assert.equal(await recordOwnerKaggleSandboxIntent(f.db,identity),true);
+    const stop=value=>recordOwnerKaggleSandboxObservation(f.db,identity,'sb-Abcdefgh1234',true,201,value);
+    const read=(owner=f.owner)=>readKernelSenderDiagnostic(f.db,owner,f.runId,f.fingerprint);
+    assert.equal(await stop({sender_stage:'identity',http_status:401,message:'private'}),true);
+    await stop({sender_stage:'version_reported'});
+    assert.equal(await read('other'),null);
+    const r=kaggleReadDenied({machine_state:{run_id:f.runId}},'example',f.runId,await read());
+    assert.deepEqual(r.machine_state.kernel_sender,{sender_stage:'identity',http_status:401});
+    assert.match(r.human_summary,/権限/);
+    assert.equal(r.machine_state.resubmit_allowed,false);
+    assert.equal(r.machine_state.cleanup_state,'unknown');
+    assert.deepEqual(r.next_allowed_actions,[]);
+  } finally {f.sqlite.close();}
+});

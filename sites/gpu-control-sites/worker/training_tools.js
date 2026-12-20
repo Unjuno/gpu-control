@@ -16,7 +16,7 @@ import { KAGGLE_ARTIFACT_PAGE_BYTES } from './kaggle_cache_protocol.js';
 import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from './artifact_transfer_policy.js';
 import { recordOwnerKaggleStageRejection } from "./owner_kaggle_rejection.js";
 import { restoreOwnerProviderOperation, reconcileOwnerProviderOperation, dispatchOwnerProviderOperation, ownerProviderBindingDigest } from "./owner_provider_dispatch.js";
-import { recordOwnerKagglePrecreateBlock, recordOwnerKaggleSandboxIntent, recordOwnerKaggleSandboxObservation } from "./owner_provider_claims.js";
+import { senderDiagnostic, readKernelSenderDiagnostic, recordOwnerKagglePrecreateBlock, recordOwnerKaggleSandboxIntent, recordOwnerKaggleSandboxObservation } from "./owner_provider_claims.js";
 import { recordOwnerKaggleStageReceipt, recordOwnerKaggleStageStop } from "./owner_kaggle_stage_receipt.js";
 import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
 import { progressKaggleDatasetVerification } from "./owner_kaggle_verify_dispatch.js";
@@ -477,28 +477,13 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           if (observed && ['running','stopped'].includes(observed.state) &&
               typeof observed.sandbox_id === 'string' && /^sb-[A-Za-z0-9]{8,128}$/.test(observed.sandbox_id) &&
               (!sandboxRow.sandbox_id || sandboxRow.sandbox_id === observed.sandbox_id) &&
-              await recordOwnerKaggleSandboxObservation(env.DB,saved.identity,observed.sandbox_id,observed.state === 'stopped',Math.floor(Date.now()/1000))) {
+              await recordOwnerKaggleSandboxObservation(env.DB,saved.identity,observed.sandbox_id,observed.state === 'stopped',Math.floor(Date.now()/1000),observed)) {
             state=observed.state; sandboxId=observed.sandbox_id;
-            if (state==='stopped' && sandboxRow.operation==='kaggle_kernel_push' &&
-                ['validate','identity','list','construct','sending','responded',
-                 'dataset_rejected','metadata_rejected','provider_error','response_unverified','version_reported'].includes(observed.sender_stage)) {
-              diagnostic.sender_stage=observed.sender_stage;
-              if ([400,401,403,404,409,429].includes(observed.http_status)) diagnostic.http_status=observed.http_status;
-            }
+            if (state==='stopped' && sandboxRow.operation==='kaggle_kernel_push')
+              diagnostic=senderDiagnostic(observed) || {};
           }
         } catch { /* Unknown is not proof of absence or cleanup. */ }
-        const senderNotice = ({
-          validate:'送信用の入力検査で停止しました。',
-          identity:'Kaggleのアカウントまたは権限の確認中に停止しました。',
-          list:'既存Notebookの照合中に停止しました。',
-          construct:'Notebookの送信データ作成中に停止しました。',
-          sending:'Kaggleへの保存要求が受理されたか不明です。',
-          dataset_rejected:'Kaggleが入力Datasetを拒否しました。',
-          metadata_rejected:'KaggleがNotebook設定を拒否しました。',
-          provider_error:'Kaggleが保存時にエラーを返しました。',
-          response_unverified:'Kaggleの保存応答から対象バージョンを確認できません。',
-          version_reported:'Kaggleがバージョン1を返しました。実行状態は未確認です。',
-        })[diagnostic.sender_stage];
+        const senderNotice = describeSender(diagnostic.sender_stage);
         return { ...local, human_summary: state === 'not_created'
           ? 'この送信用Sandboxは作成されませんでした。先行する資源と予算の状態は引き続き確認が必要です。'
           : state === 'stopped'
@@ -768,8 +753,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           }
         }
       } catch (error) {
-        if (error?.message === 'KAGGLE_KERNEL_READ_FORBIDDEN')
-          return kaggleReadDenied(local, approvedPlan.kaggle_owner, args.run_id);
+        if (error?.message === 'KAGGLE_KERNEL_READ_FORBIDDEN') {
+          const diagnostic=await readKernelSenderDiagnostic(env.DB,owner,args.run_id,
+            local.machine_state.plan_fingerprint).catch(()=>null);
+          return kaggleReadDenied(local, approvedPlan.kaggle_owner, args.run_id,diagnostic);
+        }
         if (error?.message === 'OWNER_KAGGLE_QUOTE_STALE') return { ...local, status:'blocked',
           human_summary:'保存済みの費用見積もりが期限切れか現在の設定と異なるため、送信を再開しませんでした。',
           machine_state:{...local.machine_state,cleanup_state:'unknown'},next_allowed_actions:['training_status'],
@@ -988,15 +976,31 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
 }
 
 // A private or absent notebook can both return 403. Never use a provider-supplied URL.
-export function kaggleReadDenied(local, account, runId) {
+function describeSender(stage) {
+  return ({
+          validate:'送信用の入力検査で停止しました。',
+          identity:'Kaggleのアカウントまたは権限の確認中に停止しました。',
+          list:'既存Notebookの照合中に停止しました。',
+          construct:'Notebookの送信データ作成中に停止しました。',
+          sending:'Kaggleへの保存要求が受理されたか不明です。',
+          dataset_rejected:'Kaggleが入力Datasetを拒否しました。',
+          metadata_rejected:'KaggleがNotebook設定を拒否しました。',
+          provider_error:'Kaggleが保存時にエラーを返しました。',
+          response_unverified:'Kaggleの保存応答から対象バージョンを確認できません。',
+          version_reported:'Kaggleがバージョン1を返しました。実行状態は未確認です。',
+        })[stage];
+}
+
+export function kaggleReadDenied(local, account, runId, observation=null) {
+  const diagnostic=senderDiagnostic(observation);
   const url = typeof account === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$/.test(account) &&
     typeof runId === 'string' && /^[a-f0-9]{32}$/.test(runId) && runId === local.machine_state.run_id
     ? `https://www.kaggle.com/code/${account}/gc-run-${runId}` : null;
   const datasetUrl = url ? `https://www.kaggle.com/datasets/${account}/gc-source-${runId}/code` : null;
   return { ...local, status:'blocked',
-    human_summary:'Kaggleが対象Notebookの読み取りを拒否しました（403）。実行の有無と資源解放は未確認です。自動照会と再投入を停止してください。' +
+    human_summary:(describeSender(diagnostic?.sender_stage)||'')+'Kaggleが対象Notebookの読み取りを拒否しました（403）。実行の有無と資源解放は未確認です。自動照会と再投入を停止してください。' +
       (url ? `所有者アカウントで ${url} を確認し、開けなければ ${datasetUrl} の「Your Work」を確認してください。0件でも未作成とは判定できません。アクセスを復旧したら、このチャットで「同じ実験の結果を再確認して」と伝えてください。` : ''),
-    machine_state:{...local.machine_state, cleanup_state:'unknown', provider_lookup_url:url,
+    machine_state:{...local.machine_state, cleanup_state:'unknown', kernel_sender:diagnostic, provider_lookup_url:url,
       provider_dataset_code_url:datasetUrl,
       owner_recovery:url ? {after:'owner_requests_recheck_after_access_restored',
         tool:'training_status', arguments:{run_id:runId}, result_destination:'requesting_chat'} : null,
