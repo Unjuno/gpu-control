@@ -140,7 +140,7 @@ function holdsTrainingLease(now, modalReservation) {
   // Every other unclean run retains the normal owner-wide lease.
   const allowCancelledStage = modalReservation?.source === "owner_selected_training" &&
     ((!cpuStage && modalReservation?.legacyFenceReady === true) ||
-      (kaggleStage && modalReservation?.kaggleLegacyGpuFenceVerified === true));
+      (cpuStage && modalReservation?.cpuLegacyGpuFenceVerified === true));
   const cancelledStageGate = allowCancelledStage ? `AND NOT EXISTS (
     SELECT 1 FROM training_cancelled_stage_admissions f
     WHERE f.owner_id=p.owner_id AND f.run_id=p.id AND f.fingerprint=p.fingerprint
@@ -198,4 +198,23 @@ export async function findTrainingLeaseHolder(db, owner, runId, now, reservation
   return db.prepare(`SELECT p.id FROM training_plans p WHERE p.owner_id=? AND p.id<>?
     AND ${holdsTrainingLease(now, reservation)}
     ORDER BY p.dispatch_claimed_at,p.id LIMIT 1`).bind(owner, runId).first();
+}
+
+// Both external GPU providers stage on Modal CPU. Require the authenticated
+// adapter's live GPU-start fence as well as the exact D1 check in the claim.
+export async function cpuStageLeaseEvidence(env,owner,delegate) {
+  let verified = false;
+  try {
+    const pending = await env.DB.prepare(`SELECT id FROM training_plans
+      WHERE owner_id=? AND id='a99f535884854069b39b332e32290c0b'
+        AND cancel_requested_at IS NOT NULL AND cleanup_confirmed_at IS NULL
+        AND dispatch_claimed_at IS NOT NULL AND dispatch_rejection IS NULL`).bind(owner).first();
+    if (pending) {
+      const caps = await delegate(env, owner, 'experiment_capabilities', {});
+      verified =
+        caps?.status === 'ok' && caps.machine_state?.owner_selected_training?.legacy_cancel_gpu_fence_v1 === true;
+    }
+  } catch { /* Without proof the normal exclusive lease applies. */ }
+  return {cpuLegacyGpuFenceVerified:verified,
+    kaggleStoppedFenceReady:env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED==='true'};
 }

@@ -1,6 +1,6 @@
 import { authorizeTrainingMcpSubmit, getTrainingAuthorization } from './training_authorization.js';
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from './provider_budget_policy.js';
-import { claimTrainingDispatch, findTrainingLeaseHolder } from './training_dispatch_claim.js';
+import { claimTrainingDispatch, findTrainingLeaseHolder, cpuStageLeaseEvidence } from './training_dispatch_claim.js';
 import { OWNER_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_KAGGLE_UPLOAD_SECONDS, OWNER_KAGGLE_KERNEL_PUSH_SECONDS, OWNER_KAGGLE_LARGE_DATASET_MAX_BYTES, OWNER_KAGGLE_LEGACY_LARGE_DATASET_MAX_BYTES, ownerKaggleSandboxEstimates } from './training_policy.js';
 import { ownerTrainingExecutionConfig } from './training_runtime_profile.js';
 import { previewTrainingPlan } from './training_preview.js';
@@ -141,23 +141,8 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
       auth.authorized_at === null || auth.expires_at <= now || auth.consumed_at !== null) {
     return blocked(runId, 'TRAINING_AUTHORIZATION_REQUIRED', 'この実験計画の所有者認証を確認できません。');
   }
-  // The one historical Modal cancellation can coexist with Kaggle only
-  // when the authenticated adapter still enforces the GPU start fence.
-  // The atomic claim independently checks the exact owner, run and evidence.
-  let kaggleLegacyGpuFenceVerified = false;
-  try {
-    const pending = await env.DB.prepare(`SELECT id FROM training_plans
-      WHERE owner_id=? AND id='a99f535884854069b39b332e32290c0b'
-        AND cancel_requested_at IS NOT NULL AND cleanup_confirmed_at IS NULL
-        AND dispatch_claimed_at IS NOT NULL AND dispatch_rejection IS NULL`).bind(owner).first();
-    if (pending) {
-      const caps = await delegate(env, owner, 'experiment_capabilities', {});
-      kaggleLegacyGpuFenceVerified =
-        caps?.status === 'ok' && caps.machine_state?.owner_selected_training?.legacy_cancel_gpu_fence_v1 === true;
-    }
-  } catch { /* Without proof the normal exclusive lease applies. */ }
-  const reservation = { kind: 'owner_kaggle_stage', kaggleLegacyGpuFenceVerified, source: 'owner_selected_training', requestedMicrousd: budget,
-      kaggleStoppedFenceReady: env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED === 'true' };
+  const reservation = { kind: 'owner_kaggle_stage', source: 'owner_selected_training', requestedMicrousd: budget,
+      ...await cpuStageLeaseEvidence(env,owner,delegate) };
   const claimed = await claimTrainingDispatch(env.DB, owner, runId, fingerprint, now,
     plan.monthly_budget_microusd, auth, OWNER_TRAINING_MAX_MONTHLY_MICROUSD,
     reservation);

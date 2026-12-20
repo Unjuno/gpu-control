@@ -1,6 +1,6 @@
 import { authorizeTrainingMcpSubmit, getTrainingAuthorization } from './training_authorization.js';
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from './provider_budget_policy.js';
-import { claimTrainingDispatch, findTrainingLeaseHolder } from './training_dispatch_claim.js';
+import { claimTrainingDispatch, findTrainingLeaseHolder, cpuStageLeaseEvidence } from './training_dispatch_claim.js';
 import { ownerTrainingExecutionConfig } from './training_runtime_profile.js';
 import { OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from './training_policy.js';
 import { previewTrainingPlan } from './training_preview.js';
@@ -85,7 +85,8 @@ export async function submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,s
       auth.runtime_seconds!==plan.runtime_seconds || auth.max_cost_microusd!==plan.max_cost_microusd ||
       auth.authorized_at===null || auth.expires_at<=now || auth.consumed_at!==null)
     return blocked(runId,'TRAINING_AUTHORIZATION_REQUIRED','この実験計画の所有者認証を確認できません。');
-  const reservation = {kind:'owner_runpod_stage',source:'owner_selected_training',requestedMicrousd:cost};
+  const reservation = {kind:'owner_runpod_stage',source:'owner_selected_training',requestedMicrousd:cost,
+    ...await cpuStageLeaseEvidence(env,owner,delegate)};
   const claimed=await claimTrainingDispatch(env.DB,owner,runId,fingerprint,now,config.monthly_microusd,auth,
     OWNER_TRAINING_MAX_MONTHLY_MICROUSD,reservation);
   if (!claimed) {

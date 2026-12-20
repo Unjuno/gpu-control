@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { claimTrainingDispatch, findTrainingLeaseHolder } from "./training_dispatch_claim.js";
+import { claimTrainingDispatch, findTrainingLeaseHolder, cpuStageLeaseEvidence } from "./training_dispatch_claim.js";
 
 function fixture({failAt=-1}={}) {
   const raw=new DatabaseSync(":memory:");
@@ -250,7 +250,7 @@ test('Kaggle requires both live GPU prevention and exact persisted evidence, ret
     if(defect==='fingerprint') raw.prepare('UPDATE training_plans SET fingerprint=? WHERE id=?').run('d'.repeat(64),old);
     const claim=()=>claimTrainingDispatch(db,owner,run,run[0].repeat(64),now,30000000,auth[run],30000000,
       {kind:'owner_kaggle_stage',source:'owner_selected_training',requestedMicrousd:500000,
-       kaggleLegacyGpuFenceVerified:defect==='adapter'?'true':true});
+       cpuLegacyGpuFenceVerified:defect==='adapter'?'true':true});
     assert.equal(Boolean(await claim()),defect==='none',defect);
     assert.equal(await claim(),null);
     assert.equal(raw.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(old).cleanup_confirmed_at,null);
@@ -265,11 +265,37 @@ test('recovery skips a fenced run but never hides a different unresolved submiss
     setup(raw,{otherPending:true});
     const db={prepare(sql){return {bind(...args){return {first:()=>raw.prepare(sql).get(...args)};}};}};
     const holder=(who,verified)=>findTrainingLeaseHolder(db,who,'b'.repeat(32),now,
-      {source:'owner_selected_training',kind:'owner_kaggle_stage',kaggleLegacyGpuFenceVerified:verified});
+      {source:'owner_selected_training',kind:'owner_kaggle_stage',cpuLegacyGpuFenceVerified:verified});
     assert.equal((await holder(owner,false)).id,old);
     assert.equal((await holder(owner,true)).id,'e'.repeat(32));
     assert.equal(await holder('another-owner',true),undefined);
     raw.prepare('UPDATE training_plans SET cleanup_confirmed_at=? WHERE id=?').run(now,'e'.repeat(32));
     assert.equal(await holder(owner,true),undefined);
   } finally { raw.close(); }
+});
+
+test('RunPod requires authenticated live prevention and matching history, and blocks another unresolved job',async()=>{
+  for(const defect of ['none','proof','adapter','concurrent','fingerprint','offline']){
+    const {raw,db}=fixture(), auth=setup(raw,{proof:defect!=='proof',otherPending:defect==='concurrent'}), run='b'.repeat(32);
+  const plan={execution_kind:'owner_selected_python',provider:'runpod_gpu',paid:true,paid_fallback_allowed:false,
+    max_cost_microusd:100000,staging_hourly_microusd:18000,staging_max_seconds:1800,
+    staging_quote_expires_at:now+600,quote_expires_at:now+600,estimated_staging_cost_microusd:10000,
+    estimated_provider_cost_microusd:80000,estimated_total_compute_microusd:90000};
+
+    raw.prepare('UPDATE training_plans SET plan_json=? WHERE id=?').run(JSON.stringify(plan),run);
+    if(defect==='fingerprint') raw.prepare('UPDATE training_plans SET fingerprint=? WHERE id=?').run('d'.repeat(64),old);
+    const env={DB:{prepare(sql){return {bind(id){return {first:()=>raw.prepare(sql).get(id)};}};}}};
+    const evidence=await cpuStageLeaseEvidence(env,owner,async(_,id,action)=>{
+      if(defect==='offline') throw Error('unavailable');
+      if(id!==owner || action!=='experiment_capabilities') return null;
+      return {status:'ok',machine_state:{owner_selected_training:{legacy_cancel_gpu_fence_v1:defect==='adapter'?'true':true}}};
+    });
+    const claim=()=>claimTrainingDispatch(db,owner,run,run[0].repeat(64),now,30000000,auth[run],30000000,
+      {kind:'owner_runpod_stage',source:'owner_selected_training',requestedMicrousd:10000,...evidence});
+    assert.equal(Boolean(await claim()),defect==='none',defect);
+    assert.equal(await claim(),null);
+    assert.equal(raw.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(old).cleanup_confirmed_at,null);
+    assert.equal(raw.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(old).reserved_microusd,500000);
+    raw.close();
+  }
 });
