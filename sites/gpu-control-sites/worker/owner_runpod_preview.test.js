@@ -94,3 +94,30 @@ test('inline owner configuration is retained for the exact private staged snapsh
   assert.equal(result.machine_state.dependency_lock.sha256.length,64);
   assert.equal(result.machine_state.execution_available,false);
 });
+
+test('read-only shared pool observation does not expose credentials or authorize execution',async()=>{
+  const {observeOwnerRunpodPool}=await import('./owner_runpod_offer_reader.js');
+  const env={OWNER_RUNPOD_ENDPOINT_ID:'owner-123',RUNPOD_READ_API_KEY:'private-read-key-marker-123'};
+  const endpoint={id:'owner-123',type:'QUEUE',gpu:{count:1,pools:['AMPERE_24'],excludedTypes:['other']},
+    env:{value:'private-response'},image:'ghcr.io/unjuno/gpu-control-runpod-owner@sha256:'+'a'.repeat(64)};
+  const catalog={gpus:['NVIDIA L4','other'].map((id,n)=>({id,pool:'AMPERE_24',price:{serverless:n?1:0.75}}))};
+  const calls=[];
+  const read=async(url,opts)=>{
+    assert.equal(opts.method,'GET'); assert.equal(opts.redirect,'manual'); calls.push(url);
+    return Response.json(url.endsWith('/catalog/gpus')?catalog:endpoint);
+  };
+  const result=await observeOwnerRunpodPool(env,read);
+  assert.equal(result.observed_gpu_profile,'L4');
+  assert.equal(result.max_observed_hourly_microusd,1000000);
+  assert.equal(result.eligible_count,1);
+  assert.equal(result.shared_pool,true);
+  assert.equal(result.provider_charge_hard_capped,false);
+  assert.equal(JSON.stringify(result).includes('private'),false);
+  assert.equal(calls.length,2);
+  catalog.gpus.push({id:'new',pool:'AMPERE_24',price:{serverless:2}});
+  assert.equal((await observeOwnerRunpodPool(env,read)).observed_gpu_profile,null);
+  catalog.gpus[2].price.serverless=null;
+  assert.equal(await observeOwnerRunpodPool(env,read),null);
+  assert.equal(await observeOwnerRunpodPool({...env,RUNPOD_READ_API_KEY:null,RUNPOD_API_KEY:'other-secret'},read),null);
+  assert.equal(calls.length,6);
+});

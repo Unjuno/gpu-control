@@ -1,3 +1,4 @@
+import { observeOwnerRunpodPool } from './owner_runpod_offer_reader.js';
 import { inlineTrainingSourceContract, probeTrainingEntrypoint, readTrainingSourceContract } from './training_contract.js';
 import { sha256Hex } from './sha256.js';
 import { verifyOwnerRunpodEndpointAccess } from './owner_runpod_status_transport.js';
@@ -16,6 +17,13 @@ export async function addOwnerRunpodAccessEvidence(env, preview, verify=verifyOw
     preview.machine_state.owner_endpoint_access='verified';
   } catch {
     preview.machine_state.owner_endpoint_access='unverified';
+  }
+  if (preview.machine_state.owner_endpoint_access==='verified' && preview.machine_state.source_readiness?.ready) {
+    const snapshot=await observeOwnerRunpodPool(env);
+    if (snapshot) {
+      preview.machine_state.pool_observation=snapshot;
+      if(snapshot.shared_pool) preview.human_summary+=' 共有GPUプールのため、実際の機種と課金上限は保証されません。';
+    }
   }
   return preview;
 }

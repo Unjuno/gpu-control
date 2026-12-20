@@ -19,6 +19,14 @@ export async function readOwnerRunpodOfferForPlan(env,{plan,fetchImpl=fetch,cloc
     throw new Error('OWNER_RUNPOD_OFFER_UNAVAILABLE');
   if (plan.provider_resource_id!==endpoint || plan.image!==env.OWNER_RUNPOD_WORKER_IMAGE ||
       plan.gpu_profile!==env.OWNER_RUNPOD_GPU_PROFILE) throw new Error('OWNER_RUNPOD_OFFER_UNAVAILABLE');
+  try {
+    const {configuration,catalog}=await readCatalog(endpoint,key,fetchImpl,timeoutMs);
+    return verifyOwnerRunpodOffer({plan,endpoint:configuration,catalog,gpuId:env.OWNER_RUNPOD_GPU_ID,
+      gpuPoolId:env.OWNER_RUNPOD_GPU_POOL_ID,now:Math.floor(clock()/1000)});
+  } catch {throw new Error('OWNER_RUNPOD_OFFER_UNAVAILABLE');}
+}
+
+async function readCatalog(endpoint,key,fetchImpl,timeoutMs) {
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
   async function read(path) {
     const response=await fetchImpl(`https://api.runpod.io${path}`,{method:'GET',redirect:'manual',
@@ -32,8 +40,38 @@ export async function readOwnerRunpodOfferForPlan(env,{plan,fetchImpl=fetch,cloc
   }
   try {
     const [configuration,catalog]=await Promise.all([read(`/v2/serverless/${endpoint}`),read('/v2/catalog/gpus')]);
-    return verifyOwnerRunpodOffer({plan,endpoint:configuration,catalog,gpuId:env.OWNER_RUNPOD_GPU_ID,
-      gpuPoolId:env.OWNER_RUNPOD_GPU_POOL_ID,now:Math.floor(clock()/1000)});
-  } catch {throw new Error('OWNER_RUNPOD_OFFER_UNAVAILABLE');}
-  finally {clearTimeout(timer);controller.abort();}
+    return {configuration,catalog};
+  } finally {clearTimeout(timer);controller.abort();}
+}
+
+// A catalog snapshot cannot authorize dispatch. Never expose provider headers,
+// environment variables, arbitrary catalog identifiers or untrusted text.
+export async function observeOwnerRunpodPool(env,fetchImpl=fetch) {
+  const id=env?.OWNER_RUNPOD_ENDPOINT_ID;
+  if (!env?.RUNPOD_READ_API_KEY || !/^[A-Za-z0-9_-]{4,128}$/.test(id||'')) return null;
+  const key=readRunpodReadApiKey(env);
+  if (!key) return null;
+  try {
+    const {configuration:e,catalog}=await readCatalog(id,key,fetchImpl,6000);
+    if(e.id!==id || e.type!=='QUEUE' || e.gpu?.count!==1 || !Array.isArray(e.gpu.pools) ||
+       e.gpu.pools.length!==1 || !Array.isArray(catalog.gpus)) return null;
+    const pool=e.gpu.pools[0], excluded=e.gpu.excludedTypes??[];
+    if(typeof pool!=='string' || !/^[A-Z0-9_]{3,64}$/.test(pool) || !Array.isArray(excluded) ||
+       new Set(excluded).size!==excluded.length) return null;
+    const members=catalog.gpus.filter(g=>g?.pool===pool);
+    if(!members.length || members.some(g=>typeof g.id!=='string'||!g.id) ||
+       new Set(members.map(g=>g.id)).size!==members.length ||
+       excluded.some(id=>!members.some(g=>g.id===id))) return null;
+    const eligible=members.filter(g=>!excluded.includes(g.id));
+    const prices=members.map(g=>g?.price?.serverless);
+    if(!eligible.length || prices.some(p=>!Number.isFinite(p)||p<=0||p>1000)) return null;
+    const gpu=eligible.length===1 ? eligible[0].id : '';
+    const profile=/^(?:NVIDIA )?L4$/i.test(gpu)?'L4':/^(?:NVIDIA )?(?:Tesla )?T4$/i.test(gpu)?'T4':null;
+    const image=typeof e.image==='string' && /^ghcr[.]io\/unjuno\/gpu-control-runpod-owner@sha256:[a-f0-9]{64}$/.test(e.image)
+      ? e.image.split('@')[1] : null;
+    return {observed_at:Math.floor(Date.now()/1000),pool_members:members.length,eligible_count:eligible.length,
+      observed_gpu_profile:profile,shared_pool:members.length>1,
+      max_observed_hourly_microusd:Math.ceil(Math.max(...prices)*1e6),
+      owner_image_digest:image,provider_charge_hard_capped:false};
+  } catch {return null;}
 }
