@@ -268,3 +268,15 @@ def test_dataset_download_url_keeps_auth_on_kaggle_and_rejects_other_redirects(m
     response.headers = {'Location': 'https://attacker.invalid/file'}
     with pytest.raises(ValueError, match='dataset_download_url_unavailable'):
         _dataset_download_url(api, 'example/gc-source-' + 'a' * 32, 1, 'source.zip', time.monotonic() + 10)
+
+
+def test_kernel_http_denial_does_not_disclose_response_or_prove_absence():
+    from owner_kaggle_live_readback import KernelReadForbidden
+    api = Api()
+    def denied():
+        exc = RuntimeError('private response')
+        exc.response = SimpleNamespace(status_code=403)
+        raise exc
+    api.build_kaggle_client = denied
+    with pytest.raises(KernelReadForbidden, match='^kernel_read_forbidden$'):
+        observe_private_kernel(api, owner='example', run_id=RUN, version=1)

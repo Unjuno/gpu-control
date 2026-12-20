@@ -2712,3 +2712,14 @@ for (const operation of ['kaggle_dataset_create','kaggle_kernel_push']) test(`le
     assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_provider_operation_claims WHERE plan_id=?').get(f.runId).n,before);
   } finally {f.sqlite.close();}
 });
+
+test('Kaggle exact read denied cannot become an observed submission', async () => {
+  const f = await setup();
+  try {
+    const denial = {state:'error',reason:'KAGGLE_KERNEL_READ_FORBIDDEN'};
+    await assert.rejects(readOwnerKaggleStatus(f.db,f.owner,f.runId,100,async()=>denial),
+      /KAGGLE_KERNEL_READ_FORBIDDEN/);
+    await assert.rejects(readOwnerKaggleStatus(f.db,f.owner,f.runId,106,async()=>({...denial,private:true})),
+      /PROVIDER_RESULT_INVALID/);
+  } finally { f.sqlite.close(); }
+});

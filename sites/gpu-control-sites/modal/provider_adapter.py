@@ -1060,6 +1060,8 @@ def _dispatch_owner_kaggle_chunk(owner, tool, arguments):
 def _dispatch_owner_kaggle_status(owner, arguments):
     options = validate_kaggle_status_request(owner, arguments, account=KAGGLE_ACCOUNT)
     result = _isolated_owner_kaggle_readback(**options)
+    if result == {'state':'error','reason':'KAGGLE_KERNEL_READ_FORBIDDEN'}:
+        return result
     if result.get('state') not in {'staging', 'running', 'cleanup_pending'}:
         raise RuntimeError('owner_kaggle_readback_failed')
     return result

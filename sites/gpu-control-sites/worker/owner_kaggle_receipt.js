@@ -128,6 +128,8 @@ export async function readOwnerKaggleStatus(db, owner, runId, now, delegate) {
   await reserveOwnerKaggleStatus(db, now);
   let value;
   try { value = await delegate(context); } catch { throw new Error('PROVIDER_READBACK_UNAVAILABLE'); }
+  if (value?.state === 'error' && value.reason === 'KAGGLE_KERNEL_READ_FORBIDDEN' &&
+      Object.keys(value).length === 2) throw new Error('KAGGLE_KERNEL_READ_FORBIDDEN');
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
       Object.keys(value).sort().join(',') !== 'binding_verified,kernel_id,private,provider_state,runner_sha256,state,version' ||
       value.kernel_id !== `${context.account}/gc-run-${runId}` || value.version !== context.version ||

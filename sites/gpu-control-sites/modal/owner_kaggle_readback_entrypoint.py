@@ -21,7 +21,7 @@ from owner_kaggle_archive_verify import MAX_DATASET_ZIP_BYTES, verify_private_da
 from owner_kaggle_chunk_readback import read_owner_kaggle_chunk, validate_chunk_binding
 from owner_kaggle_chunk_readback import PAGE_BYTES
 from owner_kaggle_kernel_verify import verify_private_kernel_contents
-from owner_kaggle_live_readback import _DiscardOutput, download_exact_dataset, observe_private_kernel, pull_exact_kernel, verify_dataset_streamed
+from owner_kaggle_live_readback import KernelReadForbidden, _DiscardOutput, download_exact_dataset, observe_private_kernel, pull_exact_kernel, verify_dataset_streamed
 from owner_kaggle_metadata import make_owner_dataset_metadata, make_owner_kaggle_metadata
 from owner_kaggle_output_readback import read_owner_kaggle_output_streamed
 from owner_kaggle_provider import verify_private_dataset
@@ -295,7 +295,12 @@ def main(argv=None, *, api_factory=None, apply_limits=None):
         with contextlib.redirect_stdout(_DiscardOutput()), contextlib.redirect_stderr(_DiscardOutput()):
             if args.operation not in {'quota', 'kernel_token'} and not _authorized_readback_token(api, args.owner):
                 raise ValueError('read_only_scope_unverified')
-            result = run_readback(api, args)
+            try:
+                result = run_readback(api, args)
+            except KernelReadForbidden:
+                if args.operation != 'status':
+                    raise
+                result = {'state':'error', 'reason':'KAGGLE_KERNEL_READ_FORBIDDEN'}
         output = json.dumps(result, sort_keys=True, separators=(',', ':'), allow_nan=False)
         output_limit = (4 * ((PAGE_BYTES + 2) // 3) + 8192 if args.operation == 'page'
                         else 65536 if args.operation in {'output', 'chunk'} else 8192)

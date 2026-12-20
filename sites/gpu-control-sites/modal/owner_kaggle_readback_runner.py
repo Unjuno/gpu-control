@@ -278,6 +278,8 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                     value = json.loads(raw)
                 except (ValueError, UnicodeDecodeError):
                     return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
+                if operation == 'status' and value == {'state':'error','reason':'KAGGLE_KERNEL_READ_FORBIDDEN'}:
+                    return value
                 if operation == 'quota':
                     expected = {'state', 'remaining_seconds', 'personal_namespace_verified', 'personal_dataset_scopes_verified'}
                     if (not isinstance(value, dict) or set(value) not in (expected, expected | {'trusted_ephemeral_admin_verified'}) or

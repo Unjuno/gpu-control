@@ -749,6 +749,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           }
         }
       } catch (error) {
+        if (error?.message === 'KAGGLE_KERNEL_READ_FORBIDDEN') return { ...local, status:'blocked',
+          human_summary:'Kaggleが対象Notebookの読み取りを拒否しました（403）。実行の有無と資源解放は未確認です。再投入せず、同じ実験を照合してください。',
+          machine_state:{...local.machine_state,cleanup_state:'unknown'},next_allowed_actions:['training_status'],
+          blocking_reason:'KAGGLE_KERNEL_READ_FORBIDDEN' };
         if (error?.message === 'OWNER_KAGGLE_QUOTE_STALE') return { ...local, status:'blocked',
           human_summary:'保存済みの費用見積もりが期限切れか現在の設定と異なるため、送信を再開しませんでした。',
           machine_state:{...local.machine_state,cleanup_state:'unknown'},next_allowed_actions:['training_status'],

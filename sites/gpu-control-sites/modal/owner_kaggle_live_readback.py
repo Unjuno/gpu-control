@@ -22,6 +22,10 @@ class _DiscardOutput:
         pass
 
 
+class KernelReadForbidden(ValueError):
+    """A 403 on the exact private kernel cannot establish absence."""
+
+
 def observe_private_kernel(api, *, owner, run_id, version):
     from kagglesdk.kernels.types.kernels_api_service import ApiGetKernelRequest
 
@@ -37,7 +41,9 @@ def observe_private_kernel(api, *, owner, run_id, version):
         with api.build_kaggle_client() as client:
             response = client.kernels.kernels_api_client.get_kernel(request)
         metadata = getattr(response, 'metadata', None)
-    except Exception:
+    except Exception as exc:
+        if getattr(getattr(exc, 'response', None), 'status_code', None) == 403:
+            raise KernelReadForbidden('kernel_read_forbidden') from None
         raise ValueError('kernel_identity_unverified') from None
     if (metadata is None or getattr(metadata, 'ref', None) != expected or
             getattr(metadata, 'is_private', None) is not True or
