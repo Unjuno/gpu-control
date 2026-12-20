@@ -31,7 +31,23 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
       : await findOwnedTrainingSource(env.DB,owner,args);
     const preview=await inspectOwnerRunpodSource(source,args,getSourceToken);
     if (probeRunpodAccess) await addOwnerRunpodAccessEvidence(env,preview);
-    if (buildOwnerRunpodDraft(env,preview)) {
+    const draft=buildOwnerRunpodDraft(env,preview);
+    if (draft) {
+      const total=draft.estimated_total_compute_microusd;
+      const usd=n=>'$'+(n/1e6).toFixed(6);
+      preview.machine_state.compute_budget={
+        requested_ceiling_microusd:draft.max_cost_microusd,
+        estimated_provider_cost_microusd:draft.estimated_provider_cost_microusd,
+        estimated_staging_cost_microusd:draft.estimated_staging_cost_microusd,
+        estimated_total_compute_microusd:total,
+        estimated_headroom_microusd:total===null ? null : draft.max_cost_microusd-total,
+        provider_charge_hard_capped:false,
+        control_function_cost_included:false,
+        automatic_submission_allowed:false,
+      };
+      preview.human_summary+=total===null
+        ? ' CPU準備費用が不明のため、合計費用を算出できません。'
+        : ` GPU等の見積もりは${usd(draft.estimated_provider_cost_microusd)}、CPU準備は${usd(draft.estimated_staging_cost_microusd)}、合計は${usd(total)}です。指定上限は${usd(draft.max_cost_microusd)}です。制御関数の費用は別途で、請求上限は保証されません。`;
       preview.machine_state.plan_prepare_available=true;
       preview.next_allowed_actions=['training_prepare'];
       preview.human_summary+=' 有料実行はまだできませんが、固定条件の計画を保存できます。';

@@ -196,6 +196,19 @@ test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while
       OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:String(Math.floor(Date.now()/1000)+500)});
     const input={provider:'runpod_gpu',registration_id:f.plan.registration_id,idempotency_key:'runpod-owner-draft'};
     const preview=await previewTrainingPlan(f.env,f.owner,input,async()=>null);
+    const budget=preview.machine_state.compute_budget;
+    assert.equal(budget.automatic_submission_allowed,false);
+    assert.equal(budget.provider_charge_hard_capped,false);
+    assert.equal(budget.control_function_cost_included,false);
+    assert.equal(budget.estimated_total_compute_microusd,null);
+    assert.equal(budget.estimated_headroom_microusd,null);
+    const priced={...f.env,OWNER_RUNPOD_STAGE_IMAGE_ID:'im-12345678',
+      OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'166000',OWNER_TRAINING_QUOTE_EXPIRES_AT:String(Math.floor(Date.now()/1000)+500)};
+    const quote=(await previewTrainingPlan(priced,f.owner,{...input,runtime_seconds:120,max_cost_microusd:500000},async()=>null)).machine_state.compute_budget;
+    assert.equal(quote.estimated_total_compute_microusd,Math.ceil(500000*545/3600)+92223);
+    assert.equal(quote.estimated_headroom_microusd,500000-quote.estimated_total_compute_microusd);
+    const low=await previewTrainingPlan(priced,f.owner,{...input,runtime_seconds:120,max_cost_microusd:quote.estimated_total_compute_microusd-1},async()=>null);
+    assert.deepEqual(low.next_allowed_actions,[]);
     assert.equal(preview.machine_state.plan_prepare_available,true);
     assert.deepEqual(preview.next_allowed_actions,['training_prepare']);
     const result=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);

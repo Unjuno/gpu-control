@@ -64,3 +64,17 @@ layers byte-for-byte with the pinned commit. The one-shot workflow was removed.
 The existing endpoint was left unchanged. Before any paid use, reconcile
 the endpoint image, callback digest, Sites configuration and offer checks.
 These registry checks do not establish allocation, isolation or GPU use.
+
+## 2026-12-20 — owner worker release 3
+
+The operator approved the image update. Before the change, the authenticated
+endpoint reported no jobs in progress or queued and no running workers.
+Release 3 updated the image to the verified index above and set the matching
+GPU_CONTROL_IMAGE_DIGEST. Reloading the endpoint editor confirmed both fields.
+Sites v142 environment revision 92 pinned the same image. The authenticated
+repository preview returned the new digest and one eligible L4 in a four-model
+pool. The provider displayed an idle L4 on release 3 and no billing in the
+selected range. This is not final accounting or proof of workload execution.
+No job was submitted. Catalog drafts remain non-executable. The provider's
+hourly limit does not establish a hard per-job cap. Preserve the separate
+owner approval, fresh offer, budget and queue checks.
