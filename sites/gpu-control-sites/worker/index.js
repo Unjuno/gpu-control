@@ -10,7 +10,7 @@ import { mcpToolErrorCode } from "./mcp_tool_errors.js";
 import { CURRENT_MCP_VERSION, LEGACY_MCP_VERSIONS, SUPPORTED_MCP_VERSIONS,
   mcpRpcError, parseMcpProtocolRequest } from "./mcp_protocol.js";
 import { mcpToolErrorResponse, mcpToolSuccessResponse } from "./mcp_tool_result.js";
-import { readJsonRequest } from "./http_request_body.js";
+import { readMcpRequest } from "./http_request_body.js";
 import { createTrainingAuthorizationRoutes } from "./training_authorization_routes.js";
 import { handleOwnerRunpodClaim } from "./owner_runpod_claim_routes.js";
 import { handleOwnerRunpodArtifact } from "./owner_runpod_artifact_routes.js";
@@ -79,7 +79,7 @@ const trainingAuthorizationRoutes = createTrainingAuthorizationRoutes({ htmlPage
   sitePublicOrigin: SITE_PUBLIC_ORIGIN, authorizationUrl });
 
 async function handleMcp(request, env, context = null, principal = null) {
-  const parsed = await parseMcpProtocolRequest(request, principal, readJsonRequest);
+  const parsed = await parseMcpProtocolRequest(request, principal, readMcpRequest);
   if (parsed.response) return parsed.response;
   const { message, id, requestedVersion, params } = parsed;
   if (message.method === "server/discover") {

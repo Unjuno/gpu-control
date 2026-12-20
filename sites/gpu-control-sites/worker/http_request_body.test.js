@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readBoundedRequestText, readJsonRequest, readUrlEncodedFormRequest } from "./http_request_body.js";
+import { readMcpRequest, readBoundedRequestText, readJsonRequest, readUrlEncodedFormRequest } from "./http_request_body.js";
 
 function request(body, headers = {}) {
   return new Request("https://gpu-control.example/", { method: "POST", headers, body });
@@ -39,4 +39,14 @@ test("oversized streams are cancelled and UTF-8 decoding stays strict", async ()
 
   const invalidUtf8 = request(new Uint8Array([0xff]));
   await assert.rejects(readJsonRequest(invalidUtf8), TypeError);
+});
+
+test("bounded MCP training calls fit a full dependency lock without expanding other operations", async () => {
+  const body = (name, count) => JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",
+    params:{name,arguments:{dependency_lock_text:"a".repeat(count)}}});
+  for (const name of ["training_preview","training_prepare","training_submit"]) {
+    assert.equal((await readMcpRequest(request(body(name,32768)))).params.name,name);
+    await assert.rejects(readMcpRequest(request(body(name,65536))), /BODY_TOO_LARGE/);
+  }
+  await assert.rejects(readMcpRequest(request(body("training_list",16384))), /BODY_TOO_LARGE/);
 });

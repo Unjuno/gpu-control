@@ -113,7 +113,7 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
       ? 'Kaggleのsourceと依存wheelは合計64 MiBまでです。実サイズはCPU準備時に確定し、超過時は投入前に停止します。CPU準備には費用が生じ得ます。' +
         (contract.manifest.kaggle_runtime_packages || runtimeSelection ? '指定された組み込みパッケージはバージョンを確認しますが、バイナリはハッシュ固定されず、他の組み込みパッケージも参照できます。' : '') +
         'quotaと投入経路が未確認のため実行できません。'
-      : '固定commitからmanifestと依存lockを読み、実行ファイルの存在を確認しました。ファイルの種類、GPU互換性、quota、投入経路は未確認のため実行できません。準備・制御処理には別料金が生じ得ます。',
+      : '指定されたmanifestと依存lockを検査し、固定commitで実行ファイルの存在を確認しました。GPU互換性と実行環境の隔離は未確認です。準備・制御処理には別料金が生じ得ます。',
     machine_state: { ...common, candidate_plan: { execution_kind: 'owner_selected_python',
       execution_spec_id: executionSpecId, repository: source.repository, commit: source.commit,
       manifest_sha256: contract.manifest_sha256, dependencies_lock: contract.manifest.dependencies_lock,
