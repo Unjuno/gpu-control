@@ -1198,3 +1198,25 @@ test('ZeroGPU binds the expected private Space revision and checks it independen
     } finally {f.close();}
   }
 });
+
+test('HF legacy client and explicit server pin share a plan without allowing target substitution',async()=>{
+  const f=await fixture({task:'evaluate'});
+  try {
+    const pin='b'.repeat(40);
+    const input={provider:'huggingface_space',registration_id:f.plan.registration_id,idempotency_key:'hf-legacy-pin'};
+    f.env.OWNER_HF_EXPECTED_SPACE_REVISION=pin;
+    const saved=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(saved.approved_plan.expected_space_revision,pin);
+    assert.equal(saved.approved_plan.max_cost_microusd,0);
+    assert.equal(saved.next_allowed_actions.includes('training_submit'),false);
+    const same=await prepareTrainingPlan(f.env,f.owner,{...input,expected_space_revision:pin},async()=>null,()=>true);
+    assert.equal(saved.machine_state.run_id,same.machine_state.run_id);
+    for(const [configured,requested] of [[pin,'a'.repeat(40)],['main',undefined],[null,undefined]]) {
+      f.env.OWNER_HF_EXPECTED_SPACE_REVISION=configured;
+      const result=await prepareTrainingPlan(f.env,f.owner,{...input,expected_space_revision:requested,
+        idempotency_key:'hf-pin-mismatch'},async()=>null,()=>true);
+      assert.equal(result.blocking_reason,'HF_SPACE_REVISION_MISMATCH');
+    }
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM training_plans WHERE idempotency_key='hf-pin-mismatch'").get().n,0);
+  } finally {f.close();}
+});

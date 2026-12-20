@@ -21,7 +21,16 @@ const HF_EVALUATOR_DIGEST = 'hf-python-sha256:f89818923afe9c12e6e4112cd6976ef3b7
 /** Persist the exact preview plan under the owner's idempotency key. */
 export async function prepareTrainingPlan(env, owner, args, getSourceToken = async () => null, isConfigured = () => true) {
   const mapConfig = mapTrainingConfiguration(env);
-  const { idempotency_key: key, expected_space_revision: revision, ...inputs } = args;
+  const { idempotency_key: key, expected_space_revision: requestedRevision, ...inputs } = args;
+  const configuredRevision = inputs.provider==='huggingface_space' ? env.OWNER_HF_EXPECTED_SPACE_REVISION : undefined;
+  if (configuredRevision!==undefined && (typeof configuredRevision!=='string' ||
+      !/^[a-f0-9]{40}$/.test(configuredRevision) ||
+      requestedRevision!==undefined && requestedRevision!==configuredRevision)) {
+    return {schema_version:2,status:'blocked',blocking_reason:'HF_SPACE_REVISION_MISMATCH',
+      human_summary:'サーバーに固定した評価先と一致しないため計画を保存していません。実行は開始していません。',
+      machine_state:{provider:'huggingface_space',execution_available:false},next_allowed_actions:['training_preview']};
+  }
+  const revision=requestedRevision===undefined ? configuredRevision : requestedRevision;
   if (revision !== undefined && (inputs.provider !== 'huggingface_space' ||
       typeof revision !== 'string' || !/^[a-f0-9]{40}$/.test(revision))) throw new Error('INVALID_ARGUMENTS');
   let preview = await previewTrainingPlan(env, owner, inputs, getSourceToken);
