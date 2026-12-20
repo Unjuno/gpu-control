@@ -60,7 +60,8 @@ def _valid_chunk_result(value, *, owner, run_id, version, runner_sha256, descrip
 def _valid_output_result(value, *, owner, run_id, version, runner_sha256, artifact_paths, require_checkpoint=True):
     required = {'state', 'gpu_used', 'exit_code', 'checkpoint', 'metrics', 'artifacts', 'output',
                 'output_truncated', 'kernel_id', 'version', 'runner_sha256', 'binding_verified', 'private'}
-    if (not isinstance(value, dict) or set(value) not in (required, required | {'failure_code'}) or
+    if (not isinstance(value, dict) or value.get('kaggle_process_sm_observed', True) is not True or
+            (set(value) - {'kaggle_process_sm_observed'}) not in (required, required | {'failure_code'}) or
             value.get('state') not in ('completed_gpu_unverified', 'failed') or value.get('gpu_used') is not None or
             value.get('kernel_id') != f'{owner}/gc-run-{run_id}' or type(value.get('version')) is not int or
             value['version'] != version or value.get('runner_sha256') != runner_sha256 or
@@ -116,7 +117,8 @@ def _valid_partial_output_result(value, *, owner, run_id, version, runner_sha256
     required = {'state','provider_state','metrics','checkpoint_state','checkpoint_reported_size_bytes',
                 'checkpoint_reported_sha256',
                 'partial_result_reason','gpu_used','kernel_id','version','runner_sha256','binding_verified','private'}
-    if (not isinstance(value, dict) or set(value) != required or value['state'] != 'cleanup_pending' or
+    if (not isinstance(value, dict) or value.get('kaggle_process_sm_observed', True) is not True or
+            (set(value) - {'kaggle_process_sm_observed'}) != required or value['state'] != 'cleanup_pending' or
             value['provider_state'] != 'complete' or value['checkpoint_state'] != 'unverified' or
             value['partial_result_reason'] != 'CHECKPOINT_EXCEEDS_READ_LIMIT' or value['gpu_used'] is not None or
             type(value['checkpoint_reported_size_bytes']) is not int or

@@ -123,7 +123,7 @@ def read_owner_kaggle_output_streamed(api, *, owner, run_id, version, artifact_p
             return {'state':'cleanup_pending', 'provider_state':'complete', 'metrics':metrics,
                     'checkpoint_state':'unverified', 'checkpoint_reported_size_bytes':reported_checkpoint['size_bytes'],
                     'checkpoint_reported_sha256':reported_checkpoint['sha256'],
-                    'partial_result_reason':'CHECKPOINT_EXCEEDS_READ_LIMIT', 'gpu_used':None}
+                    'partial_result_reason':'CHECKPOINT_EXCEEDS_READ_LIMIT', 'gpu_used':None, **({'kaggle_process_sm_observed': True} if value['gpu_activity_seen'] else {})}
         if value['checkpoint'] is not None:
             size, digest, _ = consume('checkpoint/checkpoint.pt')
             checkpoint = {'filename': 'checkpoint.pt', 'size_bytes': size, 'sha256': digest}

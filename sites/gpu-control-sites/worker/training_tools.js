@@ -831,6 +831,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     const partial = cachedPartial ? local.machine_state : remote;
     if ((!kaggleOutputAttempted || partialKaggleOutput) && !await persistTrainingProviderObservation(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint, { state, observed_at: observedAt, ...(partialKaggleOutput ? {
+        ...(partial.kaggle_process_sm_observed === true ? {kaggle_process_sm_observed:true} : {}),
         partial_result_reason:partial.partial_result_reason, checkpoint_state:partial.checkpoint_state,
         checkpoint_reported_size_bytes:partial.checkpoint_reported_size_bytes,
         checkpoint_reported_sha256:partial.checkpoint_reported_sha256, metrics:partial.metrics } : {}) },

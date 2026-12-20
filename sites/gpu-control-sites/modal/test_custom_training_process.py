@@ -90,3 +90,27 @@ def test_gpu_evidence_requires_positive_trusted_sample(tmp_path):
                          tmp_path, 2, on_poll=lambda: True)
     assert result["state"] == "succeeded"
     assert result["gpu_activity_seen"] is True
+
+
+@pytest.mark.parametrize('row, positive', [
+    (b'0 123 C 11 0 0 python', True), (b'0 124 C 88 0 0 python', False),
+    (b'0 123 C 0 90 0 python', False), (b'0 123 C - 88 0 python', False),
+    (b'0 123 C 101 0 0 python', False), (b'0 123 G 90 0 0 app', False),
+])
+def test_kaggle_sm_requires_exact_compute_pid(row, positive):
+    from custom_training_process import _positive_process_sm
+    assert _positive_process_sm(b'# gpu pid type sm mem\n' + row, 123) is positive
+
+
+def test_kaggle_sm_monitor_no_provider_environment(monkeypatch):
+    import threading
+    import custom_training_process as module
+    from types import SimpleNamespace
+    def sample(argv, **opts):
+        assert argv == ['/usr/bin/nvidia-smi', 'pmon', '-s', 'u', '-c', '1']
+        assert opts['env'] == {'LC_ALL':'C'} and opts['cwd'] == '/' and opts['timeout'] == 2
+        return SimpleNamespace(returncode=0, stdout=b'0 123 C 5 0 python')
+    monkeypatch.setattr(module.subprocess, 'run', sample)
+    seen = threading.Event()
+    module._observe_kaggle_sm(SimpleNamespace(pid=123, poll=lambda: None), threading.Event(), seen)
+    assert seen.is_set()

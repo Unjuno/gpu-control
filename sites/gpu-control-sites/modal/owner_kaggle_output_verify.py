@@ -41,8 +41,8 @@ def parse_owner_kaggle_report(raw):
     if (not isinstance(value['state'], str) or value['state'] not in {'succeeded', 'failed'} or
             not (value['exit_code'] is None or type(value['exit_code']) is int and 0 <= value['exit_code'] <= 255) or
             output_bytes is None or output_bytes > 8192 or
-            type(value['output_truncated']) is not bool or value['gpu_activity_seen'] is not False or
-            value['gpu_usage_evidence'] != 'unverified' or
+            type(value['output_truncated']) is not bool or type(value['gpu_activity_seen']) is not bool or
+            value['gpu_usage_evidence'] != ('process_sm_observed' if value['gpu_activity_seen'] else 'unverified') or
             ('failure_code' in value and (not isinstance(value['failure_code'], str) or
              re.fullmatch(r'[A-Z][A-Z0-9_]{0,127}', value['failure_code']) is None))):
         raise ValueError('invalid_output_snapshot')
@@ -66,7 +66,7 @@ def verify_owner_kaggle_report(value, *, artifact_paths, checkpoint, metrics, ar
         if value['exit_code'] == 0 and 'failure_code' not in value:
             raise ValueError('invalid_output_snapshot')
         state = 'failed'
-    return {'state': state, 'gpu_used': None, 'exit_code': value['exit_code'],
+    return {'state': state, 'gpu_used': None, **({'kaggle_process_sm_observed': True} if value['gpu_activity_seen'] else {}), 'exit_code': value['exit_code'],
             'checkpoint': checkpoint, 'metrics': metrics, 'artifacts': artifacts,
             'output': value['output'], 'output_truncated': value['output_truncated'],
             **({'failure_code': value['failure_code']} if 'failure_code' in value else {})}

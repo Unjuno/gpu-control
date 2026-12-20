@@ -78,3 +78,12 @@ def test_only_explicit_safe_artifact_paths_are_accepted(tmp_path, paths):
     fixture(tmp_path)
     with pytest.raises(ValueError):
         verify_owner_kaggle_output(tmp_path, artifact_paths=paths)
+
+
+def test_sm_signal_is_not_independent_proof(tmp_path):
+    report = fixture(tmp_path)
+    report.update(gpu_activity_seen=True, gpu_usage_evidence='process_sm_observed')
+    (tmp_path / 'gpu-control-result.json').write_text(json.dumps(report))
+    result = verify_owner_kaggle_output(tmp_path, artifact_paths=['artifacts/summary.txt'])
+    assert result['kaggle_process_sm_observed'] is True
+    assert result['gpu_used'] is None and result['state'] == 'completed_gpu_unverified'

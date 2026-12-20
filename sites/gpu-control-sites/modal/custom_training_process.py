@@ -39,6 +39,36 @@ def kaggle_cuda_environment(parent):
     return result
 
 
+def _positive_process_sm(raw, pid):
+    # nvidia-smi pmon -s u: gpu, pid, type, sm%, memory%, ...
+    # A device allocation or memory usage alone is not compute.
+    for line in raw.splitlines():
+        fields = line.split()
+        if (len(fields) >= 5 and fields[0].isdigit() and fields[1] == str(pid).encode()
+                and fields[2] in (b'C', b'C+G') and re.fullmatch(rb'[0-9]{1,3}', fields[3])
+                and 0 < int(fields[3]) <= 100):
+            return True
+    return False
+
+
+def _observe_kaggle_sm(process, stop, seen):
+    # Best-effort telemetry only. The workload shares the environment, so
+    # this is never an independent attestation or a billing/cleanup signal.
+    while not stop.is_set() and process.poll() is None:
+        try:
+            result = subprocess.run(['/usr/bin/nvidia-smi', 'pmon', '-s', 'u', '-c', '1'],
+                cwd='/', env={'LC_ALL': 'C'}, stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=2)
+        except (OSError, subprocess.SubprocessError):
+            return
+        if result.returncode:
+            return
+        if _positive_process_sm(result.stdout, process.pid) and process.poll() is None:
+            seen.set()
+            return
+        stop.wait(0.25)
+
+
 def run_command(command, source_dir, runtime_seconds, *, cancelled=lambda: False,
                 output_limit=65536, poll_interval=0.1, checkpoint_dir=None,
                 drop_privileges=False, on_poll=None, input_checkpoint=None, source_pythonpath=None,
@@ -111,7 +141,16 @@ def run_command(command, source_dir, runtime_seconds, *, cancelled=lambda: False
         deadline = time.monotonic() + runtime_seconds
         reason = None
         gpu_activity_seen = False
+        stop, seen = threading.Event(), threading.Event()
+        monitor = None
         try:
+            if provider_gpu_env is not None:
+                observer = threading.Thread(target=_observe_kaggle_sm, args=(process, stop, seen), daemon=True)
+                try:
+                    observer.start()
+                    monitor = observer
+                except RuntimeError:
+                    pass
             while process.poll() is None:
                 if cancelled():
                     reason = "cancelled"
@@ -127,6 +166,7 @@ def run_command(command, source_dir, runtime_seconds, *, cancelled=lambda: False
                         pass
                 time.sleep(min(poll_interval, max(0, deadline - time.monotonic())))
         finally:
+            stop.set()
             # Terminate the process group even when the leader exits: children
             # must not outlive the job and keep writing artifacts or consuming CPU.
             try:
@@ -134,6 +174,9 @@ def run_command(command, source_dir, runtime_seconds, *, cancelled=lambda: False
             except ProcessLookupError:
                 pass
             process.wait()
+        if monitor is not None:
+            monitor.join(timeout=2.1)
+            gpu_activity_seen = gpu_activity_seen or seen.is_set()
         reader.join(timeout=1)
     return {"state": reason or ("succeeded" if process.returncode == 0 else "failed"),
             "exit_code": process.returncode,

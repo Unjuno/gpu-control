@@ -133,8 +133,16 @@ test('terminal Kaggle output is bound to the same owned run and never claims GPU
     assert.equal(value.state, 'completed_gpu_unverified');
     assert.equal(value.gpu_used, null); assert.equal(value.cleanup, 'unknown');
     assert.equal(value.metrics.values.loss, 0.5);
-    await assert.rejects(readOwnerKaggleOutput(f.db, 'other', f.runId, 205, async () => assert.fail()), /RUN_NOT_FOUND/);
-    await assert.rejects(readOwnerKaggleOutput(f.db, f.owner, f.runId, 205, async () => ({...output, gpu_used:true})), /PROVIDER_RESULT_INVALID/);
+    assert.equal(value.kaggle_process_sm_observed, undefined);
+    const sampled = await readOwnerKaggleOutput(f.db, f.owner, f.runId, 205,
+      async () => ({...output, kaggle_process_sm_observed:true}));
+    assert.equal(sampled.kaggle_process_sm_observed,true);
+    assert.equal(sampled.gpu_used,null);
+    assert.equal(sampled.state,'completed_gpu_unverified');
+    await assert.rejects(readOwnerKaggleOutput(f.db, f.owner, f.runId, 210,
+      async () => ({...output,kaggle_process_sm_observed:'true'})), /PROVIDER_RESULT_INVALID/);
+    await assert.rejects(readOwnerKaggleOutput(f.db, 'other', f.runId, 215, async () => assert.fail()), /RUN_NOT_FOUND/);
+    await assert.rejects(readOwnerKaggleOutput(f.db, f.owner, f.runId, 215, async () => ({...output, gpu_used:true})), /PROVIDER_RESULT_INVALID/);
   } finally { f.sqlite.close(); }
 });
 

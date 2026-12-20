@@ -167,6 +167,8 @@ def test_partial_output_never_promotes_gpu_or_checkpoint_evidence():
       'binding_verified':True,'private':True}
     common=dict(owner='example',run_id=RUN,version=1,runner_sha256=SHA)
     assert _valid_partial_output_result(value,**common) is True
+    assert _valid_partial_output_result(dict(value, kaggle_process_sm_observed=True), **common) is True
+    assert _valid_partial_output_result(dict(value, kaggle_process_sm_observed=1), **common) is False
     for change in ({'gpu_used':True},{'checkpoint_state':'verified'},{'provider_state':'running'},
                    {'private':False},{'checkpoint_reported_size_bytes':True},
                    {'checkpoint_reported_sha256':'not-a-sha256'},{'checkpoint':{'sha256':SHA}}):

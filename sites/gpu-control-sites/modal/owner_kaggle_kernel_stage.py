@@ -112,7 +112,7 @@ def stage_owner_kernel(destination, *, owner, run_id, accelerator, source_sha256
               '        result = {"state":"failed", "exit_code":None, "output":"", "output_truncated":False,\n'
               '                  "gpu_activity_seen":False, "checkpoint":None, "metrics":None, "artifacts":[],\n'
               '                  "failure_code":code}\n'
-              '    result["gpu_usage_evidence"] = "unverified"\n'
+              '    result["gpu_usage_evidence"] = "process_sm_observed" if result["gpu_activity_seen"] else "unverified"\n'
               '    (output / "gpu-control-result.json").write_text(json.dumps(result), encoding="utf-8")\n'
               '    if result.get("state") != "succeeded":\n'
               '        raise RuntimeError("owner_workload_failed")\n')

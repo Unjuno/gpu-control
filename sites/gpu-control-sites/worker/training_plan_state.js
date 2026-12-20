@@ -179,7 +179,8 @@ export async function persistTrainingProviderObservation(db, owner, runId, finge
           typeof item === 'string' && new TextEncoder().encode(item).length <= 256)))) return false;
   const json = JSON.stringify({ state: observation.state, observed_at: observation.observed_at,
     ...(runpodTerminal ? {provider_terminal_state:observation.provider_terminal_state} : {}),
-    ...(partial ? { partial_result_reason:observation.partial_result_reason, checkpoint_state:'unverified',
+    ...(partial ? {
+      ...(observation.kaggle_process_sm_observed === true ? {kaggle_process_sm_observed:true} : {}), partial_result_reason:observation.partial_result_reason, checkpoint_state:'unverified',
       checkpoint_reported_size_bytes:observation.checkpoint_reported_size_bytes,
       checkpoint_reported_sha256:observation.checkpoint_reported_sha256, metrics:observation.metrics,
       gpu_used:null, gpu_usage_evidence:'unverified' } : {}) });
@@ -246,7 +247,7 @@ export async function loadApprovedTrainingResult(db, owner, runId, fingerprint, 
 const TERMINAL_TRAINING_STATES = new Set(["succeeded", "completed_gpu_unverified", "failed", "cancelled"]);
 const PERSISTED_PROVIDER_RESULT_FIELDS = ["state", "execution_kind", "exit_code", "gpu_used", "gpu", "checkpoint", "metrics",
   "artifacts", "failure_code", "output", "output_truncated", "steps", "dataset", "run_name",
-  "source_sha", "image_digest", "report_sha256"];
+  "source_sha", "image_digest", "report_sha256", "kaggle_process_sm_observed"];
 
 function validDigest(value) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -295,6 +296,9 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
   if (!result || !TERMINAL_TRAINING_STATES.has(result.state) ||
       !["confirmed", "unknown"].includes(result.cleanup)) return false;
   const mapTraining = result.execution_kind === "map_training";
+  if (result.kaggle_process_sm_observed !== undefined &&
+      (result.kaggle_process_sm_observed !== true || result.execution_kind !== 'owner_selected_python' ||
+       !['completed_gpu_unverified','failed'].includes(result.state))) return false;
   const gpuUnverified = result.state === "completed_gpu_unverified";
   if (allowHfEvaluation === true && (!validDigest(result.report_sha256) || typeof expectedPlanJson !== 'string' ||
       new TextEncoder().encode(expectedPlanJson).length > 65536 ||

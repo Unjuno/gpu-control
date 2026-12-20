@@ -193,6 +193,13 @@ export async function readOwnerKaggleOutput(db, owner, runId, now, delegate) {
   let value;
   try { value = await delegate({ ...context, artifact_paths: paths }); }
   catch { throw new Error('PROVIDER_READBACK_UNAVAILABLE'); }
+  const sample = {};
+  if (value && Object.hasOwn(value, 'kaggle_process_sm_observed')) {
+    if (value.kaggle_process_sm_observed !== true) throw new Error('PROVIDER_RESULT_INVALID');
+    sample.kaggle_process_sm_observed = true;
+    value = {...value};
+    delete value.kaggle_process_sm_observed;
+  }
   if (value?.state === 'cleanup_pending') {
     const expected = ['state','provider_state','metrics','checkpoint_state','checkpoint_reported_size_bytes','checkpoint_reported_sha256',
       'partial_result_reason','gpu_used','kernel_id','version','runner_sha256','binding_verified','private'];
@@ -214,7 +221,7 @@ export async function readOwnerKaggleOutput(db, owner, runId, now, delegate) {
           !(typeof item === 'boolean' || typeof item === 'number' && Number.isFinite(item) ||
             typeof item === 'string' && new TextEncoder().encode(item).length <= 256)))
       throw new Error('PROVIDER_RESULT_INVALID');
-    return {state:'cleanup_pending', provider_state:'complete', metrics:metric, checkpoint_state:'unverified',
+    return {...sample, state:'cleanup_pending', provider_state:'complete', metrics:metric, checkpoint_state:'unverified',
       checkpoint_reported_size_bytes:value.checkpoint_reported_size_bytes,
       checkpoint_reported_sha256:value.checkpoint_reported_sha256,
       partial_result_reason:'CHECKPOINT_EXCEEDS_READ_LIMIT', gpu_used:null, cleanup:'unknown'};
@@ -258,7 +265,7 @@ export async function readOwnerKaggleOutput(db, owner, runId, now, delegate) {
       seen.size !== paths.length || value.failure_code !== undefined) ||
       value.state === 'failed' && value.exit_code === 0 && value.failure_code === undefined)
     throw new Error('PROVIDER_RESULT_INVALID');
-  return { state:value.state, ...(value.state === 'completed_gpu_unverified' ? { gpu_used:null } : {}),
+  return { ...sample, state:value.state, ...(value.state === 'completed_gpu_unverified' ? { gpu_used:null } : {}),
     exit_code:value.exit_code, checkpoint:value.checkpoint, metrics,
     artifacts:value.artifacts, output:value.output, output_truncated:value.output_truncated,
     ...(value.failure_code ? { failure_code:value.failure_code } : {}), cleanup:'unknown' };
