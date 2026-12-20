@@ -1,6 +1,6 @@
 import { authorizeTrainingMcpSubmit, getTrainingAuthorization } from './training_authorization.js';
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from './provider_budget_policy.js';
-import { claimTrainingDispatch } from './training_dispatch_claim.js';
+import { claimTrainingDispatch, findTrainingLeaseHolder } from './training_dispatch_claim.js';
 import { OWNER_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_KAGGLE_UPLOAD_SECONDS, OWNER_KAGGLE_KERNEL_PUSH_SECONDS, OWNER_KAGGLE_LARGE_DATASET_MAX_BYTES, OWNER_KAGGLE_LEGACY_LARGE_DATASET_MAX_BYTES, ownerKaggleSandboxEstimates } from './training_policy.js';
 import { ownerTrainingExecutionConfig } from './training_runtime_profile.js';
 import { previewTrainingPlan } from './training_preview.js';
@@ -156,19 +156,18 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
         caps?.status === 'ok' && caps.machine_state?.owner_selected_training?.legacy_cancel_gpu_fence_v1 === true;
     }
   } catch { /* Without proof the normal exclusive lease applies. */ }
+  const reservation = { kind: 'owner_kaggle_stage', kaggleLegacyGpuFenceVerified, source: 'owner_selected_training', requestedMicrousd: budget,
+      kaggleStoppedFenceReady: env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED === 'true' };
   const claimed = await claimTrainingDispatch(env.DB, owner, runId, fingerprint, now,
     plan.monthly_budget_microusd, auth, OWNER_TRAINING_MAX_MONTHLY_MICROUSD,
-    { kind: 'owner_kaggle_stage', kaggleLegacyGpuFenceVerified, source: 'owner_selected_training', requestedMicrousd: budget,
-      kaggleStoppedFenceReady: env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED === 'true' });
+    reservation);
   if (!claimed) {
     // A previous owner run is a possible reason, not proof that the budget or
     // another gate passed. Give the agent a handle to inspect without another
     // run submission or asking the user to copy an internal identifier.
     let previous = null;
     try {
-      previous = await env.DB.prepare(`SELECT id FROM training_plans WHERE owner_id=? AND id<>?
-        AND dispatch_claimed_at IS NOT NULL AND dispatch_rejection IS NULL AND cleanup_confirmed_at IS NULL
-        ORDER BY dispatch_claimed_at,id LIMIT 1`).bind(owner,runId).first();
+      previous = await findTrainingLeaseHolder(env.DB, owner, runId, now, reservation);
     } catch { /* The generic blocked result remains safe if lookup fails. */ }
     return { ...blocked(runId, 'TRAINING_DISPATCH_NOT_RESERVED', previous
       ? '実験または準備費用の枠を確保できませんでした。前の実験の状態も確認してください。'

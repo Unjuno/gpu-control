@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { claimTrainingDispatch } from "./training_dispatch_claim.js";
+import { claimTrainingDispatch, findTrainingLeaseHolder } from "./training_dispatch_claim.js";
 
 function fixture({failAt=-1}={}) {
   const raw=new DatabaseSync(":memory:");
@@ -257,4 +257,19 @@ test('Kaggle requires both live GPU prevention and exact persisted evidence, ret
     assert.equal(raw.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(old).reserved_microusd,500000);
     raw.close();
   }
+});
+
+test('recovery skips a fenced run but never hides a different unresolved submission', async () => {
+  const {raw}=fixture();
+  try {
+    setup(raw,{otherPending:true});
+    const db={prepare(sql){return {bind(...args){return {first:()=>raw.prepare(sql).get(...args)};}};}};
+    const holder=(who,verified)=>findTrainingLeaseHolder(db,who,'b'.repeat(32),now,
+      {source:'owner_selected_training',kind:'owner_kaggle_stage',kaggleLegacyGpuFenceVerified:verified});
+    assert.equal((await holder(owner,false)).id,old);
+    assert.equal((await holder(owner,true)).id,'e'.repeat(32));
+    assert.equal(await holder('another-owner',true),undefined);
+    raw.prepare('UPDATE training_plans SET cleanup_confirmed_at=? WHERE id=?').run(now,'e'.repeat(32));
+    assert.equal(await holder(owner,true),undefined);
+  } finally { raw.close(); }
 });

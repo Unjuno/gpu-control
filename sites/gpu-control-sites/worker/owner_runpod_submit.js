@@ -1,6 +1,6 @@
 import { authorizeTrainingMcpSubmit, getTrainingAuthorization } from './training_authorization.js';
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from './provider_budget_policy.js';
-import { claimTrainingDispatch } from './training_dispatch_claim.js';
+import { claimTrainingDispatch, findTrainingLeaseHolder } from './training_dispatch_claim.js';
 import { ownerTrainingExecutionConfig } from './training_runtime_profile.js';
 import { OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from './training_policy.js';
 import { previewTrainingPlan } from './training_preview.js';
@@ -85,9 +85,16 @@ export async function submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,s
       auth.runtime_seconds!==plan.runtime_seconds || auth.max_cost_microusd!==plan.max_cost_microusd ||
       auth.authorized_at===null || auth.expires_at<=now || auth.consumed_at!==null)
     return blocked(runId,'TRAINING_AUTHORIZATION_REQUIRED','この実験計画の所有者認証を確認できません。');
+  const reservation = {kind:'owner_runpod_stage',source:'owner_selected_training',requestedMicrousd:cost};
   const claimed=await claimTrainingDispatch(env.DB,owner,runId,fingerprint,now,config.monthly_microusd,auth,
-    OWNER_TRAINING_MAX_MONTHLY_MICROUSD,{kind:'owner_runpod_stage',source:'owner_selected_training',requestedMicrousd:cost});
-  if (!claimed) return blocked(runId,'TRAINING_DISPATCH_NOT_RESERVED','実験または準備費用の枠を確保できません。');
+    OWNER_TRAINING_MAX_MONTHLY_MICROUSD,reservation);
+  if (!claimed) {
+    const response = blocked(runId,'TRAINING_DISPATCH_NOT_RESERVED','実験または準備費用の枠を確保できません。');
+    const previous = await findTrainingLeaseHolder(env.DB, owner, runId, now, reservation).catch(() => null);
+    if (!previous || !/^[0-9a-f]{32}$/.test(previous.id)) return response;
+    return {...response, machine_state:{run_id:runId,possible_previous_run_id:previous.id},
+      next_allowed_actions:['training_list','training_status']};
+  }
   const authorization={...auth,owner,run_id:runId,plan_fingerprint:fingerprint};delete authorization.consumed_at;
   let state='uncertain';
   try {

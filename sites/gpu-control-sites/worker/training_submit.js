@@ -2,7 +2,7 @@ import { authorizeTrainingMcpSubmit, getTrainingAuthorization, supportsMcpTraini
   trainingAuthorizationUrl } from "./training_authorization.js";
 import { trainingRuntimeProfileFingerprint } from "./training_contract.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
-import { claimTrainingDispatch } from "./training_dispatch_claim.js";
+import { claimTrainingDispatch, findTrainingLeaseHolder } from "./training_dispatch_claim.js";
 import { submitOwnerKaggleStage } from "./owner_kaggle_submit.js";
 import { submitOwnerRunpodSource } from "./owner_runpod_submit.js";
 import { observeOwnerHfQuota } from "./owner_hf_quota_observation.js";
@@ -188,15 +188,14 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
   const monthlyLimit = ownerSelected
     ? ownerConfig.monthly_microusd
     : mapConfig.monthly_microusd;
+  const reservation = { source: ownerSelected ? "owner_selected_training" : "map_training",
+      requestedMicrousd: plan.max_cost_microusd, legacyFenceReady,
+      kaggleStoppedFenceReady: env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED === 'true' };
   const claimed = await claimTrainingDispatch(env.DB, owner, runId, fingerprint, now,
     monthlyLimit, authorization, ownerSelected ? OWNER_TRAINING_MAX_MONTHLY_MICROUSD : MAP_TRAINING_MAX_MONTHLY_MICROUSD,
-    { source: ownerSelected ? "owner_selected_training" : "map_training",
-      requestedMicrousd: plan.max_cost_microusd, legacyFenceReady,
-      kaggleStoppedFenceReady: env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED === 'true' });
+    reservation);
   if (!claimed) {
-    const active = await env.DB.prepare(`SELECT id FROM training_plans WHERE owner_id=? AND id<>?
-      AND dispatch_claimed_at IS NOT NULL AND dispatch_rejection IS NULL AND cleanup_confirmed_at IS NULL
-      ORDER BY dispatch_claimed_at LIMIT 1`).bind(owner, runId).first();
+    const active = await findTrainingLeaseHolder(env.DB, owner, runId, now, reservation);
     return { schema_version: 2, status: "blocked",
       human_summary: active ? "前の実験がcleanup確認待ちです。同じrunのstatusを確認します。"
         : "計画または予算枠を確保できませんでした。",

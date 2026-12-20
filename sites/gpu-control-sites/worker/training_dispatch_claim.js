@@ -34,61 +34,6 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
     requestedMicrousd: modalReservation.requestedMicrousd, now, requireGpuAdmission: !cpuStage,
   } : null;
   const budgetInsert = budgetReservation ? prepareModalComputeBudgetReservation(db, budgetReservation) : null;
-  // This immutable, owner-bound fence covers one reviewed cancelled CPU
-  // staging attempt. Its cleanup and budget remain unresolved and reserved.
-  // Every other unclean run retains the normal owner-wide lease.
-  const allowCancelledStage = budgetReservation?.source === "owner_selected_training" &&
-    ((!cpuStage && modalReservation?.legacyFenceReady === true) ||
-      (kaggleStage && modalReservation?.kaggleLegacyGpuFenceVerified === true));
-  const cancelledStageGate = allowCancelledStage ? `AND NOT EXISTS (
-    SELECT 1 FROM training_cancelled_stage_admissions f
-    WHERE f.owner_id=p.owner_id AND f.run_id=p.id AND f.fingerprint=p.fingerprint
-      AND f.run_id='a99f535884854069b39b332e32290c0b'
-      AND f.fingerprint='4bdf46d267e062c8020da4dccb048de9b0c30fc98a1d864ea9f4a63beeca10a4'
-      AND f.observed_at BETWEEN p.dispatch_claimed_at AND p.dispatch_claimed_at+3600
-      AND p.cancel_requested_at IS NOT NULL AND p.cancel_requested_at<=f.observed_at
-      AND p.provider_result_json IS NULL)` : "";
-  // Only an identified stopped source stage and a fenced no-create sender can
-  // stop holding the active-run lease. A completed dataset is allowed only if
-  // its sender has stopped and the kernel sender is either fenced before
-  // creation or stopped with a fresh authenticated terminal provider read.
-  // Cost reservation, retained volumes/datasets and cleanup remain unchanged.
-  const stoppedKaggleGate = modalReservation?.kaggleStoppedFenceReady === true ? `AND NOT EXISTS (
-    SELECT 1 FROM owner_kaggle_stage_stops s
-    WHERE s.plan_id=p.id AND s.owner_id=p.owner_id AND s.fingerprint=p.fingerprint
-      AND s.source_commit=json_extract(p.plan_json,'$.commit') AND s.observed_at>=p.dispatch_claimed_at
-      AND json_extract(p.plan_json,'$.provider')='kaggle'
-      AND EXISTS (SELECT 1 FROM owner_provider_operation_claims c
-        JOIN owner_kaggle_sandboxes k ON k.plan_id=c.plan_id AND k.operation=c.operation
-          AND k.owner_id=c.owner_id AND k.fingerprint=c.fingerprint AND k.binding_sha256=c.binding_sha256
-        WHERE c.plan_id=s.plan_id AND c.owner_id=s.owner_id AND c.fingerprint=s.fingerprint
-          AND c.operation='kaggle_dataset_create'
-          AND (json_type(p.plan_json,'$.dataset_verification_runtime_seconds') IS NULL OR
-            (c.state='preflight_blocked' AND NOT EXISTS (SELECT 1 FROM owner_kaggle_dataset_verifications v WHERE v.plan_id=p.id)) OR
-            EXISTS (SELECT 1 FROM owner_kaggle_dataset_verifications v
-              WHERE v.plan_id=c.plan_id AND v.owner_id=c.owner_id AND v.fingerprint=c.fingerprint
-                AND v.binding_sha256=c.binding_sha256 AND v.dataset_id=c.dataset_id AND v.dataset_version=1
-                AND v.state='verified' AND v.sandbox_id IS NOT NULL AND v.sandbox_stopped_at IS NOT NULL
-                AND v.verified_at IS NOT NULL AND v.not_created_at IS NULL)) AND (
-            (c.state='preflight_blocked' AND k.sandbox_id IS NULL AND k.stopped_at IS NULL
-              AND k.not_created_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM owner_provider_operation_claims g
-                WHERE g.plan_id=p.id AND g.operation='kaggle_kernel_push'))
-            OR (c.state='completed' AND c.provider_version=1 AND k.sandbox_id IS NOT NULL
-              AND k.stopped_at IS NOT NULL AND k.not_created_at IS NULL AND EXISTS (
-                SELECT 1 FROM owner_provider_operation_claims g JOIN owner_kaggle_sandboxes t
-                  ON t.plan_id=g.plan_id AND t.owner_id=g.owner_id AND t.fingerprint=g.fingerprint
-                    AND t.operation=g.operation AND t.binding_sha256=g.binding_sha256
-                WHERE g.plan_id=c.plan_id AND g.owner_id=c.owner_id AND g.fingerprint=c.fingerprint
-                  AND g.operation='kaggle_kernel_push' AND g.dataset_id=c.dataset_id
-                  AND g.dataset_version=c.provider_version AND (
-                    (g.state='preflight_blocked' AND t.sandbox_id IS NULL AND t.stopped_at IS NULL AND t.not_created_at IS NOT NULL)
-                    OR (g.state='completed' AND g.provider_version=1 AND t.sandbox_id IS NOT NULL
-                      AND t.stopped_at IS NOT NULL AND t.not_created_at IS NULL AND EXISTS (
-                        SELECT 1 FROM owner_kaggle_kernel_observations h
-                        WHERE h.plan_id=g.plan_id AND h.owner_id=g.owner_id AND h.fingerprint=g.fingerprint
-                          AND h.binding_sha256=g.binding_sha256 AND h.provider_version=g.provider_version
-                          AND h.provider_state IN ('complete','error','cancelled')
-                          AND h.observed_at BETWEEN ${now - 60} AND ${now}))))))))` : "";
   const modalBudgetClaimGate = budgetReservation ? `
       ${kaggleStage ? `AND json_extract(plan_json, '$.provider')='kaggle'
         AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'
@@ -142,8 +87,7 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
     WHERE owner_id=? AND id=? AND fingerprint=?
       AND cancelled_at IS NULL AND cancel_requested_at IS NULL AND dispatch_claimed_at IS NULL AND expires_at>?
       AND NOT EXISTS (SELECT 1 FROM training_plans p WHERE p.owner_id=training_plans.owner_id
-        AND p.id<>training_plans.id AND p.dispatch_claimed_at IS NOT NULL
-        AND p.dispatch_rejection IS NULL AND p.cleanup_confirmed_at IS NULL ${cancelledStageGate} ${stoppedKaggleGate})
+        AND p.id<>training_plans.id AND ${holdsTrainingLease(now, modalReservation)})
       AND EXISTS (SELECT 1 FROM training_authorizations a WHERE a.plan_id=training_plans.id
         AND a.owner_id=training_plans.owner_id AND a.fingerprint=training_plans.fingerprint
         AND a.authorization_id=? AND a.authorization_reference=? AND a.control_plane_sha=?
@@ -185,3 +129,73 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
   return results?.[claimIndex]?.results?.[0] || null;
 }
 
+
+// Keep recovery hints aligned with the atomic claim. No read grants admission.
+function holdsTrainingLease(now, modalReservation) {
+  if (!Number.isSafeInteger(now) || now < 0) throw new Error("INVALID_ARGUMENTS");
+  const kaggleStage = modalReservation?.kind === "owner_kaggle_stage";
+  const cpuStage = kaggleStage || modalReservation?.kind === "owner_runpod_stage";
+  // This immutable, owner-bound fence covers one reviewed cancelled CPU
+  // staging attempt. Its cleanup and budget remain unresolved and reserved.
+  // Every other unclean run retains the normal owner-wide lease.
+  const allowCancelledStage = modalReservation?.source === "owner_selected_training" &&
+    ((!cpuStage && modalReservation?.legacyFenceReady === true) ||
+      (kaggleStage && modalReservation?.kaggleLegacyGpuFenceVerified === true));
+  const cancelledStageGate = allowCancelledStage ? `AND NOT EXISTS (
+    SELECT 1 FROM training_cancelled_stage_admissions f
+    WHERE f.owner_id=p.owner_id AND f.run_id=p.id AND f.fingerprint=p.fingerprint
+      AND f.run_id='a99f535884854069b39b332e32290c0b'
+      AND f.fingerprint='4bdf46d267e062c8020da4dccb048de9b0c30fc98a1d864ea9f4a63beeca10a4'
+      AND f.observed_at BETWEEN p.dispatch_claimed_at AND p.dispatch_claimed_at+3600
+      AND p.cancel_requested_at IS NOT NULL AND p.cancel_requested_at<=f.observed_at
+      AND p.provider_result_json IS NULL)` : "";
+  // Only an identified stopped source stage and a fenced no-create sender can
+  // stop holding the active-run lease. A completed dataset is allowed only if
+  // its sender has stopped and the kernel sender is either fenced before
+  // creation or stopped with a fresh authenticated terminal provider read.
+  // Cost reservation, retained volumes/datasets and cleanup remain unchanged.
+  const stoppedKaggleGate = modalReservation?.kaggleStoppedFenceReady === true ? `AND NOT EXISTS (
+    SELECT 1 FROM owner_kaggle_stage_stops s
+    WHERE s.plan_id=p.id AND s.owner_id=p.owner_id AND s.fingerprint=p.fingerprint
+      AND s.source_commit=json_extract(p.plan_json,'$.commit') AND s.observed_at>=p.dispatch_claimed_at
+      AND json_extract(p.plan_json,'$.provider')='kaggle'
+      AND EXISTS (SELECT 1 FROM owner_provider_operation_claims c
+        JOIN owner_kaggle_sandboxes k ON k.plan_id=c.plan_id AND k.operation=c.operation
+          AND k.owner_id=c.owner_id AND k.fingerprint=c.fingerprint AND k.binding_sha256=c.binding_sha256
+        WHERE c.plan_id=s.plan_id AND c.owner_id=s.owner_id AND c.fingerprint=s.fingerprint
+          AND c.operation='kaggle_dataset_create'
+          AND (json_type(p.plan_json,'$.dataset_verification_runtime_seconds') IS NULL OR
+            (c.state='preflight_blocked' AND NOT EXISTS (SELECT 1 FROM owner_kaggle_dataset_verifications v WHERE v.plan_id=p.id)) OR
+            EXISTS (SELECT 1 FROM owner_kaggle_dataset_verifications v
+              WHERE v.plan_id=c.plan_id AND v.owner_id=c.owner_id AND v.fingerprint=c.fingerprint
+                AND v.binding_sha256=c.binding_sha256 AND v.dataset_id=c.dataset_id AND v.dataset_version=1
+                AND v.state='verified' AND v.sandbox_id IS NOT NULL AND v.sandbox_stopped_at IS NOT NULL
+                AND v.verified_at IS NOT NULL AND v.not_created_at IS NULL)) AND (
+            (c.state='preflight_blocked' AND k.sandbox_id IS NULL AND k.stopped_at IS NULL
+              AND k.not_created_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM owner_provider_operation_claims g
+                WHERE g.plan_id=p.id AND g.operation='kaggle_kernel_push'))
+            OR (c.state='completed' AND c.provider_version=1 AND k.sandbox_id IS NOT NULL
+              AND k.stopped_at IS NOT NULL AND k.not_created_at IS NULL AND EXISTS (
+                SELECT 1 FROM owner_provider_operation_claims g JOIN owner_kaggle_sandboxes t
+                  ON t.plan_id=g.plan_id AND t.owner_id=g.owner_id AND t.fingerprint=g.fingerprint
+                    AND t.operation=g.operation AND t.binding_sha256=g.binding_sha256
+                WHERE g.plan_id=c.plan_id AND g.owner_id=c.owner_id AND g.fingerprint=c.fingerprint
+                  AND g.operation='kaggle_kernel_push' AND g.dataset_id=c.dataset_id
+                  AND g.dataset_version=c.provider_version AND (
+                    (g.state='preflight_blocked' AND t.sandbox_id IS NULL AND t.stopped_at IS NULL AND t.not_created_at IS NOT NULL)
+                    OR (g.state='completed' AND g.provider_version=1 AND t.sandbox_id IS NOT NULL
+                      AND t.stopped_at IS NOT NULL AND t.not_created_at IS NULL AND EXISTS (
+                        SELECT 1 FROM owner_kaggle_kernel_observations h
+                        WHERE h.plan_id=g.plan_id AND h.owner_id=g.owner_id AND h.fingerprint=g.fingerprint
+                          AND h.binding_sha256=g.binding_sha256 AND h.provider_version=g.provider_version
+                          AND h.provider_state IN ('complete','error','cancelled')
+                          AND h.observed_at BETWEEN ${now - 60} AND ${now}))))))))` : "";
+  return `p.dispatch_claimed_at IS NOT NULL AND p.dispatch_rejection IS NULL
+    AND p.cleanup_confirmed_at IS NULL ${cancelledStageGate} ${stoppedKaggleGate}`;
+}
+
+export async function findTrainingLeaseHolder(db, owner, runId, now, reservation) {
+  return db.prepare(`SELECT p.id FROM training_plans p WHERE p.owner_id=? AND p.id<>?
+    AND ${holdsTrainingLease(now, reservation)}
+    ORDER BY p.dispatch_claimed_at,p.id LIMIT 1`).bind(owner, runId).first();
+}
