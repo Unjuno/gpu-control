@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { authorizeTrainingMcpSubmit } from './training_authorization.js';
+import { claimTrainingDispatch } from './training_dispatch_claim.js';
+import { authorizeTrainingMcpSubmit, getTrainingAuthorization } from './training_authorization.js';
 import { submitTrainingPlan } from './training_submit.js';
 import { prepareTrainingPlan } from './training_prepare.js';
 import { previewTrainingPlan } from './training_preview.js';
@@ -374,9 +375,11 @@ test('a bound HF result is saved once without inventing GPU use or cleanup', asy
     assert.equal(prepared.next_allowed_actions.includes('training_submit'),false);
     assert.equal(await authorizeTrainingMcpSubmit(f.db,f.owner,run,fp,'9'.repeat(40),claimed),false);
     assert.equal(await authorizeTrainingMcpSubmit(f.db,f.owner,run,fp,plan.control_plane_sha,claimed),true);
-    // Simulate the separate dispatch claim only. Do not rewrite any prepared or authorized identity.
-    f.sql.prepare('UPDATE training_plans SET dispatch_claimed_at=? WHERE id=?').run(claimed,run);
-    f.sql.prepare('UPDATE training_authorizations SET consumed_at=? WHERE plan_id=?').run(claimed,run);
+    const auth=await getTrainingAuthorization(f.db,f.owner,run,fp);
+    const claim=()=>claimTrainingDispatch(f.db,f.owner,run,fp,claimed,1000000,auth);
+    const attempts=await Promise.all([claim(),claim()]);
+    assert.deepEqual(attempts.filter(Boolean).map(row=>row.plan_json),[json]);
+    assert.equal(await claim(),null);
     f.env.OWNER_HF_RESULT_READ_ENABLED='true';
     const absent=await handleTrainingTool('training_status',{run_id:run},
       {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (_env,_owner,tool,args)=>{
