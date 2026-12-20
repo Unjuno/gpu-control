@@ -1,7 +1,7 @@
 import { readRunpodReadApiKey } from './runpod_configuration.js';
 import { readBoundedResponseBytes } from './http_response_body.js';
 import { loadApprovedTrainingPlan } from './training_plan_state.js';
-import { verifyOwnerRunpodOffer } from './owner_runpod_offer.js';
+import { matchesWorkerBudget, verifyOwnerRunpodOffer } from './owner_runpod_offer.js';
 
 /** Read-only authenticated preflight for an already claimed owner plan.
  * It never sends a job. It must not be used as a provider-enforced spend cap.
@@ -70,6 +70,9 @@ export async function observeOwnerRunpodPool(env,fetchImpl=fetch) {
     const image=typeof e.image==='string' && /^ghcr[.]io\/unjuno\/gpu-control-runpod-owner@sha256:[a-f0-9]{64}$/.test(e.image)
       ? e.image.split('@')[1] : null;
     return {observed_at:Math.floor(Date.now()/1000),pool_members:members.length,eligible_count:eligible.length,
+      worker_budget_matches:matchesWorkerBudget(e.workers),
+      initialization_timeout_seconds:Number.isSafeInteger(e.workers?.initTimeout) &&
+        e.workers.initTimeout>0 && e.workers.initTimeout<=86400 ? e.workers.initTimeout : null,
       observed_gpu_profile:profile,shared_pool:members.length>1,
       max_observed_hourly_microusd:Math.ceil(Math.max(...prices)*1e6),
       owner_image_digest:image,provider_charge_hard_capped:false};

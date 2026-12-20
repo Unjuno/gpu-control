@@ -12,7 +12,7 @@ function fixture() {
       staging_max_seconds:1800,estimated_staging_cost_microusd:5556,
       provider_charge_hard_capped:false,estimated_billable_seconds:545},
     endpoint:{id:'owner_123',type:'QUEUE',image,gpu:{count:1,pools:['T4_POOL']},
-      workers:{min:0,max:1,idleTimeout:5},timeout:30000,ports:[],networkVolumes:[],
+      workers:{min:0,max:1,idleTimeout:5,initTimeout:420},timeout:30000,ports:[],networkVolumes:[],
       mounts:{network:[],global:[],external:[]},args:'',env:{GPU_CONTROL_IMAGE_DIGEST:digest,GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}},
     catalog:{gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.4}}]}};
 }
@@ -26,6 +26,7 @@ test('rejects endpoints with wrong image, mounts, credentials, worker counts, or
   for (const modify of [
     x=>x.endpoint.image='elsewhere/owner@sha256:'+'b'.repeat(64),
     x=>x.endpoint.networkVolumes=['volume'], x=>x.endpoint.env.SECRET='never-allowed',
+    x=>delete x.endpoint.workers.initTimeout, x=>x.endpoint.workers.initTimeout=421,
     x=>x.endpoint.workers.min=1, x=>x.endpoint.gpu.pools=['OTHER_POOL'],
     x=>x.endpoint.env.GPU_CONTROL_OWNER_CALLBACKS_ENABLED='false',
   ]) {const input=fixture();modify(input);assert.throws(()=>verifyOwnerRunpodOffer(input),/OFFER_UNVERIFIED/);}

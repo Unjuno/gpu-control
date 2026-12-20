@@ -87,7 +87,7 @@ test('upload response loss recovers the same input transfer without a second cre
       if(url.endsWith('/health')) return Response.json({jobs:{inQueue:0,inProgress:0},workers:{running:0}});
       if(url.endsWith('/v2/catalog/gpus')) return new Response(JSON.stringify({gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.04}}]}));
       if(url.includes('/v2/serverless/')) return new Response(JSON.stringify({id:'endpoint_123',type:'QUEUE',
-        image:f.env.OWNER_RUNPOD_WORKER_IMAGE,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},
+        image:f.env.OWNER_RUNPOD_WORKER_IMAGE,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5,initTimeout:420},
         timeout:30000,ports:[],networkVolumes:[],mounts:{network:[],global:[],external:[]},args:'',
         env:{GPU_CONTROL_IMAGE_DIGEST:'sha256:'+'9'.repeat(64),GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}}));
       assert.equal(init.method,'POST');posts++;
@@ -142,7 +142,7 @@ test('a lost GPU submission response is not sent a second time',async()=>{
       if(url.endsWith('/health')) return Response.json({jobs:{inQueue:0,inProgress:0},workers:{running:0}});
       if(url.endsWith('/v2/catalog/gpus')) return new Response(JSON.stringify({gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.04}}]}));
       if(url.includes('/v2/serverless/')) return new Response(JSON.stringify({id:'endpoint_123',type:'QUEUE',
-        image:f.env.OWNER_RUNPOD_WORKER_IMAGE,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},
+        image:f.env.OWNER_RUNPOD_WORKER_IMAGE,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5,initTimeout:420},
         timeout:30000,ports:[],networkVolumes:[],mounts:{network:[],global:[],external:[]},args:'',
         env:{GPU_CONTROL_IMAGE_DIGEST:'sha256:'+'9'.repeat(64),GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}}));
       posts++;throw Error('lost response');
@@ -191,7 +191,7 @@ test('an already-authorized run can submit once after plan expiry if current pri
       if(url.endsWith('/health')) return Response.json({jobs:{inQueue:0,inProgress:0},workers:{running:0}});
       if(url.endsWith('/v2/catalog/gpus')) return new Response(JSON.stringify({gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.04}}]}));
       if(url.includes('/v2/serverless/')) return new Response(JSON.stringify({id:'endpoint_123',type:'QUEUE',
-        image:f.env.OWNER_RUNPOD_WORKER_IMAGE,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},
+        image:f.env.OWNER_RUNPOD_WORKER_IMAGE,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5,initTimeout:420},
         timeout:30000,ports:[],networkVolumes:[],mounts:{network:[],global:[],external:[]},args:'',
         env:{GPU_CONTROL_IMAGE_DIGEST:'sha256:'+'9'.repeat(64),GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}}));
       posts++;return new Response(JSON.stringify({id:'job_1234',status:'IN_QUEUE'}));

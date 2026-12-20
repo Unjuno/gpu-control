@@ -14,7 +14,7 @@ function draftConfiguration(env,s,now) {
   const snapshot=s?.pool_observation;
   if (env.OWNER_RUNPOD_RELEASE_ENABLED==='true' || s?.owner_endpoint_access!=='verified' ||
       !Number.isSafeInteger(snapshot?.observed_at) || snapshot.observed_at>now || now-snapshot.observed_at>60 ||
-      snapshot.eligible_count!==1 || snapshot.observed_gpu_profile!==env.OWNER_RUNPOD_GPU_PROFILE ||
+      snapshot.worker_budget_matches!==true || snapshot.eligible_count!==1 || snapshot.observed_gpu_profile!==env.OWNER_RUNPOD_GPU_PROFILE ||
       !/^sha256:[a-f0-9]{64}$/.test(snapshot.owner_image_digest||'') ||
       env.OWNER_RUNPOD_WORKER_IMAGE!=='ghcr.io/unjuno/gpu-control-runpod-owner@'+snapshot.owner_image_digest ||
       !Number.isSafeInteger(snapshot.max_observed_hourly_microusd) || snapshot.max_observed_hourly_microusd<=0 ||

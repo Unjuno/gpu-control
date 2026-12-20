@@ -1,4 +1,4 @@
-import { ownerRunpodTtlSeconds, RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS } from './runpod_execution_policy.js';
+import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS, ownerRunpodTtlSeconds, RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS } from './runpod_execution_policy.js';
 import { OWNER_RUNPOD_PREPARATION_SECONDS } from './owner_runpod_plan.js';
 
 /** Validate freshly authenticated RunPod endpoint and catalog responses against
@@ -28,8 +28,7 @@ export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,no
   const env=endpoint?.env;
   if (endpoint?.id!==plan.provider_resource_id || endpoint.type!=='QUEUE' || endpoint.image!==plan.image ||
       endpoint.gpu?.count!==1 || !Array.isArray(endpoint.gpu?.pools) || endpoint.gpu.pools.length!==1 ||
-      endpoint.gpu.pools[0]!==gpuPoolId || endpoint.workers?.min!==0 || endpoint.workers?.max!==1 ||
-      endpoint.workers?.idleTimeout!==RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS ||
+      endpoint.gpu.pools[0]!==gpuPoolId || !matchesWorkerBudget(endpoint.workers) ||
       !Number.isSafeInteger(endpoint.timeout) || endpoint.timeout<5000 || endpoint.timeout>30000 ||
       (endpoint.ports !== undefined && (!Array.isArray(endpoint.ports) || endpoint.ports.length)) || !Array.isArray(endpoint.networkVolumes) ||
       endpoint.networkVolumes.length || !Array.isArray(endpoint.mounts?.network) || endpoint.mounts.network.length ||
@@ -70,4 +69,13 @@ export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,no
       plan.estimated_billable_seconds!==billedSeconds) invalid();
   return {provider:'runpod_gpu',gpu_profile:plan.gpu_profile,hourly_microusd:hourlyMicrousd,
     estimated_cost_microusd:estimate,observed_at:now,provider_charge_hard_capped:false};
+}
+
+// The offer accounts for one cold start. A matching observation is necessary
+// but cannot bound restarts, storage or the provider's automatic retries.
+export function matchesWorkerBudget(workers) {
+  return workers?.min === 0 && workers.max === 1 &&
+    workers.idleTimeout === RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS &&
+    Number.isSafeInteger(workers.initTimeout) && workers.initTimeout > 0 &&
+    workers.initTimeout <= RUNPOD_DEFAULT_INITIALIZATION_SECONDS;
 }

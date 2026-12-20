@@ -114,10 +114,22 @@ test('read-only shared pool observation does not expose credentials or authorize
   assert.equal(result.provider_charge_hard_capped,false);
   assert.equal(JSON.stringify(result).includes('private'),false);
   assert.equal(calls.length,2);
+  assert.equal(result.worker_budget_matches,false);
+  assert.equal(result.initialization_timeout_seconds,null);
+  for (const [overrides,expected] of [[{},true],[{initTimeout:1},true],[{initTimeout:421},false],
+      [{initTimeout:0},false],[{initTimeout:'420'},false],[{initTimeout:null},false],
+      [{max:2},false],[{min:1},false],[{idleTimeout:6},false]]) {
+    endpoint.workers={min:0,max:1,idleTimeout:5,initTimeout:420,...overrides};
+    const observation=await observeOwnerRunpodPool(env,read);
+    assert.equal(observation.worker_budget_matches,expected);
+    assert.equal(observation.provider_charge_hard_capped,false);
+  }
+  assert.equal(calls.length,20);
+  calls.length=0;
   catalog.gpus.push({id:'new',pool:'AMPERE_24',price:{serverless:2}});
   assert.equal((await observeOwnerRunpodPool(env,read)).observed_gpu_profile,null);
   catalog.gpus[2].price.serverless=null;
   assert.equal(await observeOwnerRunpodPool(env,read),null);
   assert.equal(await observeOwnerRunpodPool({...env,RUNPOD_READ_API_KEY:null,RUNPOD_API_KEY:'other-secret'},read),null);
-  assert.equal(calls.length,6);
+  assert.equal(calls.length,4);
 });

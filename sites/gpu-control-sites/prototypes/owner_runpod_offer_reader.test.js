@@ -19,7 +19,7 @@ async function fixture() {
   const DB={prepare(sql){return {bind(...args){return {async first(){return sqlite.prepare(sql).get(...args)||null;}};}};}};
   const env={DB,OWNER_RUNPOD_ENDPOINT_ID:'owner_123',OWNER_RUNPOD_WORKER_IMAGE:image,OWNER_RUNPOD_GPU_PROFILE:'T4',
     OWNER_RUNPOD_GPU_ID:'NVIDIA T4',OWNER_RUNPOD_GPU_POOL_ID:'T4_POOL',RUNPOD_READ_API_KEY:'test-key-with-enough-characters'};
-  const endpoint={id:'owner_123',type:'QUEUE',image,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},
+  const endpoint={id:'owner_123',type:'QUEUE',image,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5,initTimeout:420},
     timeout:30000,ports:[],networkVolumes:[],mounts:{network:[],global:[],external:[]},args:'',
     env:{GPU_CONTROL_IMAGE_DIGEST:digest,GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}};
   const catalog={gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.4}}]};

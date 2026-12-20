@@ -124,7 +124,7 @@ test('verified dispatcher checks the bound endpoint and fresh quote before sendi
       OWNER_RUNPOD_WORKER_IMAGE:'ghcr.io/unjuno/owner@sha256:'+'d'.repeat(64),
       RUNPOD_READ_API_KEY:'test-only-read-with-enough-characters',RUNPOD_OWNER_API_KEY:'test-secret-with-enough-characters'};
     const endpoint={id:f.input.endpointId,type:'QUEUE',image:config.OWNER_RUNPOD_WORKER_IMAGE,
-      gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},timeout:30000,
+      gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5,initTimeout:420},timeout:30000,
       ports:[],networkVolumes:[],mounts:{network:[],global:[],external:[]},args:'',env:{
         GPU_CONTROL_IMAGE_DIGEST:'sha256:'+'d'.repeat(64),GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}};
     const fetchImpl=async(url,init)=>{calls.push({url,method:init.method});
@@ -155,7 +155,7 @@ test('verified dispatcher refuses an excessive live quote before creating a prov
       OWNER_RUNPOD_GPU_ID:'NVIDIA T4',OWNER_RUNPOD_GPU_POOL_ID:'T4_POOL',
       OWNER_RUNPOD_WORKER_IMAGE:'ghcr.io/unjuno/owner@sha256:'+'d'.repeat(64),RUNPOD_READ_API_KEY:'test-only-read-with-enough-characters',RUNPOD_OWNER_API_KEY:'test-secret-with-enough-characters'};
     const endpoint={id:f.input.endpointId,type:'QUEUE',image:config.OWNER_RUNPOD_WORKER_IMAGE,
-      gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},timeout:30000,
+      gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5,initTimeout:420},timeout:30000,
       ports:[],networkVolumes:[],mounts:{network:[],global:[],external:[]},args:'',env:{
         GPU_CONTROL_IMAGE_DIGEST:'sha256:'+'d'.repeat(64),GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}};
     const fetchImpl=async(url,init)=>{if(init.method==='POST') posts++;
