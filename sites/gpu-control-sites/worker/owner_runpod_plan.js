@@ -6,9 +6,26 @@ import { ownerTrainingExecutionConfig } from './training_runtime_profile.js';
 // This is a 10% buffered compute estimate, not a provider billing guarantee.
 export const OWNER_RUNPOD_PREPARATION_SECONDS=1800;
 
+// Re-read the owner endpoint and catalog on each preview/prepare. The
+// deterministic UTC expiry keeps repeated prepares stable within the day.
+// Never substitute a preview observation for a paid release price gate.
+function draftConfiguration(env,s,now) {
+  if (env?.OWNER_RUNPOD_CATALOG_DRAFT_ENABLED !== 'true') return readOwnerRunpodDraftConfiguration(env,now);
+  const snapshot=s?.pool_observation;
+  if (env.OWNER_RUNPOD_RELEASE_ENABLED==='true' || s?.owner_endpoint_access!=='verified' ||
+      !Number.isSafeInteger(snapshot?.observed_at) || snapshot.observed_at>now || now-snapshot.observed_at>60 ||
+      snapshot.eligible_count!==1 || snapshot.observed_gpu_profile!==env.OWNER_RUNPOD_GPU_PROFILE ||
+      !/^sha256:[a-f0-9]{64}$/.test(snapshot.owner_image_digest||'') ||
+      env.OWNER_RUNPOD_WORKER_IMAGE!=='ghcr.io/unjuno/gpu-control-runpod-owner@'+snapshot.owner_image_digest ||
+      !Number.isSafeInteger(snapshot.max_observed_hourly_microusd) || snapshot.max_observed_hourly_microusd<=0 ||
+      snapshot.max_observed_hourly_microusd>Number(env.OWNER_RUNPOD_MAX_HOURLY_MICROUSD)) return null;
+  return readOwnerRunpodDraftConfiguration({...env,
+    OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:String((Math.floor(now/86400)+1)*86400)},now);
+}
+
 /** Build an inspectable exact draft; no provider call or admission is implied. */
 export function buildOwnerRunpodDraft(env,preview,now=Math.floor(Date.now()/1000)) {
-  const config=readOwnerRunpodDraftConfiguration(env,now), s=preview?.machine_state, m=s?.manifest;
+  const s=preview?.machine_state, config=draftConfiguration(env,s,now), m=s?.manifest;
   const runtime=s?.requested_runtime_seconds??300, ceiling=s?.requested_max_cost_microusd??1_000_000;
   if (!config || preview?.blocking_reason!=='OWNER_RUNPOD_ADAPTER_NOT_READY' || s?.provider!=='runpod_gpu' ||
       !s.source_readiness?.ready || !/^[a-f0-9]{32}$/.test(s.registration_id||'') ||
