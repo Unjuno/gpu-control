@@ -41,20 +41,17 @@ export function readRunpodApiKey(env) {
   return validApiKey(env?.RUNPOD_API_KEY) ? env.RUNPOD_API_KEY : "";
 }
 
-/** Owner endpoint credential; reject a malformed explicit value instead of falling back. */
-export function readOwnerRunpodApiKey(env) {
-  if (env?.RUNPOD_OWNER_API_KEY !== undefined && env?.RUNPOD_OWNER_API_KEY !== null) {
-    return validApiKey(env.RUNPOD_OWNER_API_KEY) ? env.RUNPOD_OWNER_API_KEY : "";
-  }
-  return readRunpodApiKey(env);
+// Rotation or removal of a role must never select another role's credential.
+function dedicatedKey(key, other, canary) {
+  return validApiKey(key) && key !== other && key !== canary ? key : "";
 }
 
-/** Read-only Developer API credential, separate from endpoint job execution. */
+export function readOwnerRunpodApiKey(env) {
+  return dedicatedKey(env?.RUNPOD_OWNER_API_KEY, env?.RUNPOD_READ_API_KEY, env?.RUNPOD_API_KEY);
+}
+
 export function readRunpodReadApiKey(env) {
-  if (env?.RUNPOD_READ_API_KEY !== undefined && env?.RUNPOD_READ_API_KEY !== null) {
-    return validApiKey(env.RUNPOD_READ_API_KEY) ? env.RUNPOD_READ_API_KEY : "";
-  }
-  return readRunpodApiKey(env);
+  return dedicatedKey(env?.RUNPOD_READ_API_KEY, env?.RUNPOD_OWNER_API_KEY, env?.RUNPOD_API_KEY);
 }
 
 /** Separate owner-selected image/endpoint; never reuse the fixed canary. */

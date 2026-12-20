@@ -72,7 +72,7 @@ test('owner RunPod status and cancellation never fall through to the Modal deleg
     db.prepare('INSERT INTO owner_runpod_submissions VALUES(?,?,?,?,?,?)')
       .run(runId,'owner',fingerprint,'endpoint_123','accepted','job_1234');
     Object.assign(services.env,{OWNER_RUNPOD_STATUS_ENABLED:'true',OWNER_RUNPOD_ENDPOINT_ID:'endpoint_123',
-      RUNPOD_API_KEY:'test-runpod-secret-with-enough-length'});
+      RUNPOD_OWNER_API_KEY:'test-runpod-secret-with-enough-length'});
     const originalFetch=globalThis.fetch;let providerStatus='IN_PROGRESS';
     try {
       globalThis.fetch=async(url,init)=>{

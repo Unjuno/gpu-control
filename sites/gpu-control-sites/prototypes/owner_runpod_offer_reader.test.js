@@ -18,7 +18,7 @@ async function fixture() {
   sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,?)').run(owner,runId,planFingerprint,json,100);
   const DB={prepare(sql){return {bind(...args){return {async first(){return sqlite.prepare(sql).get(...args)||null;}};}};}};
   const env={DB,OWNER_RUNPOD_ENDPOINT_ID:'owner_123',OWNER_RUNPOD_WORKER_IMAGE:image,OWNER_RUNPOD_GPU_PROFILE:'T4',
-    OWNER_RUNPOD_GPU_ID:'NVIDIA T4',OWNER_RUNPOD_GPU_POOL_ID:'T4_POOL',RUNPOD_API_KEY:'test-key-with-enough-characters'};
+    OWNER_RUNPOD_GPU_ID:'NVIDIA T4',OWNER_RUNPOD_GPU_POOL_ID:'T4_POOL',RUNPOD_READ_API_KEY:'test-key-with-enough-characters'};
   const endpoint={id:'owner_123',type:'QUEUE',image,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},
     timeout:30000,ports:[],networkVolumes:[],mounts:{network:[],global:[],external:[]},args:'',
     env:{GPU_CONTROL_IMAGE_DIGEST:digest,GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}};
@@ -34,7 +34,7 @@ test('reads only fixed RunPod management endpoints for the bound owner and plan'
     const result=await readOwnerRunpodOffer(f.env,{...f.input,fetchImpl});
     assert.equal(result.hourly_microusd,400000);assert.equal(result.provider_charge_hard_capped,false);
     assert.deepEqual(urls.sort(),['https://api.runpod.io/v2/catalog/gpus','https://api.runpod.io/v2/serverless/owner_123']);
-    assert.equal(JSON.stringify(result).includes(f.env.RUNPOD_API_KEY),false);
+    assert.equal(JSON.stringify(result).includes(f.env.RUNPOD_READ_API_KEY),false);
     await assert.rejects(readOwnerRunpodOffer(f.env,{...f.input,owner:'other',fetchImpl}),/RUN_NOT_FOUND/);
     assert.equal(urls.length,2);
   } finally {f.sqlite.close();}

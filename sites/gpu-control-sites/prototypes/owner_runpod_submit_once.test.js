@@ -103,7 +103,7 @@ test('claimed plan reaches the owner endpoint once with its bounded worker paylo
   try {
     const config={...f.env,OWNER_RUNPOD_ENDPOINT_ID:f.input.endpointId,
       OWNER_RUNPOD_WORKER_IMAGE:'ghcr.io/unjuno/owner@sha256:'+'d'.repeat(64),
-      RUNPOD_API_KEY:'test-secret-with-enough-characters'};
+      RUNPOD_READ_API_KEY:'test-only-read-with-enough-characters',RUNPOD_OWNER_API_KEY:'test-secret-with-enough-characters'};
     const send=createOwnerRunpodSender(config,{fetchImpl:async(url,init)=>{
       calls++;assert.equal(url,'https://api.runpod.ai/v2/endpoint_123/run');
       const value=JSON.parse(init.body);assert.equal(value.input.plan.run_id,f.input.runId);
@@ -122,7 +122,7 @@ test('verified dispatcher checks the bound endpoint and fresh quote before sendi
     const config={...f.env,OWNER_RUNPOD_ENDPOINT_ID:f.input.endpointId,OWNER_RUNPOD_GPU_PROFILE:'T4',
       OWNER_RUNPOD_GPU_ID:'NVIDIA T4',OWNER_RUNPOD_GPU_POOL_ID:'T4_POOL',
       OWNER_RUNPOD_WORKER_IMAGE:'ghcr.io/unjuno/owner@sha256:'+'d'.repeat(64),
-      RUNPOD_API_KEY:'test-secret-with-enough-characters'};
+      RUNPOD_READ_API_KEY:'test-only-read-with-enough-characters',RUNPOD_OWNER_API_KEY:'test-secret-with-enough-characters'};
     const endpoint={id:f.input.endpointId,type:'QUEUE',image:config.OWNER_RUNPOD_WORKER_IMAGE,
       gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},timeout:30000,
       ports:[],networkVolumes:[],mounts:{network:[],global:[],external:[]},args:'',env:{
@@ -145,7 +145,7 @@ test('verified dispatcher refuses an excessive live quote before creating a prov
   try {
     const config={...f.env,OWNER_RUNPOD_ENDPOINT_ID:f.input.endpointId,OWNER_RUNPOD_GPU_PROFILE:'T4',
       OWNER_RUNPOD_GPU_ID:'NVIDIA T4',OWNER_RUNPOD_GPU_POOL_ID:'T4_POOL',
-      OWNER_RUNPOD_WORKER_IMAGE:'ghcr.io/unjuno/owner@sha256:'+'d'.repeat(64),RUNPOD_API_KEY:'test-secret-with-enough-characters'};
+      OWNER_RUNPOD_WORKER_IMAGE:'ghcr.io/unjuno/owner@sha256:'+'d'.repeat(64),RUNPOD_READ_API_KEY:'test-only-read-with-enough-characters',RUNPOD_OWNER_API_KEY:'test-secret-with-enough-characters'};
     const endpoint={id:f.input.endpointId,type:'QUEUE',image:config.OWNER_RUNPOD_WORKER_IMAGE,
       gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},timeout:30000,
       ports:[],networkVolumes:[],mounts:{network:[],global:[],external:[]},args:'',env:{

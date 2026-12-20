@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createOwnerRunpodSender,createOwnerRunpodStatusReader } from '../worker/owner_runpod_transport.js';
 
 const env={OWNER_RUNPOD_ENDPOINT_ID:'owner_123',OWNER_RUNPOD_WORKER_IMAGE:'ghcr.io/unjuno/worker@sha256:'+'a'.repeat(64),
-  RUNPOD_API_KEY:'test-runpod-secret-with-enough-length'};
+  RUNPOD_OWNER_API_KEY:'test-runpod-secret-with-enough-length'};
 const body={input:{plan:{runtime_seconds:120,image_digest:'sha256:'+'a'.repeat(64)},callback_key_b64:'secret'}};
 
 test('owner sender targets only its pinned endpoint with bounded execution policy',async()=>{

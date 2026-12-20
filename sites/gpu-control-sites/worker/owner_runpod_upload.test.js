@@ -52,7 +52,7 @@ async function fixture() {
     async run(){const r=raw.prepare(sql).run(...values);return {meta:{changes:Number(r.changes)}};}};}};}};
   const env={DB,RUNPOD_STATE_KEY_B64:Buffer.alloc(32,8).toString('base64'),BUCKET:{async put(_key,body){return {size:body.length};}},
     OWNER_RUNPOD_ENDPOINT_ID:'endpoint_123',OWNER_RUNPOD_WORKER_IMAGE:plan.image,OWNER_RUNPOD_GPU_PROFILE:'T4',
-    OWNER_RUNPOD_GPU_ID:'NVIDIA T4',OWNER_RUNPOD_GPU_POOL_ID:'T4_POOL',RUNPOD_API_KEY:'test-key-with-enough-characters'};
+    OWNER_RUNPOD_GPU_ID:'NVIDIA T4',OWNER_RUNPOD_GPU_POOL_ID:'T4_POOL',RUNPOD_READ_API_KEY:'test-only-read-with-enough-characters',RUNPOD_OWNER_API_KEY:'test-key-with-enough-characters'};
   return {raw,env,args:{owner,runId,planFingerprint:fp,now},metadata,source,wheels};
 }
 

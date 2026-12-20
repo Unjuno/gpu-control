@@ -235,7 +235,7 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
       OWNER_RUNPOD_STAGE_ENABLED:'true',OWNER_RUNPOD_CLAIM_ENDPOINT_ENABLED:'true',OWNER_RUNPOD_SOURCE_STATUS_ENABLED:'true',
       OWNER_RUNPOD_DESCRIBE_ENABLED:'true',OWNER_RUNPOD_UPLOAD_ENABLED:'true',OWNER_RUNPOD_GPU_SUBMIT_ENABLED:'true',
       OWNER_RUNPOD_STATUS_ENABLED:'true',OWNER_RUNPOD_CANCEL_ENABLED:'true',OWNER_RUNPOD_RESULT_READ_ENABLED:'true',
-      RUNPOD_STATE_KEY_B64:Buffer.alloc(32,8).toString('base64'),RUNPOD_API_KEY:'test-key-with-enough-characters',
+      RUNPOD_STATE_KEY_B64:Buffer.alloc(32,8).toString('base64'),RUNPOD_READ_API_KEY:'test-only-read-with-enough-characters',RUNPOD_OWNER_API_KEY:'test-key-with-enough-characters',
       BUCKET:{async get(){},async put(){},async createMultipartUpload(){},resumeMultipartUpload(){}}});
     const githubFetch=globalThis.fetch;
     let endpointAccess=false;

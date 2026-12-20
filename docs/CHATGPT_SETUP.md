@@ -504,3 +504,26 @@ commit, GPU, runtime, and cost ceiling once; there is no per-run Modal login or
 separate browser confirmation. The agent then polls the same run and verifies
 cleanup and artifacts. Until the route reports ready and admission is enabled,
 do not claim that prompt can start compute.
+
+## Credential inventory for the operator
+
+Keep one current credential per role and trust boundary. Never paste values in
+chat, a deployment log or Git. Provider display names can repeat. Identify
+a credential using the provider's management UI, intended scope, creation date,
+deployment record and usage before retiring it.
+
+| Service | Role | Where to check |
+| --- | --- | --- |
+| RunPod | Registered canary, owner repository endpoint, catalog reads | Sites secrets `RUNPOD_API_KEY`, `RUNPOD_OWNER_API_KEY`, `RUNPOD_READ_API_KEY` respectively |
+| Modal | Control service and provider adapter | Sites `MODAL_PROXY_TOKEN_*` and `PROVIDER_ADAPTER_PROXY_TOKEN_*` respectively. Workspace deployment tokens are separate. |
+| Kaggle | Provider adapter and isolated control operations | Modal `KAGGLE_API_TOKEN`. Check named read-only secrets separately. Keep temporary sender credentials out of repository code. |
+| Hugging Face | Private artifact upload, download, registered Space, owner evaluation | Modal `HF_ARTIFACT_WRITE_TOKEN`, `HF_ARTIFACT_READ_TOKEN`, `HF_SPACE_READ_TOKEN` and the dedicated owner evaluation secret's `HF_TOKEN` respectively |
+
+Use the provider dashboard to check expiration before a run. Rotate one role
+at a time. Test the replacement using a read-only operation on the intended
+resource. For RunPod owner experiments use training_preview, check endpoint
+access and pool observation separately and never submit a paid job to test
+authentication. Disable the old key first where reversible. Verify access
+again before permanent removal. Preserve ambiguous duplicates until the
+active reference can be identified. Keep signing, encryption and state keys
+separate from provider API keys.
