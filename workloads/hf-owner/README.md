@@ -1,0 +1,38 @@
+# Restricted tensor evaluation for ZeroGPU
+
+This is an offline integration candidate. No Space or MCP endpoint accepts
+these requests yet. The existing private Space exercise covers the child
+policy with dummy data only.
+
+The trusted GPU parent accepts framed numeric requests on two dedicated
+pipes. It holds all device handles and accepts no Python object, model file,
+serialized graph, arbitrary method name or user-selected device. Each evaluation
+gets a fresh handle table. The child starts with an empty environment and
+installs the Linux filesystem and syscall policies before reading its entrypoint.
+
+A repository can implement an evaluation entrypoint using the bundled client.
+A small example of unscaled self-attention follows.
+
+```python
+import struct
+from tensor_client import matrix
+
+x = matrix(2, 2, struct.pack('<4f', 1, 2, 3, 4))
+attention = (x @ x.transpose()).softmax()
+values = struct.unpack('<4f', (attention @ x).read())
+```
+
+Reserve standard input and output for the protocol. Write metrics to the
+declared scratch files. The client supports rank-two little-endian float32
+matrices, matrix multiplication, transpose, addition and multiplication
+(including row broadcast), GELU, SiLU, layer normalization and softmax.
+Release handles explicitly. This API does not transparently run PyTorch
+repositories, custom CUDA kernels, or arbitrary dependency installers.
+
+Before deployment the caller must verify the exact source and manifest, use
+private link-free staging with bounded storage, enforce CPU and memory limits
+and an external hard deadline covering the entire GPU process, validate
+outputs independently and bind them to the same owner and run. A synchronized
+matrix product is evidence of a device operation only. It does not authenticate
+model metrics or prove provider cleanup. Never use the test backend for a live
+receipt. Do not enable paid fallback.
