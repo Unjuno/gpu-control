@@ -105,6 +105,34 @@ def test_pinned_source_to_verified_metrics(tmp_path,monkeypatch):
     assert result['gpu_used'] is None and result['cleanup']=='unknown'
 
 
+    from owner_hf_plan_binding import record_owner_hf_tensor_result
+    class Store(dict):
+        def put(self,key,data,*,skip_if_exists):
+            assert skip_if_exists
+            if key in self:
+                return False
+            self[key]=data
+            return True
+    store=Store()
+    request=dict(approved_plan=args['plan'],saved_plan_json=args['saved_plan_json'],
+                 plan_fingerprint=args['plan_fingerprint'],owner_hf_result_request={},run_id=evidence['run_id'])
+    def record(parent,raw=report):
+        return record_owner_hf_tensor_result(store,args['owner'],request,output_dir=args['output_dir'],
+                                             report=raw,observation=parent)
+    with pytest.raises(ValueError,match='invalid_hf_tensor_observation'):
+        record(evidence)
+    # Synthetic trusted-parent observation tests correlation only.
+    parent={**evidence,'commands':6,'synchronized_cuda_matmuls':1}
+    with pytest.raises(ValueError,match='invalid_hf_tensor_observation'):
+        record(parent,report+b' ')
+    assert not store
+    saved=record(parent)
+    assert saved['result']==result and record(parent)==saved and len(store)==1
+    with pytest.raises(ValueError,match='hf_receipt_conflict'):
+        record({**parent,'commands':7})
+    assert record(parent)==saved
+
+
 def test_journal_keeps_parent_observation_separate_and_bound(tmp_path):
     from owner_hf_plan_binding import save_verified_hf_receipt, read_owner_hf_receipt
     args=stage(tmp_path)

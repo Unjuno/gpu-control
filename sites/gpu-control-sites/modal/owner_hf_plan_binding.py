@@ -120,3 +120,26 @@ def validate_tensor_observation(value, plan, fingerprint, report_hash):
             type(value['commands']) is not int or type(value['synchronized_cuda_matmuls']) is not int or
             not 1 <= value['synchronized_cuda_matmuls'] < value['commands'] <= 2048):
         raise ValueError('invalid_hf_tensor_observation')
+
+
+def record_owner_hf_tensor_result(store, owner, arguments, *, output_dir, report, observation):
+    """Trusted adapter after authenticated parent delivery, never a public RPC.
+
+    Use private, quiescent output storage. Recompute the report digest and
+    metrics here. The child cannot supply a receipt or a CUDA observation.
+    """
+    from owner_hf_output_verify import verify_owner_hf_output
+
+    _hf_receipt_key(owner, arguments)
+    plan = arguments['approved_plan']
+    fingerprint = arguments['plan_fingerprint']
+    if not isinstance(report, bytes) or not 0 < len(report) <= 65536:
+        raise ValueError('invalid_hf_report')
+    digest = hashlib.sha256(report).hexdigest()
+    validate_tensor_observation(observation, plan, fingerprint, digest)
+    result = verify_owner_hf_output(output_dir, report, plan=plan)
+    receipt = dict(owner=owner, run_id=plan['run_id'], plan_fingerprint=fingerprint,
+                   source_commit=plan['commit'], report_sha256=digest, result=result,
+                   tensor_observation=observation)
+    save_verified_hf_receipt(store, owner, arguments, receipt)
+    return read_owner_hf_receipt(store, owner, arguments)
