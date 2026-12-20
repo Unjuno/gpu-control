@@ -9,10 +9,27 @@ import provider_adapter as adapter
 from canonical_json import canonical_json_bytes
 
 
-def backend(quota_callback, name="Unjuno"):
-    api = SimpleNamespace(whoami=lambda **_: {"type": "user", "name": name})
-    return SimpleNamespace(api=api, settings=SimpleNamespace(hf_space_read_token="private-token"),
-                           quota_snapshot=quota_callback)
+def owner_api(monkeypatch, quota_callback, name="Unjuno"):
+    import huggingface_hub
+    monkeypatch.setenv('OWNER_HF_SEPARATE_SECRET_ENABLED', 'true')
+    monkeypatch.setenv('HF_TOKEN', 'owner-fixture')
+    api = SimpleNamespace(whoami=lambda **_: {"type": "user", "name": name},
+                          get_zero_gpu_quota=lambda **_: quota_callback())
+    monkeypatch.setattr(huggingface_hub, 'HfApi', lambda **_: api)
+
+
+@pytest.mark.parametrize("flag", ["", "false", "invalid"])
+def test_no_registered_workload_fallback(monkeypatch, flag):
+    import huggingface_hub
+    monkeypatch.setenv('OWNER_HF_QUOTA_READ_ENABLED', 'true')
+    monkeypatch.setenv('OWNER_HF_EXPECTED_ACCOUNT', 'Unjuno')
+    monkeypatch.setenv('OWNER_HF_SEPARATE_SECRET_ENABLED', flag)
+    monkeypatch.setenv('HF_TOKEN', 'ambient-fixture')
+    monkeypatch.setattr(adapter, '_service', lambda: pytest.fail('legacy credential'))
+    monkeypatch.setattr(huggingface_hub, 'HfApi', lambda **_: pytest.fail('ambient credential'))
+    result = adapter._dispatch_owner_hf_readiness({'owner_hf_readiness': {'runtime_seconds': 30}})
+    state = result['machine_state']['owner_hf_readiness']
+    assert state['quota_state'] == 'unknown' and not state['configured_account_match']
 
 
 def test_readiness_defaults_off_and_never_claims_execution(monkeypatch):
@@ -31,7 +48,7 @@ def test_readiness_validates_provider_snapshot(monkeypatch, remaining, used, exp
     monkeypatch.setenv('OWNER_HF_QUOTA_READ_ENABLED', 'true')
     monkeypatch.setenv('OWNER_HF_EXPECTED_ACCOUNT', 'Unjuno')
     quota = SimpleNamespace(remaining=remaining, overquota_used=used)
-    monkeypatch.setattr(adapter, '_service', lambda: SimpleNamespace(huggingface=backend(lambda: quota)))
+    owner_api(monkeypatch, lambda: quota)
     state = adapter._dispatch_owner_hf_readiness({'owner_hf_readiness': {'runtime_seconds': 30}})['machine_state']['owner_hf_readiness']
     assert state['quota_state'] == expected
     assert state['execution_available'] is False
@@ -41,8 +58,7 @@ def test_readiness_validates_provider_snapshot(monkeypatch, remaining, used, exp
 def test_mismatched_account_never_reads_quota(monkeypatch):
     monkeypatch.setenv('OWNER_HF_QUOTA_READ_ENABLED', 'true')
     monkeypatch.setenv('OWNER_HF_EXPECTED_ACCOUNT', 'Unjuno')
-    wrong = backend(lambda: pytest.fail('wrong account must not be queried'), name='unjunoa')
-    monkeypatch.setattr(adapter, '_service', lambda: SimpleNamespace(huggingface=wrong))
+    owner_api(monkeypatch, lambda: pytest.fail('wrong account must not be queried'), name='unjunoa')
     state = adapter._dispatch_owner_hf_readiness({'owner_hf_readiness': {'runtime_seconds': 30}})['machine_state']['owner_hf_readiness']
     assert state['quota_state'] == 'unknown'
     assert state['configured_account_match'] is False
@@ -90,7 +106,7 @@ def test_readiness_does_not_expose_errors(monkeypatch):
     monkeypatch.setenv('OWNER_HF_EXPECTED_ACCOUNT', 'Unjuno')
     def failed():
         raise RuntimeError('secret-value-must-not-escape')
-    monkeypatch.setattr(adapter, '_service', lambda: SimpleNamespace(huggingface=backend(failed)))
+    owner_api(monkeypatch, failed)
     result = adapter._dispatch_owner_hf_readiness({'owner_hf_readiness': {'runtime_seconds': 30}})
     assert result['machine_state']['owner_hf_readiness']['quota_state'] == 'unknown'
     assert 'secret-value-must-not-escape' not in repr(result)
@@ -127,7 +143,7 @@ def test_signed_readiness_routes_without_creating_a_job(monkeypatch):
     monkeypatch.setenv('OWNER_HF_QUOTA_READ_ENABLED', 'true')
     monkeypatch.setenv('OWNER_HF_EXPECTED_ACCOUNT', 'Unjuno')
     quota = SimpleNamespace(remaining=60, overquota_used=0)
-    monkeypatch.setattr(adapter, '_service', lambda: SimpleNamespace(huggingface=backend(lambda: quota)))
+    owner_api(monkeypatch, lambda: quota)
     async def receive():
         return {'type': 'http.request', 'body': raw, 'more_body': False}
     request = Request({'type': 'http', 'method': 'POST', 'path': '/internal/sites/v1/tools/experiment_capabilities',
