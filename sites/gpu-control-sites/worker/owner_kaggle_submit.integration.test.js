@@ -1105,3 +1105,19 @@ test('old Kaggle plan remains readable but cannot start under new budget conditi
     assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
   } finally { f.close(); }
 });
+
+test('403 stops automatic polling and only links to the bound owner run', async()=>{
+  const {kaggleReadDenied}=await import('./training_tools.js');
+  const id='a'.repeat(32);
+  const local={machine_state:{run_id:id,state:'uncertain'},next_allowed_actions:['training_status']};
+  const r=kaggleReadDenied(local,'example',id);
+  assert.equal(r.machine_state.provider_lookup_url,'https://www.kaggle.com/code/example/gc-run-'+id);
+  assert.equal(r.machine_state.cleanup_state,'unknown');
+  assert.equal(r.machine_state.state,'uncertain');
+  assert.equal(r.machine_state.resubmit_allowed,false);
+  assert.equal(r.machine_state.automatic_retry_allowed,false);
+  assert.deepEqual(r.next_allowed_actions,[]);
+  for (const [owner,run] of [['example','b'.repeat(32)],['../bad',id],[null,id]]) {
+    assert.equal(kaggleReadDenied(local,owner,run).machine_state.provider_lookup_url,null);
+  }
+});
