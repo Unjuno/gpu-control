@@ -1083,6 +1083,27 @@ def _dispatch_owner_kaggle_dataset_recovery(owner, arguments):
     return result
 
 
+def _kernel_sender_diagnostic(sandbox):
+    # Telemetry only. Neither completion nor proof that a retry is safe.
+    try:
+        line = ''
+        for chunk in sandbox.stdout:
+            if not isinstance(chunk, str) or len(line) + len(chunk) > 128:
+                return {}
+            line += chunk
+        raw = json.loads(line)
+        if raw.get('state') != 'uncertain' or raw.get('sender_stage') not in (
+                'validate', 'identity', 'list', 'construct', 'sending', 'responded'):
+            return {}
+        out = {'sender_stage': raw['sender_stage']}
+        code = raw.get('http_status')
+        if type(code) is int and code in (400,401,403,404,409,429):
+            out['http_status'] = code
+        return out
+    except Exception:
+        return {}
+
+
 def _dispatch_owner_kaggle_sandbox_status(owner, arguments):
     """Read one deterministic control Sandbox; absence never proves cleanup."""
     if not isinstance(arguments, dict) or set(arguments) != {
@@ -1119,7 +1140,9 @@ def _dispatch_owner_kaggle_sandbox_status(owner, arguments):
         if code is None:
             return {'state': 'running', 'sandbox_id': sandbox_id}
         if type(code) is int:
-            return {'state': 'stopped', 'sandbox_id': sandbox_id}
+            diagnostic = (_kernel_sender_diagnostic(sandbox)
+                          if code == 0 and receipt['operation'] == 'kaggle_kernel_push' else {})
+            return {'state': 'stopped', 'sandbox_id': sandbox_id, **diagnostic}
     except Exception:
         pass
     return {'state': 'unknown'}

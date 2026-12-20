@@ -455,7 +455,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           next_allowed_actions:['training_status'], blocking_reason:'SANDBOX_LEGACY_TRACKING_UNCONFIRMED' };
       }
       if (sandboxRow) {
-        let state = 'unknown', sandboxId = null;
+        let state = 'unknown', sandboxId = null, diagnostic = {};
         try {
           const saved = await restoreOwnerProviderOperation(env.DB,owner,args.run_id,local.machine_state.plan_fingerprint,
             sandboxRow.operation,Math.floor(Date.now()/1000));
@@ -473,6 +473,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
               (!sandboxRow.sandbox_id || sandboxRow.sandbox_id === observed.sandbox_id) &&
               await recordOwnerKaggleSandboxObservation(env.DB,saved.identity,observed.sandbox_id,observed.state === 'stopped',Math.floor(Date.now()/1000))) {
             state=observed.state; sandboxId=observed.sandbox_id;
+            if (state==='stopped' && sandboxRow.operation==='kaggle_kernel_push' &&
+                ['validate','identity','list','construct','sending','responded'].includes(observed.sender_stage)) {
+              diagnostic.sender_stage=observed.sender_stage;
+              if ([400,401,403,404,409,429].includes(observed.http_status)) diagnostic.http_status=observed.http_status;
+            }
           }
         } catch { /* Unknown is not proof of absence or cleanup. */ }
         return { ...local, human_summary: state === 'not_created'
@@ -481,7 +486,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           ? '送信用Sandboxの停止を確認しました。次の状態確認で実験本体を照合します。'
           : '送信用Sandboxの状態を確認中です。停止を確認するまでcleanupは未確定です。',
           machine_state: { ...local.machine_state, cleanup_state:'unknown',
-            control_sandbox: { operation:sandboxRow.operation, state, ...(sandboxId ? {sandbox_id:sandboxId} : {}) } },
+            control_sandbox: { operation:sandboxRow.operation, state, ...diagnostic, ...(sandboxId ? {sandbox_id:sandboxId} : {}) } },
           next_allowed_actions:['training_status'], blocking_reason:state === 'not_created' ? 'SENDER_NOT_CREATED' : state === 'unknown' ? 'SANDBOX_STATE_UNCONFIRMED' : null };
       }
     }

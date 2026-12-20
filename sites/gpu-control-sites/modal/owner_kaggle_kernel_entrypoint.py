@@ -30,11 +30,15 @@ def _safe_api_url(url):
 
 
 def push_once(*, owner, run_id, accelerator, runtime_seconds, runner_sha256, dataset_version, stage, token,
-              client_factory=None, deadline=None, allow_trusted_ephemeral_admin=False):
+              client_factory=None, deadline=None, allow_trusted_ephemeral_admin=False, progress=None):
     import requests
     from kagglesdk.kaggle_client import KaggleClient
     from kagglesdk.kaggle_env import KaggleEnv
     from kagglesdk.kernels.types.kernels_api_service import ApiListKernelsRequest, ApiSaveKernelRequest, KernelsListViewType
+    def record(stage):
+        if progress is not None:
+            progress['sender_stage'] = stage
+    record('validate')
     metadata = make_owner_kaggle_metadata(owner, run_id, accelerator)
     if (type(runtime_seconds) is not int or not 1 <= runtime_seconds <= 3000 or
             type(dataset_version) is not int or dataset_version != 1 or
@@ -69,21 +73,26 @@ def push_once(*, owner, run_id, accelerator, runtime_seconds, runner_sha256, dat
             kwargs.update(timeout=(remaining(), remaining()), allow_redirects=False, proxies={})
             response = original_send(request, **kwargs)
             if not 200 <= response.status_code < 300:
+                if progress is not None and response.status_code in (400,401,403,404,409,429):
+                    progress['http_status'] = response.status_code
                 response.close()
                 raise ValueError('kernel_push_failed')
             return response
         session.send = guarded_send
+        record('identity')
         require_owner_kaggle_write_token(client, owner, token, required_scopes=KERNEL_WRITE_SCOPES,
             allow_trusted_ephemeral_admin=allow_trusted_ephemeral_admin)
         kernels = client.kernels.kernels_api_client
         listing = ApiListKernelsRequest()
         listing.user, listing.search, listing.page_size = owner, metadata['id'].split('/')[1], 100
         listing.group = KernelsListViewType.PROFILE
+        record('list')
         existing = kernels.list_kernels(listing)
         items = getattr(existing, 'kernels', None)
         if (not isinstance(items, list) or len(items) > 100 or getattr(existing, 'next_page_token', '') or
                 any(getattr(item, 'ref', None) == metadata['id'] for item in items)):
             raise ValueError('kernel_absence_unverified')
+        record('construct')
         request = ApiSaveKernelRequest()
         request.slug, request.new_title, request.text = metadata['id'], metadata['title'], text
         request.language, request.kernel_type = 'python', 'script'
@@ -93,21 +102,24 @@ def push_once(*, owner, run_id, accelerator, runtime_seconds, runner_sha256, dat
         request.competition_data_sources, request.kernel_data_sources, request.model_data_sources = [], [], []
         request.machine_shape, request.session_timeout_seconds = accelerator, runtime_seconds
         remaining()
+        record('sending')
         kernels.save_kernel(request)
+        record('responded')
     return {'state': 'uncertain'}
 
 
 def main():
+    progress = {}
     try:
         with contextlib.redirect_stdout(_DiscardOutput()), contextlib.redirect_stderr(_DiscardOutput()):
-            push_once(owner=os.environ.get('GPU_CONTROL_KAGGLE_ACCOUNT'), run_id=os.environ.get('GPU_CONTROL_RUN_ID'),
+            push_once(progress=progress, owner=os.environ.get('GPU_CONTROL_KAGGLE_ACCOUNT'), run_id=os.environ.get('GPU_CONTROL_RUN_ID'),
                 accelerator=os.environ.get('GPU_CONTROL_ACCELERATOR'), runtime_seconds=int(os.environ.get('GPU_CONTROL_RUNTIME_SECONDS', '0')),
                 runner_sha256=os.environ.get('GPU_CONTROL_RUNNER_SHA256'), dataset_version=int(os.environ.get('GPU_CONTROL_DATASET_VERSION', '0')),
                 stage='/kernel', token=os.environ.get('KAGGLE_API_TOKEN'),
                 allow_trusted_ephemeral_admin=os.environ.get('GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN') == 'true')
     except BaseException:
         pass
-    print(json.dumps({'state': 'uncertain'}, separators=(',', ':')))
+    print(json.dumps({'state': 'uncertain', **progress}, separators=(',', ':')))
 
 
 if __name__ == '__main__':

@@ -104,3 +104,15 @@ def test_entrypoint_suppresses_secret_and_uncertain_error(monkeypatch, capsys):
     main()
     result=capsys.readouterr()
     assert result.out.strip() == '{"state":"uncertain"}' and result.err == ''
+
+
+def test_only_bounded_sender_diagnostics_are_returned():
+    from types import SimpleNamespace
+    from provider_adapter import _kernel_sender_diagnostic
+    def read(text):
+        return _kernel_sender_diagnostic(SimpleNamespace(stdout=[text]))
+    assert read('{"state":"uncertain"}') == {}
+    assert read('{"state":"uncertain","sender_stage":"secret"}') == {}
+    assert read('{"state":"uncertain","sender_stage":"sending","http_status":403,"data":"secret"}') == {
+        'sender_stage':'sending','http_status':403}
+    assert read(' '*129+'{"state":"uncertain","sender_stage":"list"}') == {}
