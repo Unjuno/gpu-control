@@ -18,6 +18,8 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   if (revision !== undefined && (inputs.provider !== 'huggingface_space' ||
       typeof revision !== 'string' || !/^[a-f0-9]{40}$/.test(revision))) throw new Error('INVALID_ARGUMENTS');
   let preview = await previewTrainingPlan(env, owner, inputs, getSourceToken);
+  const endpointReady = preview.machine_state?.pool_observation?.endpoint_configuration === 'matched' &&
+    preview.machine_state?.owner_endpoint_access === 'verified' && preview.machine_state?.owner_endpoint_queue?.state === 'empty';
   const initializationAssumed = preview.machine_state?.pool_observation?.initialization_assumption_only === true;
   if (inputs.provider==='runpod_gpu' && preview.blocking_reason==='OWNER_RUNPOD_ADAPTER_NOT_READY' &&
       preview.machine_state?.registration_id) {
@@ -97,7 +99,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const runpodDraft = ownerSelected && plan.provider === 'runpod_gpu';
   const largeKaggleDraft = kaggleDraft && Object.hasOwn(plan, 'dataset_verification_runtime_seconds');
   const ownerConfig = ownerTrainingExecutionConfig(env);
-  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? false : runpodDraft ? ownerRunpodPipelineConfigured(env) : ownerSelected
+  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? false : runpodDraft ? endpointReady && ownerRunpodPipelineConfigured(env) : ownerSelected
     ? ownerTrainingAdmissionEnabled(env) &&
       ownerConfig.max_runtime_seconds >= plan.runtime_seconds
     : mapConfig.admission_enabled &&

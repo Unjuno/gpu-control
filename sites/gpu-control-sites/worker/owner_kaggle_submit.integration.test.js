@@ -240,7 +240,7 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
       CREATE TABLE owner_runpod_inputs(plan_id TEXT);
       CREATE TABLE owner_runpod_multipart_uploads(plan_id TEXT); CREATE TABLE owner_runpod_multipart_parts(plan_id TEXT);
       CREATE TABLE owner_runpod_submissions(plan_id TEXT,owner_id TEXT,plan_fingerprint TEXT,state TEXT);`);
-    const image='example/owner@sha256:'+'a'.repeat(64), endpoint='endpoint-1234';
+    const image='ghcr.io/unjuno/gpu-control-runpod-owner@sha256:'+'a'.repeat(64), endpoint='endpoint-1234';
     Object.assign(f.env,{OWNER_RUNPOD_WORKER_IMAGE:image,OWNER_RUNPOD_ENDPOINT_ID:endpoint,
       OWNER_RUNPOD_GPU_PROFILE:'T4',OWNER_RUNPOD_GPU_ID:'NVIDIA T4',OWNER_RUNPOD_GPU_POOL_ID:'T4_POOL',
       OWNER_RUNPOD_MAX_HOURLY_MICROUSD:'500000',OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:f.env.OWNER_TRAINING_QUOTE_EXPIRES_AT,
@@ -254,7 +254,7 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
     let endpointAccess=false;
     globalThis.fetch=async(url,options)=>{
       if (String(url)===`https://api.runpod.ai/v2/${endpoint}/health`)
-        return endpointAccess ? Response.json({jobs:{inQueue:0},workers:{running:0}}) : new Response(null,{status:401});
+        return endpointAccess ? Response.json({jobs:{inQueue:0,inProgress:0},workers:{running:0}}) : new Response(null,{status:401});
       if (!String(url).startsWith('https://api.runpod.io/')) return githubFetch(url,options);
       const data=String(url).endsWith('/catalog/gpus') ? {gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.4}}]} :
         {id:endpoint,type:'QUEUE',image,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5,initTimeout:420},
@@ -263,7 +263,12 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
       return new Response(JSON.stringify(data));
     };
     const input={provider:'runpod_gpu',registration_id:f.plan.registration_id,idempotency_key:'runpod-source-test'};
+    const inaccessible=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.ok(!inaccessible.next_allowed_actions.includes('training_submit'));
+    endpointAccess=true;
     const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    assert.equal(prepared.machine_state.run_id,inaccessible.machine_state.run_id);
+    endpointAccess=false;
     assert.ok(prepared.next_allowed_actions.includes('training_submit'));
     const {run_id:runId,plan_fingerprint:fingerprint}=prepared.machine_state;
     assert.ok((await trainingPlanState(f.env,f.owner,runId,false,()=>true)).next_allowed_actions.includes('training_submit'));

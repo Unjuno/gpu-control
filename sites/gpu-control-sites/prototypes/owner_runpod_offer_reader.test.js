@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { sha256Hex } from '../worker/sha256.js';
-import { readOwnerRunpodOffer } from '../worker/owner_runpod_offer_reader.js';
+import { observeOwnerRunpodPool, readOwnerRunpodOffer } from '../worker/owner_runpod_offer_reader.js';
 
 async function fixture() {
   const sqlite=new DatabaseSync(':memory:');
@@ -78,4 +78,28 @@ test('owner profile resolves exactly one candidate in a four-member pool without
     f.endpoint.gpu.excludedTypes.pop();
     await assert.rejects(read(),/OFFER_UNAVAILABLE/);
   } finally { f.sqlite.close(); }
+});
+
+test('preview checks actual dispatch constraints without returning endpoint values',async()=>{
+  for (const [mutate,expected] of [
+    [()=>{},'matched'],
+    [e=>e.timeout=30001,'execution_timeout'],
+    [e=>e.mounts.global.push('private-marker'),'storage_or_ports'],
+    [e=>e.env.EXTRA='private-marker','worker_environment'],
+    [e=>e.cmd=['private-marker'],'startup_command'],
+    [e=>e.workers.max=2,'worker_budget'],
+    [(_,env)=>env.OWNER_RUNPOD_GPU_ID='private-marker','target_mismatch'],
+  ]) {
+    const {env,sqlite,endpoint,catalog}=await fixture();
+    try {
+      endpoint.image=env.OWNER_RUNPOD_WORKER_IMAGE='ghcr.io/unjuno/gpu-control-runpod-owner@'+endpoint.env.GPU_CONTROL_IMAGE_DIGEST;
+      mutate(endpoint,env);
+      const result=await observeOwnerRunpodPool(env,async(url,opts)=>{
+        assert.equal(opts.method,'GET');
+        return Response.json(url.endsWith('/catalog/gpus')?catalog:endpoint);
+      });
+      assert.equal(result.endpoint_configuration,expected);
+      assert.ok(!JSON.stringify(result).includes('private-marker'));
+    } finally {sqlite.close();}
+  }
 });

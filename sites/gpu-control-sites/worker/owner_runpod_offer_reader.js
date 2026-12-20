@@ -2,7 +2,7 @@ import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS } from './runpod_execution_policy
 import { readRunpodReadApiKey } from './runpod_configuration.js';
 import { readBoundedResponseBytes } from './http_response_body.js';
 import { loadApprovedTrainingPlan } from './training_plan_state.js';
-import { workerInitializationSeconds, inspectOwnerRunpodPool, matchesWorkerBudget, verifyOwnerRunpodOffer } from './owner_runpod_offer.js';
+import { inspectOwnerRunpodEndpoint, workerInitializationSeconds, inspectOwnerRunpodPool, matchesWorkerBudget, verifyOwnerRunpodOffer } from './owner_runpod_offer.js';
 
 /** Read-only authenticated preflight for an already claimed owner plan.
  * It never sends a job. It must not be used as a provider-enforced spend cap.
@@ -71,7 +71,12 @@ export async function observeOwnerRunpodPool(env,fetchImpl=fetch) {
     const profile=/^(?:NVIDIA )?L4$/i.test(gpu)?'L4':/^(?:NVIDIA )?(?:Tesla )?T4$/i.test(gpu)?'T4':null;
     const image=typeof e.image==='string' && /^ghcr[.]io\/unjuno\/gpu-control-runpod-owner@sha256:[a-f0-9]{64}$/.test(e.image)
       ? e.image.split('@')[1] : null;
-    return {observed_at:Math.floor(Date.now()/1000),pool_members:pool.memberCount,eligible_count:pool.eligibleCount,
+    const pinsMatch=(env.OWNER_RUNPOD_GPU_ID===undefined && env.OWNER_RUNPOD_GPU_POOL_ID===undefined) ||
+      (env.OWNER_RUNPOD_GPU_ID===gpu && env.OWNER_RUNPOD_GPU_POOL_ID===pool.poolId);
+    const endpointCheck=!image || !pinsMatch || pool.eligibleCount!==1 || !profile || profile!==env.OWNER_RUNPOD_GPU_PROFILE
+      ? 'target_mismatch' : inspectOwnerRunpodEndpoint(e,{
+        provider_resource_id:id,image:env.OWNER_RUNPOD_WORKER_IMAGE,image_digest:image},pool.poolId);
+    return {endpoint_configuration:endpointCheck,observed_at:Math.floor(Date.now()/1000),pool_members:pool.memberCount,eligible_count:pool.eligibleCount,
       worker_budget_matches:matchesWorkerBudget(e.workers),
       initialization_assumption_only:e.workers?.initTimeout === undefined &&
         matchesWorkerBudget({...e.workers,initTimeout:RUNPOD_DEFAULT_INITIALIZATION_SECONDS}),

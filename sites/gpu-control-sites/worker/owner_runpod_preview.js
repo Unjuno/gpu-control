@@ -30,6 +30,10 @@ export async function addOwnerRunpodAccessEvidence(env, preview, verify=verifyOw
       preview.machine_state.pool_observation=snapshot;
       if(snapshot.initialization_assumption_only) preview.human_summary+=' 初期化時間をAPIで確認できないため420秒を仮定した試算です。実行には使えません。';
       else if(!snapshot.worker_budget_matches) preview.human_summary+=' ワーカー数・起動時間・待機時間の設定を見積条件と照合できないため、計画を保存できません。';
+      const mismatch=({target_mismatch:'GPUまたはイメージ',execution_timeout:'実行時間',
+        storage_or_ports:'ストレージ・ポート・レジストリ',startup_command:'起動コマンド',
+        worker_environment:'ワーカーの環境設定'})[snapshot.endpoint_configuration];
+      if(mismatch) preview.human_summary+=' RunPodの'+mismatch+'が実行条件と一致しないため、送信できません。';
       if(snapshot.shared_pool) preview.human_summary+=' 共有GPUプールのため、実際の機種と課金上限は保証されません。';
     }
   }

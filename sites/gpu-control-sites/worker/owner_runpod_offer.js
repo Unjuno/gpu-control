@@ -25,23 +25,7 @@ export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,no
       !Number.isSafeInteger(plan.estimated_staging_cost_microusd) ||
       plan.estimated_staging_cost_microusd!==Math.ceil(plan.staging_hourly_microusd*OWNER_RUNPOD_PREPARATION_SECONDS/3240) ||
       plan.paid!==true || plan.paid_fallback_allowed!==false || plan.provider_charge_hard_capped!==false) invalid();
-  const env=endpoint?.env;
-  if (endpoint?.id!==plan.provider_resource_id || endpoint.type!=='QUEUE' || endpoint.image!==plan.image ||
-      endpoint.gpu?.count!==1 || !Array.isArray(endpoint.gpu?.pools) || endpoint.gpu.pools.length!==1 ||
-      endpoint.gpu.pools[0]!==gpuPoolId || !matchesWorkerBudget(endpoint.workers) ||
-      !Number.isSafeInteger(endpoint.timeout) || endpoint.timeout<5000 || endpoint.timeout>30000 ||
-      (endpoint.ports !== undefined && (!Array.isArray(endpoint.ports) || endpoint.ports.length)) || !Array.isArray(endpoint.networkVolumes) ||
-      endpoint.networkVolumes.length || !Array.isArray(endpoint.mounts?.network) || endpoint.mounts.network.length ||
-      !Array.isArray(endpoint.mounts?.global) || endpoint.mounts.global.length ||
-      Object.keys(endpoint.mounts).some(key=>!['network','global','external'].includes(key)) ||
-      !Array.isArray(endpoint.mounts.external) || endpoint.mounts.external.length ||
-      ![null,undefined,''].includes(endpoint.registry) ||
-      !['',null,undefined].includes(endpoint.args) ||
-      (endpoint.entrypoint !== undefined && (!Array.isArray(endpoint.entrypoint) || endpoint.entrypoint.length)) ||
-      (endpoint.cmd !== undefined && (!Array.isArray(endpoint.cmd) || endpoint.cmd.length)) ||
-      !env || typeof env!=='object' || Array.isArray(env) ||
-      Object.keys(env).sort().join(',')!=='GPU_CONTROL_IMAGE_DIGEST,GPU_CONTROL_OWNER_CALLBACKS_ENABLED' ||
-      env.GPU_CONTROL_IMAGE_DIGEST!==plan.image_digest || env.GPU_CONTROL_OWNER_CALLBACKS_ENABLED!=='true') invalid();
+  if (inspectOwnerRunpodEndpoint(endpoint,plan,gpuPoolId)!=='matched') invalid();
   const pool=inspectOwnerRunpodPool(endpoint,catalog);
   if (!pool || pool.eligibleCount!==1 || pool.gpuId!==gpuId) invalid();
   const hourlyMicrousd=pool.hourlyMicrousd;
@@ -93,4 +77,31 @@ export function inspectOwnerRunpodPool(endpoint,catalog) {
   return {poolId,memberCount:members.length,eligibleCount:eligible.length,
     gpuId:eligible.length===1 ? eligible[0].id : null,
     hourlyMicrousd:Math.ceil(Math.max(...prices)*1e6)};
+}
+
+// Only fixed categories may leave the worker. Never echo provider configuration.
+// Preview and dispatch inspect the same endpoint rules. Dispatch re-reads them.
+export function inspectOwnerRunpodEndpoint(endpoint,plan,gpuPoolId) {
+  const env=endpoint?.env;
+  if (endpoint?.id!==plan.provider_resource_id || endpoint.type!=='QUEUE' || endpoint.image!==plan.image ||
+      endpoint.gpu?.count!==1 || !Array.isArray(endpoint.gpu?.pools) || endpoint.gpu.pools.length!==1 ||
+      endpoint.gpu.pools[0]!==gpuPoolId) return 'target_mismatch';
+  if (!matchesWorkerBudget(endpoint.workers)) return 'worker_budget';
+  if (!Number.isSafeInteger(endpoint.timeout) || endpoint.timeout<5000 || endpoint.timeout>30000) return 'execution_timeout';
+  if (
+      (endpoint.ports !== undefined && (!Array.isArray(endpoint.ports) || endpoint.ports.length)) || !Array.isArray(endpoint.networkVolumes) ||
+      endpoint.networkVolumes.length || !Array.isArray(endpoint.mounts?.network) || endpoint.mounts.network.length ||
+      !Array.isArray(endpoint.mounts?.global) || endpoint.mounts.global.length ||
+      Object.keys(endpoint.mounts).some(key=>!['network','global','external'].includes(key)) ||
+      !Array.isArray(endpoint.mounts.external) || endpoint.mounts.external.length ||
+      ![null,undefined,''].includes(endpoint.registry)) return 'storage_or_ports';
+  if (
+      !['',null,undefined].includes(endpoint.args) ||
+      (endpoint.entrypoint !== undefined && (!Array.isArray(endpoint.entrypoint) || endpoint.entrypoint.length)) ||
+      (endpoint.cmd !== undefined && (!Array.isArray(endpoint.cmd) || endpoint.cmd.length))) return 'startup_command';
+  if (
+      !env || typeof env!=='object' || Array.isArray(env) ||
+      Object.keys(env).sort().join(',')!=='GPU_CONTROL_IMAGE_DIGEST,GPU_CONTROL_OWNER_CALLBACKS_ENABLED' ||
+      env.GPU_CONTROL_IMAGE_DIGEST!==plan.image_digest || env.GPU_CONTROL_OWNER_CALLBACKS_ENABLED!=='true') return 'worker_environment';
+  return 'matched';
 }
