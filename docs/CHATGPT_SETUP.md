@@ -184,10 +184,10 @@ the operator-approved ceiling. Credits are not a guarantee of zero charges.
 The fixed Modal GPU route additionally uses
 `MODAL_GPU_WORKLOAD_ADMISSION_ENABLED` and a short-lived secret
 `MODAL_GPU_ACCOUNT_EVIDENCE_JSON`. The evidence records the actual outer Modal
-Workspace usage limit, current credit/charge totals and pinned T4 price. D1
-independently enforces the stricter project ceiling (`$1.00` monthly and
-`$0.01` per run). Do not substitute the outer Workspace limit for the internal
-project ledger.
+Workspace usage limit, current credit/charge totals and pinned T4 price. The D1 provider policy shares a $30 monthly reservation limit across
+Modal routes with a $1 per-run maximum. Check the current plan for stricter
+workload limits and the account for independent billing restrictions.
+A reservation is not a provider-enforced spending cap.
 
 ### Kaggle and Hugging Face adapter
 
@@ -522,7 +522,9 @@ deployment record and usage before retiring it.
 Use the provider dashboard to check expiration before a run. Rotate one role
 at a time. Test the replacement using a read-only operation on the intended
 resource. For RunPod owner experiments use training_preview, check endpoint
-access and pool observation separately and never submit a paid job to test
+access, owner_endpoint_queue and pool observation separately. An empty
+queue does not prove a previous job was never submitted or that resources
+were released. Reconcile the original run before any retry. Never submit a paid job to test
 authentication. Disable the old key first where reversible. Verify access
 again before permanent removal. Preserve ambiguous duplicates until the
 active reference can be identified. Keep signing, encryption and state keys

@@ -29,3 +29,12 @@ test('owner endpoint access fails closed on rejection, redirects, malformed or o
   await assert.rejects(()=>verifyOwnerRunpodEndpointAccess({...env,OWNER_RUNPOD_ENDPOINT_ID:'bad/path'}),
     {message:'RUNPOD_OWNER_TRANSPORT_NOT_CONFIGURED'});
 });
+
+test('only bounded counters leave the owner health reader',async()=>{
+  for(const [running,state] of [[0,'empty'],[1,'busy'],[-1,'unknown'],[null,'unknown'],['0','unknown']]){
+    const output=await verifyOwnerRunpodEndpointAccess(env,{observeQueue:true,fetchImpl:async()=>
+      Response.json({jobs:{inQueue:0,inProgress:0},workers:{running},detail:'private'})});
+    assert.equal(output.state,state);
+    assert.equal(JSON.stringify(output).includes('private'),false);
+  }
+});

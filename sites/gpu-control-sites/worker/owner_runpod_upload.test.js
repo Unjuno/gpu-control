@@ -84,6 +84,7 @@ test('upload response loss recovers the same input transfer without a second cre
     assert.equal(f.raw.prepare('SELECT count(*) n FROM owner_runpod_inputs WHERE state=\'ready\'').get().n,2);
     let posts=0;
     const fetchImpl=async(url,init)=>{
+      if(url.endsWith('/health')) return Response.json({jobs:{inQueue:0,inProgress:0},workers:{running:0}});
       if(url.endsWith('/v2/catalog/gpus')) return new Response(JSON.stringify({gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.04}}]}));
       if(url.includes('/v2/serverless/')) return new Response(JSON.stringify({id:'endpoint_123',type:'QUEUE',
         image:f.env.OWNER_RUNPOD_WORKER_IMAGE,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},
@@ -138,6 +139,7 @@ test('a lost GPU submission response is not sent a second time',async()=>{
     assert.equal((await progressOwnerRunpodUpload(f.env,{...f.args,delegate})).state,'uploading');
     assert.equal((await progressOwnerRunpodUpload(f.env,{...f.args,delegate})).state,'uploaded');
     const fetchImpl=async(url)=>{
+      if(url.endsWith('/health')) return Response.json({jobs:{inQueue:0,inProgress:0},workers:{running:0}});
       if(url.endsWith('/v2/catalog/gpus')) return new Response(JSON.stringify({gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.04}}]}));
       if(url.includes('/v2/serverless/')) return new Response(JSON.stringify({id:'endpoint_123',type:'QUEUE',
         image:f.env.OWNER_RUNPOD_WORKER_IMAGE,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},
@@ -186,6 +188,7 @@ test('an already-authorized run can submit once after plan expiry if current pri
     assert.equal((await progressOwnerRunpodUpload(f.env,{...f.args,now,delegate})).state,'uploading');
     assert.equal((await progressOwnerRunpodUpload(f.env,{...f.args,now,delegate})).state,'uploaded');
     const fetchImpl=async(url)=>{
+      if(url.endsWith('/health')) return Response.json({jobs:{inQueue:0,inProgress:0},workers:{running:0}});
       if(url.endsWith('/v2/catalog/gpus')) return new Response(JSON.stringify({gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.04}}]}));
       if(url.includes('/v2/serverless/')) return new Response(JSON.stringify({id:'endpoint_123',type:'QUEUE',
         image:f.env.OWNER_RUNPOD_WORKER_IMAGE,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5},

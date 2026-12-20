@@ -3,7 +3,7 @@ import { readBoundedResponseBytes } from './http_response_body.js';
 
 /** Verify that the dedicated owner credential can read the exact endpoint
  * before reserving paid preparation. This does not start a worker or job. */
-export async function verifyOwnerRunpodEndpointAccess(env, {fetchImpl=fetch,timeoutMs=10000}={}) {
+export async function verifyOwnerRunpodEndpointAccess(env, {fetchImpl=fetch,timeoutMs=10000,observeQueue=false}={}) {
   const endpoint=env?.OWNER_RUNPOD_ENDPOINT_ID,key=readOwnerRunpodApiKey(env);
   if (!/^[A-Za-z0-9_-]{4,128}$/.test(endpoint||'') || !key || typeof fetchImpl!=='function' ||
       !Number.isSafeInteger(timeoutMs) || timeoutMs<100 || timeoutMs>30000)
@@ -18,6 +18,14 @@ export async function verifyOwnerRunpodEndpointAccess(env, {fetchImpl=fetch,time
     const result=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
     if (!result || typeof result!=='object' || Array.isArray(result) || !result.workers || !result.jobs ||
         typeof result.workers!=='object' || typeof result.jobs!=='object') throw new Error('invalid_response');
+    if (observeQueue) {
+      const {inQueue,inProgress}=result.jobs;
+      const running=result.workers.running;
+      if (![inQueue,inProgress,running].every(n=>Number.isSafeInteger(n) && n>=0))
+        return {state:'unknown'};
+      return {state:inQueue || inProgress || running ? 'busy' : 'empty',
+        queued_jobs:inQueue,active_jobs:inProgress,running_workers:running};
+    }
     return true;
   } catch {throw new Error('RUNPOD_OWNER_ACCESS_UNVERIFIED');}
   finally {clearTimeout(timer);controller.abort();}

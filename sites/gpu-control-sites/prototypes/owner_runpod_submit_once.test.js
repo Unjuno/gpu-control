@@ -128,10 +128,18 @@ test('verified dispatcher checks the bound endpoint and fresh quote before sendi
       ports:[],networkVolumes:[],mounts:{network:[],global:[],external:[]},args:'',env:{
         GPU_CONTROL_IMAGE_DIGEST:'sha256:'+'d'.repeat(64),GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}};
     const fetchImpl=async(url,init)=>{calls.push({url,method:init.method});
-      if (url.endsWith('/v2/catalog/gpus')) return new Response(JSON.stringify({gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.04}}]}));
+      if(url.endsWith('/health')) return Response.json({jobs:{inQueue:0,inProgress:0},workers:{running:0}});
+      if(url.endsWith('/v2/catalog/gpus')) return new Response(JSON.stringify({gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.04}}]}));
       if (url.includes('/v2/serverless/')) return new Response(JSON.stringify(endpoint));
       return new Response(JSON.stringify({id:'job_1234',status:'IN_QUEUE'}));};
     const input={...f.input,fetchImpl,clock:()=>110000};delete input.endpointId;
+    for (const jobs of [{inQueue:1,inProgress:0},{inQueue:0,inProgress:1},{}]) {
+      const denied=await submitVerifiedOwnerRunpod(config,{...input,fetchImpl:(url,init)=>
+        url.endsWith('/health') ? Response.json({jobs,workers:{running:0}}) : fetchImpl(url,init)});
+      assert.equal(denied.state,'not_sent');
+      assert.equal(calls.filter(c=>c.method==='POST').length,0);
+      assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_submissions').get().n,0);
+    }
     const result=await submitVerifiedOwnerRunpod(config,input);
     assert.equal(result.state,'accepted');assert.equal(result.offer.hourly_microusd,40000);
     assert.equal(calls.filter(call=>call.method==='POST').length,1);
