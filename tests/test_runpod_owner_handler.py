@@ -70,17 +70,19 @@ def job_request(monkeypatch):
                      "source_base64":base64.b64encode(source).decode(),"wheelhouse_base64":base64.b64encode(wheels).decode()}}
 
 
-def test_pinned_job_returns_only_bounded_outputs_and_never_claims_gpu_or_provider_cleanup(job_request, monkeypatch):
+@pytest.mark.parametrize("sample", [None, "descendant_sm_sample"])
+def test_pinned_job_returns_only_bounded_outputs_and_never_claims_gpu_or_provider_cleanup(job_request, monkeypatch, sample):
     async def run(_source, output, _wheels, *_args):
         (output / "metrics.json").write_text('{"loss": 1.0}')
         (output / "checkpoint").mkdir()
         (output / "checkpoint/model.bin").write_bytes(b"checkpoint")
-        return {"state":"succeeded", "exit_code":0, "gpu_used":None, "output":"fixture log", "output_truncated":False}
+        return {"state":"succeeded", "exit_code":0, "gpu_used":None, "output":"fixture log","worker_gpu_observation":sample, "output_truncated":False}
     monkeypatch.setattr(handler, "run_isolated_cancellable", run)
     worker = handler.OwnerWorker(execution_claim=allow_claim, artifact_store=store_output)
     result = asyncio.run(worker.handler(job_request))
     assert result["state"] == "completed_gpu_unverified"
     assert result["gpu_used"] is None and result["cleanup"] == "unknown"
+    assert result.get("worker_gpu_observation") == sample
     assert result["artifact_transport"] == "owner_store"
     assert result["run_id"] == job_request["input"]["plan"]["run_id"]
     assert [item["path"] for item in result["artifacts"]] == ["metrics.json", "checkpoint/model.bin"]
@@ -484,3 +486,20 @@ def test_owner_manifest_passes_bound_pythonpath_and_module_to_sandbox(job_reques
     monkeypatch.setattr(handler,'run_isolated_cancellable',run)
     result=asyncio.run(handler.OwnerWorker(execution_claim=allow_claim,artifact_store=store_output).handler(job_request))
     assert result['state']=='completed_gpu_unverified'
+
+
+@pytest.mark.parametrize("row,expected", [
+    (b"0 123 C 21 0 python", True), (b"0 124 C 80 0 python", False),
+    (b"0 123 C 0 99 python", False), (b"0 123 C - 2 python", False),
+    (b"0 123 G 80 0 unrelated", False), (b"1 123 C 80 0 python", False),
+    (b"0 123 C 101 0 python", False),
+])
+def test_observation_requires_descendant_compute_sample(monkeypatch, row, expected):
+    import isolated_runner as runner
+    def proc(path):
+        assert path.parent.name in ("123", "124")
+        parent = b"42" if path.parent.name == "123" else b"1"
+        return b"123 (abc) def) S " + parent + b" 0" * 17 + b" 100"
+    monkeypatch.setattr(Path, "read_bytes", proc)
+    monkeypatch.setattr(runner.subprocess, "run", lambda *a, **k: runner.subprocess.CompletedProcess([], 0, row))
+    assert runner._sample_owner_sm(42) is expected

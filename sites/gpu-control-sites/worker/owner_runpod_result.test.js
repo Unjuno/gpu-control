@@ -66,3 +66,20 @@ test('rejects forged GPU claims, unbound artifacts and mismatched metrics bytes'
     await assert.rejects(verifyOwnerRunpodResult(f.env,f.input),/RESULT_INVALID/);
   } finally {f.sqlite.close();}
 });
+
+test('worker SM sample persists separately from GPU attestation and cleanup',async()=>{
+  const f=await fixture();
+  try {
+    const wire=f.input.job.output;
+    wire.worker_gpu_observation='arbitrary log';
+    await assert.rejects(verifyOwnerRunpodResult(f.env,f.input),/RESULT_INVALID/);
+    wire.worker_gpu_observation='descendant_sm_sample';
+    assert.equal(await persistOwnerRunpodResult(f.env,f.input),true);
+    const row=f.sqlite.prepare('SELECT provider_result_json,cleanup_confirmed_at FROM training_plans').get();
+    const result=JSON.parse(row.provider_result_json);
+    assert.equal(result.worker_gpu_observation,'descendant_sm_sample');
+    assert.equal(result.gpu_used,null);
+    assert.equal(result.state,'completed_gpu_unverified');
+    assert.equal(row.cleanup_confirmed_at,null);
+  } finally {f.sqlite.close();}
+});

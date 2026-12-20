@@ -31,6 +31,39 @@ _GPU_DEVICE_NAMES = ("nvidiactl", "nvidia-uvm", "nvidia-uvm-tools", "nvidia0")
 _PATH_PART = re.compile(r"[A-Za-z0-9_.-]+\Z")
 
 
+def _descendant_start(pid, leader):
+    """Read Linux parent chain and process start ticks, ignoring process names."""
+    start = None
+    for _ in range(32):
+        if pid <= 1 or pid == leader:
+            return start if pid == leader else None
+        fields = Path(f"/proc/{pid}/stat").read_bytes().rsplit(b") ", 1)[1].split()
+        if start is None:
+            start = int(fields[19])
+        pid = int(fields[1])
+    return None
+
+
+def _sample_owner_sm(leader):
+    # Supporting evidence only: host and container PID namespaces may differ.
+    # Never forward process names, PIDs, or raw provider output.
+    try:
+        sample = subprocess.run(
+            ["/usr/bin/nvidia-smi", "pmon", "-s", "u", "-c", "1"],
+            env={"PATH": "/usr/bin:/bin", "LANG": "C"}, cwd="/",
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=2, check=True)
+        for line in sample.stdout.splitlines():
+            row = line.split()
+            if (len(row) >= 5 and row[0] == b"0" and row[1].isdigit() and
+                    row[2] == b"C" and row[3].isdigit() and 0 < int(row[3]) <= 100 and
+                    _descendant_start(int(row[1]), leader) is not None):
+                return True
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        pass
+    return False
+
+
 def _entrypoint(value: str) -> str:
     if (not isinstance(value, str) or not value.endswith(".py") or len(value) > 240 or
             value.startswith("/") or any(part in ("", ".", "..") or not _PATH_PART.fullmatch(part)
@@ -192,8 +225,19 @@ def run_isolated(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
 
     reader = threading.Thread(target=drain, daemon=True)
     reader.start()
+    sampled, stop = threading.Event(), threading.Event()
+
+    def monitor():
+        while not stop.wait(0.5):
+            if _sample_owner_sm(process.pid):
+                if not stop.is_set():
+                    sampled.set()
+                return
+
+    observer = threading.Thread(target=monitor, daemon=True)
     deadline, reason, killed = time.monotonic() + runtime_seconds, None, False
     try:
+        observer.start()
         while True:
             observed = os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
             if observed is not None:
@@ -207,6 +251,7 @@ def run_isolated(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
                 break
             time.sleep(min(poll_interval, remaining))
     finally:
+        stop.set()
         try:
             os.killpg(process.pid, signal.SIGKILL)
             killed = True
@@ -230,6 +275,7 @@ def run_isolated(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
     return {"state": reason or ("succeeded" if process.returncode == 0 else "failed"),
             "exit_code": process.returncode,
             "output": bytes(data[:output_limit]).decode("utf-8", errors="ignore"),
+            **({"worker_gpu_observation": "descendant_sm_sample"} if sampled.is_set() else {}),
             "output_truncated": len(data) > output_limit,
             "gpu_used": None}
 

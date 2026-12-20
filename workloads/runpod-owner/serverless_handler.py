@@ -475,6 +475,8 @@ class OwnerWorker:
                     "run_id": plan["run_id"], "plan_fingerprint": body["plan_fingerprint"],
                     "exit_code": 0, "gpu_used": None, "cleanup": "unknown", "artifacts": artifacts, "metrics": metrics,
                     "output": result["output"], "output_truncated": result["output_truncated"],
+                    **({"worker_gpu_observation": "descendant_sm_sample"}
+                       if result.get("worker_gpu_observation") == "descendant_sm_sample" else {}),
                     "artifact_transport": "owner_store"}
         except asyncio.CancelledError:
             raise

@@ -29,6 +29,8 @@ export async function verifyOwnerRunpodResult(env,{owner,runId,planFingerprint,j
   let plan;try {plan=JSON.parse(row.plan_json);} catch {throw new Error('OWNER_RUNPOD_RESULT_INVALID');}
   const wire=job.output,fields=['state','run_id','plan_fingerprint','exit_code','gpu_used','cleanup',
     'artifacts','metrics','output','output_truncated','artifact_transport'];
+  const sampled=wire?.worker_gpu_observation==='descendant_sm_sample';
+  if (sampled) fields.push('worker_gpu_observation');
   const outputs=plan?.manifest?.outputs;
   if (plan.provider!=='runpod_gpu' || plan.execution_kind!=='owner_selected_python' ||
       !Array.isArray(outputs) || outputs.length<1 || outputs.length>16 || !outputs.includes('metrics.json') ||
@@ -74,6 +76,7 @@ export async function verifyOwnerRunpodResult(env,{owner,runId,planFingerprint,j
   let values;try {values=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(chunk.bytes));} catch {throw new Error('OWNER_RUNPOD_RESULT_INVALID');}
   if (canonicalJson(values)!==canonicalJson(wire.metrics)) throw new Error('OWNER_RUNPOD_RESULT_INVALID');
   return {state:'completed_gpu_unverified',execution_kind:'owner_selected_python',exit_code:0,gpu_used:null,
+    ...(sampled ? {worker_gpu_observation:'descendant_sm_sample'} : {}),
     cleanup:'unknown',metrics:{filename:'metrics.json',size_bytes:metric.size_bytes,sha256:metric.sha256,values},
     artifacts:wire.artifacts.map(item=>({...item}))};
 }
