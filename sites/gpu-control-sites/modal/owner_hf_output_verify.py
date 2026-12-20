@@ -71,3 +71,35 @@ def record_owner_hf_output(store, owner, arguments, output_dir, report_bytes, *,
         receipt['tensor_observation'] = trusted_tensor_observation
     save_verified_hf_receipt(store, owner, arguments, receipt)
     return receipt
+
+
+def receive_owner_hf_evaluation(store, owner, arguments, *, claim_once, evaluate_once, output_dir):
+    """Internal trusted adapter only. No transport, credentials or MCP admission here.
+
+    claim_once must atomically consume a durable dispatch grant after validating
+    the owner, plan, expiry, quota and isolation. Only a fresh winner returns True.
+    evaluate_once must be a non-retrying authenticated parent transport with a
+    private output directory. A timeout never releases the grant.
+    """
+    from owner_hf_plan_binding import read_owner_hf_receipt
+    previous = read_owner_hf_receipt(store, owner, arguments)
+    if 'result' in previous:
+        return previous
+    plan = arguments['approved_plan']
+    revision = plan.get('expected_space_revision')
+    if (not isinstance(revision, str) or not re.fullmatch('[a-f0-9]{40}', revision)
+            or plan.get('accelerator') != 'ZeroGPU' or type(plan.get('gpu_count')) is not int
+            or plan['gpu_count'] != 1 or type(plan.get('max_cost_microusd')) is not int
+            or plan['max_cost_microusd'] != 0 or type(plan.get('runtime_seconds')) is not int
+            or not 1 <= plan['runtime_seconds'] <= 60):
+        raise ValueError('invalid_tensor_target')
+    if claim_once(owner, arguments['run_id'], arguments['plan_fingerprint'], revision) is not True:
+        return read_owner_hf_receipt(store, owner, arguments)
+    report, observation = evaluate_once(owner=owner, plan=plan, saved_plan_json=arguments['saved_plan_json'],
+                                        plan_fingerprint=arguments['plan_fingerprint'], space_revision=revision,
+                                        output_dir=output_dir)
+    if observation is None:
+        raise ValueError('missing_hf_parent_observation')
+    record_owner_hf_output(store, owner, arguments, output_dir, report,
+                           trusted_tensor_observation=observation)
+    return read_owner_hf_receipt(store, owner, arguments)

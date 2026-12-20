@@ -175,3 +175,51 @@ def test_tensor_runtime_matches_sites_and_rejects_runtime_drift(tmp_path,monkeyp
     with args['stream'],pytest.raises(ValueError,match='unbound_tensor_runtime'):
         adapter.evaluate_verified_input(**args)
     assert not args['output_dir'].exists()
+
+
+@pytest.mark.parametrize('interrupted',[True,False])
+def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypatch,interrupted):
+    from owner_hf_output_verify import receive_owner_hf_evaluation
+    args=stage(tmp_path)
+    plan=args['plan']
+    request=dict(approved_plan=plan,saved_plan_json=args['saved_plan_json'],plan_fingerprint=args['plan_fingerprint'],
+                 owner_hf_result_request={},run_id=plan['run_id'])
+    class Journal(dict):
+        def put(self,key,data,*,skip_if_exists):
+            assert skip_if_exists and key not in self
+            self[key]=data
+            return True
+    store=Journal()
+    grants=[]
+    calls=[]
+    def claim(*identity):
+        assert identity==('owner',plan['run_id'],args['plan_fingerprint'],args['space_revision'])
+        grants.append(identity)
+        return len(grants)==1
+    def fake_gpu(source,output,entry,arguments,*,deadline):
+        (output/'metrics.json').write_text('{"score":23}')
+        return {'commands':6,'synchronized_cuda_matmuls':1}
+    monkeypatch.setattr(adapter,'evaluate',fake_gpu)
+    def send(**kwargs):
+        calls.append(1)
+        report=adapter.evaluate_verified_input(args['stream'],args['descriptor'],work_root=tmp_path,**kwargs)
+        if interrupted:
+            raise TimeoutError()
+        return report
+    def receive(owner='owner'):
+        return receive_owner_hf_evaluation(store,owner,request,claim_once=claim,evaluate_once=send,
+                                           output_dir=args['output_dir'])
+    with args['stream']:
+        with pytest.raises(ValueError):
+            receive('other')
+        assert not grants
+        if interrupted:
+            with pytest.raises(TimeoutError):
+                receive()
+            assert receive()=={'state':'unknown','reason':'HF_RESULT_NOT_OBSERVED'}
+            assert not store
+        else:
+            saved=receive()
+            assert saved['result']['metrics']['values']=={'score':23}
+            assert receive()==saved and len(grants)==1
+    assert len(calls)==1
