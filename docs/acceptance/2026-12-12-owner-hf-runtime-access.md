@@ -53,3 +53,18 @@ The earlier user/network namespace restriction still applies. Space commits
 `812b1e3dba7744dfd3a51f664be9bc3b447fe44d` and
 `c13cbf8175bda8aad4576803bb9205721769d862` contain the fixed diagnostic and
 the button respectively; they are not the GPU Control production release.
+
+## Combined child fixture (2026-12-20 UTC)
+
+The private Space at revision `947014013b0c357bafb55a9535ca1df98a3fb4fb`
+returned `fixture_passed`, `isolation_verified=false`, `gpu_requested=false`
+through the authenticated Gradio button **Check combined child policy (CPU)**.
+Reproduce the embedded fixture with
+`python workloads/hf-owner/space_probe.py` and exercise the rendered function
+with `pytest tests/test_hf_child_policy.py`. The disposable child reads dummy
+input, writes scratch output and checks rejection of unrelated reads, a
+symlink to a private dummy file, source writes, inherited file access, socket
+creation, socketpair and kill(0-signal). No repository or checkpoint is sent.
+This baseline prohibits device ioctl and thread creation. It cannot by itself
+serve CUDA workloads. No claim of GPU isolation, cost, cleanup or execution
+admission follows from this result.

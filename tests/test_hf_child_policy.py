@@ -60,3 +60,14 @@ with open(source+'/input','rb') as f, open('output','xb') as out:
                    stdin=subprocess.DEVNULL, capture_output=True)
     assert (scratch / 'output').read_bytes() == b'fixture'
     assert private.read_bytes() == b'private'
+
+
+def test_rendered_private_space_fixture():
+    rendered = subprocess.check_output(
+        [sys.executable, '-I', '-S', str(POLICY.with_name('space_probe.py'))], text=True)
+    scope = {}
+    exec(compile(rendered, 'space_fixture', 'exec'), scope)
+    assert scope['_CPU_FIXTURE'].startswith(POLICY.read_text())
+    expected = 'fixture_passed' if sys.platform == 'linux' and platform.machine() == 'x86_64' else 'policy_unavailable'
+    assert scope['probe_child_policy']() == {
+        'state': expected, 'isolation_verified': False, 'gpu_requested': False}
