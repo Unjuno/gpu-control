@@ -116,16 +116,18 @@ test('read-only shared pool observation does not expose credentials or authorize
   assert.equal(calls.length,2);
   assert.equal(result.worker_budget_matches,false);
   assert.equal(result.initialization_timeout_seconds,null);
-  for (const [overrides,expected] of [[{},true],[{initTimeout:1},true],[{initTimeout:421},false],
-      [{initTimeout:0},false],[{initTimeout:'420'},false],[{initTimeout:null},false],
+  for (const [overrides,expected] of [[{},true],[{initTimeout:59},false],[{initTimeout:60},true],[{initTimeout:421},false],
+      [{initTimeout:0},false],[{initTimeout:'420'},false],[{initTimeout:null},true],
       [{max:2},false],[{min:1},false],[{idleTimeout:6},false]]) {
     endpoint.workers={min:0,max:1,idleTimeout:5,initTimeout:420,...overrides};
     const observation=await observeOwnerRunpodPool(env,read);
     assert.equal(observation.worker_budget_matches,expected);
-    assert.equal(observation.initialization_assumption_only,overrides.initTimeout===null);
+    assert.equal(observation.initialization_assumption_only,false);
+    assert.equal(observation.initialization_uses_default,overrides.initTimeout===null);
+    if(overrides.initTimeout===null) assert.equal(observation.initialization_timeout_seconds,420);
     assert.equal(observation.provider_charge_hard_capped,false);
   }
-  assert.equal(calls.length,20);
+  assert.equal(calls.length,22);
   calls.length=0;
   catalog.gpus.push({id:'new',pool:'AMPERE_24',price:{serverless:2}});
   assert.equal((await observeOwnerRunpodPool(env,read)).observed_gpu_profile,null);

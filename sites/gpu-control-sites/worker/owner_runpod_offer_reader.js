@@ -2,7 +2,7 @@ import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS } from './runpod_execution_policy
 import { readRunpodReadApiKey } from './runpod_configuration.js';
 import { readBoundedResponseBytes } from './http_response_body.js';
 import { loadApprovedTrainingPlan } from './training_plan_state.js';
-import { inspectOwnerRunpodPool, matchesWorkerBudget, verifyOwnerRunpodOffer } from './owner_runpod_offer.js';
+import { workerInitializationSeconds, inspectOwnerRunpodPool, matchesWorkerBudget, verifyOwnerRunpodOffer } from './owner_runpod_offer.js';
 
 /** Read-only authenticated preflight for an already claimed owner plan.
  * It never sends a job. It must not be used as a provider-enforced spend cap.
@@ -73,10 +73,10 @@ export async function observeOwnerRunpodPool(env,fetchImpl=fetch) {
       ? e.image.split('@')[1] : null;
     return {observed_at:Math.floor(Date.now()/1000),pool_members:pool.memberCount,eligible_count:pool.eligibleCount,
       worker_budget_matches:matchesWorkerBudget(e.workers),
-      initialization_assumption_only:e.workers?.initTimeout == null &&
+      initialization_assumption_only:e.workers?.initTimeout === undefined &&
         matchesWorkerBudget({...e.workers,initTimeout:RUNPOD_DEFAULT_INITIALIZATION_SECONDS}),
-      initialization_timeout_seconds:Number.isSafeInteger(e.workers?.initTimeout) &&
-        e.workers.initTimeout>0 && e.workers.initTimeout<=86400 ? e.workers.initTimeout : null,
+      initialization_timeout_seconds:workerInitializationSeconds(e.workers),
+      initialization_uses_default:e.workers?.initTimeout===null,
       observed_gpu_profile:profile,shared_pool:pool.memberCount>1,
       max_observed_hourly_microusd:pool.hourlyMicrousd,
       owner_image_digest:image,provider_charge_hard_capped:false};

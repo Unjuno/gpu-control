@@ -56,11 +56,21 @@ export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,no
 
 // The offer accounts for one cold start. A matching observation is necessary
 // but cannot bound restarts, storage or the provider's automatic retries.
+// RunPod GET /v2/serverless/{id}: explicit null inherits the platform
+// default. Missing fields provide no evidence of that setting.
+// https://docs.runpod.io/serverless/endpoints/endpoint-configurations
+export function workerInitializationSeconds(workers) {
+  if (!workers || !Object.hasOwn(workers,'initTimeout')) return null;
+  const seconds=workers.initTimeout;
+  if (seconds===null) return RUNPOD_DEFAULT_INITIALIZATION_SECONDS;
+  return Number.isSafeInteger(seconds) && seconds>=60 && seconds<=14400 ? seconds : null;
+}
+
 export function matchesWorkerBudget(workers) {
+  const seconds=workerInitializationSeconds(workers);
   return workers?.min === 0 && workers.max === 1 &&
     workers.idleTimeout === RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS &&
-    Number.isSafeInteger(workers.initTimeout) && workers.initTimeout > 0 &&
-    workers.initTimeout <= RUNPOD_DEFAULT_INITIALIZATION_SECONDS;
+    seconds!==null && seconds <= RUNPOD_DEFAULT_INITIALIZATION_SECONDS;
 }
 
 // Excluded devices are not placement candidates. Price every member anyway:

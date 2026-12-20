@@ -84,3 +84,11 @@ test('rejects ambiguous exclusions and explicitly exposed ports or external moun
     x=>x.endpoint.cmd=['-c','unexpected'],
   ]) {const input=fixture();modify(input);assert.throws(()=>verifyOwnerRunpodOffer(input),/OFFER_UNVERIFIED/);}
 });
+
+test('explicit null inherits the same initialization allowance as 420s at dispatch',()=>{
+  const input=fixture();
+  input.endpoint.workers.initTimeout=null;
+  assert.deepEqual(verifyOwnerRunpodOffer(input),verifyOwnerRunpodOffer(fixture()));
+  delete input.endpoint.workers.initTimeout;
+  assert.throws(()=>verifyOwnerRunpodOffer(input));
+});
