@@ -130,7 +130,10 @@ def main():
         modal.App.lookup('gpu-control-provider-adapter', environment_name='main', create_if_missing=False)
         env = {k: v for k, v in os.environ.items() if not k.startswith('GPU_CONTROL_REUSE_')}
         if args.preserve_main_kaggle:
-            env.update(asyncio.run(asyncio.wait_for(read_bindings(), 60)))
+            from modal._utils.async_utils import synchronize_api
+            async def bounded_read():
+                return await asyncio.wait_for(read_bindings(), 60)
+            env.update(synchronize_api(bounded_read)())
             print('Verified existing main provider bindings', flush=True)
             if not args.execute:
                 return
