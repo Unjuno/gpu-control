@@ -47,3 +47,18 @@ test('missing quota table fails closed before contacting the provider', async()=
     assert.equal(result.execution_available,false);
   } finally {f.sql.close();}
 });
+
+test('verified sleeping private Space cannot authorize execution or expose arbitrary metadata',async()=>{
+  const f=fixture();
+  try {
+    const delegate=async()=>({machine_state:{owner_hf_readiness:{
+      quota_state:'sufficient',quota_observation_only:true,execution_available:false,
+      provider_cost_cap_verified:false,isolation_verified:false,configured_account_match:true,
+      space_access:'verified',space_stage:'SLEEPING',space_revision:'a'.repeat(40),zero_gpu_configured:true,
+      raw:'private-response'}}});
+    const result=await observeOwnerHfQuota(f.env,'owner',60,delegate,()=>true);
+    assert.equal(result.space_stage,'SLEEPING');
+    assert.equal(result.execution_available,false);
+    assert.equal(result.raw,undefined);
+  } finally { f.sql.close(); }
+});

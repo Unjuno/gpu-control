@@ -136,3 +136,14 @@ def test_signed_readiness_routes_without_creating_a_job(monkeypatch):
     assert state['quota_state'] == 'sufficient'
     assert state['execution_available'] is False
     assert state['isolation_verified'] is False
+
+
+def test_space_observation_requires_private_exact_owner_and_never_claims_gpu():
+    info=SimpleNamespace(private=True,id='Unjuno/gpu-control-owner-eval',sha='a'*40,
+        runtime=SimpleNamespace(stage='SLEEPING',hardware=None,requested_hardware='zero-a10g'))
+    api=SimpleNamespace(space_info=lambda repo,timeout:info)
+    assert adapter._private_space_observation(api,'Unjuno') == {
+        'space_access':'verified','space_stage':'SLEEPING','space_revision':'a'*40,'zero_gpu_configured':True}
+    assert adapter._private_space_observation(api,'other') == {'space_access':'unverified'}
+    info.private=False
+    assert adapter._private_space_observation(api,'Unjuno') == {'space_access':'unverified'}

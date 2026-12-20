@@ -1,4 +1,5 @@
 import { prepareTrainingPlan } from "./training_prepare.js";
+import { observeOwnerHfQuota } from "./owner_hf_quota_observation.js";
 import { previewTrainingPlan } from "./training_preview.js";
 import { submitTrainingPlan } from "./training_submit.js";
 import { loadApprovedTrainingPlan, loadApprovedTrainingResult, persistTrainingProviderObservation, persistTrainingTerminalResult, recordLegacyCleanupEvidence, trainingPlanState, RECOVERABLE_CHECKPOINT_FAILURES } from "./training_plan_state.js";
@@ -905,7 +906,20 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
   if (name === "training_submit") return submitTrainingPlan(env, owner, args, delegate,
     isConfigured, getSourceToken);
   if (name === "training_prepare") return prepareTrainingPlan(env, owner, args, getSourceToken, isConfigured);
-  if (name === "training_preview") return previewTrainingPlan(env, owner, args, getSourceToken);
+  if (name === "training_preview") {
+    const preview = await previewTrainingPlan(env, owner, args, getSourceToken);
+    const candidate = preview.machine_state?.candidate_plan;
+    if (args.provider === 'huggingface_space' && candidate?.task === 'evaluate' &&
+        candidate.paid_fallback_allowed === false && candidate.requested_gpu_cost_ceiling_microusd === 0 &&
+        env.OWNER_HF_QUOTA_PREFLIGHT_ENABLED === 'true') {
+      const observation = await observeOwnerHfQuota(env,owner,candidate.runtime_seconds,delegate,isConfigured);
+      preview.machine_state.owner_hf_readiness = observation;
+      preview.human_summary += observation.space_access === 'verified'
+        ? ' 非公開Spaceの読み取り確認済み（'+observation.space_stage+'）。GPU確保・実行はしていません。'
+        : ' 非公開Spaceの状態は未確認です。';
+    }
+    return preview;
+  }
   if (name === "training_list") return listTrainingSources(env.DB, owner, env);
   if (name === "training_inspect") return inspectTrainingSource(env, owner, args.registration_id,
     getSourceToken, ownerTrainingExecutionConfig(env));

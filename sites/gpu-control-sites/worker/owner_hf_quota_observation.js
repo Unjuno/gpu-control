@@ -33,6 +33,14 @@ export async function observeOwnerHfQuota(env, owner, runtimeSeconds, delegate, 
         !['sufficient','insufficient','unsafe','unknown'].includes(value.quota_state) ||
         typeof value.configured_account_match !== 'boolean' ||
         (value.configured_account_match !== true && value.quota_state !== 'unknown')) return unknown;
-    return {...unknown,quota_state:value.quota_state,configured_account_match:value.configured_account_match};
+    const result={...unknown,quota_state:value.quota_state,configured_account_match:value.configured_account_match};
+    if (value.configured_account_match && value.space_access === 'verified' &&
+        /^[a-f0-9]{40}$/.test(value.space_revision) && typeof value.space_revision === 'string' &&
+        ['RUNNING','SLEEPING','PAUSED','BUILDING','RUNTIME_ERROR','BUILD_ERROR','UNKNOWN'].includes(value.space_stage) &&
+        typeof value.zero_gpu_configured === 'boolean') {
+      return {...result,space_access:'verified',space_revision:value.space_revision,
+        space_stage:value.space_stage,zero_gpu_configured:value.zero_gpu_configured};
+    }
+    return result;
   } catch { return unknown; }
 }

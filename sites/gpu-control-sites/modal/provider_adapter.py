@@ -1627,6 +1627,22 @@ def _dispatch_owner_kaggle_readiness(arguments):
         }}, 'next_allowed_actions': [], 'blocking_reason': None}
 
 
+def _private_space_observation(api, expected):
+    # Hub metadata only. Never contact the app URL or wake a sleeping Space.
+    try:
+        repo = expected + '/gpu-control-owner-eval'
+        info = api.space_info(repo, timeout=4)
+        if (info.private is not True or info.id.lower() != repo.lower() or
+                not re.fullmatch(r'[a-f0-9]{40}', info.sha)):
+            return {'space_access': 'unverified'}
+        stage = str(info.runtime.stage)
+        return {'space_access':'verified', 'space_revision':info.sha,
+                'space_stage':stage if stage in {'RUNNING','SLEEPING','PAUSED','BUILDING','RUNTIME_ERROR','BUILD_ERROR'} else 'UNKNOWN',
+                'zero_gpu_configured': 'zero-a10g' in (info.runtime.hardware, info.runtime.requested_hardware)}
+    except Exception:
+        return {'space_access':'unverified'}
+
+
 def _dispatch_owner_hf_readiness(arguments):
     """Read-only quota observation; never authorizes or dispatches a job."""
     import math
@@ -1636,7 +1652,7 @@ def _dispatch_owner_hf_readiness(arguments):
             type(arguments['owner_hf_readiness']['runtime_seconds']) is not int or
             not 1 <= arguments['owner_hf_readiness']['runtime_seconds'] <= 60):
         raise ValueError('invalid_hf_readiness')
-    state, account_match = 'unknown', False
+    state, account_match, space = 'unknown', False, {}
     expected = os.environ.get('OWNER_HF_EXPECTED_ACCOUNT', '')
     if (os.environ.get('OWNER_HF_QUOTA_READ_ENABLED') == 'true' and
             re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}', expected)):
@@ -1657,6 +1673,8 @@ def _dispatch_owner_hf_readiness(arguments):
                 read_quota = backend.quota_snapshot if backend is not None else lambda: None
             account_match = (isinstance(identity, dict) and identity.get('type') == 'user' and
                 isinstance(identity.get('name'), str) and identity['name'].lower() == expected.lower())
+            if account_match and os.environ.get('OWNER_HF_SEPARATE_SECRET_ENABLED') == 'true':
+                space = _private_space_observation(api, expected)
             quota = read_quota() if account_match else None
             remaining = getattr(quota, 'remaining', None)
             used = getattr(quota, 'overquota_used', None)
@@ -1671,7 +1689,7 @@ def _dispatch_owner_hf_readiness(arguments):
     return {'schema_version': 2, 'status': 'ok', 'human_summary': 'ZeroGPU利用枠の読み取り結果です。',
         'machine_state': {'owner_hf_readiness': {'quota_state': state,
             'quota_observation_only': True, 'provider_cost_cap_verified': False,
-            'configured_account_match': account_match,
+            'configured_account_match': account_match, **space,
             'isolation_verified': False, 'execution_available': False}},
         'next_allowed_actions': [], 'blocking_reason': None}
 
