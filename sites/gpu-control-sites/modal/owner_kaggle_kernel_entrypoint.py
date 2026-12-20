@@ -44,6 +44,33 @@ def _save_observation(response, expected_ref):
     return 'version_reported'
 
 
+def _check_inventory(kernels, listing, metadata):
+    # Keyword searches can omit private notebooks. Inventory is an extra
+    # collision guard only, never a reason to replay an ambiguous save.
+    cursors = set()
+    for _ in range(5):
+        page = kernels.list_kernels(listing)
+        items = getattr(page, 'kernels', None)
+        if not isinstance(items, list) or len(items) > 100:
+            raise ValueError('kernel_absence_unverified')
+        for item in items:
+            ref, title = getattr(item, 'ref', None), getattr(item, 'title', None)
+            if (not isinstance(ref, str) or not ref.strip() or not isinstance(title, str) or
+                    not title.strip() or ref.casefold() == metadata['id'].casefold() or
+                    title.strip().casefold() == metadata['title'].casefold()):
+                raise ValueError('kernel_absence_unverified')
+        cursor = getattr(page, 'next_page_token', '')
+        if not isinstance(cursor, str) or len(cursor) > 4096 or cursor in cursors:
+            raise ValueError('kernel_absence_unverified')
+        if not cursor:
+            if len(items) == 100:
+                raise ValueError('kernel_absence_unverified')
+            return
+        cursors.add(cursor)
+        listing.page_token = cursor
+    raise ValueError('kernel_absence_unverified')
+
+
 def push_once(*, owner, run_id, accelerator, runtime_seconds, runner_sha256, dataset_version, stage, token,
               client_factory=None, deadline=None, allow_trusted_ephemeral_admin=False, progress=None):
     import requests
@@ -82,9 +109,15 @@ def push_once(*, owner, run_id, accelerator, runtime_seconds, runner_sha256, dat
         session.trust_env = False
         session.mount('https://', requests.adapters.HTTPAdapter(max_retries=0))
         original_send = session.send
+        save_available = False
         def guarded_send(request, **kwargs):
+            nonlocal save_available
             if request.method != 'POST' or not _safe_api_url(request.url):
                 raise ValueError('invalid_api_target')
+            if request.url.endswith('/SaveKernel'):
+                if not save_available:
+                    raise ValueError('kernel_save_replay_denied')
+                save_available = False
             kwargs.update(timeout=(remaining(), remaining()), allow_redirects=False, proxies={})
             response = original_send(request, **kwargs)
             if not 200 <= response.status_code < 300:
@@ -99,14 +132,10 @@ def push_once(*, owner, run_id, accelerator, runtime_seconds, runner_sha256, dat
             allow_trusted_ephemeral_admin=allow_trusted_ephemeral_admin)
         kernels = client.kernels.kernels_api_client
         listing = ApiListKernelsRequest()
-        listing.user, listing.search, listing.page_size = owner, metadata['id'].split('/')[1], 100
+        listing.user, listing.page_size = owner, 100
         listing.group = KernelsListViewType.PROFILE
         record('list')
-        existing = kernels.list_kernels(listing)
-        items = getattr(existing, 'kernels', None)
-        if (not isinstance(items, list) or len(items) > 100 or getattr(existing, 'next_page_token', '') or
-                any(getattr(item, 'ref', None) == metadata['id'] for item in items)):
-            raise ValueError('kernel_absence_unverified')
+        _check_inventory(kernels, listing, metadata)
         record('construct')
         request = ApiSaveKernelRequest()
         request.slug, request.new_title, request.text = metadata['id'], metadata['title'], text
@@ -118,6 +147,7 @@ def push_once(*, owner, run_id, accelerator, runtime_seconds, runner_sha256, dat
         request.machine_shape, request.session_timeout_seconds = accelerator, runtime_seconds
         remaining()
         record('sending')
+        save_available = True
         response = kernels.save_kernel(request)
         record(_save_observation(response, metadata['id']))
     return {'state': 'uncertain'}

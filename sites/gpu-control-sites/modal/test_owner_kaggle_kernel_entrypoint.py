@@ -146,3 +146,51 @@ def test_save_body_never_authorizes_replay_or_completion(tmp_path, monkeypatch, 
     assert push_once(**inputs(tmp_path),progress=progress) == {'state':'uncertain'}
     assert progress == {'sender_stage':expected}
     assert calls == ['IntrospectToken','ListKernels','SaveKernel']
+
+
+@pytest.mark.parametrize('case', ['ref', 'title', 'repeat', 'missing', 'truncated', 'clean', 'retry'])
+def test_unfiltered_owner_inventory_and_save_guard(tmp_path, monkeypatch, case):
+    actions = []
+    def send(session, request, **kwargs):
+        action = request.url.split('/')[-1]
+        actions.append(action)
+        if action == 'IntrospectToken':
+            value = {'active': True, 'username': 'example', 'exp': int(time.time())+600,
+                     'scope': ' '.join(sorted(KERNEL_WRITE_SCOPES))}
+        elif action == 'ListKernels':
+            body = json.loads(request.body)
+            assert not body.get('search') and body['user'] == 'example'
+            if len(actions) == 2:
+                value = {'nextPageToken':'second','kernels':[{'ref':'example/first','title':'First'}]}
+            else:
+                assert body['pageToken'] == 'second'
+                item = {'ref':'example/other','title':'Other'}
+                if case == 'ref':
+                    item['ref'] = 'Example/gc-run-'+'a'*32
+                if case == 'title':
+                    item['title'] = 'GC-RUN-'+'a'*32
+                if case == 'missing':
+                    del item['ref']
+                value = {'kernels':[item]*(100 if case == 'truncated' else 1)}
+                if case == 'repeat':
+                    value['nextPageToken'] = 'second'
+        else:
+            assert action == 'SaveKernel'
+            if case == 'retry':
+                with pytest.raises(ValueError, match='kernel_save_replay_denied'):
+                    session.send(request)
+            value = {}
+        response = requests.Response()
+        response.status_code, response.request, response._content_consumed = 200, request, True
+        response.headers['Content-Type'] = 'application/json'
+        response._content = json.dumps(value).encode()
+        return response
+    monkeypatch.setattr(requests.Session, 'send', send)
+    if case in ('clean', 'retry'):
+        push_once(**inputs(tmp_path))
+        assert actions.count('SaveKernel') == 1
+    else:
+        with pytest.raises(ValueError, match='kernel_absence_unverified'):
+            push_once(**inputs(tmp_path))
+        assert 'SaveKernel' not in actions
+    assert actions.count('ListKernels') == 2
