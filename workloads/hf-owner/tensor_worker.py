@@ -15,7 +15,7 @@ from pathlib import Path
 from tensor_broker import HEADER, MAX_VALUES, TensorBroker
 
 _CHILD = """
-import sys
+import json, math, os, pathlib, struct, sys, zlib
 base, source, scratch, entry, *args = sys.argv[1:]
 sys.path.insert(0,base)
 from child_policy import restrict_child
@@ -23,6 +23,12 @@ import socket, tensor_client
 sys.path.remove(base)
 restrict_child(source,scratch)
 sys.path.insert(0,source)
+inputs=pathlib.Path(source)/'.hf-runtime'
+if inputs.is_dir():
+    sys.path.extend(str(w) for w in sorted(inputs.glob('*.whl')))
+    if (inputs/'checkpoint.pt').is_file():
+        os.environ['GPU_CONTROL_INPUT_CHECKPOINT']=str(inputs/'checkpoint.pt')
+os.environ['GPU_CONTROL_CHECKPOINT_DIR']=scratch
 sys.argv=[entry,*args]
 sys.dont_write_bytecode=True
 namespace={'__name__':'__main__','__file__':entry}

@@ -36,3 +36,15 @@ outputs independently and bind them to the same owner and run. A synchronized
 matrix product is evidence of a device operation only. It does not authenticate
 model metrics or prove provider cleanup. Never use the test backend for a live
 receipt. Do not enable paid fallback.
+
+`verified_evaluation.evaluate_verified_input` is the trusted staging entry.
+It reuses the Sites adapter's owner-plan binding, source bundle, checkpoint,
+output and wheel verification helpers. Supply only a descriptor from an
+authenticated stager. The caller must independently bind its digest to the
+authorized run and require the current private Space revision. Only locked
+zip-importable py3-none-any wheels are accepted. No pip installer runs in
+the parent. A checkpoint is exposed as read-only bytes via
+`GPU_CONTROL_INPUT_CHECKPOINT`. The child writes metrics in
+`GPU_CONTROL_CHECKPOINT_DIR`. The receiver must verify the report against
+the actual files. GPU-operation evidence remains separate from this report.
+The evaluation helper has no public listener or credentials.

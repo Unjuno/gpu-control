@@ -20,7 +20,7 @@ from owner_hf_plan_binding import validate_owner_hf_plan_binding
 from custom_training_plan import validate_custom_command
 
 
-def run_verified_owner_hf_evaluation(stream, descriptor, plan, *, work_root, output_dir):
+def validate_owner_hf_evaluation(descriptor, plan, *, work_root, output_dir):
     if (not isinstance(plan, dict) or plan.get('provider') != 'huggingface_space' or
             plan.get('execution_kind') != 'owner_selected_python' or plan.get('paid_fallback_allowed') is not False or
             type(plan.get('provider_max_cost_microusd')) is not int or plan['provider_max_cost_microusd'] != 0 or
@@ -53,6 +53,12 @@ def run_verified_owner_hf_evaluation(stream, descriptor, plan, *, work_root, out
     if (not root.is_dir() or not requested_output.is_absolute() or
             requested_output.name in {'', '.', '..'} or requested_output.parent.resolve(strict=True) != root):
         raise ValueError('invalid_hf_work_root')
+    return root, requested_output
+
+
+def run_verified_owner_hf_evaluation(stream, descriptor, plan, *, work_root, output_dir):
+    root, requested_output = validate_owner_hf_evaluation(descriptor, plan, work_root=work_root, output_dir=output_dir)
+    reference = plan.get('checkpoint_source')
     deadline = time.monotonic() + plan['runtime_seconds']
     with verified_owner_hf_input(stream, descriptor, temporary_parent=root, deadline=deadline) as verified:
         # Invalid inputs must not consume the run's unique output directory.

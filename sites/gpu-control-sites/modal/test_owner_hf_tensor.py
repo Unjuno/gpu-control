@@ -1,0 +1,103 @@
+import hashlib
+import io
+import json
+from pathlib import Path
+import platform
+import struct
+import subprocess
+import sys
+import zipfile
+
+import pytest
+
+from owner_hf_source import assemble_owner_hf_inputs
+from owner_hf_output_verify import verify_owner_hf_output
+from test_owner_hf_source import fixture
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]/'workloads/hf-owner'))
+try:
+    import verified_evaluation as adapter
+    import tensor_worker
+finally:
+    sys.path.pop(0)
+
+
+def stage(tmp_path, *, bad_lock=False):
+    repo, wheels, plan, binding = fixture(tmp_path)
+    wheel = next(wheels.iterdir())
+    with zipfile.ZipFile(wheel,'w') as archive:
+        archive.writestr('example/__init__.py', 'VALUE = 23\n')
+    sha = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    lock = ('example==1.0 --hash=sha256:' + ('b'*64 if bad_lock else sha) + '\n').encode()
+    (repo/'requirements.lock').write_bytes(lock)
+    (repo/'train.py').write_text("""
+import os, struct, example, tensor_client as tc
+from pathlib import Path
+assert Path(os.environ['GPU_CONTROL_INPUT_CHECKPOINT']).read_bytes()==b'weights'
+x=tc.matrix(1,2,struct.pack('<2f',2,3))
+y=tc.matrix(2,1,struct.pack('<2f',4,5))
+assert struct.unpack('<f',(x@y).read())[0]==example.VALUE
+Path(os.environ['GPU_CONTROL_CHECKPOINT_DIR'],'metrics.json').write_text('{"score":23}')
+""")
+    subprocess.run(['git','-C',str(repo),'commit','-qam','tensor evaluation'],check=True)
+    commit=subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()
+    (repo/'train.py').write_text('raise RuntimeError("uncommitted")')
+    lock_sha = hashlib.sha256(lock).hexdigest()
+    checkpoint = {'size_bytes':7,'sha256':hashlib.sha256(b'weights').hexdigest()}
+    plan.update(commit=commit,lock_sha256=lock_sha,expected_space_revision='a'*40,
+                accelerator='ZeroGPU',gpu_count=1,checkpoint_source={'run_id':'b'*32,'provider':'kaggle',
+                'plan_fingerprint':'c'*64,'source_commit':'d'*40,**checkpoint})
+    binding.update(commit=commit,lock_sha256=lock_sha,wheelhouse_sha256=hashlib.sha256(sha.encode()).hexdigest(),
+                   wheelhouse_bytes=wheel.stat().st_size)
+    stream,descriptor=assemble_owner_hf_inputs(objects=repo,wheelhouse=wheels,plan=plan,stage_binding=binding,
+        checkpoint_stream=io.BytesIO(b'weights'),checkpoint_descriptor=checkpoint)
+    saved=json.dumps({k:v for k,v in plan.items() if k!='run_id'},separators=(',',':'))
+    fp=hashlib.sha256(json.dumps(['owner',saved],separators=(',',':')).encode()).hexdigest()
+    return dict(stream=stream,descriptor=descriptor,plan=plan,owner='owner',saved_plan_json=saved,
+                plan_fingerprint=fp,space_revision='a'*40,work_root=tmp_path,output_dir=tmp_path/'out')
+
+
+@pytest.mark.parametrize('defect',['owner','revision','commit','source','lock','checkpoint','entrypoint'])
+def test_mismatch_never_launches(tmp_path,monkeypatch,defect):
+    args=stage(tmp_path,bad_lock=defect=='lock')
+    monkeypatch.setattr(adapter,'evaluate',lambda *a,**kw:pytest.fail('unexpected GPU request'))
+    if defect=='owner': args['owner']='other'
+    if defect=='revision': args['space_revision']='f'*40
+    if defect=='commit': args['descriptor']['commit']='f'*40
+    if defect=='source': args['descriptor']['source_sha256']='f'*64
+    if defect=='checkpoint': args['descriptor']['checkpoint']={**args['descriptor']['checkpoint'],'size_bytes':8}
+    if defect=='entrypoint': args['plan']['command'][1]='other.py'
+    with args['stream'], pytest.raises(ValueError):
+        adapter.evaluate_verified_input(**args)
+    assert not args['output_dir'].exists()
+
+
+def test_pinned_source_to_verified_metrics(tmp_path,monkeypatch):
+    args=stage(tmp_path)
+    def execute(source,output,entry,arguments,*,deadline):
+        assert 'uncommitted' not in (source/entry).read_text()
+        assert (source/'.hf-runtime'/'checkpoint.pt').read_bytes()==b'weights'
+        if sys.platform=='linux' and platform.machine()=='x86_64':
+            class MockBroker:
+                count=0
+                cuda_matmuls=0
+                def apply(self,frame):
+                    self.count+=1
+                    if self.count==4:
+                        assert frame==struct.pack('>BII',8,3,0)
+                        return struct.pack('<f',23)
+                    return struct.pack('>I',self.count)
+                def close(self):
+                    pass
+            broker=MockBroker()
+            broker.deadline=deadline
+            return tensor_worker._launch(broker,source,output,entry,arguments)
+        (output/'metrics.json').write_text('{"score":23}')
+        return {'commands':0,'synchronized_cuda_matmuls':0}
+    monkeypatch.setattr(adapter,'evaluate',execute)
+    with args['stream']:
+        report,evidence=adapter.evaluate_verified_input(**args)
+    result=verify_owner_hf_output(args['output_dir'],report,plan=args['plan'])
+    assert result['metrics']['values']=={'score':23}
+    assert evidence['synchronized_cuda_matmuls']==0
+    assert result['gpu_used'] is None and result['cleanup']=='unknown'
