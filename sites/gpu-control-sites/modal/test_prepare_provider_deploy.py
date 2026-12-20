@@ -34,3 +34,22 @@ def test_snapshot_contains_only_committed_regular_allowlisted_files(tmp_path, mo
     (root / 'provider_image_manifest.py').write_text('modified')
     with pytest.raises(ValueError, match='deploy_preflight_has_uncommitted_changes'):
         deploy.prepare_provider_snapshot(commit, tmp_path / 'second')
+
+
+def test_preserve_only_function_local_config():
+    bindings = {f'_run_owner_kaggle_{name}_worker': [] for name in ('read_only', 'quota', 'kernel_scope')}
+    auth = ('auth', 'gpu-control-provider-adapter-auth', [])
+    bindings['provider_adapter_api'] = [('worker', 'gpu-control-worker', []), auth,
+        ('hf', 'gpu-control-hf-owner-eval', []), ('api-config', '', deploy.TRAINING_KEYS)]
+    worker = bindings['custom_training_worker'] = [auth, ('worker-config', '', deploy.TRAINING_KEYS)]
+    assert deploy.preserved_environment(bindings) == {
+        'GPU_CONTROL_REUSE_PROVIDER_ADAPTER_API': 'api-config',
+        'GPU_CONTROL_REUSE_CUSTOM_TRAINING_WORKER': 'worker-config'}
+    worker.append(('previous', '', [deploy.SANDBOX_FLAG]))
+    assert deploy.preserved_environment(bindings)['GPU_CONTROL_REUSE_CUSTOM_TRAINING_WORKER'] == 'worker-config'
+    worker.append(('unexpected', '', ['OTHER']))
+    with pytest.raises(ValueError):
+        deploy.preserved_environment(bindings)
+    worker[:] = bindings['provider_adapter_api']
+    with pytest.raises(ValueError):
+        deploy.preserved_environment(bindings)

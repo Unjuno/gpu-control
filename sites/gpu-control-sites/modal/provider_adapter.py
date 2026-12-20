@@ -997,8 +997,9 @@ def _run_owner_kaggle_kernel_scope_worker(**options):
 owner_kaggle_readback_worker = None
 owner_kaggle_quota_worker = None
 owner_kaggle_kernel_scope_worker = None
-if os.environ.get('OWNER_KAGGLE_ISOLATED_READBACK_ENABLED') == 'true':
-    _readback_ephemeral_admin = os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true'
+_preserve_main = bool(os.environ.get('GPU_CONTROL_REUSE_PROVIDER_ADAPTER_API'))
+if _preserve_main or os.environ.get('OWNER_KAGGLE_ISOLATED_READBACK_ENABLED') == 'true':
+    _readback_ephemeral_admin = _preserve_main or os.environ.get('OWNER_KAGGLE_EPHEMERAL_ADMIN_ENABLED') == 'true'
     def _readback_secrets(name):
         return [] if _readback_ephemeral_admin else [modal.Secret.from_name(name, required_keys=['KAGGLE_API_TOKEN'])]
     owner_kaggle_readback_worker = app.function(
@@ -1768,7 +1769,15 @@ async def invoke(tool: str, request: Request):
         return _error("provider_operation_failed", 503)
 
 
+def _existing_config(tag):
+    if not _preserve_main:
+        return []
+    return [modal.Secret._from_id(os.environ['GPU_CONTROL_REUSE_' + tag.upper()])]
+
+
 def _training_environment():
+    if _preserve_main:
+        return {'OWNER_KAGGLE_SANDBOX_READBACK_ENABLED': 'true'}
     return {key: os.environ[key] for key in (
         "MAP_TRAINING_SOURCE_SHA", "MAP_TRAINING_MODAL_IMAGE_ID", "MAP_TRAINING_IMAGE_DIGEST",
         "MAP_TRAINING_RUNTIME_SECONDS", "MAP_TRAINING_HOURLY_MICROUSD",
@@ -1792,7 +1801,7 @@ def _training_environment():
 
 
 @app.function(
-    image=adapter_image, secrets=[adapter_auth_secret], env=_training_environment(),
+    image=adapter_image, secrets=[adapter_auth_secret, *_existing_config('custom_training_worker')], env=_training_environment(),
     volumes={"/source-store": custom_source_volume, "/checkpoint-store": custom_checkpoint_volume},
     timeout=120, cpu=1, memory=1024, max_containers=4, retries=0,
 )
@@ -1801,11 +1810,11 @@ def custom_training_worker(envelope: dict[str, str]) -> dict[str, Any]:
 
 
 _owner_hf_api_secrets = ([modal.Secret.from_name('gpu-control-hf-owner-eval', required_keys=['HF_TOKEN'])]
-                         if os.environ.get('OWNER_HF_SEPARATE_SECRET_ENABLED') == 'true' else [])
+                         if _preserve_main or os.environ.get('OWNER_HF_SEPARATE_SECRET_ENABLED') == 'true' else [])
 
 
 @app.function(
-    image=adapter_image, secrets=[provider_secret, adapter_auth_secret, *_owner_hf_api_secrets],
+    image=adapter_image, secrets=[provider_secret, adapter_auth_secret, *_owner_hf_api_secrets, *_existing_config('provider_adapter_api')],
     env=_training_environment(),
     volumes={"/data": data_volume, "/source-store": custom_source_volume,
              "/checkpoint-store": custom_checkpoint_volume}, timeout=120, cpu=1, memory=1024,
