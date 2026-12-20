@@ -51,3 +51,31 @@ test('mismatch, expired quote, redirects and provider errors cannot produce an o
     await assert.rejects(readOwnerRunpodOffer(f.env,{...f.input,fetchImpl:redirect}),/OFFER_UNAVAILABLE/);
   } finally {f.sqlite.close();}
 });
+
+test('owner profile resolves exactly one candidate in a four-member pool without overriding explicit pins',async()=>{
+  const f=await fixture();
+  try {
+    const env={...f.env};
+    delete env.OWNER_RUNPOD_GPU_ID;
+    delete env.OWNER_RUNPOD_GPU_POOL_ID;
+    for (const id of ['other1','other2','other3'])
+      f.catalog.gpus.push({id,pool:'T4_POOL',price:{serverless:0.45}});
+    f.endpoint.gpu.excludedTypes=['other1','other2','other3'];
+    const fetchImpl=async(url,options)=>{
+      assert.equal(options.method,'GET');
+      return Response.json(url.endsWith('/catalog/gpus')?f.catalog:f.endpoint);
+    };
+    const read=(config=env)=>readOwnerRunpodOffer(config,{...f.input,fetchImpl});
+    const offer=await read();
+    assert.equal(offer.gpu_profile,'T4');
+    assert.equal(offer.hourly_microusd,450000);
+    assert.equal(offer.provider_charge_hard_capped,false);
+    await assert.rejects(read({...env,OWNER_RUNPOD_GPU_ID:'NVIDIA T4'}),/OFFER_UNAVAILABLE/);
+    await assert.rejects(read({...f.env,OWNER_RUNPOD_GPU_POOL_ID:'WRONG'}),/OFFER_UNAVAILABLE/);
+    f.catalog.gpus[0].id='NVIDIA L4';
+    await assert.rejects(read(),/OFFER_UNAVAILABLE/);
+    f.catalog.gpus[0].id='NVIDIA T4';
+    f.endpoint.gpu.excludedTypes.pop();
+    await assert.rejects(read(),/OFFER_UNAVAILABLE/);
+  } finally { f.sqlite.close(); }
+});

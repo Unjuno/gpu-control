@@ -42,26 +42,9 @@ export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,no
       !env || typeof env!=='object' || Array.isArray(env) ||
       Object.keys(env).sort().join(',')!=='GPU_CONTROL_IMAGE_DIGEST,GPU_CONTROL_OWNER_CALLBACKS_ENABLED' ||
       env.GPU_CONTROL_IMAGE_DIGEST!==plan.image_digest || env.GPU_CONTROL_OWNER_CALLBACKS_ENABLED!=='true') invalid();
-  // A queue endpoint selects a pool, not an individual catalog entry. If the
-  // catalog lists additional models in that pool, pricing just one of them
-  // does not bound what the provider may allocate.
-  const entries=Array.isArray(catalog?.gpus) ? catalog.gpus : [];
-  if (entries.some(g=>!g || typeof g.id!=='string' || !g.id || !(typeof g.pool==='string' || g.pool===null)) ||
-      new Set(entries.map(g=>g.id)).size!==entries.length) invalid();
-  const excluded=endpoint.gpu.excludedTypes ?? [];
-  if (!Array.isArray(excluded) || excluded.some(id=>typeof id!=='string' || !id) ||
-      new Set(excluded).size!==excluded.length) invalid();
-  const matches=entries.filter(g=>g.id===gpuId);
-  const poolMembers=entries.filter(g=>g.pool===gpuPoolId);
-  if (excluded.some(id=>!poolMembers.some(g=>g.id===id))) invalid();
-  // A provider pool can gain a new, non-excluded GPU after this read and
-  // before allocation. Until the provider enforces an allowlist or a pool
-  // cost ceiling, do not promote a shared pool to an exact-GPU offer.
-  const eligible=poolMembers.filter(g=>!excluded.includes(g.id));
-  const price=matches.length===1 && poolMembers.length===1 && eligible.length===1 && matches[0]===eligible[0]
-    ? matches[0]?.price?.serverless : null;
-  if (typeof price!=='number' || !Number.isFinite(price) || price<=0 || price>1000) invalid();
-  const hourlyMicrousd=Math.ceil(price*1000000);
+  const pool=inspectOwnerRunpodPool(endpoint,catalog);
+  if (!pool || pool.eligibleCount!==1 || pool.gpuId!==gpuId) invalid();
+  const hourlyMicrousd=pool.hourlyMicrousd;
   const billedSeconds=ownerRunpodTtlSeconds(plan.runtime_seconds)+RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS;
   const estimate=Math.ceil(hourlyMicrousd*billedSeconds/3600);
   if (!Number.isSafeInteger(hourlyMicrousd) || hourlyMicrousd>plan.configured_max_hourly_microusd ||
@@ -78,4 +61,26 @@ export function matchesWorkerBudget(workers) {
     workers.idleTimeout === RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS &&
     Number.isSafeInteger(workers.initTimeout) && workers.initTimeout > 0 &&
     workers.initTimeout <= RUNPOD_DEFAULT_INITIALIZATION_SECONDS;
+}
+
+// Excluded devices are not placement candidates. Price every member anyway:
+// a new eligible device, missing price or ambiguous identity invalidates the
+// next check. The worker independently checks the physical GPU before use.
+export function inspectOwnerRunpodPool(endpoint,catalog) {
+  const gpu=endpoint?.gpu;
+  if (gpu?.count!==1 || !Array.isArray(gpu.pools) || gpu.pools.length!==1 ||
+      typeof gpu.pools[0]!=='string' || !/^[A-Z0-9_]{3,64}$/.test(gpu.pools[0])) return null;
+  const poolId=gpu.pools[0], excluded=gpu.excludedTypes??[], entries=catalog?.gpus;
+  if (!Array.isArray(entries) || entries.some(g=>typeof g?.id!=='string' || !g.id ||
+      !(typeof g.pool==='string' || g.pool===null)) ||
+      new Set(entries.map(g=>g.id)).size!==entries.length ||
+      !Array.isArray(excluded) || new Set(excluded).size!==excluded.length) return null;
+  const members=entries.filter(g=>g.pool===poolId);
+  if (excluded.some(id=>!members.some(g=>g.id===id))) return null;
+  const eligible=members.filter(g=>!excluded.includes(g.id));
+  const prices=members.map(g=>g.price?.serverless);
+  if (!eligible.length || prices.some(p=>!Number.isFinite(p)||p<=0||p>1000)) return null;
+  return {poolId,memberCount:members.length,eligibleCount:eligible.length,
+    gpuId:eligible.length===1 ? eligible[0].id : null,
+    hourlyMicrousd:Math.ceil(Math.max(...prices)*1e6)};
 }

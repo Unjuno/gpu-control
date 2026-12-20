@@ -2,7 +2,7 @@ import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS } from './runpod_execution_policy
 import { readRunpodReadApiKey } from './runpod_configuration.js';
 import { readBoundedResponseBytes } from './http_response_body.js';
 import { loadApprovedTrainingPlan } from './training_plan_state.js';
-import { matchesWorkerBudget, verifyOwnerRunpodOffer } from './owner_runpod_offer.js';
+import { inspectOwnerRunpodPool, matchesWorkerBudget, verifyOwnerRunpodOffer } from './owner_runpod_offer.js';
 
 /** Read-only authenticated preflight for an already claimed owner plan.
  * It never sends a job. It must not be used as a provider-enforced spend cap.
@@ -22,8 +22,17 @@ export async function readOwnerRunpodOfferForPlan(env,{plan,fetchImpl=fetch,cloc
       plan.gpu_profile!==env.OWNER_RUNPOD_GPU_PROFILE) throw new Error('OWNER_RUNPOD_OFFER_UNAVAILABLE');
   try {
     const {configuration,catalog}=await readCatalog(endpoint,key,fetchImpl,timeoutMs);
-    return verifyOwnerRunpodOffer({plan,endpoint:configuration,catalog,gpuId:env.OWNER_RUNPOD_GPU_ID,
-      gpuPoolId:env.OWNER_RUNPOD_GPU_POOL_ID,now:Math.floor(clock()/1000)});
+    // A configured endpoint and GPU profile are mandatory above. Resolve
+    // optional catalog names only when neither explicit pin is supplied.
+    let gpuId=env.OWNER_RUNPOD_GPU_ID, gpuPoolId=env.OWNER_RUNPOD_GPU_POOL_ID;
+    if (gpuId===undefined && gpuPoolId===undefined) {
+      const pool=inspectOwnerRunpodPool(configuration,catalog);
+      if (!pool || pool.eligibleCount!==1) throw new Error('OWNER_RUNPOD_OFFER_UNAVAILABLE');
+      gpuId=pool.gpuId;
+      gpuPoolId=pool.poolId;
+    }
+    return verifyOwnerRunpodOffer({plan,endpoint:configuration,catalog,gpuId,gpuPoolId,
+      now:Math.floor(clock()/1000)});
   } catch {throw new Error('OWNER_RUNPOD_OFFER_UNAVAILABLE');}
 }
 
@@ -56,28 +65,20 @@ export async function observeOwnerRunpodPool(env,fetchImpl=fetch) {
     const {configuration:e,catalog}=await readCatalog(id,key,fetchImpl,6000);
     if(e.id!==id || e.type!=='QUEUE' || e.gpu?.count!==1 || !Array.isArray(e.gpu.pools) ||
        e.gpu.pools.length!==1 || !Array.isArray(catalog.gpus)) return null;
-    const pool=e.gpu.pools[0], excluded=e.gpu.excludedTypes??[];
-    if(typeof pool!=='string' || !/^[A-Z0-9_]{3,64}$/.test(pool) || !Array.isArray(excluded) ||
-       new Set(excluded).size!==excluded.length) return null;
-    const members=catalog.gpus.filter(g=>g?.pool===pool);
-    if(!members.length || members.some(g=>typeof g.id!=='string'||!g.id) ||
-       new Set(members.map(g=>g.id)).size!==members.length ||
-       excluded.some(id=>!members.some(g=>g.id===id))) return null;
-    const eligible=members.filter(g=>!excluded.includes(g.id));
-    const prices=members.map(g=>g?.price?.serverless);
-    if(!eligible.length || prices.some(p=>!Number.isFinite(p)||p<=0||p>1000)) return null;
-    const gpu=eligible.length===1 ? eligible[0].id : '';
+    const pool=inspectOwnerRunpodPool(e,catalog);
+    if (!pool) return null;
+    const gpu=pool.gpuId || '';
     const profile=/^(?:NVIDIA )?L4$/i.test(gpu)?'L4':/^(?:NVIDIA )?(?:Tesla )?T4$/i.test(gpu)?'T4':null;
     const image=typeof e.image==='string' && /^ghcr[.]io\/unjuno\/gpu-control-runpod-owner@sha256:[a-f0-9]{64}$/.test(e.image)
       ? e.image.split('@')[1] : null;
-    return {observed_at:Math.floor(Date.now()/1000),pool_members:members.length,eligible_count:eligible.length,
+    return {observed_at:Math.floor(Date.now()/1000),pool_members:pool.memberCount,eligible_count:pool.eligibleCount,
       worker_budget_matches:matchesWorkerBudget(e.workers),
       initialization_assumption_only:e.workers?.initTimeout == null &&
         matchesWorkerBudget({...e.workers,initTimeout:RUNPOD_DEFAULT_INITIALIZATION_SECONDS}),
       initialization_timeout_seconds:Number.isSafeInteger(e.workers?.initTimeout) &&
         e.workers.initTimeout>0 && e.workers.initTimeout<=86400 ? e.workers.initTimeout : null,
-      observed_gpu_profile:profile,shared_pool:members.length>1,
-      max_observed_hourly_microusd:Math.ceil(Math.max(...prices)*1e6),
+      observed_gpu_profile:profile,shared_pool:pool.memberCount>1,
+      max_observed_hourly_microusd:pool.hourlyMicrousd,
       owner_image_digest:image,provider_charge_hard_capped:false};
   } catch {return null;}
 }

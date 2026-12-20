@@ -52,13 +52,20 @@ test('includes CPU preparation in the same ceiling and refuses unknown preparati
   assert.throws(()=>verifyOwnerRunpodOffer(missing),/OFFER_UNVERIFIED/);
 });
 
-test('rejects shared pools even when current exclusions leave only the requested GPU',()=>{
+test('accepts one eligible GPU at the full pool maximum and rejects placement or rate drift',()=>{
   const input=fixture();
   delete input.endpoint.ports;
   input.endpoint.gpu.excludedTypes=['NVIDIA other'];
   input.catalog.gpus.push({id:'NVIDIA other',pool:'T4_POOL',price:{serverless:0.4}});
   input.catalog.gpus.push({id:'CPU-only GPU entry',pool:null,price:{}});
-  assert.throws(()=>verifyOwnerRunpodOffer(input),/OFFER_UNVERIFIED/);
+  assert.equal(verifyOwnerRunpodOffer(input).hourly_microusd,400000);
+  input.catalog.gpus[1].price.serverless=0.5;
+  assert.equal(verifyOwnerRunpodOffer(input).hourly_microusd,500000);
+  for (const p of [null,0,0.500001,'0.4']) {
+    input.catalog.gpus[1].price.serverless=p;
+    assert.throws(()=>verifyOwnerRunpodOffer(input),/OFFER_UNVERIFIED/);
+  }
+  input.catalog.gpus[1].price.serverless=0.4;
   input.catalog.gpus.push({id:'NVIDIA new GPU',pool:'T4_POOL',price:{serverless:0.4}});
   assert.throws(()=>verifyOwnerRunpodOffer(input),/OFFER_UNVERIFIED/);
 });
