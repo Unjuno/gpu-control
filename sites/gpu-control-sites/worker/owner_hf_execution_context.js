@@ -49,3 +49,38 @@ export async function loadOwnerHfExecutionContext(db, owner, runId, fingerprint)
   return {owner,run_id:runId,plan_fingerprint:fingerprint,saved_plan_json:row.plan_json,
     approved_plan:{...plan,run_id:runId}};
 }
+
+// Internal second fence for a trusted receiver. The caller must authenticate
+// the adapter and verify live isolation, quota and admission separately.
+// Neither a status read nor a repeated claim authorizes execution.
+export async function claimOwnerHfExecution(db, owner, runId, fingerprint, revision, now) {
+  if (typeof revision !== 'string' || !/^[a-f0-9]{40}$/.test(revision) ||
+      !Number.isSafeInteger(now) || now < 1) return false;
+  const context=await loadOwnerHfExecutionContext(db,owner,runId,fingerprint);
+  const plan=context.approved_plan;
+  if (plan.expected_space_revision !== revision || plan.accelerator !== 'ZeroGPU' ||
+      plan.max_cost_microusd !== 0 || !/^hf-python-sha256:[a-f0-9]{64}$/.test(plan.image_digest) ||
+      plan.provider_resource_id !== 'gpu-control-provider-adapter/owner_hf_evaluation') return false;
+  const result=await db.prepare(`INSERT INTO owner_hf_execution_claims
+    (plan_id,owner_id,fingerprint,space_revision,claimed_at)
+    SELECT p.id,p.owner_id,p.fingerprint,?,? FROM training_plans p
+    JOIN training_authorizations a ON a.plan_id=p.id AND a.owner_id=p.owner_id AND a.fingerprint=p.fingerprint
+    WHERE p.id=? AND p.owner_id=? AND p.fingerprint=? AND p.plan_json=?
+      AND p.dispatch_claimed_at<=? AND p.dispatch_rejection IS NULL AND p.expires_at>?
+      AND p.cancelled_at IS NULL AND p.cancel_requested_at IS NULL
+      AND p.provider_result_json IS NULL AND p.cleanup_confirmed_at IS NULL
+      AND a.consumed_at=p.dispatch_claimed_at AND a.expires_at>? AND a.authorized_by=p.owner_id
+      AND a.provider='huggingface_space' AND a.max_cost_microusd=0 AND a.image_digest=?
+      AND a.authorized_at<=a.consumed_at AND a.authorization_id IS NOT NULL
+      AND a.authorization_reference IS NOT NULL AND a.authorization_source IN
+        ('site_owner_plan_confirmation','chatgpt_mcp_write_confirmation')
+      AND a.decision_record_id='training-plan:'||p.id||':'||p.fingerprint
+      AND a.control_plane_sha=? AND a.target_repository=? AND a.target_sha=?
+      AND a.provider_resource_id=? AND a.runtime_seconds=? AND a.gpu_count=1
+      AND EXISTS (SELECT 1 FROM provider_free_policies f WHERE f.provider='huggingface_space'
+        AND f.max_cost_microusd=0 AND f.paid_fallback_allowed=0)
+    ON CONFLICT(plan_id) DO NOTHING`).bind(revision,now,runId,owner,fingerprint,
+      context.saved_plan_json,now,now,now,plan.image_digest,plan.control_plane_sha,
+      plan.repository,plan.commit,plan.provider_resource_id,plan.runtime_seconds).run();
+  return result?.meta?.changes===1;
+}

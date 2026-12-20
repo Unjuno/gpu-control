@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { claimOwnerHfExecution } from './owner_hf_execution_context.js';
 import { claimTrainingDispatch } from './training_dispatch_claim.js';
 import { authorizeTrainingMcpSubmit, getTrainingAuthorization } from './training_authorization.js';
 import { submitTrainingPlan } from './training_submit.js';
@@ -380,6 +381,20 @@ test('a bound HF result is saved once without inventing GPU use or cleanup', asy
     const attempts=await Promise.all([claim(),claim()]);
     assert.deepEqual(attempts.filter(Boolean).map(row=>row.plan_json),[json]);
     assert.equal(await claim(),null);
+    f.sql.exec(readFileSync(new URL('../drizzle/0078_owner_hf_execution_claims.sql',import.meta.url),'utf8'));
+    const receive=(revision=plan.expected_space_revision,time=now)=>
+      claimOwnerHfExecution(f.db,f.owner,run,fp,revision,time);
+    assert.equal(await receive('9'.repeat(40)),false);
+    assert.equal(await receive(undefined,now+86400),false);
+    await assert.rejects(claimOwnerHfExecution(f.db,'other',run,fp,plan.expected_space_revision,now),/RUN_NOT_FOUND/);
+    f.sql.prepare('UPDATE training_plans SET cancel_requested_at=? WHERE id=?').run(now,run);
+    assert.equal(await receive(),false);
+    f.sql.prepare('UPDATE training_plans SET cancel_requested_at=NULL WHERE id=?').run(run);
+    f.sql.exec("UPDATE provider_free_policies SET paid_fallback_allowed=1 WHERE provider='huggingface_space'");
+    assert.equal(await receive(),false);
+    f.sql.exec("UPDATE provider_free_policies SET paid_fallback_allowed=0 WHERE provider='huggingface_space'");
+    assert.deepEqual(await Promise.all([receive(),receive()]),[true,false]);
+    assert.equal(await receive(),false);
     f.env.OWNER_HF_RESULT_READ_ENABLED='true';
     const absent=await handleTrainingTool('training_status',{run_id:run},
       {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (_env,_owner,tool,args)=>{
