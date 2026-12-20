@@ -13,7 +13,17 @@ async function reserveOwnerHfQuota(db, now) {
       OR (owner_hf_quota_limits.call_count < 5
         AND owner_hf_quota_limits.last_checked_at <= excluded.last_checked_at - 60)`)
     .bind(now, now).run();
-  if (value?.meta?.changes !== 1) throw new Error('PROVIDER_STATUS_RATE_LIMITED');
+  if (value?.meta?.changes === 1) return null;
+  if (value?.meta?.changes !== 0) throw new Error('HF_LIMIT_UNAVAILABLE');
+  const row=await db.prepare(`SELECT window_started_at,last_checked_at,call_count
+    FROM owner_hf_quota_limits WHERE scope=?`).bind('workspace').first();
+  if (!row || ![row.window_started_at,row.last_checked_at,row.call_count].every(Number.isSafeInteger) ||
+      row.window_started_at<0 || row.window_started_at>row.last_checked_at || row.last_checked_at>now ||
+      row.call_count<1 || row.call_count>5) throw new Error('HF_LIMIT_UNAVAILABLE');
+  const reset=row.window_started_at+86400;
+  const retry=row.call_count===5 ? reset : Math.min(reset,row.last_checked_at+60);
+  if (retry<=now) throw new Error('HF_LIMIT_UNAVAILABLE');
+  return retry;
 }
 
 // Signed adapter observation only; it never reserves GPU or authorizes a run.
@@ -24,7 +34,9 @@ export async function observeOwnerHfQuota(env, owner, runtimeSeconds, delegate, 
   if (env.OWNER_HF_QUOTA_PREFLIGHT_ENABLED !== 'true' || !isConfigured(env) ||
       !Number.isSafeInteger(runtimeSeconds) || runtimeSeconds < 1 || runtimeSeconds > 60) return unknown;
   try {
-    await reserveOwnerHfQuota(env.DB, Math.floor(Date.now() / 1000));
+    const retry=await reserveOwnerHfQuota(env.DB, Math.floor(Date.now() / 1000));
+    if (retry!==null) return {...unknown,observation_reason:'HF_LOCAL_OBSERVATION_LIMIT',
+      retry_at_unix_seconds:retry,provider_contacted:false};
     const response = await delegate(env, owner, 'experiment_capabilities',
       {owner_hf_readiness:{runtime_seconds:runtimeSeconds}});
     const value = response?.machine_state?.owner_hf_readiness;

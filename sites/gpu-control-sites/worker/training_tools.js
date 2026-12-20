@@ -931,6 +931,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         env.OWNER_HF_QUOTA_PREFLIGHT_ENABLED === 'true') {
       const observation = await observeOwnerHfQuota(env,owner,candidate.runtime_seconds,delegate,isConfigured);
       preview.machine_state.owner_hf_readiness = observation;
+      if (observation.observation_reason==='HF_LOCAL_OBSERVATION_LIMIT') {
+        const retry=new Date(observation.retry_at_unix_seconds*1000).toISOString();
+        preview.human_summary += ' GPU Control側の照会制限により、Hugging Faceへの問い合わせは行っていません。無料枠とSpaceの次回照会は '+retry+' 以降です。';
+        return preview;
+      }
       if (observation.space_access === 'verified' && observation.zero_gpu_configured === true) {
         preview.machine_state.expected_space_revision = observation.space_revision;
       }

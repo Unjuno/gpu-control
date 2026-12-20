@@ -8,7 +8,7 @@ function fixture() {
   const sql = new DatabaseSync(':memory:');
   for (const file of ['0055_owner_kaggle_status_limit.sql','0066_owner_hf_quota_limit.sql'])
     sql.exec(readFileSync(new URL(`../drizzle/${file}`,import.meta.url),'utf8'));
-  const db={prepare(query){return {bind(...args){return {async run(){
+  const db={prepare(query){return {bind(...args){return {async first(){return sql.prepare(query).get(...args);},async run(){
     return {meta:{changes:Number(sql.prepare(query).run(...args).changes)}};
   }};}};}};
   return {sql,env:{DB:db,OWNER_HF_QUOTA_PREFLIGHT_ENABLED:'true'}};
@@ -61,4 +61,21 @@ test('verified sleeping private Space cannot authorize execution or expose arbit
     assert.equal(result.execution_available,false);
     assert.equal(result.raw,undefined);
   } finally { f.sql.close(); }
+});
+
+test('local throttling reports retry time without contacting HF or inferring credential failure',async()=>{
+  const f=fixture();
+  try {
+    const now=Math.floor(Date.now()/1000);
+    for(const [count,start,last,retry] of [[1,now-100,now-5,now+55],[5,now-100,now-80,now+86300],
+        [4,now-86390,now-1,now+10]]) {
+      f.sql.prepare("INSERT OR REPLACE INTO owner_hf_quota_limits VALUES('workspace',?,?,?)").run(start,last,count);
+      const result=await observeOwnerHfQuota(f.env,'owner',30,async()=>assert.fail('no provider call'),()=>true);
+      assert.equal(result.observation_reason,'HF_LOCAL_OBSERVATION_LIMIT');
+      assert.equal(result.provider_contacted,false);
+      assert.equal(result.retry_at_unix_seconds,retry);
+      assert.equal(result.execution_available,false);
+      assert.equal(result.quota_state,'unknown');
+    }
+  } finally {f.sql.close();}
 });
