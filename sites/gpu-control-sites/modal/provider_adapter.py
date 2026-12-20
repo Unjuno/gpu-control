@@ -1777,7 +1777,12 @@ def _existing_config(tag):
 
 def _training_environment():
     if _preserve_main:
-        return {'OWNER_KAGGLE_SANDBOX_READBACK_ENABLED': 'true'}
+        overlay = {'OWNER_KAGGLE_SANDBOX_READBACK_ENABLED': 'true'}
+        if os.environ.get('GPU_CONTROL_REUSE_REFRESH_QUOTE') == 'true':
+            for key in ('OWNER_TRAINING_HOURLY_MICROUSD', 'OWNER_TRAINING_STAGING_HOURLY_MICROUSD',
+                        'OWNER_TRAINING_QUOTE_EXPIRES_AT'):
+                overlay[key] = os.environ[key]
+        return overlay
     return {key: os.environ[key] for key in (
         "MAP_TRAINING_SOURCE_SHA", "MAP_TRAINING_MODAL_IMAGE_ID", "MAP_TRAINING_IMAGE_DIGEST",
         "MAP_TRAINING_RUNTIME_SECONDS", "MAP_TRAINING_HOURLY_MICROUSD",

@@ -62,6 +62,8 @@ OWNER_TRAINING_QUOTE_EXPIRES_AT OWNER_KAGGLE_VERIFY_SENDER_ENABLED
 OWNER_HF_EXPECTED_ACCOUNT OWNER_HF_QUOTA_READ_ENABLED OWNER_TRAINING_ADMISSION_ENABLED
 OWNER_KAGGLE_ADMISSION_ENABLED MAP_TRAINING_CONTROL_PLANE_SHA OWNER_TRAINING_STAGING_HOURLY_MICROUSD
 """.split())
+PRICE_KEYS = {'OWNER_TRAINING_HOURLY_MICROUSD','OWNER_TRAINING_STAGING_HOURLY_MICROUSD',
+              'OWNER_TRAINING_QUOTE_EXPIRES_AT'}
 SANDBOX_FLAG = 'OWNER_KAGGLE_SANDBOX_READBACK_ENABLED'
 
 
@@ -78,9 +80,11 @@ def preserved_environment(bindings):
             raise ValueError('unexpected_provider_credentials')
         anonymous = rows[len(names):]
         if ([frozenset(keys) for _, _, keys in anonymous] not in
-                ([TRAINING_KEYS], [TRAINING_KEYS, {SANDBOX_FLAG}]) or
+                ([TRAINING_KEYS], [TRAINING_KEYS, {SANDBOX_FLAG}], [TRAINING_KEYS, PRICE_KEYS | {SANDBOX_FLAG}]) or
                 any(name for _, name, _ in anonymous)):
             raise ValueError('unexpected_training_environment')
+        if len(anonymous) == 2 and set(anonymous[1][2]) == PRICE_KEYS | {SANDBOX_FLAG}:
+            result['GPU_CONTROL_REUSE_HAS_QUOTE'] = 'true'
         result['GPU_CONTROL_REUSE_' + tag.upper()] = anonymous[0][0]
     for tag in ('read_only', 'quota', 'kernel_scope'):
         if bindings[f'_run_owner_kaggle_{tag}_worker']:
@@ -114,7 +118,11 @@ def main():
     parser.add_argument('--execute', action='store_true', help='Deploy after the separate release gates pass')
     parser.add_argument('--preserve-main-kaggle', action='store_true',
                         help='Reuse existing main bindings and enable sandbox readback only')
+    parser.add_argument('--refresh-owner-quote', action='store_true',
+                        help='Apply reviewed hourly rates and their explicit expiry from the environment')
     args = parser.parse_args()
+    if args.refresh_owner_quote and not args.preserve_main_kaggle:
+        parser.error('quote refresh requires preserved main bindings')
     with tempfile.TemporaryDirectory(prefix='gpu-control-provider-deploy-') as temp:
         source, digests = prepare_provider_snapshot(args.commit, temp)
         print(f'Prepared {len(digests)} committed provider files for {args.commit}', flush=True)
@@ -134,6 +142,17 @@ def main():
             async def bounded_read():
                 return await asyncio.wait_for(read_bindings(), 60)
             env.update(synchronize_api(bounded_read)())
+            if args.refresh_owner_quote:
+                for key in PRICE_KEYS:
+                    if not re.fullmatch(r'[1-9][0-9]{0,10}', env.get(key, '')):
+                        raise ValueError('invalid_quote')
+                import time
+                now = int(time.time())
+                if not now < int(env['OWNER_TRAINING_QUOTE_EXPIRES_AT']) <= now + 30 * 86400:
+                    raise ValueError('invalid_quote_expiry')
+                env['GPU_CONTROL_REUSE_REFRESH_QUOTE'] = 'true'
+            elif env.get('GPU_CONTROL_REUSE_HAS_QUOTE'):
+                raise ValueError('must_supply_reviewed_quote')
             print('Verified existing main provider bindings', flush=True)
             if not args.execute:
                 return

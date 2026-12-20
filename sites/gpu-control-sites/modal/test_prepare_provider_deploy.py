@@ -53,3 +53,15 @@ def test_preserve_only_function_local_config():
     worker[:] = bindings['provider_adapter_api']
     with pytest.raises(ValueError):
         deploy.preserved_environment(bindings)
+
+
+def test_price_overlay_excludes_budget_and_admission(monkeypatch):
+    import provider_adapter as adapter
+    monkeypatch.setattr(adapter, '_preserve_main', True)
+    monkeypatch.setenv('GPU_CONTROL_REUSE_REFRESH_QUOTE', 'true')
+    for key in deploy.TRAINING_KEYS:
+        monkeypatch.setenv(key, '123')
+    assert adapter._training_environment() == {deploy.SANDBOX_FLAG:'true', **dict.fromkeys(deploy.PRICE_KEYS,'123')}
+    monkeypatch.delenv('OWNER_TRAINING_QUOTE_EXPIRES_AT')
+    with pytest.raises(KeyError):
+        adapter._training_environment()
