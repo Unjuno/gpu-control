@@ -10,9 +10,21 @@ const utf8 = value => new TextEncoder().encode(value).length;
  * does not establish GPU usage, provider cleanup or provider isolation. */
 export async function validateOwnerHfResult(context, receipt) {
   const fields=['owner','run_id','plan_fingerprint','source_commit','report_sha256','result'];
+  const observed=Object.hasOwn(receipt??{},'tensor_observation');
+  if (observed) fields.push('tensor_observation');
   if (!context || !exact(receipt,fields) || receipt.owner !== context.owner || receipt.run_id !== context.run_id ||
       receipt.plan_fingerprint !== context.plan_fingerprint || receipt.source_commit !== context.approved_plan?.commit ||
       !hash(receipt.report_sha256)) throw new Error('HF_RESULT_INVALID');
+  if (observed) {
+    const o=receipt.tensor_observation, plan=context.approved_plan;
+    if (!exact(o,['run_id','plan_fingerprint','report_sha256','space_revision','commands','synchronized_cuda_matmuls']) ||
+        o.run_id!==context.run_id || o.plan_fingerprint!==context.plan_fingerprint ||
+        o.report_sha256!==receipt.report_sha256 || typeof o.space_revision!=='string' ||
+        !/^[a-f0-9]{40}$/.test(o.space_revision) || o.space_revision!==plan.expected_space_revision ||
+        plan.accelerator!=='ZeroGPU' || plan.gpu_count!==1 || !Number.isSafeInteger(o.commands) ||
+        !Number.isSafeInteger(o.synchronized_cuda_matmuls) || o.synchronized_cuda_matmuls<1 ||
+        o.synchronized_cuda_matmuls>=o.commands || o.commands>2048) throw new Error('HF_RESULT_INVALID');
+  }
   const result=receipt.result;
   const resultFields=['state','gpu_used','exit_code','checkpoint','metrics','artifacts','output','output_truncated','cleanup'];
   if (!exact(result,resultFields) && !exact(result,[...resultFields,'failure_code'])) throw new Error('HF_RESULT_INVALID');
@@ -59,6 +71,6 @@ export async function validateOwnerHfResult(context, receipt) {
   }
   if (result.state === 'completed_gpu_unverified' && (!metrics || seen.size !== declared.length))
     throw new Error('HF_RESULT_INVALID');
-  return { ...result, ...(result.state === 'failed' ? {gpu_used:undefined} : {}),
+  return { ...result, ...(observed ? {hf_tensor_observation:receipt.tensor_observation} : {}), ...(result.state === 'failed' ? {gpu_used:undefined} : {}),
     execution_kind:'owner_selected_python',report_sha256:receipt.report_sha256 };
 }

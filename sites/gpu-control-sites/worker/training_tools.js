@@ -394,7 +394,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       if (context && ['completed_gpu_unverified','failed'].includes(local.machine_state.state) &&
           /^[a-f0-9]{64}$/.test(local.machine_state.report_sha256 || '')) {
         return {...local,status:'ok',machine_state:{...local.machine_state,cleanup_state:'unknown'},
-          next_allowed_actions:[],human_summary:'保存済みの評価結果です。GPU使用とcleanupは未確認で、cleanup確認はこの経路では未対応です。'};
+          next_allowed_actions:[],human_summary:'保存済みの評価結果です。'+hfObservationSummary(local.machine_state)};
       }
       if (context && env.OWNER_HF_RESULT_READ_ENABLED === 'true') {
         try {
@@ -412,7 +412,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             throw new Error('HF_RESULT_PERSIST_FAILED');
           const saved=await trainingPlanState(env,owner,args.run_id,false,isConfigured);
           return {...saved, next_allowed_actions:[],
-            human_summary:'評価結果を保存しました。GPU使用とcleanupは未確認で、cleanup確認はこの経路では未対応です。'};
+            human_summary:'評価結果を保存しました。'+hfObservationSummary(saved.machine_state)};
         } catch { /* Preserve the existing result and do not retry a submission. */ }
       }
       return { ...local, status:'blocked',
@@ -1002,4 +1002,11 @@ export function kaggleReadDenied(local, account, runId) {
         tool:'training_status', arguments:{run_id:runId}, result_destination:'requesting_chat'} : null,
       automatic_retry_allowed:false, resubmit_allowed:false},
     next_allowed_actions:[], blocking_reason:'KAGGLE_KERNEL_READ_FORBIDDEN' };
+}
+
+
+function hfObservationSummary(state) {
+  const n=state.hf_tensor_observation?.synchronized_cuda_matmuls;
+  if (!Number.isSafeInteger(n) || n<1) return 'GPU使用とcleanupは未確認で、cleanup確認はこの経路では未対応です。';
+  return `評価用プロセスがCUDA行列積を${n}回同期しました。モデル全体のGPU使用と資源解放は未確認です。`;
 }

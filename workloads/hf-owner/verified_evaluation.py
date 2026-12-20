@@ -93,4 +93,5 @@ def evaluate_verified_input(stream, descriptor, plan, *, owner, saved_plan_json,
     verify_owner_hf_output(output,report,plan=plan)
     check_deadline(deadline)
     # Keep parent operation evidence separate from the untrusted model report.
-    return report, evidence
+    return report, {**evidence, 'run_id':plan['run_id'], 'plan_fingerprint':plan_fingerprint,
+                    'space_revision':space_revision, 'report_sha256':hashlib.sha256(report).hexdigest()}

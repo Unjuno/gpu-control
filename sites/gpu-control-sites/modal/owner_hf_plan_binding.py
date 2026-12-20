@@ -63,9 +63,9 @@ def _hf_receipt_key(owner, arguments):
 
 
 def _bounded_receipt(owner, arguments, receipt):
-    if (not isinstance(receipt, dict) or set(receipt) != {
-            'owner', 'run_id', 'plan_fingerprint', 'source_commit', 'report_sha256', 'result'
-    } or receipt['owner'] != owner or receipt['run_id'] != arguments['run_id'] or
+    fields = {'owner', 'run_id', 'plan_fingerprint', 'source_commit', 'report_sha256', 'result'}
+    if (not isinstance(receipt, dict) or set(receipt) not in (fields, fields | {'tensor_observation'})
+            or receipt['owner'] != owner or receipt['run_id'] != arguments['run_id'] or
             receipt['plan_fingerprint'] != arguments['plan_fingerprint'] or
             receipt['source_commit'] != arguments['approved_plan']['commit'] or
             not isinstance(receipt['report_sha256'], str) or not re.fullmatch('[a-f0-9]{64}', receipt['report_sha256'])):
@@ -77,6 +77,9 @@ def _bounded_receipt(owner, arguments, receipt):
             result['state'] not in ('completed_gpu_unverified', 'failed') or
             result['gpu_used'] is not None or result['cleanup'] != 'unknown'):
         raise ValueError('invalid_hf_receipt')
+    if 'tensor_observation' in receipt:
+        validate_tensor_observation(receipt['tensor_observation'], arguments['approved_plan'],
+                                    arguments['plan_fingerprint'], receipt['report_sha256'])
     data = json.dumps(receipt, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False).encode()
     if len(data) > 65536:
         raise ValueError('invalid_hf_receipt')
@@ -102,3 +105,18 @@ def read_owner_hf_receipt(store, owner, arguments):
     if _bounded_receipt(owner, arguments, receipt) != data:
         raise ValueError('invalid_hf_receipt')
     return receipt
+
+
+def validate_tensor_observation(value, plan, fingerprint, report_hash):
+    # This is correlation evidence from the trusted parent, never a signature
+    # or a claim that all model operations used the GPU.
+    if (not isinstance(value,dict) or set(value) != {
+            'run_id','plan_fingerprint','report_sha256','space_revision','commands','synchronized_cuda_matmuls'} or
+            value['run_id'] != plan['run_id'] or value['plan_fingerprint'] != fingerprint or
+            value['report_sha256'] != report_hash or not isinstance(value['space_revision'],str) or
+            not re.fullmatch('[a-f0-9]{40}',value['space_revision']) or
+            value['space_revision'] != plan.get('expected_space_revision') or
+            plan.get('accelerator') != 'ZeroGPU' or type(plan.get('gpu_count')) is not int or plan['gpu_count'] != 1 or
+            type(value['commands']) is not int or type(value['synchronized_cuda_matmuls']) is not int or
+            not 1 <= value['synchronized_cuda_matmuls'] < value['commands'] <= 2048):
+        raise ValueError('invalid_hf_tensor_observation')

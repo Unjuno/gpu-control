@@ -56,7 +56,7 @@ def verify_owner_hf_output(output_dir, report_bytes, *, plan):
     return {**result,'cleanup':'unknown'}
 
 
-def record_owner_hf_output(store, owner, arguments, output_dir, report_bytes):
+def record_owner_hf_output(store, owner, arguments, output_dir, report_bytes, *, trusted_tensor_observation=None):
     """Only the trusted receiver gets journal access. Recompute file hashes before saving."""
     from owner_hf_plan_binding import _hf_receipt_key, save_verified_hf_receipt
     _hf_receipt_key(owner, arguments)
@@ -65,5 +65,9 @@ def record_owner_hf_output(store, owner, arguments, output_dir, report_bytes):
     receipt = {'owner': owner, 'run_id': plan['run_id'], 'plan_fingerprint': arguments['plan_fingerprint'],
                'source_commit': plan['commit'], 'report_sha256': hashlib.sha256(report_bytes).hexdigest(),
                'result': verified}
+    # Only accept this field from a separate authenticated parent channel.
+    # Never derive it from a repository report, artifact or metric.
+    if trusted_tensor_observation is not None:
+        receipt['tensor_observation'] = trusted_tensor_observation
     save_verified_hf_receipt(store, owner, arguments, receipt)
     return receipt

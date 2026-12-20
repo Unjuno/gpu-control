@@ -363,7 +363,7 @@ test('a bound HF result is saved once without inventing GPU use or cleanup', asy
   const f=await fixture({task:'evaluate'}),calls=[];
   try {
     const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'huggingface_space',registration_id:f.plan.registration_id,
-      idempotency_key:'hf-result-binding'},async()=>null,()=>true);
+      expected_space_revision:'1'.repeat(40),idempotency_key:'hf-result-binding'},async()=>null,()=>true);
     const run=prepared.machine_state.run_id,now=Math.floor(Date.now()/1000),claimed=now-1;
     const plan={...prepared.approved_plan,control_plane_sha:f.env.MAP_TRAINING_CONTROL_PLANE_SHA,
       image_digest:'reviewed-image',provider_resource_id:'private-space',max_cost_microusd:100000};
@@ -391,6 +391,8 @@ test('a bound HF result is saved once without inventing GPU use or cleanup', asy
       result:{state:'completed_gpu_unverified',gpu_used:null,exit_code:0,checkpoint:null,
         metrics:{filename:'metrics.json',size_bytes:12,sha256:'a'.repeat(64),values:{score:0.5}},artifacts:[],
         output:'',output_truncated:false,cleanup:'unknown'}};
+    receipt.tensor_observation={run_id:run,plan_fingerprint:fp,space_revision:plan.expected_space_revision,
+      report_sha256:receipt.report_sha256,commands:6,synchronized_cuda_matmuls:2};
     const forged={...receipt.result,state:'failed',exit_code:1,execution_kind:'owner_selected_python',
       report_sha256:receipt.report_sha256,metrics:{...receipt.result.metrics,values:{score:Infinity}}};
     assert.equal(await persistTrainingTerminalResult(f.db,f.owner,run,fp,forged,now,
@@ -441,6 +443,8 @@ test('a bound HF result is saved once without inventing GPU use or cleanup', asy
     assert.equal(stored.cleanup_confirmed_at,null);
     const replay=await handleTrainingTool('training_status',{run_id:run},
       {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async()=>assert.fail('saved result must not incur another adapter read')});
+    assert.deepEqual(replay.machine_state.hf_tensor_observation,receipt.tensor_observation);
+    assert.match(replay.human_summary,/CUDA行列積を2回/);
     assert.equal(replay.machine_state.state,'completed_gpu_unverified');
     assert.equal(replay.machine_state.cleanup_state,'unknown');
     assert.equal(f.sql.prepare('SELECT provider_result_json FROM training_plans WHERE id=?').get(run).provider_result_json,

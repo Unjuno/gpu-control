@@ -101,3 +101,32 @@ def test_pinned_source_to_verified_metrics(tmp_path,monkeypatch):
     assert result['metrics']['values']=={'score':23}
     assert evidence['synchronized_cuda_matmuls']==0
     assert result['gpu_used'] is None and result['cleanup']=='unknown'
+
+
+def test_journal_keeps_parent_observation_separate_and_bound(tmp_path):
+    from owner_hf_plan_binding import save_verified_hf_receipt, read_owner_hf_receipt
+    args=stage(tmp_path)
+    args['stream'].close()
+    plan=args['plan']
+    request=dict(approved_plan=plan,saved_plan_json=args['saved_plan_json'],plan_fingerprint=args['plan_fingerprint'],
+                 owner_hf_result_request={},run_id=plan['run_id'])
+    observation=dict(commands=6,synchronized_cuda_matmuls=2,space_revision=args['space_revision'],
+                     report_sha256='e'*64,plan_fingerprint=args['plan_fingerprint'],run_id=plan['run_id'])
+    result=dict(state='completed_gpu_unverified',exit_code=0,gpu_used=None,cleanup='unknown',metrics=None,
+                artifacts=[],output='',output_truncated=False,checkpoint=None)
+    receipt=dict(owner='owner',source_commit=plan['commit'],run_id=plan['run_id'],result=result,
+                 report_sha256='e'*64,plan_fingerprint=args['plan_fingerprint'],tensor_observation=observation)
+    class Journal(dict):
+        def put(self,key,data,*,skip_if_exists):
+            assert skip_if_exists
+            self[key]=data
+            return True
+    store=Journal()
+    for change in [dict(commands=2049),dict(synchronized_cuda_matmuls=True),dict(synchronized_cuda_matmuls=6),
+                   dict(space_revision='0'*40),dict(run_id='1'*32),dict(plan_fingerprint='2'*64),
+                   dict(report_sha256='3'*64),dict(extra='forbidden')]:
+        with pytest.raises(ValueError,match='invalid_hf_tensor_observation'):
+            save_verified_hf_receipt(store,'owner',request,{**receipt,'tensor_observation':{**observation,**change}})
+    assert not store
+    save_verified_hf_receipt(store,'owner',request,receipt)
+    assert read_owner_hf_receipt(store,'owner',request)==receipt

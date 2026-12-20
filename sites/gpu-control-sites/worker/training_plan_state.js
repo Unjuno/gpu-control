@@ -244,7 +244,7 @@ export async function loadApprovedTrainingResult(db, owner, runId, fingerprint, 
 const TERMINAL_TRAINING_STATES = new Set(["succeeded", "completed_gpu_unverified", "failed", "cancelled"]);
 const PERSISTED_PROVIDER_RESULT_FIELDS = ["state", "execution_kind", "exit_code", "gpu_used", "gpu", "checkpoint", "metrics",
   "artifacts", "failure_code", "output", "output_truncated", "steps", "dataset", "run_name",
-  "source_sha", "image_digest", "report_sha256", "kaggle_process_sm_observed"];
+  "source_sha", "image_digest", "report_sha256", "hf_tensor_observation", "kaggle_process_sm_observed"];
 
 function validDigest(value) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -296,6 +296,7 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
   if (result.kaggle_process_sm_observed !== undefined &&
       (result.kaggle_process_sm_observed !== true || result.execution_kind !== 'owner_selected_python' ||
        !['completed_gpu_unverified','failed'].includes(result.state))) return false;
+  if (result.hf_tensor_observation!==undefined && allowHfEvaluation!==true) return false;
   const gpuUnverified = result.state === "completed_gpu_unverified";
   if (allowHfEvaluation === true && (!validDigest(result.report_sha256) || typeof expectedPlanJson !== 'string' ||
       new TextEncoder().encode(expectedPlanJson).length > 65536 ||
@@ -303,11 +304,12 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
   if (allowHfEvaluation === true) {
     try {
       const plan=JSON.parse(expectedPlanJson);
-      const { execution_kind:kind,report_sha256:reportHash,...wireResult }=result;
+      const { execution_kind:kind,report_sha256:reportHash,hf_tensor_observation:observation,...wireResult }=result;
       if (kind !== 'owner_selected_python') return false;
       if (wireResult.state === 'failed' && wireResult.gpu_used === undefined) wireResult.gpu_used=null;
       await validateOwnerHfResult({owner,run_id:runId,plan_fingerprint:fingerprint,approved_plan:plan},
-        {owner,run_id:runId,plan_fingerprint:fingerprint,source_commit:plan.commit,report_sha256:reportHash,result:wireResult});
+        {owner,run_id:runId,plan_fingerprint:fingerprint,source_commit:plan.commit,report_sha256:reportHash,result:wireResult,
+          ...(observation===undefined ? {} : {tensor_observation:observation})});
     } catch { return false; }
   }
   if (result.report_sha256 !== undefined && (allowHfEvaluation !== true || !validDigest(result.report_sha256))) return false;
