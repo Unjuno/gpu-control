@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { authorizeTrainingMcpSubmit } from './training_authorization.js';
 import { submitTrainingPlan } from './training_submit.js';
 import { prepareTrainingPlan } from './training_prepare.js';
 import { previewTrainingPlan } from './training_preview.js';
@@ -365,17 +366,17 @@ test('a bound HF result is saved once without inventing GPU use or cleanup', asy
     const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'huggingface_space',registration_id:f.plan.registration_id,
       expected_space_revision:'1'.repeat(40),idempotency_key:'hf-result-binding'},async()=>null,()=>true);
     const run=prepared.machine_state.run_id,now=Math.floor(Date.now()/1000),claimed=now-1;
-    const plan={...prepared.approved_plan,control_plane_sha:f.env.MAP_TRAINING_CONTROL_PLANE_SHA,
-      image_digest:'reviewed-image',provider_resource_id:'private-space',max_cost_microusd:100000};
-    const json=JSON.stringify(plan),fp=await sha256Hex(JSON.stringify([f.owner,json]));
-    f.sql.prepare('UPDATE training_plans SET fingerprint=?,plan_json=?,dispatch_claimed_at=? WHERE id=?').run(fp,json,claimed,run);
-    f.sql.prepare(`INSERT INTO training_authorizations(plan_id,owner_id,fingerprint,control_plane_sha,expires_at,authorized_at,
-      authorization_id,authorization_source,authorization_reference,decision_record_id,authorized_by,target_repository,target_sha,
-      image_digest,provider,provider_resource_id,gpu_count,runtime_seconds,max_cost_microusd,consumed_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(run,f.owner,fp,plan.control_plane_sha,now+300,now-2,
-        'd'.repeat(32),'chatgpt_mcp_write_confirmation','e'.repeat(64),`training-plan:${run}:${fp}`,f.owner,
-        plan.repository,plan.commit,plan.image_digest,plan.provider,plan.provider_resource_id,plan.gpu_count,plan.runtime_seconds,
-        plan.max_cost_microusd,claimed);
+    const plan=prepared.approved_plan,json=JSON.stringify(plan),fp=prepared.machine_state.plan_fingerprint;
+    assert.equal(plan.control_plane_sha,f.env.MAP_TRAINING_CONTROL_PLANE_SHA);
+    assert.match(plan.image_digest,/^hf-python-sha256:[0-9a-f]{64}$/);
+    assert.equal(plan.provider_resource_id,'gpu-control-provider-adapter/owner_hf_evaluation');
+    assert.equal(plan.max_cost_microusd,0);
+    assert.equal(prepared.next_allowed_actions.includes('training_submit'),false);
+    assert.equal(await authorizeTrainingMcpSubmit(f.db,f.owner,run,fp,'9'.repeat(40),claimed),false);
+    assert.equal(await authorizeTrainingMcpSubmit(f.db,f.owner,run,fp,plan.control_plane_sha,claimed),true);
+    // Simulate the separate dispatch claim only. Do not rewrite any prepared or authorized identity.
+    f.sql.prepare('UPDATE training_plans SET dispatch_claimed_at=? WHERE id=?').run(claimed,run);
+    f.sql.prepare('UPDATE training_authorizations SET consumed_at=? WHERE plan_id=?').run(claimed,run);
     f.env.OWNER_HF_RESULT_READ_ENABLED='true';
     const absent=await handleTrainingTool('training_status',{run_id:run},
       {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (_env,_owner,tool,args)=>{

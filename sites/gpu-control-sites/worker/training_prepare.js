@@ -11,6 +11,13 @@ import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from 
 import { buildOwnerRunpodDraft } from "./owner_runpod_plan.js";
 import { ownerRunpodPipelineConfigured } from "./owner_runpod_admission.js";
 
+import { trainingControlPlaneSha } from './training_security_configuration.js';
+
+// The authorization schema uses image_digest for runtime identity. Pin the
+// evaluator files separately from the private Space revision and host image.
+// Regenerate with python3 workloads/hf-owner/runtime_identity.py.
+const HF_EVALUATOR_DIGEST = 'hf-python-sha256:f89818923afe9c12e6e4112cd6976ef3b7345afcc5da29923a29f32594582336';
+
 /** Persist the exact preview plan under the owner's idempotency key. */
 export async function prepareTrainingPlan(env, owner, args, getSourceToken = async () => null, isConfigured = () => true) {
   const mapConfig = mapTrainingConfiguration(env);
@@ -58,6 +65,13 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
         manifest_sha256: candidate.manifest_sha256, lock_sha256: candidate.lock_sha256,
         dependencies_lock: candidate.dependencies_lock, command: ['python', candidate.entrypoint, ...(manifest.arguments || [])],
         ...(revision ? {expected_space_revision:revision} : {}),
+        ...(revision && typeof trainingControlPlaneSha(env)==='string' &&
+          /^[a-f0-9]{40}$/.test(trainingControlPlaneSha(env)) ? {
+            control_plane_sha:trainingControlPlaneSha(env),
+            image_digest:HF_EVALUATOR_DIGEST,
+            provider_resource_id:'gpu-control-provider-adapter/owner_hf_evaluation',
+            max_cost_microusd:0,
+          } : {}),
         accelerator: 'ZeroGPU', gpu_count: 1, runtime_seconds: candidate.runtime_seconds,
         provider_max_cost_microusd: 0, paid_fallback_allowed: false,
         staging_and_control_cost: 'unknown', quota_state: 'unverified', isolation_state: 'unverified',

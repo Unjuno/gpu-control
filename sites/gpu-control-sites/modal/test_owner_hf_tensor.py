@@ -45,7 +45,9 @@ Path(os.environ['GPU_CONTROL_CHECKPOINT_DIR'],'metrics.json').write_text('{"scor
     lock_sha = hashlib.sha256(lock).hexdigest()
     checkpoint = {'size_bytes':7,'sha256':hashlib.sha256(b'weights').hexdigest()}
     plan.update(commit=commit,lock_sha256=lock_sha,expected_space_revision='a'*40,
-                accelerator='ZeroGPU',gpu_count=1,checkpoint_source={'run_id':'b'*32,'provider':'kaggle',
+                accelerator='ZeroGPU',gpu_count=1,image_digest=adapter.runtime_identity(),max_cost_microusd=0,
+                control_plane_sha='f'*40,provider_resource_id='gpu-control-provider-adapter/owner_hf_evaluation',
+                checkpoint_source={'run_id':'b'*32,'provider':'kaggle',
                 'plan_fingerprint':'c'*64,'source_commit':'d'*40,**checkpoint})
     binding.update(commit=commit,lock_sha256=lock_sha,wheelhouse_sha256=hashlib.sha256(sha.encode()).hexdigest(),
                    wheelhouse_bytes=wheel.stat().st_size)
@@ -130,3 +132,15 @@ def test_journal_keeps_parent_observation_separate_and_bound(tmp_path):
     assert not store
     save_verified_hf_receipt(store,'owner',request,receipt)
     assert read_owner_hf_receipt(store,'owner',request)==receipt
+
+
+def test_tensor_runtime_matches_sites_and_rejects_runtime_drift(tmp_path,monkeypatch):
+    identity = adapter.runtime_identity()
+    worker = Path(__file__).resolve().parents[1]/'worker'/'training_prepare.js'
+    assert "const HF_EVALUATOR_DIGEST = '"+identity+"';" in worker.read_text()
+    args=stage(tmp_path)
+    monkeypatch.setattr(adapter,'runtime_identity',lambda:'hf-python-sha256:'+'0'*64)
+    monkeypatch.setattr(adapter,'evaluate',lambda *a,**kw:pytest.fail('unexpected GPU request'))
+    with args['stream'],pytest.raises(ValueError,match='unbound_tensor_runtime'):
+        adapter.evaluate_verified_input(**args)
+    assert not args['output_dir'].exists()

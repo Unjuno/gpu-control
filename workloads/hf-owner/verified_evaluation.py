@@ -22,6 +22,7 @@ from owner_hf_plan_binding import validate_owner_hf_plan_binding
 from owner_kaggle_input import collect_owner_outputs
 from owner_source_bundle import check_deadline, extract_owner_source_bundle
 from tensor_worker import evaluate
+from runtime_identity import runtime_identity
 
 
 def _bind_files(source, verified, plan, deadline):
@@ -74,6 +75,12 @@ def evaluate_verified_input(stream, descriptor, plan, *, owner, saved_plan_json,
             space_revision != plan.get('expected_space_revision') or plan.get('accelerator') != 'ZeroGPU' or
             type(plan.get('gpu_count')) is not int or plan['gpu_count'] != 1):
         raise ValueError('invalid_tensor_target')
+    if (plan.get('image_digest') != runtime_identity() or
+            plan.get('provider_resource_id') != 'gpu-control-provider-adapter/owner_hf_evaluation' or
+            type(plan.get('max_cost_microusd')) is not int or plan['max_cost_microusd'] != 0 or
+            not isinstance(plan.get('control_plane_sha'),str) or
+            not re.fullmatch('[a-f0-9]{40}',plan['control_plane_sha'])):
+        raise ValueError('unbound_tensor_runtime')
     deadline = start + plan['runtime_seconds']
     paths = validate_output_paths(plan['manifest'].get('outputs'),require_checkpoint=False)
     with verified_owner_hf_input(stream,descriptor,temporary_parent=root,deadline=deadline) as verified:
