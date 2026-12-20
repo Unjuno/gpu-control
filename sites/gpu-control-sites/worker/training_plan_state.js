@@ -8,6 +8,17 @@ import { validateOwnerHfResult } from "./owner_hf_result.js";
 import { readOwnerRunpodSubmissionState } from "./owner_runpod_submission_state.js";
 import { ownerRunpodPipelineConfigured } from "./owner_runpod_admission.js";
 
+import { verifyOwnerRunpodEndpointAccess } from './owner_runpod_status_transport.js';
+import { readOwnerRunpodOfferForPlan } from './owner_runpod_offer_reader.js';
+
+async function runpodReadyForConfirmation(env,plan) {
+  try {
+    await readOwnerRunpodOfferForPlan(env,{plan});
+    const queue=await verifyOwnerRunpodEndpointAccess(env,{observeQueue:true});
+    return queue.state==='empty';
+  } catch {return false;}
+}
+
 export const RECOVERABLE_CHECKPOINT_FAILURES = new Set([
   "TRAINING_RUNTIME_LIMIT", "TRAINING_OUTPUT_INVALID", "TRAINING_METRICS_MISSING", "TRAINING_PROCESS_SIGNALED",
 ]);
@@ -50,7 +61,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const largeKaggleDraft = kaggleDraft && Object.hasOwn(plan, 'dataset_verification_runtime_seconds');
   const hfDraft = ownerSelected && plan.provider === "huggingface_space";
   const runpodDraft = ownerSelected && plan.provider === "runpod_gpu";
-  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? false : runpodDraft ? ownerRunpodPipelineConfigured(env) : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
+  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? false : runpodDraft ? ownerRunpodPipelineConfigured(env) &&
+    state==='prepared' && !cancel && await runpodReadyForConfirmation(env,plan) : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
   const providerConfigured = isConfigured(env);
   const budgetPolicy = state === "prepared" ? await readProviderBudgetPolicy(db) : null;
   const monthlyLimit = runpodDraft ? ownerTrainingExecutionConfig(env).monthly_microusd : ownerSelected ? plan.monthly_budget_microusd : mapConfig.monthly_microusd;
@@ -209,23 +221,8 @@ export async function persistTrainingProviderObservation(db, owner, runId, finge
   return (saved?.meta?.changes ?? saved?.changes ?? 0) > 0;
 }
 
-export async function loadApprovedTrainingPlan(db, owner, runId, fingerprint) {
-  const row = await db.prepare(`SELECT plan_json, fingerprint, dispatch_claimed_at
-    FROM training_plans WHERE owner_id=? AND id=?`).bind(owner, runId).first();
-  if (!row || row.fingerprint !== fingerprint || row.dispatch_claimed_at === null) {
-    throw new Error("RUN_NOT_FOUND");
-  }
-  if (typeof row.plan_json !== "string" || new TextEncoder().encode(row.plan_json).length > 65536)
-    throw new Error("TRAINING_PLAN_INVALID");
-  let plan;
-  try { plan = JSON.parse(row.plan_json); } catch { throw new Error("TRAINING_PLAN_INVALID"); }
-  if (!plan || typeof plan !== "object" || Array.isArray(plan)) throw new Error("TRAINING_PLAN_INVALID");
-  // Provider and execution-kind routing both come from this plan. Verify
-  // its owner-bound identity before trusting either field.
-  if (await sha256Hex(JSON.stringify([owner,row.plan_json])) !== fingerprint)
-    throw new Error("TRAINING_PLAN_INVALID");
-  return { ...plan, run_id: runId };
-}
+export { loadApprovedTrainingPlan } from "./training_approved_plan.js";
+
 
 // Only persisted, owner-bound terminal evidence can authorize a read after
 // the provider's shorter-lived journal has expired.

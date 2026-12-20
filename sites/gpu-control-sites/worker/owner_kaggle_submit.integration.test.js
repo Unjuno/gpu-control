@@ -251,10 +251,10 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
       RUNPOD_STATE_KEY_B64:Buffer.alloc(32,8).toString('base64'),RUNPOD_READ_API_KEY:'test-only-read-with-enough-characters',RUNPOD_OWNER_API_KEY:'test-key-with-enough-characters',
       BUCKET:{async get(){},async put(){},async createMultipartUpload(){},resumeMultipartUpload(){}}});
     const githubFetch=globalThis.fetch;
-    let endpointAccess=false;
+    let endpointAccess=false, inProgress=0;
     globalThis.fetch=async(url,options)=>{
       if (String(url)===`https://api.runpod.ai/v2/${endpoint}/health`)
-        return endpointAccess ? Response.json({jobs:{inQueue:0,inProgress:0},workers:{running:0}}) : new Response(null,{status:401});
+        return endpointAccess ? Response.json({jobs:{inQueue:0,inProgress},workers:{running:0}}) : new Response(null,{status:401});
       if (!String(url).startsWith('https://api.runpod.io/')) return githubFetch(url,options);
       const data=String(url).endsWith('/catalog/gpus') ? {gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.4}}]} :
         {id:endpoint,type:'QUEUE',image,gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5,initTimeout:420},
@@ -268,12 +268,17 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
     endpointAccess=true;
     const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
     assert.equal(prepared.machine_state.run_id,inaccessible.machine_state.run_id);
-    endpointAccess=false;
     assert.ok(prepared.next_allowed_actions.includes('training_submit'));
     const {run_id:runId,plan_fingerprint:fingerprint}=prepared.machine_state;
     assert.ok((await trainingPlanState(f.env,f.owner,runId,false,()=>true)).next_allowed_actions.includes('training_submit'));
     const submit={run_id:runId,plan_fingerprint:fingerprint,approved_plan:prepared.approved_plan};
     const delegate=async(...args)=>{calls.push(args);return {state:'preparing'};};
+    inProgress=1;
+    assert.ok(!(await trainingPlanState(f.env,f.owner,runId,false,()=>true)).next_allowed_actions.includes('training_submit'));
+    const busy=await submitTrainingPlan(f.env,f.owner,submit,delegate,()=>true,async()=>null);
+    assert.equal(busy.blocking_reason,'RUNPOD_QUEUE_NOT_EMPTY_OR_UNKNOWN');
+    inProgress=0;
+    endpointAccess=false;
     const denied=await submitTrainingPlan(f.env,f.owner,submit,delegate,()=>true,async()=>null);
     assert.equal(denied.blocking_reason,'RUNPOD_OWNER_ACCESS_UNVERIFIED');
     assert.equal(calls.length,0);

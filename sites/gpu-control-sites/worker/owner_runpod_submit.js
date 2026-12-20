@@ -69,7 +69,11 @@ export async function submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,s
       return blocked(runId,'TRAINING_PLAN_EXPIRED','固定commitの実験条件が計画と一致しません。');
     await readOffer(env,{plan});
   } catch {return blocked(runId,'OWNER_RUNPOD_PREFLIGHT_UNAVAILABLE','リポジトリまたはRunPodの現在の実行条件を確認できません。');}
-  try {await verifyEndpointAccess(env);}
+  try {
+    const queue=await verifyEndpointAccess(env,{observeQueue:true});
+    if (queue?.state!=='empty') return blocked(runId,'RUNPOD_QUEUE_NOT_EMPTY_OR_UNKNOWN',
+      'RunPodの待機・実行中ジョブがゼロと確認できないため、CPU準備を開始していません。');
+  }
   catch {return blocked(runId,'RUNPOD_OWNER_ACCESS_UNVERIFIED','RunPodの専用キーまたはエンドポイントへの接続を確認できません。準備は開始していません。');}
   now=Math.floor(Date.now()/1000);
   let auth=await getTrainingAuthorization(env.DB,owner,runId,fingerprint);

@@ -1,7 +1,7 @@
 import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS } from './runpod_execution_policy.js';
 import { readRunpodReadApiKey } from './runpod_configuration.js';
 import { readBoundedResponseBytes } from './http_response_body.js';
-import { loadApprovedTrainingPlan } from './training_plan_state.js';
+import { loadApprovedTrainingPlan } from './training_approved_plan.js';
 import { inspectOwnerRunpodEndpoint, workerInitializationSeconds, inspectOwnerRunpodPool, matchesWorkerBudget, verifyOwnerRunpodOffer } from './owner_runpod_offer.js';
 
 /** Read-only authenticated preflight for an already claimed owner plan.
