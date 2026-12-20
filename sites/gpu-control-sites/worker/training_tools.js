@@ -386,7 +386,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         next_allowed_actions:['training_status'],blocking_reason:'OWNER_RUNPOD_STATUS_NOT_CONNECTED' };
     }
     if (approvedPlan.provider === 'huggingface_space' && approvedPlan.execution_kind === 'owner_selected_python') {
-      // No owner-HF provider transport is connected yet. Never send an HF
+      // Only the bound result journal is readable here. Never send an HF
       // request to the generic Modal route or infer cleanup from its response.
       let context = null;
       try { context = await loadOwnerHfExecutionContext(env.DB,owner,args.run_id,local.machine_state.plan_fingerprint); }
@@ -401,6 +401,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           const receipt=await delegate(env,owner,'training_status',{run_id:args.run_id,
             plan_fingerprint:context.plan_fingerprint,approved_plan:context.approved_plan,
             saved_plan_json:context.saved_plan_json,owner_hf_result_request:{}});
+          if (receipt?.state==='unknown' && receipt.reason==='HF_RESULT_NOT_OBSERVED' &&
+              Object.keys(receipt).length===2) return {...local,status:'pending',
+            human_summary:'ZeroGPU評価の保存済み結果が見つかりません。実行状態と資源解放は未確認です。再投入せず同じ実験を追跡してください。',
+            machine_state:{...local.machine_state,cleanup_state:'unknown',resubmit_allowed:false},
+            next_allowed_actions:['training_status'],blocking_reason:'HF_RESULT_NOT_OBSERVED'};
           const result=await validateOwnerHfResult(context,receipt);
           if (!await persistTrainingTerminalResult(env.DB,owner,args.run_id,context.plan_fingerprint,result,
               Math.floor(Date.now()/1000),{allowHfEvaluation:true,expectedPlanJson:context.saved_plan_json}))

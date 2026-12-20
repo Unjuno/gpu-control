@@ -6,6 +6,7 @@ with no concurrent writer. This helper proves neither GPU usage, provider
 cleanup nor the safety of deserializing checkpoint files.
 """
 import re
+import hashlib
 import json
 import stat
 from pathlib import Path
@@ -53,3 +54,16 @@ def verify_owner_hf_output(output_dir, report_bytes, *, plan):
     except OSError as exc:
         raise ValueError('invalid_hf_output') from exc
     return {**result,'cleanup':'unknown'}
+
+
+def record_owner_hf_output(store, owner, arguments, output_dir, report_bytes):
+    """Only the trusted receiver gets journal access. Recompute file hashes before saving."""
+    from owner_hf_plan_binding import _hf_receipt_key, save_verified_hf_receipt
+    _hf_receipt_key(owner, arguments)
+    plan = arguments['approved_plan']
+    verified = verify_owner_hf_output(output_dir, report_bytes, plan=plan)
+    receipt = {'owner': owner, 'run_id': plan['run_id'], 'plan_fingerprint': arguments['plan_fingerprint'],
+               'source_commit': plan['commit'], 'report_sha256': hashlib.sha256(report_bytes).hexdigest(),
+               'result': verified}
+    save_verified_hf_receipt(store, owner, arguments, receipt)
+    return receipt

@@ -241,6 +241,29 @@ def test_full_local_evaluation_installs_locked_wheel_and_reads_checkpoint(tmp_pa
             'checkpoint':verified['checkpoint'],'metrics':verified['metrics'],'artifacts':verified['artifacts']}
         report=encode_owner_hf_report(result)
         assert hashlib.sha256(report).hexdigest()==receipt['report_sha256']
+        from owner_hf_output_verify import record_owner_hf_output
+        from owner_hf_plan_binding import read_owner_hf_receipt, save_verified_hf_receipt
+        class Journal(dict):
+            def put(self, key, data, *, skip_if_exists):
+                assert skip_if_exists
+                if key in self:
+                    return False
+                self[key] = data
+                return True
+        store = Journal()
+        args = dict(run_id=plan['run_id'], approved_plan=plan, saved_plan_json=saved_plan_json,
+                    plan_fingerprint=fingerprint, owner_hf_result_request={})
+        assert read_owner_hf_receipt(store, 'owner', args)['state'] == 'unknown'
+        for _ in range(2):
+            assert record_owner_hf_output(store, 'owner', args, output, report) == receipt
+        assert len(store) == 1
+        with pytest.raises(ValueError, match='hf_receipt_conflict'):
+            save_verified_hf_receipt(store, 'owner', args, {**receipt, 'report_sha256':'f'*64})
+        for other, request in [('other',args), ('owner',{**args,'run_id':'0'*32}),
+                               ('owner',{**args,'owner_hf_result_request':{'path':'invalid'}})]:
+            with pytest.raises(ValueError):
+                read_owner_hf_receipt(store, other, request)
+        assert read_owner_hf_receipt(store, 'owner', args) == receipt
         with pytest.raises(ValueError,match='invalid_hf_output'):
             verify_owner_hf_output(output,report,plan={**plan,'paid_fallback_allowed':True})
         with pytest.raises(ValueError,match='invalid_output_snapshot'):

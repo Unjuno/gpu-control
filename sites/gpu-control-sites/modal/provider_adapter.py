@@ -1716,7 +1716,12 @@ async def invoke(tool: str, request: Request):
             if "/root/site-modal" not in sys.path:
                 sys.path.insert(0, "/root/site-modal")
             approved_plan = arguments.get('approved_plan')
-            if (verified_tool == 'training_status' and 'kaggle_sandbox_receipt' in arguments):
+            if 'owner_hf_result_request' in arguments:
+                if verified_tool != 'training_status':
+                    raise ValueError('invalid_hf_receipt_request')
+                from owner_hf_plan_binding import read_owner_hf_receipt
+                result = await asyncio.to_thread(read_owner_hf_receipt, submission_store, owner, arguments)
+            elif (verified_tool == 'training_status' and 'kaggle_sandbox_receipt' in arguments):
                 result = await asyncio.to_thread(_dispatch_owner_kaggle_sandbox_status, owner, arguments)
             elif (verified_tool == 'training_status' and 'kaggle_export_inspect' in arguments):
                 result = await asyncio.to_thread(_dispatch_owner_kaggle_export_inspect, owner, arguments)

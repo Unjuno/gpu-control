@@ -354,6 +354,16 @@ test('a bound HF result is saved once without inventing GPU use or cleanup', asy
         plan.repository,plan.commit,plan.image_digest,plan.provider,plan.provider_resource_id,plan.gpu_count,plan.runtime_seconds,
         plan.max_cost_microusd,claimed);
     f.env.OWNER_HF_RESULT_READ_ENABLED='true';
+    const absent=await handleTrainingTool('training_status',{run_id:run},
+      {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async (_env,_owner,tool,args)=>{
+        assert.equal(tool,'training_status');
+        assert.deepEqual(args.owner_hf_result_request,{});
+        return {state:'unknown',reason:'HF_RESULT_NOT_OBSERVED'};
+      }});
+    assert.equal(absent.blocking_reason,'HF_RESULT_NOT_OBSERVED');
+    assert.equal(absent.machine_state.resubmit_allowed,false);
+    assert.equal(absent.machine_state.cleanup_state,'unknown');
+    assert.deepEqual(absent.next_allowed_actions,['training_status']);
     const receipt={owner:f.owner,run_id:run,plan_fingerprint:fp,source_commit:plan.commit,report_sha256:'f'.repeat(64),
       result:{state:'completed_gpu_unverified',gpu_used:null,exit_code:0,checkpoint:null,
         metrics:{filename:'metrics.json',size_bytes:12,sha256:'a'.repeat(64),values:{score:0.5}},artifacts:[],

@@ -43,3 +43,62 @@ def validate_owner_hf_plan_binding(owner, plan_fingerprint, saved_plan_json, pla
         raise ValueError('invalid_hf_result_identity') from exc
     if not hmac.compare_digest(actual,plan_fingerprint):
         raise ValueError('invalid_hf_result_identity')
+
+
+def _hf_receipt_key(owner, arguments):
+    if (not isinstance(arguments, dict) or set(arguments) != {
+            'run_id', 'approved_plan', 'saved_plan_json', 'plan_fingerprint', 'owner_hf_result_request'
+    } or arguments['owner_hf_result_request'] != {}):
+        raise ValueError('invalid_hf_receipt_request')
+    plan = arguments['approved_plan']
+    validate_owner_hf_plan_binding(owner, arguments['plan_fingerprint'], arguments['saved_plan_json'], plan)
+    if (plan['run_id'] != arguments['run_id'] or plan.get('provider') != 'huggingface_space' or
+            plan.get('execution_kind') != 'owner_selected_python' or
+            not isinstance(plan.get('manifest'), dict) or plan['manifest'].get('task') != 'evaluate' or
+            type(plan.get('provider_max_cost_microusd')) is not int or plan['provider_max_cost_microusd'] != 0 or
+            plan.get('paid_fallback_allowed') is not False or
+            not isinstance(plan.get('commit'), str) or not re.fullmatch('[a-f0-9]{40}', plan['commit'])):
+        raise ValueError('invalid_hf_receipt_request')
+    return f"hf-eval-v1:{plan['run_id']}:{arguments['plan_fingerprint']}"
+
+
+def _bounded_receipt(owner, arguments, receipt):
+    if (not isinstance(receipt, dict) or set(receipt) != {
+            'owner', 'run_id', 'plan_fingerprint', 'source_commit', 'report_sha256', 'result'
+    } or receipt['owner'] != owner or receipt['run_id'] != arguments['run_id'] or
+            receipt['plan_fingerprint'] != arguments['plan_fingerprint'] or
+            receipt['source_commit'] != arguments['approved_plan']['commit'] or
+            not isinstance(receipt['report_sha256'], str) or not re.fullmatch('[a-f0-9]{64}', receipt['report_sha256'])):
+        raise ValueError('invalid_hf_receipt')
+    result = receipt['result']
+    fields = {'state', 'exit_code', 'gpu_used', 'cleanup', 'metrics', 'artifacts',
+              'output', 'output_truncated', 'checkpoint'}
+    if (not isinstance(result, dict) or set(result) not in (fields, fields | {'failure_code'}) or
+            result['state'] not in ('completed_gpu_unverified', 'failed') or
+            result['gpu_used'] is not None or result['cleanup'] != 'unknown'):
+        raise ValueError('invalid_hf_receipt')
+    data = json.dumps(receipt, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False).encode()
+    if len(data) > 65536:
+        raise ValueError('invalid_hf_receipt')
+    return data
+
+
+def save_verified_hf_receipt(store, owner, arguments, receipt):
+    """Trusted adapter only, after independent output verification. Never expose as an RPC."""
+    key = _hf_receipt_key(owner, arguments)
+    data = _bounded_receipt(owner, arguments, receipt)
+    if store.put(key, data, skip_if_exists=True) is not True and store.get(key) != data:
+        raise ValueError('hf_receipt_conflict')
+
+
+def read_owner_hf_receipt(store, owner, arguments):
+    key = _hf_receipt_key(owner, arguments)
+    data = store.get(key)
+    if data is None:
+        return {'state': 'unknown', 'reason': 'HF_RESULT_NOT_OBSERVED'}
+    if not isinstance(data, bytes) or len(data) > 65536:
+        raise ValueError('invalid_hf_receipt')
+    receipt = json.loads(data, object_pairs_hook=_unique_object)
+    if _bounded_receipt(owner, arguments, receipt) != data:
+        raise ValueError('invalid_hf_receipt')
+    return receipt
