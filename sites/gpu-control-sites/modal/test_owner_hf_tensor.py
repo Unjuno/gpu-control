@@ -105,7 +105,8 @@ def test_pinned_source_to_verified_metrics(tmp_path,monkeypatch):
     assert result['gpu_used'] is None and result['cleanup']=='unknown'
 
 
-    from owner_hf_plan_binding import record_owner_hf_tensor_result
+    from owner_hf_output_verify import record_owner_hf_output
+    from owner_hf_plan_binding import read_owner_hf_receipt
     class Store(dict):
         def put(self,key,data,*,skip_if_exists):
             assert skip_if_exists
@@ -117,8 +118,10 @@ def test_pinned_source_to_verified_metrics(tmp_path,monkeypatch):
     request=dict(approved_plan=args['plan'],saved_plan_json=args['saved_plan_json'],
                  plan_fingerprint=args['plan_fingerprint'],owner_hf_result_request={},run_id=evidence['run_id'])
     def record(parent,raw=report):
-        return record_owner_hf_tensor_result(store,args['owner'],request,output_dir=args['output_dir'],
-                                             report=raw,observation=parent)
+        receipt=record_owner_hf_output(store,args['owner'],request,args['output_dir'],raw,
+                                       trusted_tensor_observation=parent)
+        assert read_owner_hf_receipt(store,args['owner'],request)==receipt
+        return receipt
     with pytest.raises(ValueError,match='invalid_hf_tensor_observation'):
         record(evidence)
     # Synthetic trusted-parent observation tests correlation only.
