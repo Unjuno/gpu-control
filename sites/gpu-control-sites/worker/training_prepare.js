@@ -1,3 +1,4 @@
+import {hfPreflightConfigured} from './owner_hf_submit.js';
 import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizationUrl } from "./training_authorization.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { MAP_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD, ownerKaggleDatasetLimit } from "./training_policy.js";
@@ -122,7 +123,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const runpodDraft = ownerSelected && plan.provider === 'runpod_gpu';
   const largeKaggleDraft = kaggleDraft && Object.hasOwn(plan, 'dataset_verification_runtime_seconds');
   const ownerConfig = ownerTrainingExecutionConfig(env);
-  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? false : runpodDraft ? endpointReady && ownerRunpodPipelineConfigured(env) : ownerSelected
+  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? hfPreflightConfigured(env,plan,HF_EVALUATOR_DIGEST) : runpodDraft ? endpointReady && ownerRunpodPipelineConfigured(env) : ownerSelected
     ? ownerTrainingAdmissionEnabled(env) &&
       ownerConfig.max_runtime_seconds >= plan.runtime_seconds
     : mapConfig.admission_enabled &&
@@ -138,7 +139,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
     plan.max_cost_microusd<=runpodPolicy.per_run_limit_microusd && assessModalTrainingBudget(currentBudgetPolicy,
       {maxCostMicrousd:plan.estimated_staging_cost_microusd,monthlyLimitMicrousd:ownerConfig.monthly_microusd,
         requireRemaining:true,requireGpuAdmission:false}).ready;
-  const gpuBudgetReady = runpodDraft ? runpodBudgetReady : assessModalTrainingBudget(currentBudgetPolicy, { maxCostMicrousd: plan.max_cost_microusd,
+  const gpuBudgetReady = hfDraft ? plan.max_cost_microusd===0 : runpodDraft ? runpodBudgetReady : assessModalTrainingBudget(currentBudgetPolicy, { maxCostMicrousd: plan.max_cost_microusd,
     monthlyLimitMicrousd: planMonthlyBudget, requireRemaining:true, requireGpuAdmission: !kaggleDraft }).ready;
   const executableNow = state === "prepared" && (!largeKaggleDraft || ownerKaggleLargeInputConfigured(env)) && admission && gpuBudgetReady && providerConfigured &&
     (authorized || mcpSubmitAuthorization);
@@ -152,7 +153,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
         '通信・保存・制御処理は別途発生し得て、見積もりは請求の上限保証ではありません。' +
         (executableNow ? '送信時に料金と実行環境を再確認します。' : '実行経路・料金・資源解放が未確認のため、まだ送信できません。')
       : hfDraft
-      ? "ZeroGPU評価計画を保存しました。無料quota、秘密情報の隔離、成果物とcleanupの経路は未確認のため送信できません。一部の契約では無料quota超過後にプリペイド残高を消費し得ます。$0の計画値はプロバイダー側の課金停止を証明しません。準備・制御処理の費用も未確認です。"
+      ? executableNow ? "ZeroGPU評価計画を保存しました。送信時に無料枠、費用上限、隔離と回収を再確認します。" : "ZeroGPU評価計画を保存しました。無料quota、秘密情報の隔離、成果物とcleanupの経路は未確認のため送信できません。一部の契約では無料quota超過後にプリペイド残高を消費し得ます。$0の計画値はプロバイダー側の課金停止を証明しません。準備・制御処理の費用も未確認です。"
       : kaggleDraft
       ? `Kaggle計画を保存しました。sourceと依存wheelは合計${largeKaggleDraft ? `${plan.dataset_source_wheel_bytes_limit / (1024 ** 3)} GiB` : '64 MiB'}までです。GPUセッションの時間上限には、結果の保存に最大60秒を確保します。準備と実験に使える時間はそれより短くなります。CPU準備は最大600秒、Dataset送信は最大${plan.dataset_upload_runtime_seconds}秒、kernel投入は最大60秒${largeKaggleDraft ? '、Dataset照合は最大300秒' : ''}として同じ予算枠で見積もります。通常の結果取得は合計64 MiB・12秒以内で、大きなcheckpointは回収できない場合があります。制御関数・通信・保存等の料金は別です。` +
         (plan.experiment_overlay ? "実験設定と依存lockはこの計画に保存し、リポジトリは変更しません。" : "") +
@@ -174,13 +175,13 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
           readback_timeout_seconds:plan.dataset_verification_runtime_seconds} : ownerKaggleDatasetLimit(),
       result_collection_reserve_seconds: Math.min(60, Math.floor(plan.runtime_seconds / 3)),
       setup_and_execution_max_seconds: plan.runtime_seconds - Math.min(60, Math.floor(plan.runtime_seconds / 3)) } : {}),
-      ...(hfDraft ? { provider_cost_cap_verified: false, prepaid_credit_spend_possible: true,
+      ...(hfDraft ? { submission_preflight_available:executableNow, provider_cost_cap_verified: false, prepaid_credit_spend_possible: true,
         execution_blockers: ['source_transport_unverified', 'isolation_unverified',
         'quota_unverified', 'result_recovery_unverified'] } : {}),
       ...(runpodDraft ? { provider_cost_cap_verified:false,execution_blockers:['owner_adapter_unverified',
         'provider_price_unverified','source_transport_unverified','isolation_unverified','cleanup_unverified'] } : {}),
       ...(kaggleDraft ? { submission_preflight_available:executableNow, provider_readiness:'unverified' } : {}),
-      executable: kaggleDraft ? false : executableNow, run_id: existing.id,
+      executable: kaggleDraft || hfDraft ? false : executableNow, run_id: existing.id,
       plan_fingerprint: fingerprint, idempotency_key: key, expires_at: existing.expires_at, state,
       authorization_state: !admission || !gpuBudgetReady ? "unavailable" : authorized ? "authorized" : "required",
       ...(admission && gpuBudgetReady && providerConfigured && !authorized && state === "prepared" && !mcpSubmitAuthorization

@@ -111,7 +111,7 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
         AND a.decision_record_id=? AND a.authorized_at IS NOT NULL
         AND a.consumed_at IS NULL AND a.expires_at>?)
       ${modalBudgetClaimGate}
-      ${runpodStage ? '' : `AND json_extract(plan_json, '$.max_cost_microusd') +
+      ${runpodStage || hfEvaluation ? '' : `AND json_extract(plan_json, '$.max_cost_microusd') +
         COALESCE((SELECT SUM(json_extract(p.plan_json, '$.max_cost_microusd'))
           FROM training_plans p WHERE p.dispatch_claimed_at>=?), 0) <= ?`}
     RETURNING plan_json`).bind(now, owner, runId, fingerprint, now, ...isolation.args, authorization.authorization_id,
@@ -119,7 +119,7 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
       authorization.decision_record_id, now,
       ...(runpodStage ? [now, now, monthStart, periodKey, monthStart] : []),
       ...(budgetReservation ? [runId, budgetReservation.source, fingerprint, periodKey,
-        budgetReservation.requestedMicrousd] : []), ...(runpodStage ? [] : [monthStart, monthlyLimit]));
+        budgetReservation.requestedMicrousd] : []), ...(runpodStage || hfEvaluation ? [] : [monthStart, monthlyLimit]));
   const authorizationStatement = db.prepare(`UPDATE training_authorizations SET consumed_at=?
       WHERE plan_id=? AND owner_id=? AND fingerprint=? AND control_plane_sha=?
         AND authorization_id=? AND authorization_reference=?

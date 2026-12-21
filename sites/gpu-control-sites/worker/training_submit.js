@@ -1,3 +1,5 @@
+import {hfPreflightConfigured,submitOwnerHf} from './owner_hf_submit.js';
+import {HF_EVALUATOR_DIGEST} from './training_prepare.js';
 import { authorizeTrainingMcpSubmit, getTrainingAuthorization, supportsMcpTrainingSubmit,
   trainingAuthorizationUrl } from "./training_authorization.js";
 import { trainingRuntimeProfileFingerprint } from "./training_contract.js";
@@ -54,6 +56,8 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
           machine_state:{run_id:runId,provider:'huggingface_space',space_revision_state:'changed',execution_available:false},
           next_allowed_actions:['training_preview']};
         revisionState = 'matched';
+        if (hfPreflightConfigured(env,plan,HF_EVALUATOR_DIGEST))
+          return submitOwnerHf(env,owner,runId,fingerprint,row.plan_json,controlPlaneSha,observation,delegate,getSourceToken);
       }
     }
     return { schema_version: 2, status: 'blocked',

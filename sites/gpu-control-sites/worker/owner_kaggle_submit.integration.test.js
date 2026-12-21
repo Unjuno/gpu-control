@@ -1254,3 +1254,49 @@ test('HF legacy client and explicit server pin share a plan without allowing tar
     assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM training_plans WHERE idempotency_key='hf-pin-mismatch'").get().n,0);
   } finally {f.close();}
 });
+
+for (const fault of ['cost','isolation','lost','none']) test('owner ZeroGPU MCP preflight and single dispatch: '+fault,async()=>{
+  const f=await fixture({task:'evaluate'});
+  try {
+    const revision='1'.repeat(40);
+    Object.assign(f.env,{OWNER_HF_RELEASE_ENABLED:'true',OWNER_HF_EXPECTED_SPACE_REVISION:revision,
+      OWNER_HF_RESULT_READ_ENABLED:'true',OWNER_HF_CLAIM_ENABLED:'true',OWNER_HF_QUOTA_PREFLIGHT_ENABLED:'true',
+      OWNER_HF_CLAIM_KEY_B64:Buffer.alloc(32,7).toString('base64')});
+    const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'huggingface_space',
+      registration_id:f.plan.registration_id,idempotency_key:'hf-preflight-'+fault},async()=>null,()=>true);
+    assert.ok(prepared.next_allowed_actions.includes('training_submit'));
+    assert.equal(prepared.machine_state.executable,false);
+    const plan=prepared.approved_plan;
+    const input={run_id:prepared.machine_state.run_id,plan_fingerprint:prepared.machine_state.plan_fingerprint,approved_plan:plan};
+    let sends=0;
+    const delegate=async (_env,owner,tool,args)=>{
+      assert.equal(owner,f.owner);
+      if(args.owner_hf_readiness) return {machine_state:{owner_hf_readiness:{
+        quota_state:'sufficient',quota_observation_only:true,execution_available:false,
+        provider_cost_cap_verified:false,configured_account_match:true,isolation_verified:false,
+        space_access:'verified',space_revision:revision,space_stage:'RUNNING',zero_gpu_configured:true}}};
+      if(args.owner_hf_release) return {status:'ok',machine_state:{owner_hf_release:{
+        run_id:input.run_id,plan_fingerprint:input.plan_fingerprint,space_revision:revision,
+        control_plane_sha:plan.control_plane_sha,image_digest:plan.image_digest,provider_cost_cap_microusd:0,
+        staging_and_control_cap_microusd:fault==='cost'?1:0,prepaid_extension_disabled:true,
+        isolation_verified:fault!=='isolation',recovery_verified:true,cleanup_supported:true,
+        source_transport_verified:true,observed_at:Math.floor(Date.now()/1000)}}};
+      sends++;
+      assert.equal(tool,'training_submit');
+      assert.deepEqual(args.approved_plan,{...plan,run_id:input.run_id});
+      if(fault==='lost') throw new Error('timeout');
+      return {run_id:input.run_id,plan_fingerprint:input.plan_fingerprint,state:'received'};
+    };
+    const submit=()=>submitTrainingPlan(f.env,f.owner,input,delegate,()=>true);
+    const result=await submit();
+    if(['cost','isolation'].includes(fault)){
+      assert.equal(result.blocking_reason,'HF_RELEASE_UNVERIFIED');
+      assert.equal(sends,0);
+      assert.equal(await getTrainingAuthorization(f.db,f.owner,input.run_id,input.plan_fingerprint),null);
+    } else {
+      assert.equal(result.machine_state.state,fault==='lost'?'uncertain':'submitted');
+      await submit();
+      assert.equal(sends,1);
+    }
+  } finally {f.close();}
+});
