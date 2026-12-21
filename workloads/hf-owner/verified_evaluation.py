@@ -66,9 +66,8 @@ def _bind_files(source, verified, plan, deadline):
         os.link(verified/'checkpoint.pt',runtime/'checkpoint.pt',follow_symlinks=False)
 
 
-def evaluate_verified_input(stream, descriptor, plan, *, owner, saved_plan_json, plan_fingerprint,
-                            space_revision, work_root, output_dir):
-    start = time.monotonic()
+def validate_target(descriptor, plan, *, owner, saved_plan_json, plan_fingerprint,
+                    space_revision, work_root, output_dir):
     validate_owner_hf_plan_binding(owner,plan_fingerprint,saved_plan_json,plan)
     root, output = validate_owner_hf_evaluation(descriptor,plan,work_root=work_root,output_dir=output_dir)
     if (not isinstance(space_revision,str) or not re.fullmatch('[a-f0-9]{40}',space_revision) or
@@ -81,6 +80,15 @@ def evaluate_verified_input(stream, descriptor, plan, *, owner, saved_plan_json,
             not isinstance(plan.get('control_plane_sha'),str) or
             not re.fullmatch('[a-f0-9]{40}',plan['control_plane_sha'])):
         raise ValueError('unbound_tensor_runtime')
+    return root, output
+
+
+def evaluate_verified_input(stream, descriptor, plan, *, owner, saved_plan_json, plan_fingerprint,
+                            space_revision, work_root, output_dir, schedule=None):
+    start = time.monotonic()
+    root, output = validate_target(descriptor, plan, owner=owner, saved_plan_json=saved_plan_json,
+                                   plan_fingerprint=plan_fingerprint, space_revision=space_revision,
+                                   work_root=work_root, output_dir=output_dir)
     deadline = start + plan['runtime_seconds']
     paths = validate_output_paths(plan['manifest'].get('outputs'),require_checkpoint=False)
     with verified_owner_hf_input(stream,descriptor,temporary_parent=root,deadline=deadline) as verified:
@@ -91,7 +99,11 @@ def evaluate_verified_input(stream, descriptor, plan, *, owner, saved_plan_json,
             _bind_files(source,verified,plan,deadline)
             check_deadline(deadline)
             output.mkdir(mode=0o700, exist_ok=False)
-            evidence = evaluate(source,output,plan['command'][1],plan['command'][2:],deadline=deadline)
+            call = (source, output, plan['command'][1], plan['command'][2:])
+            if schedule is None:
+                evidence = evaluate(*call, deadline=deadline)
+            else:
+                evidence = schedule(*call, deadline, plan['runtime_seconds'])
     check_deadline(deadline)
     result = collect_owner_outputs({'state':'succeeded','exit_code':0,'output':'','output_truncated':False,
                                     'gpu_activity_seen':False},output,paths,require_checkpoint=False,

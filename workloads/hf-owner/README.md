@@ -48,3 +48,13 @@ the parent. A checkpoint is exposed as read-only bytes via
 `GPU_CONTROL_CHECKPOINT_DIR`. The receiver must verify the report against
 the actual files. GPU-operation evidence remains separate from this report.
 The evaluation helper has no public listener or credentials.
+
+The private host calls `space_parent.receive_staged` after verifying quota,
+isolation and the input descriptor. The host supplies the observed revision
+independently of the request. A saved receipt is returned before staging.
+The one-time Sites grant precedes scheduling. Only the staged paths, entry,
+arguments and time limits cross the decorated ZeroGPU boundary. The parent
+and worker require a shared private filesystem and monotonic clock. Verify
+these assumptions in the deployed Space before enabling admission.
+A timeout with no durable receipt stays unknown, even after local files
+disappear. Reconcile the original run without issuing another GPU request.

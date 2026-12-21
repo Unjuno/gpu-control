@@ -179,7 +179,6 @@ def test_tensor_runtime_matches_sites_and_rejects_runtime_drift(tmp_path,monkeyp
 
 @pytest.mark.parametrize('interrupted',[True,False])
 def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypatch,interrupted):
-    from owner_hf_output_verify import receive_owner_hf_evaluation
     args=stage(tmp_path)
     plan=args['plan']
     request=dict(approved_plan=plan,saved_plan_json=args['saved_plan_json'],plan_fingerprint=args['plan_fingerprint'],
@@ -217,24 +216,40 @@ def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypa
         (output/'metrics.json').write_text('{"score":23}')
         return {'commands':6,'synchronized_cuda_matmuls':1}
     monkeypatch.setattr(adapter,'evaluate',fake_gpu)
-    def send(**kwargs):
-        calls.append(1)
-        report=adapter.evaluate_verified_input(args['stream'],args['descriptor'],work_root=tmp_path,**kwargs)
-        if interrupted:
-            raise TimeoutError()
-        return report
-    def receive(owner='owner'):
-        return receive_owner_hf_evaluation(store,owner,request,claim_key=key,evaluate_once=send,
-                                           output_dir=args['output_dir'])
+    import types
+    def gpu(*, duration):
+        def decorate(fn):
+            def invoke(*inputs):
+                assert duration(*inputs)==plan['runtime_seconds']
+                calls.append(1)
+                result=fn(*inputs)
+                if interrupted:
+                    raise TimeoutError()
+                return result
+            return invoke
+        return decorate
+    monkeypatch.setitem(sys.modules,'spaces',types.SimpleNamespace(GPU=gpu))
+    import runpy
+    receive_staged=runpy.run_path(str(Path(adapter.__file__).with_name('space_parent.py')))['receive_staged']
+    def receive(owner='owner',revision=args['space_revision']):
+        return receive_staged(store,owner,request,claim_key=key,observed_revision=revision,
+                              stream=args['stream'],descriptor=args['descriptor'],
+                              work_root=tmp_path,output_dir=args['output_dir'])
     with args['stream']:
         with pytest.raises(ValueError):
             receive('other')
+        with pytest.raises(ValueError):
+            receive(revision='b'*40)
         assert not grants
         if interrupted:
             with pytest.raises(TimeoutError):
                 receive()
             assert receive()=={'state':'unknown','reason':'HF_RESULT_NOT_OBSERVED'}
             assert not store
+            # Fresh host after loss of scratch storage still needs the original grant.
+            args['output_dir']=tmp_path/'fresh'
+            assert receive()=={'state':'unknown','reason':'HF_RESULT_NOT_OBSERVED'}
+            assert len(grants)==2 and grants[0]==grants[1]
         else:
             saved=receive()
             assert saved['result']['metrics']['values']=={'score':23}

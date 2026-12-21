@@ -5,7 +5,7 @@ This covers trusted evaluator code, not the host, drivers, or OS image.
 import hashlib
 from pathlib import Path
 
-FILES = ('child_policy.py', 'runtime_identity.py', 'tensor_broker.py', 'tensor_client.py',
+FILES = ('child_policy.py', 'runtime_identity.py', 'space_parent.py', 'tensor_broker.py', 'tensor_client.py',
          'tensor_worker.py', 'verified_evaluation.py')
 
 

@@ -16,7 +16,7 @@ import { trainingControlPlaneSha } from './training_security_configuration.js';
 // The authorization schema uses image_digest for runtime identity. Pin the
 // evaluator files separately from the private Space revision and host image.
 // Regenerate with python3 workloads/hf-owner/runtime_identity.py.
-export const HF_EVALUATOR_DIGEST = 'hf-python-sha256:c6b864be87955344ef5185ae7852e07d49d7153b6c7aa38069658091033449b9';
+export const HF_EVALUATOR_DIGEST = 'hf-python-sha256:a81889e2e7f3b4d0b0cf4c4c430849cd9f2e07eabe645987bfd3c135eaa9c346';
 
 /** Persist the exact preview plan under the owner's idempotency key. */
 export async function prepareTrainingPlan(env, owner, args, getSourceToken = async () => null, isConfigured = () => true) {
