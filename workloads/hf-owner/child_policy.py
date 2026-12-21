@@ -88,6 +88,19 @@ def _syscalls(lib):
         lib.seccomp_release(ctx)
 
 
+def _limit_resources():
+    """Bound this interpreter only. Scratch still needs an aggregate quota."""
+    import resource
+    for ident, ceiling in ((resource.RLIMIT_CORE, 0), (resource.RLIMIT_CPU, 60),
+                           (resource.RLIMIT_NOFILE, 64), (resource.RLIMIT_AS, 1024**3),
+                           (resource.RLIMIT_FSIZE, 64 * 1024**2)):
+        soft, hard = resource.getrlimit(ident)
+        limit = min([ceiling] + [v for v in (soft, hard) if v != resource.RLIM_INFINITY])
+        resource.setrlimit(ident, (limit, limit))
+        if resource.getrlimit(ident) != (limit, limit):
+            raise RuntimeError('child_resource_limit_unconfirmed')
+
+
 def restrict_child(source, scratch):
     """Irreversible. Any exception must terminate the worker before evaluation."""
     if sys.platform != 'linux' or platform.machine() != 'x86_64':
@@ -108,5 +121,6 @@ def restrict_child(source, scratch):
             except OSError as exc:
                 if exc.errno != errno.EBADF:
                     raise
+    _limit_resources()
     _filesystem(libc, source, scratch)
     _syscalls(seccomp)

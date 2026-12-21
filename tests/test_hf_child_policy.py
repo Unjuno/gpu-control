@@ -71,3 +71,18 @@ def test_rendered_private_space_fixture():
     expected = 'fixture_passed' if sys.platform == 'linux' and platform.machine() == 'x86_64' else 'policy_unavailable'
     assert scope['probe_child_policy']() == {
         'state': expected, 'isolation_verified': False, 'gpu_requested': False}
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux process limits')
+def test_worker_cannot_raise_or_relax_inherited_limits():
+    code = """
+import resource, runpy, sys
+limit = runpy.run_path(sys.argv[1])['_limit_resources']
+resource.setrlimit(resource.RLIMIT_FSIZE,(4096,8192))
+limit()
+for name, cap in [('CPU',60),('CORE',0),('AS',1024**3),('NOFILE',64),('FSIZE',4096)]:
+    ident = getattr(resource,'RLIMIT_'+name)
+    soft, hard = resource.getrlimit(ident)
+    assert 0 <= soft == hard <= cap
+"""
+    subprocess.run([sys.executable,'-I','-S','-c',code,str(POLICY)],env={},timeout=10,check=True)
