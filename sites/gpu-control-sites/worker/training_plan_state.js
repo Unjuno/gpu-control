@@ -1,3 +1,7 @@
+import {matchesRunpodRelease} from './owner_runpod_plan.js';
+import {hfPreflightConfigured} from './owner_hf_submit.js';
+import {HF_EVALUATOR_DIGEST} from './owner_hf_submit.js';
+import {trainingControlPlaneSha} from './training_security_configuration.js';
 import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizationUrl } from "./training_authorization.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { ownerTrainingAdmissionEnabled, ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
@@ -61,7 +65,9 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const largeKaggleDraft = kaggleDraft && Object.hasOwn(plan, 'dataset_verification_runtime_seconds');
   const hfDraft = ownerSelected && plan.provider === "huggingface_space";
   const runpodDraft = ownerSelected && plan.provider === "runpod_gpu";
-  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? false : runpodDraft ? ownerRunpodPipelineConfigured(env) &&
+  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ?
+    hfPreflightConfigured(env,plan,HF_EVALUATOR_DIGEST) && plan.control_plane_sha===trainingControlPlaneSha(env)
+    : runpodDraft ? matchesRunpodRelease(env,plan,now) && ownerRunpodPipelineConfigured(env) &&
     state==='prepared' && !cancel && await runpodReadyForConfirmation(env,plan) : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
   const providerConfigured = isConfigured(env);
   const budgetPolicy = state === "prepared" ? await readProviderBudgetPolicy(db) : null;
@@ -76,10 +82,11 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const budgetWithinPolicy = budgetAssessment?.limitsSatisfied === true && (!runpodDraft ||
     runpodPolicy?.policy_available===true && Number.isSafeInteger(plan.max_cost_microusd) && plan.max_cost_microusd<=runpodPolicy.per_run_limit_microusd);
   const largeVerifierReady = !largeKaggleDraft || ownerKaggleLargeInputConfigured(env);
-  const submitAdmissionReady = largeVerifierReady && admission && gpuAdmissionReady && budgetWithinPolicy;
+  const submitAdmissionReady = hfDraft ? admission : largeVerifierReady && admission && gpuAdmissionReady && budgetWithinPolicy;
   const readinessBlocker = state !== "prepared" ? null
     : !largeVerifierReady ? "OWNER_KAGGLE_VERIFIER_NOT_READY"
-    : hfDraft || (runpodDraft || kaggleDraft) && !admission ? "OWNER_SELECTED_PROVIDER_NOT_READY"
+    : (hfDraft || runpodDraft || kaggleDraft) && !admission ? "OWNER_SELECTED_PROVIDER_NOT_READY"
+    : hfDraft ? (providerConfigured ? null : "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED")
     : !modalPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE"
     : !gpuAdmissionReady ? "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
     : !budgetWithinPolicy ? "TRAINING_BUDGET_EXCEEDS_MODAL_PROVIDER_POLICY"
@@ -134,7 +141,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         : row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
       ...(providerResult || providerObservation || {}),
       state,
-      ...(hfDraft && state === "prepared" ? { provider_cost_cap_verified: false, prepaid_credit_spend_possible: true } : {}),
+      ...(hfDraft && state === "prepared" ? { submission_preflight_available:submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization), provider_cost_cap_verified: false, prepaid_credit_spend_possible: true } : {}),
       ...(runpodDraft && state === "prepared" ? {provider_cost_cap_verified:false,provider_readiness:'unverified'} : {}),
       ...(runpodSubmission ? {provider_submission_state:runpodSubmission} : {}),
       ...(kaggleDraft ? { provider_dataset_version: 'unverified',

@@ -1,5 +1,5 @@
 import {hfPreflightConfigured,submitOwnerHf} from './owner_hf_submit.js';
-import {HF_EVALUATOR_DIGEST} from './training_prepare.js';
+import {HF_EVALUATOR_DIGEST} from './owner_hf_submit.js';
 import { authorizeTrainingMcpSubmit, getTrainingAuthorization, supportsMcpTrainingSubmit,
   trainingAuthorizationUrl } from "./training_authorization.js";
 import { trainingRuntimeProfileFingerprint } from "./training_contract.js";

@@ -1,7 +1,7 @@
 import {readJsonRequest} from './http_request_body.js';
 import {claimOwnerHfExecution} from './owner_hf_execution_context.js';
 import {trainingControlPlaneSha} from './training_security_configuration.js';
-import {HF_EVALUATOR_DIGEST} from './training_prepare.js';
+import {HF_EVALUATOR_DIGEST} from './owner_hf_submit.js';
 
 // Only the trusted evaluator parent may consume a previously dispatched plan.
 // This route cannot prepare, authorize, submit, or return a repository or key.

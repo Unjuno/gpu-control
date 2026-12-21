@@ -1266,6 +1266,10 @@ for (const fault of ['cost','isolation','lost','none']) test('owner ZeroGPU MCP 
       registration_id:f.plan.registration_id,idempotency_key:'hf-preflight-'+fault},async()=>null,()=>true);
     assert.ok(prepared.next_allowed_actions.includes('training_submit'));
     assert.equal(prepared.machine_state.executable,false);
+    const status=await trainingPlanState(f.env,f.owner,prepared.machine_state.run_id,false,()=>true);
+    assert.ok(status.next_allowed_actions.includes('training_submit'));
+    assert.equal(status.machine_state.submission_preflight_available,true);
+    assert.equal(status.blocking_reason,null);
     const plan=prepared.approved_plan;
     const input={run_id:prepared.machine_state.run_id,plan_fingerprint:prepared.machine_state.plan_fingerprint,approved_plan:plan};
     let sends=0;

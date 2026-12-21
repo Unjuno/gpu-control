@@ -63,6 +63,19 @@ export function buildOwnerRunpodDraft(env,preview,now=Math.floor(Date.now()/1000
     staging_quote_expires_at:stagingKnown ? staging.quote_expires_at : null,
     staging_max_seconds:OWNER_RUNPOD_PREPARATION_SECONDS,estimated_staging_cost_microusd:stagingEstimate,
     estimated_total_compute_microusd:stagingKnown ? estimate+stagingEstimate : null,
-    quote_expires_at:config.quoteExpiresAt,price_source:'operator_configured_maximum',
+    quote_expires_at:config.quoteExpiresAt,
+    price_source:env.OWNER_RUNPOD_CATALOG_DRAFT_ENABLED==='true'?'catalog_estimate':'operator_configured_maximum',
+    release_bound:env.OWNER_RUNPOD_RELEASE_ENABLED==='true' && env.OWNER_RUNPOD_CATALOG_DRAFT_ENABLED!=='true',
     provider_charge_hard_capped:false,paid:true,paid_fallback_allowed:false};
+}
+
+// Old drafts have no release binding. Never upgrade them when settings change.
+export function matchesRunpodRelease(env,plan,now=Math.floor(Date.now()/1000)) {
+  if (env?.OWNER_RUNPOD_RELEASE_ENABLED!=='true' || env.OWNER_RUNPOD_CATALOG_DRAFT_ENABLED==='true' ||
+      plan?.release_bound!==true || plan.price_source!=='operator_configured_maximum') return false;
+  const current=readOwnerRunpodDraftConfiguration(env,now);
+  return Boolean(current && plan.quote_expires_at===current.quoteExpiresAt &&
+    plan.configured_max_hourly_microusd===current.hourlyMicrousd && plan.image===current.image &&
+    plan.provider_resource_id===current.endpointId && plan.gpu_profile===current.gpuProfile &&
+    plan.control_plane_sha===current.controlPlaneSha);
 }

@@ -1,3 +1,4 @@
+import {matchesRunpodRelease} from './owner_runpod_plan.js';
 import { authorizeTrainingMcpSubmit, getTrainingAuthorization } from './training_authorization.js';
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from './provider_budget_policy.js';
 import { claimTrainingDispatch, findTrainingLeaseHolder, cpuStageLeaseEvidence } from './training_dispatch_claim.js';
@@ -21,6 +22,9 @@ const blocked=(runId,reason,summary)=>({schema_version:2,status:'blocked',human_
 export async function submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,savedPlanJson,controlPlaneSha,
     delegate,isConfigured,getSourceToken,{readOffer=readOwnerRunpodOfferForPlan,
       verifyEndpointAccess=verifyOwnerRunpodEndpointAccess,now=Math.floor(Date.now()/1000)}={}) {
+  if (!matchesRunpodRelease(env,plan,now))
+    return {...blocked(runId,'RUNPOD_FRESH_PLAN_REQUIRED','見積もり専用または料金条件が変わった計画です。再見積もり後に新しい計画を確認してください。'),
+      next_allowed_actions:['training_preview']};
   if (!ownerRunpodPipelineConfigured(env) || !isConfigured(env))
     return blocked(runId,'OWNER_RUNPOD_ADMISSION_DISABLED','RunPodの実行経路はまだ有効ではありません。');
   try {

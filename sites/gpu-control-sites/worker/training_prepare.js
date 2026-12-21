@@ -1,4 +1,4 @@
-import {hfPreflightConfigured} from './owner_hf_submit.js';
+import {HF_EVALUATOR_DIGEST,hfPreflightConfigured} from './owner_hf_submit.js';
 import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizationUrl } from "./training_authorization.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { MAP_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD, ownerKaggleDatasetLimit } from "./training_policy.js";
@@ -16,8 +16,6 @@ import { trainingControlPlaneSha } from './training_security_configuration.js';
 
 // The authorization schema uses image_digest for runtime identity. Pin the
 // evaluator files separately from the private Space revision and host image.
-// Regenerate with python3 workloads/hf-owner/runtime_identity.py.
-export const HF_EVALUATOR_DIGEST = 'hf-python-sha256:000058737faa6fe664749be4e043414a80ec58270e72a815f1914fdce0cbf8b3';
 
 /** Persist the exact preview plan under the owner's idempotency key. */
 export async function prepareTrainingPlan(env, owner, args, getSourceToken = async () => null, isConfigured = () => true) {

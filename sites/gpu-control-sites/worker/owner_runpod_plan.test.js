@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildOwnerRunpodDraft } from './owner_runpod_plan.js';
+import { buildOwnerRunpodDraft,matchesRunpodRelease } from './owner_runpod_plan.js';
 
 const now=1000;
 const env={OWNER_RUNPOD_WORKER_IMAGE:'example/owner@sha256:'+'a'.repeat(64),OWNER_RUNPOD_ENDPOINT_ID:'endpoint-1234',
@@ -66,4 +66,18 @@ test('live pool pricing can only back a fresh image-bound draft, never a release
     {owner_image_digest:'sha256:'+'b'.repeat(64)},{max_observed_hourly_microusd:500001}]) assert.equal(build(change),null);
   assert.equal(build({},{OWNER_RUNPOD_RELEASE_ENABLED:'true'}),null);
   assert.equal(buildOwnerRunpodDraft(settings,preview,now),null);
+});
+
+test('paid release requires a newly bound plan and the same operator quote',()=>{
+  const live={...env,OWNER_RUNPOD_RELEASE_ENABLED:'true'};
+  const draft=buildOwnerRunpodDraft(env,preview,now);
+  const plan=buildOwnerRunpodDraft(live,preview,now);
+  assert.equal(matchesRunpodRelease(live,draft,now),false);
+  assert.equal(matchesRunpodRelease(live,plan,now),true);
+  for (const change of [{OWNER_RUNPOD_CATALOG_DRAFT_ENABLED:'true'},{OWNER_RUNPOD_MAX_HOURLY_MICROUSD:'499999'},
+      {OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:'1601'},{OWNER_RUNPOD_RELEASE_ENABLED:'false'}])
+    assert.equal(matchesRunpodRelease({...live,...change},plan,now),false);
+  for (const change of [{release_bound:undefined},{price_source:'catalog_estimate'}])
+    assert.equal(matchesRunpodRelease(live,{...plan,...change},now),false);
+  assert.equal(matchesRunpodRelease(live,plan,1601),false);
 });

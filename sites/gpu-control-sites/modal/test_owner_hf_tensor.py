@@ -168,7 +168,7 @@ def test_journal_keeps_parent_observation_separate_and_bound(tmp_path):
 
 def test_tensor_runtime_matches_sites_and_rejects_runtime_drift(tmp_path,monkeypatch):
     identity = adapter.runtime_identity()
-    worker = Path(__file__).resolve().parents[1]/'worker'/'training_prepare.js'
+    worker = Path(__file__).resolve().parents[1]/'worker'/'owner_hf_submit.js'
     assert "const HF_EVALUATOR_DIGEST = '"+identity+"';" in worker.read_text()
     args=stage(tmp_path)
     monkeypatch.setattr(adapter,'runtime_identity',lambda:'hf-python-sha256:'+'0'*64)
