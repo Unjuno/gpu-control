@@ -1,0 +1,46 @@
+import subprocess
+import sys
+
+import pytest
+
+from prepare_hf_space import ROOT,build
+
+
+def test_private_space_bundle(tmp_path):
+    commit=subprocess.check_output(['git','-C',str(ROOT),'rev-parse','HEAD'],text=True).strip()
+    dest=tmp_path/'space'
+    with pytest.raises(ValueError):
+        build('main',dest)
+    files=build(commit,dest)
+    assert set(files)=={p.name for p in dest.iterdir()}
+    assert 'provider_adapter.py' not in files and 'owner_hf_dispatch.py' not in files
+    with pytest.raises(FileExistsError):
+        build(commit,dest)
+    subprocess.run([sys.executable,'-I','-c',r'''
+import pathlib,sys,os,types
+sys.path.insert(0,str(pathlib.Path.cwd()))
+import app,verified_evaluation
+from runtime_identity import runtime_identity
+os.environ.update(HF_SPACE_ID='Unjuno/gpu-control-owner-eval',HF_SPACE_HOST=app.HOST,
+                  OWNER_HF_TRANSPORT_KEY='a'*64,OWNER_HF_CLAIM_KEY='b'*64)
+api=app.private_api()
+assert [r.path for r in api.routes]==['/internal/owner-evaluation/v1/receipt']
+os.environ['OWNER_HF_EXECUTION_ENABLED']='true'
+try:
+    app.private_api()
+except RuntimeError as e:
+    assert str(e)=='unverified_space_runtime'
+else:
+    raise AssertionError()
+os.environ.update(HF_SPACE_FLAVOR='zero-a10g',OWNER_HF_VERIFIED_REVISION='a'*40,
+                  OWNER_HF_VERIFIED_RUNTIME=runtime_identity())
+import space_probe
+space_probe.probe_child_policy=lambda:dict(state='fixture_passed')
+sys.modules['spaces']=types.SimpleNamespace(GPU=lambda **kw:lambda fn:fn)
+assert len(app.private_api().routes)==2
+key='hf-eval-v1:'+'1'*32+':'+'2'*64
+cache=app.ReceiptCache()
+assert cache.put(key,b'first',skip_if_exists=True)
+assert not cache.put(key,b'second',skip_if_exists=True)
+assert cache.get(key)==b'first'
+'''],cwd=dest,env={'PATH':'/usr/bin:/bin'},check=True,timeout=30)
