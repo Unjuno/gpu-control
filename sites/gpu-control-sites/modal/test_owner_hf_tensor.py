@@ -17,6 +17,7 @@ from test_owner_hf_source import fixture
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]/'workloads/hf-owner'))
 try:
     import verified_evaluation as adapter
+    import stage_transport
     import tensor_worker
 finally:
     sys.path.pop(0)
@@ -230,30 +231,94 @@ def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypa
         return decorate
     monkeypatch.setitem(sys.modules,'spaces',types.SimpleNamespace(GPU=gpu))
     import runpy
-    receive_staged=runpy.run_path(str(Path(adapter.__file__).with_name('space_parent.py')))['receive_staged']
-    def receive(owner='owner',revision=args['space_revision']):
-        return receive_staged(store,owner,request,claim_key=key,observed_revision=revision,
-                              stream=args['stream'],descriptor=args['descriptor'],
-                              work_root=tmp_path,output_dir=args['output_dir'])
+    parent=runpy.run_path(str(Path(adapter.__file__).with_name('space_parent.py')))
+    monkeypatch.setitem(sys.modules,'space_parent',types.SimpleNamespace(receive_staged=parent['receive_staged']))
+    import time
+    transport_key=bytes(reversed(range(32)))
+    deadline=time.monotonic()+30
+    def receive(revision=args['space_revision'],body=None,root=tmp_path):
+        return stage_transport.receive_upload(io.BytesIO(packet if body is None else body),length,
+            transport_key=transport_key,claim_key=key,store=store,observed_revision=revision,
+            work_root=root,deadline=deadline)
     with args['stream']:
         with pytest.raises(ValueError):
-            receive('other')
-        with pytest.raises(ValueError):
+            stage_transport.stage_upload('other',request,args['descriptor'],args['stream'],
+                                         transport_key=transport_key,deadline=deadline)
+        length,chunks=stage_transport.stage_upload('owner',request,args['descriptor'],args['stream'],
+                                                  transport_key=transport_key,deadline=deadline)
+        packet=b''.join(chunks)
+        assert length==len(packet)
+        with pytest.raises(ValueError,match='invalid_tensor_target'):
             receive(revision='b'*40)
-        assert not grants
-        if interrupted:
-            with pytest.raises(TimeoutError):
+        for index in [4,36,-1]:
+            modified=bytearray(packet)
+            modified[index]^=1
+            with pytest.raises(ValueError,match='invalid_stage_(authentication|digest)'):
+                receive(body=modified)
+        for broken in [packet[:-1],packet+b'x']:
+            with pytest.raises(ValueError,match='invalid_stage_length'):
+                receive(body=broken)
+        with monkeypatch.context() as clock:
+            later=time.time()+125
+            clock.setattr(time,'time',lambda:later)
+            with pytest.raises(ValueError,match='expired_stage'):
                 receive()
+        assert not grants
+        journal=Journal()
+        sends=[]
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from contextlib import contextmanager
+        @contextmanager
+        def host():
+            yield dict(transport_key=transport_key,claim_key=key,store=store,
+                       observed_revision=args['space_revision'],work_root=tmp_path,deadline=deadline)
+        app=FastAPI()
+        stage_transport.install_private_route(app,host_context=host)
+        client=TestClient(app)
+        class SpaceConnection:
+            def __init__(self,host,timeout):
+                assert host=='unjuno-gpu-control-owner-eval.hf.space' and timeout<=90
+            def request(self,method,path,body,headers):
+                assert method=='POST' and path=='/internal/owner-evaluation/v1'
+                sends.append(1)
+                self.response=client.post(path,content=b''.join(body),headers=headers)
+                assert self.response.headers['cache-control']=='no-store'
+            def getresponse(self):
+                self.status=self.response.status_code
+                if interrupted:
+                    assert self.status==503 and not self.response.content
+                    raise TimeoutError()
+                return self
+            def read(self,n):
+                return self.response.content[:n]
+            def close(self):
+                pass
+        def connect(host,timeout):
+            if host=='gpu-control-sites.unjuno.chatgpt.site':
+                return ClaimConnection(host,timeout)
+            return SpaceConnection(host,timeout)
+        monkeypatch.setattr(http.client,'HTTPSConnection',connect)
+        def deliver():
+            return stage_transport.send_once(journal,'owner',request,args['descriptor'],args['stream'],
+                transport_key=transport_key,hf_token='hf_fixture',deadline=deadline)
+        if interrupted:
+            with pytest.raises(ValueError,match='hf_delivery_uncertain'):
+                deliver()
+            assert deliver()['state']=='unknown'
             assert receive()=={'state':'unknown','reason':'HF_RESULT_NOT_OBSERVED'}
             assert not store
             # Fresh host after loss of scratch storage still needs the original grant.
-            args['output_dir']=tmp_path/'fresh'
-            assert receive()=={'state':'unknown','reason':'HF_RESULT_NOT_OBSERVED'}
+            fresh=tmp_path/'fresh'
+            fresh.mkdir()
+            assert receive(root=fresh)=={'state':'unknown','reason':'HF_RESULT_NOT_OBSERVED'}
             assert len(grants)==2 and grants[0]==grants[1]
         else:
-            saved=receive()
+            saved=deliver()
             assert saved['result']['metrics']['values']=={'score':23}
             assert receive()==saved and len(grants)==1
+            assert deliver()==saved
+        assert len(sends)==1
     assert len(calls)==1
 
 

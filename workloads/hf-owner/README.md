@@ -58,3 +58,26 @@ and worker require a shared private filesystem and monotonic clock. Verify
 these assumptions in the deployed Space before enabling admission.
 A timeout with no durable receipt stays unknown, even after local files
 disappear. Reconcile the original run without issuing another GPU request.
+
+### Private transfer contract
+
+The Modal adapter uses `stage_transport.send_once` with an already approved
+request and the seekable archive from `assemble_owner_hf_inputs`. It posts
+only to the fixed private Space host. The 128 MiB total input limit applies
+to source, locked wheels and any checkpoint together. An atomic send marker
+survives a lost response. Read the original receipt for recovery. Never
+delete a send marker or create another plan to retry an ambiguous request.
+
+Mount `install_private_route` only inside the private host after deployment
+review. The host context must supply a durable receipt journal, observed
+revision, private scratch, monotonic deadline, and distinct 32-byte transport
+and Sites claim keys. Enforce live quota, isolation, process time and scratch
+limits outside the handler. Scratch must fit both the upload and verified
+copy plus extraction. Private ingress must preserve Content-Length. Disable
+body logging. The Space never receives the GitHub credential. Only a verified
+receipt is mirrored into the adapter journal. A lost response before that
+mirror still requires read-only Space reconciliation.
+
+The offline test runs FastAPI in process. It replaces HTTPS, Sites grants
+and the GPU scheduler. It cannot establish private ingress compatibility,
+runtime isolation, provider cleanup or actual GPU availability.
