@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validTrainingToolArguments } from './training_input_contract.js';
+import { normalizeTrainingArguments, validTrainingToolArguments } from './training_input_contract.js';
 import { previewTrainingPlan } from './training_preview.js';
 import { prepareTrainingPlan } from './training_prepare.js';
 
@@ -52,4 +52,21 @@ test('runtime package selection is bounded, explicit, and Kaggle-only', () => {
     assert.equal(validTrainingToolArguments('training_preview',{...base,kaggle_runtime_package_names:names},{}),false);
   for (const provider of ['modal','huggingface_space','runpod_gpu'])
     assert.equal(validTrainingToolArguments('training_preview',{...base,provider,kaggle_runtime_package_names:['torch']},{}),false);
+});
+
+test('duration-only ZeroGPU preview and prepare default to a zero provider ceiling',()=>{
+  for(const name of ['training_preview','training_prepare']){
+    const input={provider:'huggingface_space',registration_id:'a'.repeat(32),runtime_seconds:30};
+    const normalized=normalizeTrainingArguments(name,input,{});
+    assert.equal(normalized.max_cost_microusd,0);
+    assert.equal(validTrainingToolArguments(name,normalized,{}),true);
+    assert.equal(input.max_cost_microusd,undefined);
+    for(const provider of ['modal','kaggle','runpod_gpu']){
+      const other=normalizeTrainingArguments(name,{...input,provider},{});
+      assert.equal(other.max_cost_microusd,undefined);
+      assert.equal(validTrainingToolArguments(name,other,{}),false);
+    }
+    const invalid=normalizeTrainingArguments(name,{...input,max_cost_microusd:null},{});
+    assert.equal(validTrainingToolArguments(name,invalid,{}),false);
+  }
 });

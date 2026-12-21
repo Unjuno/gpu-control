@@ -19,6 +19,10 @@ export function normalizeTrainingArguments(name, input, env) {
       canonicalRepository === MAP_TRAINING_REPOSITORY) {
     args.commit = mapTrainingConfiguration(env).source_sha;
   }
+  // A duration alone must never grant a positive spend allowance.
+  if ((name === "training_preview" || name === "training_prepare") &&
+      args.provider === "huggingface_space" && args.runtime_seconds !== undefined &&
+      args.max_cost_microusd === undefined) args.max_cost_microusd = 0;
   if (name === "training_prepare" && args.idempotency_key === undefined) {
     args.idempotency_key = `map-${randomHex(16)}`;
   }

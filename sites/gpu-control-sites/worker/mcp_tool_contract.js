@@ -35,7 +35,7 @@ export const schemas = {
       execution_spec_id: { type: "string", pattern: "^[0-9a-f]{32}$" },
       repository: { type: "string", maxLength: 159 },
       commit: { type: "string", pattern: "^[0-9a-f]{40}$" },
-      runtime_seconds: { type: "integer", minimum: 1, maximum: 3000 },
+      runtime_seconds: { type: "integer", minimum: 1, maximum: 3000, description: "ZeroGPU evaluation allows up to 60 seconds and defaults the provider cost ceiling to zero. For other providers include max_cost_microusd with runtime_seconds. Control charges may apply separately." },
       max_cost_microusd: { type: "integer", minimum: 0, maximum: OWNER_TRAINING_MAX_COST_MICROUSD },
     }, required: [], additionalProperties: false,
   },
