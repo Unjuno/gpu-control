@@ -223,3 +223,37 @@ def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypa
             assert saved['result']['metrics']['values']=={'score':23}
             assert receive()==saved and len(grants)==1
     assert len(calls)==1
+
+
+@pytest.mark.parametrize('status,body,accepted',[(200,b'{"accepted":true}',True),
+    (200,b'{"accepted":true,"other":1}',False),(403,b'{"accepted":true}',False),(None,b'',False)])
+def test_hf_claim_never_replays(monkeypatch,status,body,accepted):
+    import http.client
+    import hmac
+    from owner_hf_plan_binding import claim_hf_execution_once
+    calls=[]
+    key=bytes([7])*32
+    run,fp,revision='a'*32,'b'*64,'c'*40
+    class Connection:
+        def __init__(self,host,timeout):
+            assert host=='gpu-control-sites.unjuno.chatgpt.site' and timeout==5
+        def request(self,method,path,data,headers):
+            assert method=='POST' and path=='/internal/hf/evaluation-claim'
+            assert headers=={'Content-Type':'application/json'}
+            signed='\n'.join(['gpu-control/hf-eval-claim/v1',run,fp,revision,'100'])
+            assert json.loads(data)==dict(run_id=run,fingerprint=fp,revision=revision,issued_at=100,
+                signature=hmac.digest(key,signed.encode(),'sha256').hex())
+            calls.append('send')
+        def getresponse(self):
+            if status is None:
+                raise TimeoutError()
+            self.status=status
+            return self
+        def read(self,n):
+            assert n==65
+            return body
+        def close(self):
+            calls.append('close')
+    monkeypatch.setattr(http.client,'HTTPSConnection',Connection)
+    assert claim_hf_execution_once('owner',run,fp,revision,key=key,now=100) is accepted
+    assert calls==['send','close']

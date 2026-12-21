@@ -120,3 +120,25 @@ def validate_tensor_observation(value, plan, fingerprint, report_hash):
             type(value['commands']) is not int or type(value['synchronized_cuda_matmuls']) is not int or
             not 1 <= value['synchronized_cuda_matmuls'] < value['commands'] <= 2048):
         raise ValueError('invalid_hf_tensor_observation')
+
+
+def claim_hf_execution_once(owner, run_id, fingerprint, revision, *, key, now):
+    """Trusted adapter only, after owner and isolation checks. Never retry a lost reply."""
+    import http.client
+    if (not isinstance(owner,str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}',owner)
+            or not isinstance(key,bytes) or len(key)!=32 or type(now) is not int or now<1
+            or not all(isinstance(v,str) and re.fullmatch(f'[a-f0-9]{{{size}}}',v)
+                       for v,size in ((run_id,32),(fingerprint,64),(revision,40)))):
+        return False
+    message='\n'.join(('gpu-control/hf-eval-claim/v1',run_id,fingerprint,revision,str(now)))
+    body=json.dumps(dict(run_id=run_id,fingerprint=fingerprint,revision=revision,issued_at=now,
+                         signature=hmac.digest(key,message.encode('ascii'),'sha256').hex()))
+    connection=http.client.HTTPSConnection('gpu-control-sites.unjuno.chatgpt.site',timeout=5)
+    try:
+        connection.request('POST','/internal/hf/evaluation-claim',body,{'Content-Type':'application/json'})
+        response=connection.getresponse()
+        return response.status==200 and response.read(65)==b'{"accepted":true}'
+    except (OSError,http.client.HTTPException):
+        return False
+    finally:
+        connection.close()

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHmac, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -393,7 +393,22 @@ test('a bound HF result is saved once without inventing GPU use or cleanup', asy
     f.sql.exec("UPDATE provider_free_policies SET paid_fallback_allowed=1 WHERE provider='huggingface_space'");
     assert.equal(await receive(),false);
     f.sql.exec("UPDATE provider_free_policies SET paid_fallback_allowed=0 WHERE provider='huggingface_space'");
-    assert.deepEqual(await Promise.all([receive(),receive()]),[true,false]);
+    const {handleOwnerHfClaim}=await import('./owner_hf_claim_routes.js');
+    const key=Buffer.alloc(32,7), revision=plan.expected_space_revision;
+    const settings={...f.env,OWNER_HF_RESULT_READ_ENABLED:'true',OWNER_HF_EXPECTED_SPACE_REVISION:revision,
+      OWNER_HF_CLAIM_KEY_B64:key.toString('base64')};
+    const signature=createHmac('sha256',key).update(['gpu-control/hf-eval-claim/v1',run,fp,revision,now].join('\n')).digest('hex');
+    const route=async(change={},time=now)=>handleOwnerHfClaim(new Request('https://example.invalid/internal/hf/evaluation-claim',
+      {method:'POST',headers:{'content-type':'application/json'},
+       body:JSON.stringify({run_id:run,fingerprint:fp,revision,issued_at:now,signature,...change})}),settings,time);
+    assert.equal((await route()).status,404);
+    settings.OWNER_HF_CLAIM_ENABLED='true';
+    for (const change of [{signature:'0'.repeat(64)},{owner:f.owner},{revision:'9'.repeat(40)},{issued_at:now+1}])
+      assert.equal((await route(change)).status,403);
+    assert.equal((await route({},now+31)).status,403);
+    const answers=await Promise.all([route(),route()]);
+    assert.deepEqual(answers.map(r=>r.status).sort(),[200,403]);
+    assert.equal(await answers.find(r=>r.ok).text(),'{"accepted":true}');
     assert.equal(await receive(),false);
     f.env.OWNER_HF_RESULT_READ_ENABLED='true';
     const absent=await handleTrainingTool('training_status',{run_id:run},
