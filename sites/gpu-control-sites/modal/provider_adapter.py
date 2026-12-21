@@ -356,19 +356,22 @@ def _dispatch_custom_training(owner, tool, arguments, *, holder_id):
     if not isinstance(plan, dict):
         raise ValueError("custom_training_plan_missing")
     if plan.get('provider') == 'runpod_gpu':
+        runpod_admitted = (os.environ.get('OWNER_RUNPOD_SOURCE_STAGE_ENABLED') == 'true' and
+                           plan.get('release_bound') is True and
+                           plan.get('price_source') == 'operator_configured_maximum')
         if 'runpod_upload_ticket' in arguments:
             from owner_runpod_upload_lifecycle import dispatch_owner_runpod_upload
             return dispatch_owner_runpod_upload(submission_store, _owner_runpod_input_backend(), owner, tool, arguments,
-                admission_enabled=os.environ.get('OWNER_RUNPOD_SOURCE_STAGE_ENABLED') == 'true',
+                admission_enabled=runpod_admitted,
                 image_id=os.environ.get('MODAL_IMAGE_ID', ''), secret_factory=modal.Secret.from_dict)
         if 'runpod_describe_ticket' in arguments:
             from owner_runpod_describe_lifecycle import dispatch_owner_runpod_describe
             return dispatch_owner_runpod_describe(submission_store, _owner_runpod_input_backend(), owner, tool, arguments,
-                admission_enabled=os.environ.get('OWNER_RUNPOD_SOURCE_STAGE_ENABLED') == 'true',
+                admission_enabled=runpod_admitted,
                 image_id=os.environ.get('MODAL_IMAGE_ID', ''))
         from owner_runpod_source_lifecycle import dispatch_owner_runpod_source
         return dispatch_owner_runpod_source(submission_store, _owner_runpod_input_backend(), owner, tool, arguments,
-            admission_enabled=os.environ.get('OWNER_RUNPOD_SOURCE_STAGE_ENABLED') == 'true',
+            admission_enabled=runpod_admitted,
             image_id=os.environ.get('MODAL_IMAGE_ID', ''))
     if plan.get("provider") == "kaggle":
         if tool == "training_submit":
@@ -1853,9 +1856,14 @@ def _existing_config(tag):
     return [modal.Secret._from_id(os.environ['GPU_CONTROL_REUSE_' + tag.upper()])]
 
 
-def _training_environment():
+def _training_environment(*, training_worker=False):
     if _preserve_main:
         overlay = {'OWNER_KAGGLE_SANDBOX_READBACK_ENABLED': 'true', 'GPU_CONTROL_BOUND_CONFIG': 'true'}
+        if training_worker and 'GPU_CONTROL_REUSE_RUNPOD_STAGE' in os.environ:
+            value = os.environ['GPU_CONTROL_REUSE_RUNPOD_STAGE']
+            if value not in ('true', 'false'):
+                raise ValueError('invalid_runpod_stage_selection')
+            overlay['OWNER_RUNPOD_SOURCE_STAGE_ENABLED'] = value
         if os.environ.get('GPU_CONTROL_REUSE_REFRESH_QUOTE') == 'true':
             for key in ('OWNER_TRAINING_HOURLY_MICROUSD', 'OWNER_TRAINING_STAGING_HOURLY_MICROUSD',
                         'OWNER_TRAINING_QUOTE_EXPIRES_AT'):
@@ -1880,11 +1888,11 @@ def _training_environment():
         "OWNER_KAGGLE_EXPORT_SENDER_ENABLED", "OWNER_KAGGLE_EXPORT_HF_REPO",
         "OWNER_RUNPOD_SOURCE_STAGE_ENABLED", "OWNER_HF_QUOTA_READ_ENABLED", "OWNER_HF_EXPECTED_ACCOUNT",
         "OWNER_HF_SEPARATE_SECRET_ENABLED",
-    ) if key in os.environ}
+    ) if key in os.environ and (training_worker or key != "OWNER_RUNPOD_SOURCE_STAGE_ENABLED")}
 
 
 @app.function(
-    image=adapter_image, secrets=[adapter_auth_secret, *_existing_config('custom_training_worker')], env=_training_environment(),
+    image=adapter_image, secrets=[adapter_auth_secret, *_existing_config('custom_training_worker')], env=_training_environment(training_worker=True),
     volumes={"/source-store": custom_source_volume, "/checkpoint-store": custom_checkpoint_volume},
     timeout=120, cpu=1, memory=1024, max_containers=4, retries=0,
 )

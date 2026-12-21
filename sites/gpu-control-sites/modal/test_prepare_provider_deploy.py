@@ -76,3 +76,47 @@ def test_runtime_mirrors_preserved_secret_slot(monkeypatch):
         assert len(adapter._existing_config(tag)) == 1
     monkeypatch.delenv('GPU_CONTROL_BOUND_CONFIG')
     assert adapter._existing_config('provider_adapter_api') == []
+
+
+def test_runpod_switch_is_explicit_and_only_reaches_training_worker(monkeypatch):
+    import provider_adapter as adapter
+    flag=deploy.RUNPOD_FLAG
+    monkeypatch.setenv(flag,'true')
+    monkeypatch.setattr(adapter,'_preserve_main',False)
+    assert flag not in adapter._training_environment()
+    assert adapter._training_environment(training_worker=True)[flag]=='true'
+    monkeypatch.setattr(adapter,'_preserve_main',True)
+    monkeypatch.delenv('GPU_CONTROL_REUSE_RUNPOD_STAGE',raising=False)
+    assert flag not in adapter._training_environment(training_worker=True)
+    bindings={f'_run_owner_kaggle_{name}_worker':[] for name in ('read_only','quota','kernel_scope')}
+    auth=('auth','gpu-control-provider-adapter-auth',[])
+    overlay=('overlay','',[deploy.SANDBOX_FLAG,'GPU_CONTROL_BOUND_CONFIG',flag])
+    bindings['provider_adapter_api']=[('worker','gpu-control-worker',[]),auth,
+        ('hf','gpu-control-hf-owner-eval',[]),('api-config','',deploy.TRAINING_KEYS)]
+    bindings['custom_training_worker']=[auth,('worker-config','',deploy.TRAINING_KEYS),overlay]
+    env=deploy.preserved_environment(bindings)
+    with pytest.raises(ValueError,match='explicit_runpod_stage_selection_required'):
+        deploy.select_runpod_stage(env,None)
+    for choice,value in [('enabled','true'),('disabled','false')]:
+        deploy.select_runpod_stage(env,choice)
+        monkeypatch.setenv('GPU_CONTROL_REUSE_RUNPOD_STAGE',env['GPU_CONTROL_REUSE_RUNPOD_STAGE'])
+        assert adapter._training_environment(training_worker=True)=={**adapter._training_environment(),flag:value}
+        assert flag not in adapter._training_environment()
+    bindings['provider_adapter_api'].append(overlay)
+    with pytest.raises(ValueError,match='unexpected_training_environment'):
+        deploy.preserved_environment(bindings)
+
+
+@pytest.mark.parametrize('bound,source,admit',[(None,'operator_configured_maximum',False),
+    (True,'catalog_estimate',False),(False,'catalog_estimate',False),(True,'operator_configured_maximum',True)])
+def test_worker_does_not_upgrade_catalog_draft(monkeypatch,bound,source,admit):
+    import provider_adapter as adapter
+    import owner_runpod_source_lifecycle as lifecycle
+    monkeypatch.setenv(deploy.RUNPOD_FLAG,'true')
+    monkeypatch.setattr(adapter,'submission_store',{})
+    monkeypatch.setattr(adapter,'_owner_runpod_input_backend',lambda:None)
+    monkeypatch.setattr(lifecycle,'dispatch_owner_runpod_source',lambda *a,**kw:kw['admission_enabled'])
+    plan={'provider':'runpod_gpu','release_bound':bound,'price_source':source}
+    assert adapter._dispatch_custom_training('owner','training_submit',{'plan':plan},holder_id=None) is admit
+    monkeypatch.delenv(deploy.RUNPOD_FLAG)
+    assert adapter._dispatch_custom_training('owner','training_submit',{'plan':plan},holder_id=None) is False

@@ -64,6 +64,7 @@ OWNER_KAGGLE_ADMISSION_ENABLED MAP_TRAINING_CONTROL_PLANE_SHA OWNER_TRAINING_STA
 """.split())
 PRICE_KEYS = {'OWNER_TRAINING_HOURLY_MICROUSD','OWNER_TRAINING_STAGING_HOURLY_MICROUSD',
               'OWNER_TRAINING_QUOTE_EXPIRES_AT'}
+RUNPOD_FLAG = 'OWNER_RUNPOD_SOURCE_STAGE_ENABLED'
 SANDBOX_FLAG = 'OWNER_KAGGLE_SANDBOX_READBACK_ENABLED'
 
 
@@ -79,7 +80,13 @@ def preserved_environment(bindings):
                 any(binding for binding in rows[:len(names)] if not binding[1])):
             raise ValueError('unexpected_provider_credentials')
         anonymous = rows[len(names):]
-        if ([frozenset(keys) for _, _, keys in anonymous] not in
+        keys = [frozenset(row[2]) for row in anonymous]
+        if tag == 'custom_training_worker' and len(keys) == 2 and RUNPOD_FLAG in keys[1]:
+            # Metadata cannot tell whether an existing switch is on. Do not
+            # silently drop or re-enable it while updating an unrelated route.
+            result['GPU_CONTROL_REUSE_HAS_RUNPOD_STAGE'] = 'true'
+            keys[1] = keys[1] - {RUNPOD_FLAG}
+        if (keys not in
                 ([TRAINING_KEYS], [TRAINING_KEYS, {SANDBOX_FLAG}], [TRAINING_KEYS, PRICE_KEYS | {SANDBOX_FLAG}],
                  [TRAINING_KEYS, {SANDBOX_FLAG, 'GPU_CONTROL_BOUND_CONFIG'}],
                  [TRAINING_KEYS, PRICE_KEYS | {SANDBOX_FLAG, 'GPU_CONTROL_BOUND_CONFIG'}]) or
@@ -114,6 +121,16 @@ async def read_bindings():
     return preserved_environment(bindings)
 
 
+def select_runpod_stage(env, choice):
+    if choice is None:
+        if env.get('GPU_CONTROL_REUSE_HAS_RUNPOD_STAGE'):
+            raise ValueError('explicit_runpod_stage_selection_required')
+        return
+    if choice not in ('enabled', 'disabled'):
+        raise ValueError('invalid_runpod_stage_selection')
+    env['GPU_CONTROL_REUSE_RUNPOD_STAGE'] = 'true' if choice == 'enabled' else 'false'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--commit', required=True)
@@ -122,7 +139,11 @@ def main():
                         help='Reuse existing main bindings and enable sandbox readback only')
     parser.add_argument('--refresh-owner-quote', action='store_true',
                         help='Apply reviewed hourly rates and their explicit expiry from the environment')
+    parser.add_argument('--runpod-source-stage', choices=('enabled', 'disabled'),
+                        help='Set only the reviewed owner RunPod CPU staging switch on the training worker')
     args = parser.parse_args()
+    if args.runpod_source_stage and not args.preserve_main_kaggle:
+        parser.error('RunPod source staging requires preserved main bindings')
     if args.refresh_owner_quote and not args.preserve_main_kaggle:
         parser.error('quote refresh requires preserved main bindings')
     with tempfile.TemporaryDirectory(prefix='gpu-control-provider-deploy-') as temp:
@@ -144,6 +165,7 @@ def main():
             async def bounded_read():
                 return await asyncio.wait_for(read_bindings(), 60)
             env.update(synchronize_api(bounded_read)())
+            select_runpod_stage(env, args.runpod_source_stage)
             if args.refresh_owner_quote:
                 for key in PRICE_KEYS:
                     if not re.fullmatch(r'[1-9][0-9]{0,10}', env.get(key, '')):
