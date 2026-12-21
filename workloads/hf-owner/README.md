@@ -97,3 +97,22 @@ may supply `OWNER_HF_RECOVERY_ENABLED` and `OWNER_HF_TRANSPORT_KEY`
 (32 bytes encoded as lowercase hex). Never put these into the shared
 training environment. Keep the execution claim key on Sites and the
 private Space. Enabling recovery does not enable execution.
+
+### Adapter admission
+
+The signed Sites request for `owner_hf_release` is routed separately from
+Kaggle readiness. The adapter checks an operator-controlled deployment record
+in its private journal, scoped to the exact Space revision, evaluator digest,
+control-plane commit and owner. It expires within an hour. No chat tool can
+create or renew it. The record must reflect independent evidence of review,
+bounded scratch, private isolation, receipt recovery and cleanup, disabled
+prepaid extension and zero cost including staging and control. An observation
+of remaining quota alone cannot supply this evidence. No record is provisioned
+by this source change. Checkpoint-dependent plans remain closed until the
+owner-bound download path is connected to dispatch.
+
+The adapter runs only the fixed source preparation script with a reduced
+environment. It passes the GitHub installation credential on stdin to that
+script and never to the Space. The script accepts up to 56 MiB of locked
+wheels. Stage and send have separate durable markers. Inspect the existing
+run if either operation loses its reply. A marker alone never proves GPU use.

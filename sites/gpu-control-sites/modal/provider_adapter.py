@@ -1719,7 +1719,16 @@ async def invoke(tool: str, request: Request):
         if verified_tool == "runpod_queue_request":
             result = _runpod_relay(owner, arguments)
         elif verified_tool == "experiment_capabilities" and arguments:
-            if "owner_hf_readiness" in arguments:
+            if "owner_hf_release" in arguments:
+                if set(arguments) != {'owner_hf_release'}:
+                    raise ValueError('invalid_hf_release')
+                from owner_hf_dispatch import release
+                evidence = await asyncio.to_thread(release, submission_store, owner, arguments['owner_hf_release'])
+                result = {'schema_version':2, 'status':'ok' if evidence else 'blocked',
+                          'human_summary':'ZeroGPU評価条件を確認しました。' if evidence else '評価条件は未確認です。',
+                          'machine_state':{'owner_hf_release':evidence}, 'next_allowed_actions':[],
+                          'blocking_reason':None if evidence else 'HF_RELEASE_UNVERIFIED'}
+            elif "owner_hf_readiness" in arguments:
                 result = await asyncio.to_thread(_dispatch_owner_hf_readiness, arguments)
             else:
                 result = await asyncio.to_thread(_dispatch_owner_kaggle_readiness, arguments)
@@ -1727,7 +1736,12 @@ async def invoke(tool: str, request: Request):
             if "/root/site-modal" not in sys.path:
                 sys.path.insert(0, "/root/site-modal")
             approved_plan = arguments.get('approved_plan')
-            if 'owner_hf_result_request' in arguments:
+            if 'owner_hf_evaluation_request' in arguments:
+                if verified_tool != 'training_submit':
+                    raise ValueError('invalid_hf_dispatch')
+                from owner_hf_dispatch import dispatch
+                result = await asyncio.to_thread(dispatch, submission_store, owner, arguments)
+            elif 'owner_hf_result_request' in arguments:
                 if verified_tool != 'training_status':
                     raise ValueError('invalid_hf_receipt_request')
                 from owner_hf_recovery import recover_receipt

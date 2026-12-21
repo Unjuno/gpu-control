@@ -1,0 +1,125 @@
+"""Owner evaluation dispatcher. No repository interpreter runs on the adapter."""
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+from custom_training_fetch import valid_source_token
+from owner_hf_plan_binding import validate_owner_hf_plan_binding, read_owner_hf_receipt
+from owner_hf_sender import send_once
+from owner_hf_source import assemble_owner_hf_inputs
+
+
+def _bound(owner, request):
+    if not isinstance(request, dict) or set(request) != {'run_id','plan_fingerprint','saved_plan_json'}:
+        raise ValueError('invalid_hf_request')
+    plan = json.loads(request['saved_plan_json'])
+    plan['run_id'] = request['run_id']
+    validate_owner_hf_plan_binding(owner, request['plan_fingerprint'], request['saved_plan_json'], plan)
+    if (plan.get('provider') != 'huggingface_space' or plan.get('execution_kind') != 'owner_selected_python' or
+            plan.get('manifest', {}).get('task') != 'evaluate' or plan.get('accelerator') != 'ZeroGPU' or
+            type(plan.get('runtime_seconds')) is not int or not 1 <= plan['runtime_seconds'] <= 60 or
+            type(plan.get('gpu_count')) is not int or plan['gpu_count'] != 1 or
+            plan.get('paid_fallback_allowed') is not False or
+            any(type(plan.get(field)) is not int or plan[field] != 0 for field in
+                ('provider_max_cost_microusd', 'max_cost_microusd')) or
+            plan.get('provider_resource_id') != 'gpu-control-provider-adapter/owner_hf_evaluation' or
+            not re.fullmatch(r'[0-9a-f]{40}', plan.get('expected_space_revision','')) or
+            not re.fullmatch(r'[0-9a-f]{40}', plan.get('control_plane_sha','')) or
+            not re.fullmatch(r'hf-python-sha256:[a-f0-9]{64}', plan.get('image_digest',''))):
+        raise ValueError('invalid_hf_target')
+    return plan
+
+
+def release(store, owner, request):
+    """Read a short-lived, independently reviewed deployment record, never user flags."""
+    plan = _bound(owner, request)
+    if (os.environ.get('OWNER_HF_SEPARATE_SECRET_ENABLED') != 'true' or
+            os.environ.get('OWNER_HF_RECOVERY_ENABLED') != 'true' or
+            os.environ.get('OWNER_HF_EXPECTED_ACCOUNT','').lower() != 'unjuno' or
+            os.environ.get('MAP_TRAINING_CONTROL_PLANE_SHA') != plan['control_plane_sha'] or
+            not re.fullmatch('hf_[a-zA-Z0-9]{1,256}', os.environ.get('HF_TOKEN','')) or
+            not re.fullmatch('[a-f0-9]{64}', os.environ.get('OWNER_HF_TRANSPORT_KEY','')) or
+            plan.get('checkpoint_source') is not None):
+        return None
+    record = store.get('hf-release-v1:' + plan['expected_space_revision'])
+    now = int(time.time())
+    if (not isinstance(record, dict) or record.get('owner') != owner or
+            type(record.get('verified_at')) is not int or type(record.get('expires_at')) is not int or
+            not record['verified_at'] <= now < record['expires_at'] <= record['verified_at'] + 3600 or
+            record.get('space_revision') != plan['expected_space_revision'] or
+            record.get('control_plane_sha') != plan['control_plane_sha'] or
+            record.get('image_digest') != plan['image_digest'] or
+            not all(record.get(k) is True for k in ('private_space','security_reviewed','scratch_bounded',
+                'isolation_verified','prepaid_extension_disabled','recovery_verified','cleanup_supported',
+                'source_transport_verified')) or
+            any(type(record.get(k)) is not int or record[k] != 0 for k in
+                ('provider_cost_cap_microusd','staging_and_control_cap_microusd'))):
+        return None
+    fields = ('space_revision','control_plane_sha','image_digest','isolation_verified',
+              'prepaid_extension_disabled','recovery_verified','cleanup_supported','source_transport_verified',
+              'provider_cost_cap_microusd','staging_and_control_cap_microusd')
+    return {**{k:record[k] for k in fields}, 'run_id':plan['run_id'],
+            'plan_fingerprint':request['plan_fingerprint'], 'observed_at':now}
+
+
+def _stage(root, plan, token):
+    # Only the fixed stager receives the short-lived GitHub installation token.
+    # No caller-controlled sys.path, credentials in argv or inherited provider env.
+    script = Path(__file__).resolve().with_name('owner_hf_stage.py')
+    env = {'PATH':'/usr/local/bin:/usr/bin:/bin', 'HOME':str(root), 'TMPDIR':str(root),
+           'PYTHONNOUSERSITE':'1','PYTHONDONTWRITEBYTECODE':'1'}
+    payload = json.dumps({'plan':plan,'source_token':token},separators=(',',':')).encode()
+    with subprocess.Popen([sys.executable, str(script)], cwd=root, env=env, start_new_session=True,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+        try:
+            out,_ = proc.communicate(payload, timeout=70)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid,signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait()
+            raise ValueError('hf_source_timeout') from None
+        if proc.returncode or len(out)>8192:
+            raise ValueError('hf_source_failed')
+    return json.loads(out)
+
+
+def dispatch(store, owner, arguments):
+    request = dict(arguments)
+    token = request.pop('source_token',None)
+    supplied = request.pop('approved_plan',None)
+    if request.pop('owner_hf_evaluation_request',None) != {} or (token is not None and not valid_source_token(token)):
+        raise ValueError('invalid_hf_dispatch')
+    plan = _bound(owner,request)
+    validate_owner_hf_plan_binding(owner,request['plan_fingerprint'],request['saved_plan_json'],supplied)
+    if supplied['run_id'] != plan['run_id']:
+        raise ValueError('invalid_hf_dispatch')
+    receipt_request = dict(request, approved_plan=plan, owner_hf_result_request={})
+    result = read_owner_hf_receipt(store,owner,receipt_request)
+    if 'result' not in result:
+        if not release(store,owner,request):
+            return {'state':'blocked','reason':'HF_RELEASE_UNVERIFIED'}
+        if store.put('hf-stage-v1:'+plan['run_id'],request['plan_fingerprint'],skip_if_exists=True) is not True:
+            return {'state':'uncertain'}
+        deadline = time.monotonic()+105
+        with tempfile.TemporaryDirectory(prefix='hf-owner-') as folder:
+            root = Path(folder)
+            binding = _stage(root,plan,token)
+            objects = root/'sources'/plan['run_id']
+            stream,descriptor = assemble_owner_hf_inputs(objects=objects,wheelhouse=objects/'wheelhouse',
+                plan=plan,stage_binding=binding,temporary_parent=root,deadline=deadline)
+            with stream:
+                if not release(store,owner,request):
+                    return {'state':'blocked','reason':'HF_RELEASE_EXPIRED'}
+                result = send_once(store,owner,receipt_request,descriptor,stream,
+                    transport_key=bytes.fromhex(os.environ['OWNER_HF_TRANSPORT_KEY']),
+                    hf_token=os.environ['HF_TOKEN'],deadline=deadline)
+    return {'state':'received' if 'result' in result else 'uncertain','run_id':plan['run_id'],
+            'plan_fingerprint':request['plan_fingerprint']}
