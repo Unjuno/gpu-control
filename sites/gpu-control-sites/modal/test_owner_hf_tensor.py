@@ -195,10 +195,17 @@ def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypa
     import http.client
     import hmac
     key=bytes(range(32))
+    delivered=[]
     class ClaimConnection:
         def __init__(self,host,timeout):
             assert host=='gpu-control-sites.unjuno.chatgpt.site'
         def request(self,method,path,data,headers):
+            if path=='/internal/hf/evaluation-receipt':
+                payload=json.loads(data)
+                message='\n'.join(['gpu-control/hf-eval-receipt/v1',str(payload['issued_at']),payload['receipt_json']])
+                assert hmac.compare_digest(payload['signature'],hmac.digest(key,message.encode(),'sha256').hex())
+                delivered.append(json.loads(payload['receipt_json']))
+                return
             assert method=='POST' and path=='/internal/hf/evaluation-claim'
             payload=json.loads(data)
             message='\n'.join(['gpu-control/hf-eval-claim/v1',plan['run_id'],args['plan_fingerprint'],
@@ -364,6 +371,7 @@ def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypa
         with pytest.raises(ValueError,match='invalid_hf_lookup_reply'):
             recover_receipt(Journal({marker:journal[marker]}),'owner',request)
         assert len(replies)==2
+        assert delivered==([] if interrupted else [saved])
         assert len(sends)==1
     assert len(calls)==1
 

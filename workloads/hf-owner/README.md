@@ -116,3 +116,17 @@ environment. It passes the GitHub installation credential on stdin to that
 script and never to the Space. The script accepts up to 56 MiB of locked
 wheels. Stage and send have separate durable markers. Inspect the existing
 run if either operation loses its reply. A marker alone never proves GPU use.
+
+### Direct delivery to Sites
+
+After verifying files, the private parent sends the bounded receipt to
+`/internal/hf/evaluation-receipt` before replying to the adapter. A domain-
+separated MAC covers the timestamp and exact receipt bytes. Sites validates
+the consumed authorization, owner, plan, Space revision, one-shot claim and
+result schema before writing the existing training result in D1. Duplicate
+identical delivery is allowed. Conflicting receipts are rejected.
+
+If the Space loses its connection to Sites, the signed adapter response and
+read-only recovery path remain available. If all copies are lost, state stays
+unknown. A receipt cannot confirm cleanup or attribute all model operations
+to the GPU. No persistent Space volume is provisioned by this path.

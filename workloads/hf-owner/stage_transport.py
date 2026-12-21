@@ -64,6 +64,26 @@ def receive_upload(stream, length, *, transport_key, claim_key, store, observed_
                               output_dir=work_root / 'output')
 
 
+def _deliver_receipt(data, key):
+    """Mirror into owner D1 before replying, independent of the adapter socket."""
+    import http.client
+    issued = int(time.time())
+    message = b'gpu-control/hf-eval-receipt/v1\n' + str(issued).encode() + b'\n' + data
+    payload = json.dumps(dict(issued_at=issued, receipt_json=data.decode(),
+                              signature=hmac.digest(key, message, 'sha256').hex()),
+                         ensure_ascii=False, separators=(',', ':')).encode()
+    conn = http.client.HTTPSConnection('gpu-control-sites.unjuno.chatgpt.site', timeout=5)
+    try:
+        conn.request('POST', '/internal/hf/evaluation-receipt', payload,
+                     {'Content-Type':'application/json'})
+        response = conn.getresponse()
+        return response.status == 200 and response.read(65) == b'{"accepted":true}'
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        conn.close()
+
+
 def signed_response(stream, length, **host_context):
     """Private host only. No caller-supplied overrides for host_context."""
     receipt = receive_upload(stream, length, **host_context)
@@ -71,6 +91,9 @@ def signed_response(stream, length, **host_context):
         raise ValueError('hf_receipt_unavailable')
     data = json.dumps(receipt, ensure_ascii=False, sort_keys=True, allow_nan=False,
                       separators=(',', ':')).encode()
+    # Delivery can fail independently. Preserve the existing signed adapter
+    # response and recovery journal in that case. Never retry an evaluation.
+    _deliver_receipt(data, host_context['claim_key'])
     return hmac.digest(host_context['transport_key'], _RECEIPT + data, 'sha256') + data
 
 

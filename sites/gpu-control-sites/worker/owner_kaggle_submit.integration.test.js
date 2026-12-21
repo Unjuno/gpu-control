@@ -362,7 +362,7 @@ test('a dispatched HF draft without a bound authorization cannot reach the Modal
   } finally {f.close();}
 });
 
-test('a bound HF result is saved once without inventing GPU use or cleanup', async()=>{
+for(const push of [false,true]) test('a bound HF result is saved once without inventing GPU use or cleanup, push='+push, async()=>{
   const f=await fixture({task:'evaluate'}),calls=[];
   try {
     const prepared=await prepareTrainingPlan(f.env,f.owner,{provider:'huggingface_space',registration_id:f.plan.registration_id,
@@ -465,14 +465,33 @@ test('a bound HF result is saved once without inventing GPU use or cleanup', asy
       assert.equal(f.sql.prepare('SELECT provider_result_json FROM training_plans WHERE id=?').get(run).provider_result_json,null);
       f.sql.prepare(`UPDATE training_plans SET ${column}=NULL WHERE id=?`).run(run);
     }
+    if (push) {
+      const {handleOwnerHfReceipt}=await import('./owner_hf_receipt_route.js');
+      const send=async (value,change={},time=now)=>{
+        const receipt_json=JSON.stringify(value);
+        const mac=createHmac('sha256',key).update(['gpu-control/hf-eval-receipt/v1',now,receipt_json].join('\n')).digest('hex');
+        return handleOwnerHfReceipt(new Request('https://example.invalid/internal/hf/evaluation-receipt',
+          {method:'POST',headers:{'content-type':'application/json'},
+           body:JSON.stringify({receipt_json,issued_at:now,signature:mac,...change})}),settings,time);
+      };
+      assert.equal((await send(receipt,{signature})).status,403);
+      assert.equal((await send(receipt,{},now+31)).status,403);
+      assert.equal((await send({...receipt,owner:'other'})).status,403);
+      f.sql.prepare('UPDATE owner_hf_execution_claims SET space_revision=? WHERE plan_id=?').run('9'.repeat(40),run);
+      assert.equal((await send(receipt)).status,403);
+      f.sql.prepare('UPDATE owner_hf_execution_claims SET space_revision=? WHERE plan_id=?').run(revision,run);
+      assert.equal((await send(receipt)).status,200);
+      assert.equal((await send(receipt)).status,200);
+      assert.equal((await send({...receipt,result:{...receipt.result,output:'changed'}})).status,403);
+    }
     calls.length=0;
     const response=await handleTrainingTool('training_status',{run_id:run},
       {env:f.env,owner:f.owner,isConfigured:()=>true,delegate});
     assert.equal(response.machine_state.state,'completed_gpu_unverified');
     assert.equal(response.machine_state.gpu_used,null);
     assert.equal(response.machine_state.cleanup_state,'unknown');
-    assert.deepEqual(response.next_allowed_actions,[]);
-    assert.deepEqual(calls,['training_status']);
+    if (!push) assert.deepEqual(response.next_allowed_actions,[]);
+    assert.deepEqual(calls,push?[]:['training_status']);
     const stored=f.sql.prepare('SELECT provider_result_json,cleanup_confirmed_at FROM training_plans WHERE id=?').get(run);
     assert.equal(JSON.parse(stored.provider_result_json).report_sha256,receipt.report_sha256);
     assert.equal(stored.cleanup_confirmed_at,null);

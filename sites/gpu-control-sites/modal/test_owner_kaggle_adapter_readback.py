@@ -979,11 +979,17 @@ def test_training_environment_passes_only_explicit_runpod_and_hf_configuration(m
             'OWNER_HF_EXPECTED_ACCOUNT':'Unjuno'}
     for name,value in values.items(): monkeypatch.setenv(name,value)
     monkeypatch.setenv('HF_TOKEN','sensitive-fixture')
-    actual=adapter._training_environment()
-    assert all(actual[name]==value for name,value in values.items())
-    assert 'HF_TOKEN' not in actual
+    for worker in (False,True):
+        actual=adapter._training_environment(training_worker=worker)
+        for name,value in values.items():
+            if name=='OWNER_RUNPOD_SOURCE_STAGE_ENABLED' and not worker:
+                assert name not in actual
+            else:
+                assert actual[name]==value
+        assert 'HF_TOKEN' not in actual
     for name in values: monkeypatch.delenv(name)
-    assert not any(name in adapter._training_environment() for name in values)
+    for worker in (False,True):
+        assert not set(values).intersection(adapter._training_environment(training_worker=worker))
 
 
 def test_kernel_ticket_binding_is_single_use_and_cannot_launch_when_not_ready(monkeypatch):
