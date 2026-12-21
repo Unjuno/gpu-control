@@ -192,10 +192,27 @@ def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypa
     store=Journal()
     grants=[]
     calls=[]
-    def claim(*identity):
-        assert identity==('owner',plan['run_id'],args['plan_fingerprint'],args['space_revision'])
-        grants.append(identity)
-        return len(grants)==1
+    import http.client
+    import hmac
+    key=bytes(range(32))
+    class ClaimConnection:
+        def __init__(self,host,timeout):
+            assert host=='gpu-control-sites.unjuno.chatgpt.site'
+        def request(self,method,path,data,headers):
+            assert method=='POST' and path=='/internal/hf/evaluation-claim'
+            payload=json.loads(data)
+            message='\n'.join(['gpu-control/hf-eval-claim/v1',plan['run_id'],args['plan_fingerprint'],
+                               args['space_revision'],str(payload['issued_at'])])
+            assert payload['signature']==hmac.digest(key,message.encode(),'sha256').hex()
+            grants.append(payload['run_id'])
+        def getresponse(self):
+            self.status=200 if len(grants)==1 else 403
+            return self
+        def read(self,n):
+            return b'{"accepted":true}'
+        def close(self):
+            pass
+    monkeypatch.setattr(http.client,'HTTPSConnection',ClaimConnection)
     def fake_gpu(source,output,entry,arguments,*,deadline):
         (output/'metrics.json').write_text('{"score":23}')
         return {'commands':6,'synchronized_cuda_matmuls':1}
@@ -207,7 +224,7 @@ def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypa
             raise TimeoutError()
         return report
     def receive(owner='owner'):
-        return receive_owner_hf_evaluation(store,owner,request,claim_once=claim,evaluate_once=send,
+        return receive_owner_hf_evaluation(store,owner,request,claim_key=key,evaluate_once=send,
                                            output_dir=args['output_dir'])
     with args['stream']:
         with pytest.raises(ValueError):

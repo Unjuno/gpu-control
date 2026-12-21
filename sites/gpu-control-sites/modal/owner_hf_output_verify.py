@@ -73,15 +73,16 @@ def record_owner_hf_output(store, owner, arguments, output_dir, report_bytes, *,
     return receipt
 
 
-def receive_owner_hf_evaluation(store, owner, arguments, *, claim_once, evaluate_once, output_dir):
+def receive_owner_hf_evaluation(store, owner, arguments, *, claim_key, evaluate_once, output_dir):
     """Internal trusted adapter only. No transport, credentials or MCP admission here.
 
-    claim_once must atomically consume a durable dispatch grant after validating
-    the owner, plan, expiry, quota and isolation. Only a fresh winner returns True.
+    The caller must verify live quota and isolation. Only a fresh signed
+    Sites grant permits a dispatch. The claim key never enters the evaluator.
     evaluate_once must be a non-retrying authenticated parent transport with a
     private output directory. A timeout never releases the grant.
     """
-    from owner_hf_plan_binding import read_owner_hf_receipt
+    import time
+    from owner_hf_plan_binding import claim_hf_execution_once, read_owner_hf_receipt
     previous = read_owner_hf_receipt(store, owner, arguments)
     if 'result' in previous:
         return previous
@@ -93,7 +94,8 @@ def receive_owner_hf_evaluation(store, owner, arguments, *, claim_once, evaluate
             or plan['max_cost_microusd'] != 0 or type(plan.get('runtime_seconds')) is not int
             or not 1 <= plan['runtime_seconds'] <= 60):
         raise ValueError('invalid_tensor_target')
-    if claim_once(owner, arguments['run_id'], arguments['plan_fingerprint'], revision) is not True:
+    if not claim_hf_execution_once(owner, arguments['run_id'], arguments['plan_fingerprint'], revision,
+                                   key=claim_key, now=int(time.time())):
         return read_owner_hf_receipt(store, owner, arguments)
     report, observation = evaluate_once(owner=owner, plan=plan, saved_plan_json=arguments['saved_plan_json'],
                                         plan_fingerprint=arguments['plan_fingerprint'], space_revision=revision,
