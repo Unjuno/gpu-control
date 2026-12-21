@@ -81,3 +81,19 @@ mirror still requires read-only Space reconciliation.
 The offline test runs FastAPI in process. It replaces HTTPS, Sites grants
 and the GPU scheduler. It cannot establish private ingress compatibility,
 runtime isolation, provider cleanup or actual GPU availability.
+
+### Read-only receipt recovery
+
+Mount `owner_hf_recovery.install_receipt_route` with the same durable
+Space journal and transport key as the evaluation route. This handler
+accepts an authenticated lookup only. It has no claim key, plan upload,
+GPU function or execution context. A response is bound to a fresh lookup
+nonce. The adapter checks the original owner, run, fingerprint and commit
+before persisting a recovered receipt. An empty journal leaves the run
+unknown and never permits another send.
+
+Recovery defaults off. Only the adapter API's separate owner Space secret
+may supply `OWNER_HF_RECOVERY_ENABLED` and `OWNER_HF_TRANSPORT_KEY`
+(32 bytes encoded as lowercase hex). Never put these into the shared
+training environment. Keep the execution claim key on Sites and the
+private Space. Enabling recovery does not enable execution.

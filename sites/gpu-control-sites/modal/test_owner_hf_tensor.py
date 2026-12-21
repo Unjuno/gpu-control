@@ -318,6 +318,52 @@ def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypa
             assert saved['result']['metrics']['values']=={'score':23}
             assert receive()==saved and len(grants)==1
             assert deliver()==saved
+        # A lost adapter response leaves the send marker but no local receipt.
+        from owner_hf_recovery import install_receipt_route, recover_receipt
+        lookup_app=FastAPI()
+        install_receipt_route(lookup_app,store=store,transport_key=transport_key)
+        lookup_client=TestClient(lookup_app)
+        replies=[]
+        class Lookup:
+            def __init__(self,host,timeout):
+                assert host=='unjuno-gpu-control-owner-eval.hf.space' and timeout==5
+            def request(self,method,path,body,headers):
+                assert method=='POST' and path=='/internal/owner-evaluation/v1/receipt'
+                assert args['saved_plan_json'].encode() not in body
+                response=lookup_client.post(path,content=body,headers=headers)
+                assert response.status_code==200
+                self.status=200
+                replies.append(response.content)
+            def getresponse(self):
+                return self
+            def read(self,n):
+                return replies[0][:n] if len(replies)==2 else replies[-1][:n]
+            def close(self):
+                pass
+        monkeypatch.setattr(http.client,'HTTPSConnection',Lookup)
+        monkeypatch.setenv('HF_TOKEN','hf_fixture')
+        monkeypatch.setenv('OWNER_HF_TRANSPORT_KEY',transport_key.hex())
+        monkeypatch.setenv('OWNER_HF_SEPARATE_SECRET_ENABLED','true')
+        monkeypatch.delenv('OWNER_HF_RECOVERY_ENABLED',raising=False)
+        lost=Journal()
+        marker='hf-send-v1:'+request['run_id']
+        lost[marker]=journal[marker]
+        assert recover_receipt(lost,'owner',request)['state']=='unknown'
+        monkeypatch.setenv('OWNER_HF_RECOVERY_ENABLED','true')
+        assert recover_receipt(Journal(),'owner',request)['state']=='unknown'
+        with pytest.raises(ValueError):
+            recover_receipt(lost,'other',request)
+        assert not replies
+        recovered=recover_receipt(lost,'owner',request)
+        if interrupted:
+            assert recovered['state']=='unknown'
+        else:
+            assert recovered==saved
+            assert recover_receipt(lost,'owner',request)==saved
+        assert len(replies)==1
+        with pytest.raises(ValueError,match='invalid_hf_lookup_reply'):
+            recover_receipt(Journal({marker:journal[marker]}),'owner',request)
+        assert len(replies)==2
         assert len(sends)==1
     assert len(calls)==1
 
