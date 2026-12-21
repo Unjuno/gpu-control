@@ -89,7 +89,8 @@ export async function submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,s
       auth.runtime_seconds!==plan.runtime_seconds || auth.max_cost_microusd!==plan.max_cost_microusd ||
       auth.authorized_at===null || auth.expires_at<=now || auth.consumed_at!==null)
     return blocked(runId,'TRAINING_AUTHORIZATION_REQUIRED','この実験計画の所有者認証を確認できません。');
-  const reservation = {kind:'owner_runpod_stage',source:'owner_selected_training',requestedMicrousd:cost,
+  const reservation = {isolatedKaggleFingerprint:env.OWNER_ISOLATED_KAGGLE_FINGERPRINT,
+    kind:'owner_runpod_stage',source:'owner_selected_training',requestedMicrousd:cost,
     ...await cpuStageLeaseEvidence(env,owner,delegate)};
   const claimed=await claimTrainingDispatch(env.DB,owner,runId,fingerprint,now,config.monthly_microusd,auth,
     OWNER_TRAINING_MAX_MONTHLY_MICROUSD,reservation);

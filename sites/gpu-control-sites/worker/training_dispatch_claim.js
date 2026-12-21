@@ -1,3 +1,4 @@
+import { isolatedKaggleLease } from './kaggle_isolation.js';
 import { prepareModalComputeBudgetReservation, utcMonthKey } from "./provider_budget_policy.js";
 import { MAP_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
 
@@ -24,17 +25,31 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
   const periodKey = utcMonthKey(now);
   const kaggleStage = modalReservation?.kind === "owner_kaggle_stage";
   const runpodStage = modalReservation?.kind === "owner_runpod_stage";
+  const hfEvaluation = modalReservation?.kind === "owner_hf_evaluation";
   const cpuStage = kaggleStage || runpodStage;
-  if ((modalReservation?.kind !== undefined && !cpuStage) ||
-      (cpuStage && modalReservation.source !== "owner_selected_training")) {
+  if ((modalReservation?.kind !== undefined && !cpuStage && !hfEvaluation) ||
+      ((cpuStage || hfEvaluation) && modalReservation.source !== "owner_selected_training")) {
     throw new Error("TRAINING_BUDGET_NOT_CONFIGURED");
   }
-  const budgetReservation = modalReservation ? {
+  const budgetReservation = modalReservation && !hfEvaluation ? {
     runId, source: modalReservation.source, fingerprint, periodKey,
     requestedMicrousd: modalReservation.requestedMicrousd, now, requireGpuAdmission: !cpuStage,
   } : null;
   const budgetInsert = budgetReservation ? prepareModalComputeBudgetReservation(db, budgetReservation) : null;
-  const modalBudgetClaimGate = budgetReservation ? `
+  const modalBudgetClaimGate = hfEvaluation ? `
+      AND json_extract(plan_json,'$.provider')='huggingface_space'
+      AND json_extract(plan_json,'$.execution_kind')='owner_selected_python'
+      AND json_extract(plan_json,'$.manifest.task')='evaluate'
+      AND json_extract(plan_json,'$.accelerator')='ZeroGPU'
+      AND json_type(plan_json,'$.runtime_seconds')='integer'
+      AND json_extract(plan_json,'$.runtime_seconds') BETWEEN 1 AND 60
+      AND json_type(plan_json,'$.paid_fallback_allowed')='false'
+      AND json_type(plan_json,'$.max_cost_microusd')='integer'
+      AND json_extract(plan_json,'$.max_cost_microusd')=0
+      AND json_type(plan_json,'$.provider_max_cost_microusd')='integer'
+      AND json_extract(plan_json,'$.provider_max_cost_microusd')=0
+      AND EXISTS (SELECT 1 FROM provider_free_policies f WHERE f.provider='huggingface_space'
+        AND f.max_cost_microusd=0 AND f.paid_fallback_allowed=0)` : budgetReservation ? `
       ${kaggleStage ? `AND json_extract(plan_json, '$.provider')='kaggle'
         AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'
         AND json_type(plan_json, '$.provider_max_cost_microusd')='integer'
@@ -83,11 +98,12 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
         WHERE r.run_id=? AND r.source=? AND r.plan_fingerprint=? AND r.period_key=? AND r.reserved_microusd=?
           ${kaggleStage ? "AND r.reserved_microusd=json_extract(training_plans.plan_json, '$.staging_max_cost_microusd')" :
             runpodStage ? "AND r.reserved_microusd=json_extract(training_plans.plan_json, '$.estimated_staging_cost_microusd')" : ""})` : "";
+  const isolation=isolatedKaggleLease(modalReservation,runId,now);
   const claimStatement = db.prepare(`UPDATE training_plans SET dispatch_claimed_at=?
     WHERE owner_id=? AND id=? AND fingerprint=?
       AND cancelled_at IS NULL AND cancel_requested_at IS NULL AND dispatch_claimed_at IS NULL AND expires_at>?
       AND NOT EXISTS (SELECT 1 FROM training_plans p WHERE p.owner_id=training_plans.owner_id
-        AND p.id<>training_plans.id AND ${holdsTrainingLease(now, modalReservation)})
+        AND p.id<>training_plans.id AND ${holdsTrainingLease(now, modalReservation)} ${isolation.sql})
       AND EXISTS (SELECT 1 FROM training_authorizations a WHERE a.plan_id=training_plans.id
         AND a.owner_id=training_plans.owner_id AND a.fingerprint=training_plans.fingerprint
         AND a.authorization_id=? AND a.authorization_reference=? AND a.control_plane_sha=?
@@ -98,7 +114,7 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
       ${runpodStage ? '' : `AND json_extract(plan_json, '$.max_cost_microusd') +
         COALESCE((SELECT SUM(json_extract(p.plan_json, '$.max_cost_microusd'))
           FROM training_plans p WHERE p.dispatch_claimed_at>=?), 0) <= ?`}
-    RETURNING plan_json`).bind(now, owner, runId, fingerprint, now, authorization.authorization_id,
+    RETURNING plan_json`).bind(now, owner, runId, fingerprint, now, ...isolation.args, authorization.authorization_id,
       authorization.authorization_reference, authorization.control_plane_sha, owner,
       authorization.decision_record_id, now,
       ...(runpodStage ? [now, now, monthStart, periodKey, monthStart] : []),
@@ -195,9 +211,10 @@ function holdsTrainingLease(now, modalReservation) {
 }
 
 export async function findTrainingLeaseHolder(db, owner, runId, now, reservation) {
+  const isolation=isolatedKaggleLease(reservation,runId,now);
   return db.prepare(`SELECT p.id FROM training_plans p WHERE p.owner_id=? AND p.id<>?
-    AND ${holdsTrainingLease(now, reservation)}
-    ORDER BY p.dispatch_claimed_at,p.id LIMIT 1`).bind(owner, runId).first();
+    AND ${holdsTrainingLease(now, reservation)} ${isolation.sql}
+    ORDER BY p.dispatch_claimed_at,p.id LIMIT 1`).bind(owner, runId,...isolation.args).first();
 }
 
 // Both external GPU providers stage on Modal CPU. Require the authenticated

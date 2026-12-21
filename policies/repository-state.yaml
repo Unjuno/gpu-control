@@ -117,7 +117,16 @@ owner_selected_gpu_training_lane:
     authenticated_sites_owner_only: true
     one_run_per_exact_plan: true
     ambiguous_submission_replay: false
-    unresolved_owner_lease_blocks_new_dispatch: true
+    unresolved_owner_lease_blocks_new_dispatch_by_default: true
+    isolated_kaggle_lease:
+      require_owner_selected_fingerprint: true
+      require_stopped_stager_and_both_senders: true
+      require_completed_dataset_and_unobserved_kernel_send: true
+      allowed_independent_providers: [modal, runpod_gpu, huggingface_space]
+      require_distinct_commit_task_or_entrypoint: true
+      allow_checkpoint_dependency: false
+      release_budget_or_confirm_cleanup: false
+      allow_replay: false
     aggregate_test_ceiling_microusd: 1000000
     include_staging_storage_control_and_retries: true
     unknown_cost_bound_blocks_dispatch: true

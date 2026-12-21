@@ -198,7 +198,8 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
   const monthlyLimit = ownerSelected
     ? ownerConfig.monthly_microusd
     : mapConfig.monthly_microusd;
-  const reservation = { source: ownerSelected ? "owner_selected_training" : "map_training",
+  const reservation = {isolatedKaggleFingerprint:env.OWNER_ISOLATED_KAGGLE_FINGERPRINT,
+     source: ownerSelected ? "owner_selected_training" : "map_training",
       requestedMicrousd: plan.max_cost_microusd, legacyFenceReady,
       kaggleStoppedFenceReady: env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED === 'true' };
   const claimed = await claimTrainingDispatch(env.DB, owner, runId, fingerprint, now,

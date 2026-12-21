@@ -254,9 +254,16 @@ def test_owner_selected_acceptance_has_no_implicit_activation() -> None:
     assert all(cfg[k] is True for k in (
         "require_all_parent_release_gates", "require_separate_provider_admission",
         "authenticated_sites_owner_only", "one_run_per_exact_plan",
-        "unresolved_owner_lease_blocks_new_dispatch", "unknown_cost_bound_blocks_dispatch",
+        "unresolved_owner_lease_blocks_new_dispatch_by_default", "unknown_cost_bound_blocks_dispatch",
         "include_staging_storage_control_and_retries", "private_artifacts_only",
         "independent_gpu_evidence_required"))
+    isolated = cfg["isolated_kaggle_lease"]
+    assert set(isolated["allowed_independent_providers"]) == {"modal", "runpod_gpu", "huggingface_space"}
+    assert all(isolated[k] is True for k in ("require_owner_selected_fingerprint",
+        "require_stopped_stager_and_both_senders", "require_completed_dataset_and_unobserved_kernel_send",
+        "require_distinct_commit_task_or_entrypoint"))
+    assert all(isolated[k] is False for k in ("allow_checkpoint_dependency",
+        "release_budget_or_confirm_cleanup", "allow_replay"))
     providers = cfg["providers"]
     assert set(providers) == {"kaggle", "huggingface_space", "runpod_gpu"}
     assert providers["kaggle"]["internet_enabled"] is False

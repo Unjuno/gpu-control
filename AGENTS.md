@@ -66,8 +66,13 @@ through authenticated Sites after all parent controls, separate provider
 admission review and current exact-plan authorization. These routes never
 inherit Modal admission. Keep the combined test budget across providers and
 attempts, including preparation, storage, control and retry costs. Block if
-the remaining amount or upper bound is unknown. An unresolved submission
-retains the owner lease. This exception does not enable generic workflows,
+the remaining amount or upper bound is unknown. An unresolved submission retains the owner lease by default.
+The owner may isolate one exact unresolved Kaggle fingerprint for independent
+Modal, RunPod or ZeroGPU work. Require the source and both senders stopped,
+a completed dataset and an ambiguous kernel send with no provider observation.
+The new plan must change commit, task or entrypoint and cannot consume the
+unresolved checkpoint. Never resend, mark cleanup, refund the earlier cost
+reservation or bypass any other active lease. This does not enable generic workflows,
 CLI invocation, paid fallback, automatic retries, or unattended execution.
 
 Leaving parked mode requires an explicit human request plus a reviewed repository change. Changing the mode is not itself spend authorization; all independent GitHub, provider, pricing, workload, prompt/context security, completion-evidence, and cleanup gates still apply.

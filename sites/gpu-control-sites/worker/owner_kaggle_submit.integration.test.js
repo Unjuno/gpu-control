@@ -377,7 +377,8 @@ test('a bound HF result is saved once without inventing GPU use or cleanup', asy
     assert.equal(await authorizeTrainingMcpSubmit(f.db,f.owner,run,fp,'9'.repeat(40),claimed),false);
     assert.equal(await authorizeTrainingMcpSubmit(f.db,f.owner,run,fp,plan.control_plane_sha,claimed),true);
     const auth=await getTrainingAuthorization(f.db,f.owner,run,fp);
-    const claim=()=>claimTrainingDispatch(f.db,f.owner,run,fp,claimed,1000000,auth);
+    const claim=()=>claimTrainingDispatch(f.db,f.owner,run,fp,claimed,1000000,auth,1000000,
+      {source:'owner_selected_training',kind:'owner_hf_evaluation'});
     const attempts=await Promise.all([claim(),claim()]);
     assert.deepEqual(attempts.filter(Boolean).map(row=>row.plan_json),[json]);
     assert.equal(await claim(),null);
