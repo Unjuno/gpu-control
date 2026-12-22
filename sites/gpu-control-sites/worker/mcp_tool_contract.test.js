@@ -165,3 +165,15 @@ test("advertised Colab connection tools pass the common entrypoint validator", (
   }
 });
 
+
+test("owner experiment tools explain inline contracts without relying on repository instructions", () => {
+  const tools = listMcpTools("2026-07-28", "2025-03-26");
+  for (const name of ["training_preview", "training_prepare"]) {
+    const fields = tools.find(tool => tool.name === name).inputSchema.properties;
+    for (const key of ["schema_version", "task", "entrypoint", "python_version", "dependencies_lock", "gpu_profiles", "outputs"]) {
+      assert.ok(fields.experiment_manifest.description.includes(key), key);
+    }
+    assert.match(fields.dependency_lock_text.description, /name==version --hash=sha256/);
+    assert.match(fields.dependency_lock_text.description, /Never invent dependencies/);
+  }
+});
