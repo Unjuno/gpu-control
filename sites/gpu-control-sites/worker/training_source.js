@@ -201,7 +201,23 @@ export async function listTrainingSources(db, owner, env = {}) {
   const { results } = await db.prepare(`SELECT id AS registration_id, repository, source_sha AS "commit", created_at, execution_kind
     FROM training_registrations WHERE owner_id = ?
     ORDER BY created_at DESC, id DESC LIMIT 50`).bind(owner).all();
-  const { results: storedRuns } = await db.prepare(`SELECT p.id AS run_id, r.repository, r.source_sha AS "commit",
+  // Never send raw plan JSON or executable inputs to a history client.
+  const columns = `p.id AS run_id, r.repository, r.source_sha AS "commit",
+    CASE WHEN json_valid(p.plan_json) THEN CASE json_extract(p.plan_json,'$.provider')
+      WHEN 'modal' THEN 'modal' WHEN 'huggingface_space' THEN 'huggingface_space'
+      WHEN 'runpod_gpu' THEN 'runpod_gpu' WHEN 'kaggle' THEN 'kaggle' END END AS provider,
+    CASE WHEN json_valid(p.plan_json) THEN CASE json_extract(p.plan_json,'$.manifest.task')
+      WHEN 'evaluate' THEN 'evaluate' WHEN 'train' THEN 'train' END END AS task`;
+  const { results: prepared } = await db.prepare(`SELECT ${columns}, p.created_at,p.expires_at,
+    CASE WHEN json_valid(p.plan_json) THEN json_extract(p.plan_json,'$.price_source')='catalog_estimate' END AS estimate
+    FROM training_plans p JOIN training_registrations r
+      ON p.registration_id=r.id AND p.owner_id=r.owner_id
+    WHERE p.owner_id=? AND p.dispatch_claimed_at IS NULL AND p.cancelled_at IS NULL
+      AND p.cancel_requested_at IS NULL AND p.dispatch_rejection IS NULL AND p.expires_at>?
+    ORDER BY p.created_at DESC,p.id DESC LIMIT 10`).bind(owner,Math.floor(Date.now()/1000)).all();
+  const prepared_plans=prepared.map(({estimate,...item})=>({...item,state:'prepared',submitted:false,
+    estimate_only:estimate===1,cleanup_state:'not_required'}));
+  const { results: storedRuns } = await db.prepare(`SELECT ${columns},
       p.dispatch_claimed_at, p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json, p.cancel_requested_at
     FROM training_plans p JOIN training_registrations r
       ON p.registration_id=r.id AND p.owner_id=r.owner_id
@@ -244,10 +260,10 @@ export async function listTrainingSources(db, owner, env = {}) {
   // runtime, GPU, quote and budget readiness. Keep inspect available as an
   // explicitly requested diagnostic, not a mandatory extra hop.
   const nextActions = registrations.length ? ["training_preview"] : [];
-  if (runs.length) nextActions.push("training_status");
+  if (runs.length || prepared_plans.length) nextActions.push("training_status");
   return { schema_version: 2, status: "ok",
-    human_summary: "登録済みソースと学習計画の一覧です。独自ソースのcan_prepareは未確認のためfalseです。preview_available=trueならtraining_previewでアクセス・manifest・条件・費用を確認してください。実行結果はtraining_statusで確認できます。",
-    machine_state: { registrations, runs,
+    human_summary: "実行履歴はruns、未送信の計画はprepared_plansです。見積もりは実行結果に含まれません。独自ソースのcan_prepareは未確認のためfalseです。preview_available=trueならtraining_previewでアクセス・manifest・条件・費用を確認してください。実行結果はtraining_statusで確認できます。",
+    machine_state: { registrations, runs, prepared_plans,
       execution_specs: specs.map(({ spec_json, ...item }) => ({ ...item, ...JSON.parse(spec_json) })) },
     next_allowed_actions: nextActions, blocking_reason: null };
 }

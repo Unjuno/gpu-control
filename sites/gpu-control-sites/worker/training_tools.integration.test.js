@@ -491,7 +491,7 @@ test("cancel intent survives provider failure and forces future status to cancel
       owner_id TEXT NOT NULL, id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, plan_json TEXT NOT NULL,
       expires_at INTEGER NOT NULL, cancelled_at INTEGER, dispatch_claimed_at INTEGER,
       dispatch_rejection TEXT, cleanup_confirmed_at INTEGER, provider_result_json TEXT,
-      provider_observation_json TEXT, cancel_requested_at INTEGER, registration_id TEXT
+      provider_observation_json TEXT, cancel_requested_at INTEGER, registration_id TEXT, created_at INTEGER
     ); CREATE TABLE training_authorizations (
       plan_id TEXT, owner_id TEXT, fingerprint TEXT, authorization_id TEXT, authorization_source TEXT,
       authorization_reference TEXT, decision_record_id TEXT, authorized_by TEXT, control_plane_sha TEXT,

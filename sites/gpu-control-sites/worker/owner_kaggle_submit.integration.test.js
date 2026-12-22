@@ -219,6 +219,18 @@ test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while
     assert.equal(result.approved_plan.provider,'runpod_gpu');assert.equal(result.approved_plan.commit,f.plan.commit);
     assert.equal(result.approved_plan.provider_charge_hard_capped,false);
     assert.ok(!result.next_allowed_actions.includes('training_submit'));
+    f.sql.exec(`ALTER TABLE training_registrations ADD COLUMN created_at INTEGER;
+      CREATE TABLE training_execution_specs(id TEXT,owner_id TEXT,registration_id TEXT,spec_json TEXT,created_at INTEGER);`);
+    const list=async owner=>(await handleTrainingTool('training_list',{},{
+      env:f.env,owner,delegate:async()=>assert.fail('history must be local'),isConfigured:()=>true})).machine_state;
+    const history=await list(f.owner);
+    const draft=history.prepared_plans.find(item=>item.run_id===result.machine_state.run_id);
+    assert.equal(draft.provider,'runpod_gpu');
+    assert.equal(draft.submitted,false);
+    assert.equal(draft.state,'prepared');
+    assert.equal('plan_json' in draft,false);
+    assert.equal(history.runs.some(item=>item.run_id===draft.run_id),false);
+    assert.deepEqual((await list('other')).prepared_plans,[]);
     const state=await trainingPlanState(f.env,f.owner,result.machine_state.run_id,false,()=>true);
     assert.equal(state.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
     assert.ok(!state.next_allowed_actions.includes('training_submit'));
@@ -230,6 +242,7 @@ test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while
     await assert.rejects(prepareTrainingPlan(f.env,'other',input,async()=>null,()=>true),/TRAINING_REGISTRATION_NOT_FOUND/);
     const cancel=await handleTrainingTool('training_cancel',{run_id:result.machine_state.run_id},
       {env:f.env,owner:f.owner,delegate:async()=>assert.fail('no provider cancel for draft'),isConfigured:()=>true});
+    assert.equal((await list(f.owner)).prepared_plans.some(item=>item.run_id===draft.run_id),false);
     assert.equal(cancel.machine_state.state,'cancelled');assert.equal(cancel.machine_state.cleanup_state,'not_required');
   } finally {f.close();}
 });
