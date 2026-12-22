@@ -127,7 +127,12 @@ owner_selected_gpu_training_lane:
       allow_checkpoint_dependency: false
       release_budget_or_confirm_cleanup: false
       allow_replay: false
-    aggregate_test_ceiling_microusd: 1000000
+    test_funding:
+      source: existing_provider_balance_or_included_quota
+      require_current_available_balance_or_quota: true
+      reserve_outstanding_commitments: true
+      additional_charges_allowed: false
+      automatic_top_up_allowed: false
     include_staging_storage_control_and_retries: true
     unknown_cost_bound_blocks_dispatch: true
     private_artifacts_only: true

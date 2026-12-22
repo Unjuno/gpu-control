@@ -250,7 +250,14 @@ def test_owner_selected_acceptance_has_no_implicit_activation() -> None:
     cfg = lane["owner_selected_acceptance"]
     assert cfg["inherits_live_admission"] is False
     assert cfg["ambiguous_submission_replay"] is False
-    assert cfg["aggregate_test_ceiling_microusd"] == 1_000_000
+    assert "aggregate_test_ceiling_microusd" not in cfg
+    assert cfg["test_funding"] == {
+        "source": "existing_provider_balance_or_included_quota",
+        "require_current_available_balance_or_quota": True,
+        "reserve_outstanding_commitments": True,
+        "additional_charges_allowed": False,
+        "automatic_top_up_allowed": False,
+    }
     assert all(cfg[k] is True for k in (
         "require_all_parent_release_gates", "require_separate_provider_admission",
         "authenticated_sites_owner_only", "one_run_per_exact_plan",
