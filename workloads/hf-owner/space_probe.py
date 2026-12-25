@@ -28,6 +28,10 @@ with open(source+'/input', 'rb') as f, open('output', 'xb') as out:
     out.write(f.read())
 """
 
+# The import used by the Space and the standalone diagnostic must exercise
+# exactly the same child. Only read the trusted sibling, never repository input.
+_CPU_FIXTURE = Path(__file__).with_name('child_policy.py').read_text(encoding='utf-8') + _CHILD
+
 
 def probe_child_policy():
     import subprocess
@@ -61,7 +65,6 @@ def probe_child_policy():
 
 if __name__ == '__main__':
     import inspect
-    policy = Path(__file__).with_name('child_policy.py').read_text()
-    compile(policy + _CHILD, 'child', 'exec')
-    print('_CPU_FIXTURE = ' + repr(policy + _CHILD))
+    compile(_CPU_FIXTURE, 'child', 'exec')
+    print('_CPU_FIXTURE = ' + repr(_CPU_FIXTURE))
     print(inspect.getsource(probe_child_policy))

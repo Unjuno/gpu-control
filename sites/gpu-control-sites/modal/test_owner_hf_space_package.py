@@ -21,8 +21,28 @@ import pathlib,sys,os,types
 sys.path.insert(0,str(pathlib.Path.cwd()))
 import app,verified_evaluation
 from runtime_identity import runtime_identity
-os.environ.update(HF_SPACE_ID='Unjuno/gpu-control-owner-eval',HF_SPACE_HOST=app.HOST,
-                  OWNER_HF_TRANSPORT_KEY='a'*64,OWNER_HF_CLAIM_KEY='b'*64)
+import platform
+os.environ.update(HF_SPACE_ID='Unjuno/gpu-control-owner-eval',HF_SPACE_HOST=app.HOST)
+# The real import path previously raised NameError even though the standalone
+# rendering and tests with a replacement probe passed.
+bootstrap=app.private_api()
+expected='fixture_passed' if sys.platform=='linux' and platform.machine()=='x86_64' else 'policy_unavailable'
+assert bootstrap.state.bootstrap_probe==expected
+assert not bootstrap.routes and 'spaces' not in sys.modules and 'space_parent' not in sys.modules
+for config in [dict(OWNER_HF_EXECUTION_ENABLED='true'),dict(OWNER_HF_TRANSPORT_KEY='a'*64),
+               dict(OWNER_HF_TRANSPORT_KEY=''),dict(OWNER_HF_CLAIM_KEY='b'*64),
+               dict(OWNER_HF_TRANSPORT_KEY='a'*64,OWNER_HF_CLAIM_KEY='a'*64)]:
+    os.environ.update(config)
+    try:
+        app.private_api()
+    except RuntimeError as exc:
+        assert str(exc)=='invalid_space_configuration'
+    else:
+        raise AssertionError('unsafe bootstrap')
+    finally:
+        for name in config:
+            del os.environ[name]
+os.environ.update(OWNER_HF_TRANSPORT_KEY='a'*64,OWNER_HF_CLAIM_KEY='b'*64)
 api=app.private_api()
 assert [r.path for r in api.routes]==['/internal/owner-evaluation/v1/receipt']
 os.environ['OWNER_HF_EXECUTION_ENABLED']='true'

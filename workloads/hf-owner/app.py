@@ -42,7 +42,15 @@ def private_api():
     if (os.environ.get('HF_SPACE_ID','').lower() != 'unjuno/gpu-control-owner-eval' or
             os.environ.get('HF_SPACE_HOST','').split(',')[0] != HOST):
         raise RuntimeError('unexpected_space')
-    secrets = [os.environ.get(name,'') for name in ('OWNER_HF_TRANSPORT_KEY','OWNER_HF_CLAIM_KEY')]
+    key_names = ('OWNER_HF_TRANSPORT_KEY', 'OWNER_HF_CLAIM_KEY')
+    if (not any(name in os.environ for name in key_names) and
+            os.environ.get('OWNER_HF_EXECUTION_ENABLED', 'false') == 'false'):
+        # First deployment. The fixed CPU check runs once, never on a request.
+        # No claim, receipt lookup, source transfer or GPU function is mounted.
+        from space_probe import probe_child_policy
+        api.state.bootstrap_probe = probe_child_policy()['state']
+        return api
+    secrets = [os.environ.get(name, '') for name in key_names]
     if not all(re.fullmatch('[a-f0-9]{64}', value) for value in secrets) or hmac.compare_digest(*secrets):
         raise RuntimeError('invalid_space_configuration')
     transport, claim = map(bytes.fromhex, secrets)
@@ -78,5 +86,9 @@ if __name__ == '__main__':
     api = private_api()
     with gr.Blocks(analytics_enabled=False) as page:
         gr.Markdown('GPU Control · Private evaluation')
+        if hasattr(api.state, 'bootstrap_probe'):
+            gr.Markdown('Execution disabled · No GPU requested')
+            gr.Markdown('CPU isolation fixture: ' + api.state.bootstrap_probe)
+            gr.Markdown('Evaluator: ' + runtime_identity())
     gr.mount_gradio_app(api, page, path='/')
     uvicorn.run(api, host='0.0.0.0', port=7860, access_log=False)
