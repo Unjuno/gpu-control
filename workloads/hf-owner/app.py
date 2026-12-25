@@ -68,8 +68,6 @@ def private_api():
     from space_probe import probe_child_policy
     if probe_child_policy()['state'] != 'fixture_passed':
         raise RuntimeError('isolation_unavailable')
-    # Register the ZeroGPU function during startup, before accepting a grant.
-    import space_parent
     @contextmanager
     def host_context():
         with tempfile.TemporaryDirectory(prefix='owner-hf-') as scratch:
@@ -80,15 +78,18 @@ def private_api():
     return api
 
 
-def launch():
+def build_page(api):
     import gradio as gr
-    api = private_api()
     with gr.Blocks(analytics_enabled=False) as page:
         gr.Markdown('GPU Control · Private evaluation')
         if hasattr(api.state, 'bootstrap_probe'):
             gr.Markdown('Execution disabled · No GPU requested')
             gr.Markdown('CPU isolation fixture: ' + api.state.bootstrap_probe)
             gr.Markdown('Evaluator: ' + runtime_identity())
+    return page
+
+
+def launch(page, api):
     # ZeroGPU can reserve port 7860 for its proxy. Let Gradio bind its
     # assigned port and install the Spaces request context for every route.
     page.launch(share=False, ssr_mode=False, mcp_server=False, enable_monitoring=False,
@@ -97,4 +98,9 @@ def launch():
 
 
 if __name__ == '__main__':
-    launch()
+    # The host verifies GPU registration even when dispatch is disabled.
+    # Register the same guarded function once. Give Gradio no event handler.
+    import space_parent
+    api = private_api()
+    demo = build_page(api)
+    launch(demo, api)

@@ -43,16 +43,30 @@ for config in [dict(OWNER_HF_EXECUTION_ENABLED='true'),dict(OWNER_HF_TRANSPORT_K
     finally:
         for name in config:
             del os.environ[name]
-os.environ.update(OWNER_HF_TRANSPORT_KEY='a'*64,OWNER_HF_CLAIM_KEY='b'*64)
-api=app.private_api()
-assert [r.path for r in api.routes]==['/internal/owner-evaluation/v1/receipt']
 # Keep the authenticated routes on the platform's single Gradio listener.
-import contextlib
+import contextlib, runpy
 options={}
 sys.modules['gradio']=types.SimpleNamespace(
     Blocks=lambda **kwargs: contextlib.nullcontext(types.SimpleNamespace(launch=lambda **kwargs:options.update(kwargs))),
     Markdown=lambda *args: None)
-app.launch()
+registered=[]
+def register(*,duration):
+    assert callable(duration)
+    def decorate(fn):
+        registered.append((fn.__module__,fn.__name__))
+        def forbidden(*args,**kwargs):
+            raise AssertionError('GPU invoked at startup')
+        return forbidden
+    return decorate
+sys.modules['spaces']=types.SimpleNamespace(GPU=register)
+entry=runpy.run_path('app.py',run_name='__main__')
+assert entry['demo'] is not None
+assert registered==[('space_parent','_compute')]
+assert options['app_kwargs']['routes']==[]
+os.environ.update(OWNER_HF_TRANSPORT_KEY='a'*64,OWNER_HF_CLAIM_KEY='b'*64)
+api=app.private_api()
+assert [r.path for r in api.routes]==['/internal/owner-evaluation/v1/receipt']
+app.launch(app.build_page(api),api)
 assert options['share'] is False and 'server_port' not in options
 assert options['app_kwargs']['openapi_url'] is None
 assert [r.path for r in options['app_kwargs']['routes']]==['/internal/owner-evaluation/v1/receipt']
@@ -67,8 +81,8 @@ os.environ.update(HF_SPACE_FLAVOR='zero-a10g',OWNER_HF_VERIFIED_REVISION='a'*40,
                   OWNER_HF_VERIFIED_RUNTIME=runtime_identity())
 import space_probe
 space_probe.probe_child_policy=lambda:dict(state='fixture_passed')
-sys.modules['spaces']=types.SimpleNamespace(GPU=lambda **kw:lambda fn:fn)
 assert len(app.private_api().routes)==2
+assert registered==[('space_parent','_compute')]
 key='hf-eval-v1:'+'1'*32+':'+'2'*64
 cache=app.ReceiptCache()
 assert cache.put(key,b'first',skip_if_exists=True)
