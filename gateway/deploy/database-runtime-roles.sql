@@ -1,7 +1,7 @@
 -- Apply as gpu_control_migrate after migrations, then after each migration.
 -- Login roles must be distinct, NOINHERIT, non-superuser, with no incoming or
 -- outgoing memberships. Provision passwords out of band; never put them here.
--- This allowlist matches the current schema v17 and its OAuth/P5/delegation tables.
+-- This allowlist matches the current schema v18 and its OAuth/P5/delegation tables.
 BEGIN;
 
 DO $$ BEGIN
@@ -23,6 +23,7 @@ REVOKE ALL ON TABLE
   public.gateway_oauth_admin_v1,
   public.gateway_oauth_login_guard_v1,
   public.gateway_oauth_login_source_buckets_v1,
+  public.gateway_oauth_registration_buckets_v1,
   public.gateway_oauth_login_budget_v1,
   public.gateway_oauth_bootstrap_v1,
   public.gateway_oauth_sessions_v1,
@@ -43,6 +44,7 @@ REVOKE ALL ON TABLE
   public.gateway_oauth_admin_v1,
   public.gateway_oauth_login_guard_v1,
   public.gateway_oauth_login_source_buckets_v1,
+  public.gateway_oauth_registration_buckets_v1,
   public.gateway_oauth_login_budget_v1,
   public.gateway_oauth_bootstrap_v1,
   public.gateway_oauth_sessions_v1,
@@ -166,7 +168,7 @@ TO gpu_control_api;
 -- revoked so an accidentally running old API fails closed after the current role
 -- grant script is applied.
 GRANT SELECT, INSERT, UPDATE, DELETE
-  ON TABLE public.gateway_oauth_login_source_buckets_v1 TO gpu_control_api;
+  ON TABLE public.gateway_oauth_login_source_buckets_v1, public.gateway_oauth_registration_buckets_v1 TO gpu_control_api;
 GRANT SELECT, UPDATE
   ON TABLE public.gateway_oauth_login_budget_v1 TO gpu_control_api;
 

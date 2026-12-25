@@ -54,6 +54,43 @@ LOGIN_GLOBAL_REFILL_MICRO_PER_SECOND = LOGIN_TOKEN_SCALE
 # Provisional dynamic clients expire; persistent owner-approved clients do not
 # count toward this capacity. The control row serializes the cap across workers.
 OAUTH_PROVISIONAL_CLIENT_LIMIT = 256
+# Registration has its own budget. It cannot starve password sign-in.
+# At most 32 + 3600 / 20 anonymous allocations can coexist in a fresh
+# one-hour window. Leave headroom for earlier clients during upgrades.
+REGISTRATION_BURST = 32
+REGISTRATION_REFILL_SECONDS = 20
+REGISTRATION_SOURCE_BURST = 6
+REGISTRATION_SOURCE_REFILL_SECONDS = 300
+oauth_registration_buckets = Table(
+    "gateway_oauth_registration_buckets_v1", metadata,
+    Column("bucket", String(64), primary_key=True),
+    Column("next_free_at", BigInteger, nullable=False),
+)
+
+
+def _reserve_registration(c, source, now):
+    """Consume both buckets under the control lock or roll back both."""
+    if not isinstance(source, str) or not re.fullmatch(r'[a-f0-9]{64}', source):
+        raise GatewayError("temporarily_unavailable", "Registration source unavailable", 503)
+    table = oauth_registration_buckets
+    # Fully refilled buckets hold no remaining debt or identifying data.
+    c.execute(delete(table).where(table.c.next_free_at <= now))
+    for key, burst, interval in (
+        (source, REGISTRATION_SOURCE_BURST, REGISTRATION_SOURCE_REFILL_SECONDS),
+        ("global", REGISTRATION_BURST, REGISTRATION_REFILL_SECONDS),
+    ):
+        tail = c.execute(select(table.c.next_free_at).where(table.c.bucket == key)).scalar_one_or_none()
+        next_free = max(now, tail or now) + interval
+        retry = next_free - now - burst * interval
+        if retry > 0:
+            raise GatewayError("temporarily_unavailable", "Registration rate limit reached", 429,
+                               headers={"Retry-After": str(retry)})
+        if tail is None:
+            c.execute(insert(table).values(bucket=key, next_free_at=next_free))
+        else:
+            c.execute(update(table).where(table.c.bucket == key).values(next_free_at=next_free))
+
+
 oauth_bootstrap = Table(
     "gateway_oauth_bootstrap_v1", metadata,
     Column("id", Integer, primary_key=True),
@@ -315,7 +352,7 @@ class LocalOAuth:
             raise GatewayError("invalid_client_metadata", "OAuth redirect host is not allowed", 400)
         return uri
 
-    def register_client(self, payload: dict) -> dict:
+    def register_client(self, payload: dict, *, source_hash: str = "0" * 64) -> dict:
         if not isinstance(payload, dict):
             raise GatewayError("invalid_client_metadata", "Client metadata must be an object", 400)
         redirect_uris = payload.get("redirect_uris")
@@ -355,6 +392,7 @@ class LocalOAuth:
                 oauth_clients.c.client_id == client_id
             ).with_for_update()).mappings().first()
             if existing is None:
+                _reserve_registration(c, source_hash, now)
                 count = c.execute(select(func.count()).select_from(oauth_clients).where(
                     oauth_clients.c.persistent.is_(False))).scalar_one()
                 if count >= OAUTH_PROVISIONAL_CLIENT_LIMIT:
@@ -364,9 +402,9 @@ class LocalOAuth:
                     created_at=now, expires_at=expires_at, persistent=False,
                 ))
             else:
-                c.execute(update(oauth_clients).where(
-                    oauth_clients.c.client_id == client_id
-                ).values(expires_at=expires_at))
+                # A retry is a lookup. Only authenticated consent may promote
+                # a provisional client or change its retention period.
+                now = existing["created_at"]
         return {
             "client_id": client_id,
             "client_id_issued_at": now,

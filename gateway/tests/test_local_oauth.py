@@ -632,9 +632,59 @@ def test_dcr_registration_is_idempotent_and_reclaimable(tmp_path):
     auth = Auth(settings, store=store)
     auth.local.seed_bootstrap("bootstrap-secret")
     auth.local.bootstrap_admin("bootstrap-secret", "correct horse battery staple")
-    client = TestClient(create_app(settings, service=service, auth=auth), base_url="https://gateway.example")
+    client = TestClient(create_app(settings, service=service, auth=auth), base_url="https://gateway.example",
+                        client=("127.0.0.1", 54321))
     payload = {"client_name":"ChatGPT","redirect_uris":["https://chatgpt.com/connector_platform_oauth_redirect"]}
     first = client.post("/oauth/register", json=payload)
     second = client.post("/oauth/register", json=payload)
     assert first.status_code == 201 and second.status_code == 201
     assert first.json()["client_id"] == second.json()["client_id"]
+
+
+def test_registration_retry_never_renews_provisional_or_changes_approved_client(tmp_path, monkeypatch):
+    now = [1_800_000_000]
+    monkeypatch.setattr("gpu_gateway.local_oauth.time.time", lambda: now[0])
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'expiry.db'}", public_url="https://gateway.example")
+    store = Store(settings.database_url)
+    store.initialize()
+    oauth = LocalOAuth(settings, store)
+    payload = {"redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"]}
+    first = oauth.register_client(payload)
+    now[0] += 3599
+    assert oauth.register_client(payload) == first
+    now[0] += 1
+    second = oauth.register_client(payload)
+    assert second["client_id_issued_at"] == now[0]
+    with store.transaction() as c:
+        c.execute(update(oauth_clients).values(persistent=True, expires_at=now[0]+86400))
+    now[0] += 120
+    assert oauth.register_client(payload) == second
+    assert oauth._client(first["client_id"])["expires_at"] == now[0] - 120 + 86400
+
+
+def test_registration_buckets_follow_trusted_peer_and_refill(tmp_path, monkeypatch):
+    import gpu_gateway.local_oauth as module
+    now = [1_800_000_000]
+    monkeypatch.setattr(module.time, "time", lambda: now[0])
+    monkeypatch.setattr(module, "REGISTRATION_SOURCE_BURST", 2)
+    monkeypatch.setattr(module, "REGISTRATION_BURST", 3)
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'dcr-buckets.db'}", public_url="https://gateway.example",
+                        client_ip_mode="trusted_proxy", trusted_proxy_cidrs=("192.0.2.0/24",))
+    store = Store(settings.database_url)
+    store.initialize()
+    app = create_app(settings, service=ExperimentService(store, settings, {"demo": Workload(provider="demo")}),
+                     auth=Auth(settings, store=store))
+    def post(name, peer="203.0.113.1", forwarded="198.51.100.1"):
+        client = TestClient(app, base_url="https://gateway.example", client=(peer, 54321))
+        return client.post("/oauth/register", headers={"X-Forwarded-For": forwarded},
+                           json={"client_name": name, "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"]})
+    assert post("first").status_code == post("second").status_code == 201
+    denied = post("third", forwarded="198.51.100.2")
+    assert denied.status_code == 429 and denied.headers["Retry-After"] == "300"
+    assert post("first").status_code == 201
+    assert post("third", "192.0.2.1").status_code == 201
+    assert post("fourth", "192.0.2.1", "198.51.100.2").headers["Retry-After"] == "20"
+    now[0] += 20
+    assert post("fourth", "192.0.2.1", "198.51.100.2").status_code == 201
+    now[0] += 280
+    assert post("fifth").status_code == 201
