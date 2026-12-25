@@ -41,16 +41,21 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
         estimated_staging_cost_microusd:draft.estimated_staging_cost_microusd,
         estimated_total_compute_microusd:total,
         estimated_headroom_microusd:total===null ? null : draft.max_cost_microusd-total,
-        provider_charge_hard_capped:false,
-        control_function_cost_included:false,
+        provider_charge_hard_capped:draft.provider_charge_hard_capped,
+        ...(!draft.provider_charge_hard_capped ? {execution_blocker:'RUNPOD_COST_BOUND_UNVERIFIED'} :
+          {maximum_total_microusd:draft.funding.maximum_total_microusd}),
+        control_function_cost_included:draft.provider_charge_hard_capped,
         automatic_submission_allowed:false,
       };
       preview.human_summary+=total===null
         ? ' CPU準備費用が不明のため、合計費用を算出できません。'
-        : ` GPU等の見積もりは${usd(draft.estimated_provider_cost_microusd)}、CPU準備は${usd(draft.estimated_staging_cost_microusd)}、合計は${usd(total)}です。指定上限は${usd(draft.max_cost_microusd)}です。制御関数の費用は別途で、請求上限は保証されません。`;
+        : ` GPU等の見積もりは${usd(draft.estimated_provider_cost_microusd)}、CPU準備は${usd(draft.estimated_staging_cost_microusd)}、合計は${usd(total)}です。指定上限は${usd(draft.max_cost_microusd)}です。` +
+          (draft.provider_charge_hard_capped ? ` 制御処理を含む確認済み上限は${usd(draft.funding.maximum_total_microusd)}です。` : '制御関数の費用は別途で、請求上限は保証されません。');
       preview.machine_state.plan_prepare_available=true;
       preview.next_allowed_actions=['training_prepare'];
-      preview.human_summary+=' 有料実行はまだできませんが、固定条件の計画を保存できます。';
+      preview.human_summary+=draft.provider_charge_hard_capped
+        ? ' 固定条件の計画を保存できます。有料実行には計画ごとの承認が必要です。'
+        : ' 再起動・保存・制御を含む請求上限を確認できないため、見積もりの保存まで可能です。';
     }
     return preview;
   }

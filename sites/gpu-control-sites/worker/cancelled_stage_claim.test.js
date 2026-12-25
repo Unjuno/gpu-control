@@ -36,6 +36,8 @@ function fixture({failAt=-1}={}) {
   return {raw,db};
 }
 const now=1796909000, owner="owner", old="a99f535884854069b39b332e32290c0b", oldFp="4bdf46d267e062c8020da4dccb048de9b0c30fc98a1d864ea9f4a63beeca10a4";
+const funded={provider_charge_hard_capped:true,release_bound:true,funding:{evidence_sha256:'9'.repeat(64),
+  expires_at:now+600,automatic_retries:0,staging_microusd:10000,maximum_total_microusd:95000}};
 function setup(raw,{proof=true,otherPending=false}={}) {
   const insert=raw.prepare("INSERT INTO training_plans VALUES (?,?,?,?,?,?,?,?,?,?,?)");
   const plan=JSON.stringify({execution_kind:"owner_selected_python",max_cost_microusd:500000});
@@ -74,7 +76,7 @@ test('RunPod CPU stage reserves only its own Modal cost and enforces its provide
   raw.prepare('DELETE FROM training_plans WHERE id=?').run(old);
   raw.prepare('DELETE FROM modal_compute_budget_reservations WHERE run_id=?').run(old);
   raw.prepare('UPDATE modal_gpu_admission_policy SET admission_enabled=0').run();
-  const plan={execution_kind:'owner_selected_python',provider:'runpod_gpu',paid:true,paid_fallback_allowed:false,
+  const plan={...funded,execution_kind:'owner_selected_python',provider:'runpod_gpu',paid:true,paid_fallback_allowed:false,
     max_cost_microusd:100000,staging_hourly_microusd:18000,staging_max_seconds:1800,
     staging_quote_expires_at:now+600,quote_expires_at:now+600,estimated_staging_cost_microusd:10000,
     estimated_provider_cost_microusd:80000,estimated_total_compute_microusd:90000};
@@ -82,7 +84,9 @@ test('RunPod CPU stage reserves only its own Modal cost and enforces its provide
   const reserve=(overrides={})=>claimTrainingDispatch(db,owner,run,run[0].repeat(64),now,30000000,
     auth[run],30000000,{kind:'owner_runpod_stage',source:'owner_selected_training',requestedMicrousd:10000,...overrides});
   assert.equal(await reserve({requestedMicrousd:1}),null);
-  for(const change of [{provider:'modal'},{paid:false},{paid_fallback_allowed:true},{estimated_total_compute_microusd:100001}]) {
+  for(const change of [{provider:'modal'},{paid:false},{paid_fallback_allowed:true},{estimated_total_compute_microusd:100001},
+    {provider_charge_hard_capped:false},{release_bound:false},{funding:null},{funding:{...funded.funding,expires_at:now}},
+    {funding:{...funded.funding,automatic_retries:1}},{funding:{...funded.funding,maximum_total_microusd:100001}}]) {
     update.run(JSON.stringify({...plan,...change}),run);assert.equal(await reserve(),null);
   }
   update.run(JSON.stringify(plan),run);
@@ -94,8 +98,16 @@ test('RunPod CPU stage reserves only its own Modal cost and enforces its provide
   raw.prepare("UPDATE provider_budget_policies SET monthly_limit_microusd=NULL WHERE provider='runpod_gpu'").run();
   assert.ok(await reserve());
   assert.equal(raw.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(run).reserved_microusd,10000);
+  raw.prepare('UPDATE training_plans SET cleanup_confirmed_at=? WHERE id=?').run(now,run);
+  const other='c'.repeat(32);
+  update.run(JSON.stringify(plan),other);
+  const reserveAgain=()=>claimTrainingDispatch(db,owner,other,'c'.repeat(64),now,30000000,
+    auth[other],30000000,{kind:'owner_runpod_stage',source:'owner_selected_training',requestedMicrousd:10000});
+  assert.equal(await reserveAgain(),null,'a consumed reservation must not fund another run');
   assert.equal(await reserve(),null);
   assert.equal(raw.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,1);
+  update.run(JSON.stringify({...plan,funding:{...plan.funding,evidence_sha256:'8'.repeat(64)}}),other);
+  assert.ok(await reserveAgain(),'different funding and a fresh approved run can proceed');
   raw.close();
 });
 
@@ -277,7 +289,7 @@ test('recovery skips a fenced run but never hides a different unresolved submiss
 test('RunPod requires authenticated live prevention and matching history, and blocks another unresolved job',async()=>{
   for(const defect of ['none','proof','adapter','concurrent','fingerprint','offline']){
     const {raw,db}=fixture(), auth=setup(raw,{proof:defect!=='proof',otherPending:defect==='concurrent'}), run='b'.repeat(32);
-  const plan={execution_kind:'owner_selected_python',provider:'runpod_gpu',paid:true,paid_fallback_allowed:false,
+  const plan={...funded,execution_kind:'owner_selected_python',provider:'runpod_gpu',paid:true,paid_fallback_allowed:false,
     max_cost_microusd:100000,staging_hourly_microusd:18000,staging_max_seconds:1800,
     staging_quote_expires_at:now+600,quote_expires_at:now+600,estimated_staging_cost_microusd:10000,
     estimated_provider_cost_microusd:80000,estimated_total_compute_microusd:90000};
@@ -311,7 +323,7 @@ test('a pinned uncertain Kaggle sender permits only an independent provider and 
       const plan={...original,provider:({modal:'modal',kaggle:'kaggle',unknown_provider:'other',evaluation:'huggingface_space'})[defect]||'runpod_gpu',
         commit:defect==='same_work'||defect==='evaluation'?commit:'a'.repeat(40),
         manifest:{...original.manifest,task:defect==='evaluation'?'evaluate':'train'},
-        paid:true,paid_fallback_allowed:false,max_cost_microusd:100000,staging_hourly_microusd:18000,
+        ...funded,paid:true,paid_fallback_allowed:false,max_cost_microusd:100000,staging_hourly_microusd:18000,
         staging_max_seconds:1800,staging_quote_expires_at:now+600,quote_expires_at:now+600,
         estimated_staging_cost_microusd:10000,estimated_provider_cost_microusd:80000,estimated_total_compute_microusd:90000};
       if(defect==='checkpoint')plan.checkpoint_source={run_id:old};

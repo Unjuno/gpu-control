@@ -1,3 +1,4 @@
+import {reviewedBound} from '../prototypes/runpod_funding_fixture.js';
 import assert from 'node:assert/strict';
 import { createHmac, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -279,6 +280,10 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
       return new Response(JSON.stringify(data));
     };
     const input={provider:'runpod_gpu',registration_id:f.plan.registration_id,idempotency_key:'runpod-source-test'};
+    const estimate=await prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'estimate-only-rp'},async()=>null,()=>true);
+    assert.equal(estimate.approved_plan.provider_charge_hard_capped,false);
+    assert.ok(!estimate.next_allowed_actions.includes('training_submit'));
+    f.env.OWNER_RUNPOD_COST_EVIDENCE=reviewedBound(estimate.approved_plan,Math.floor(Date.now()/1000));
     const inaccessible=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
     assert.ok(!inaccessible.next_allowed_actions.includes('training_submit'));
     endpointAccess=true;

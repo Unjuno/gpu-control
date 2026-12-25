@@ -9,7 +9,7 @@ import { sha256Hex } from "./sha256.js";
 import { buildOwnerKagglePlan } from "./owner_kaggle_plan.js";
 import { getOwnedTrainingSource } from "./training_source.js";
 import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from "./owner_kaggle_admission.js";
-import { buildOwnerRunpodDraft } from "./owner_runpod_plan.js";
+import { buildOwnerRunpodDraft, matchesRunpodRelease } from "./owner_runpod_plan.js";
 import { ownerRunpodPipelineConfigured } from "./owner_runpod_admission.js";
 
 import { trainingControlPlaneSha } from './training_security_configuration.js';
@@ -121,7 +121,8 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const runpodDraft = ownerSelected && plan.provider === 'runpod_gpu';
   const largeKaggleDraft = kaggleDraft && Object.hasOwn(plan, 'dataset_verification_runtime_seconds');
   const ownerConfig = ownerTrainingExecutionConfig(env);
-  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? hfPreflightConfigured(env,plan,HF_EVALUATOR_DIGEST) : runpodDraft ? endpointReady && ownerRunpodPipelineConfigured(env) : ownerSelected
+  const fundedRunpod = runpodDraft && matchesRunpodRelease(env,plan,now);
+  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? hfPreflightConfigured(env,plan,HF_EVALUATOR_DIGEST) : runpodDraft ? fundedRunpod && endpointReady && ownerRunpodPipelineConfigured(env) : ownerSelected
     ? ownerTrainingAdmissionEnabled(env) &&
       ownerConfig.max_runtime_seconds >= plan.runtime_seconds
     : mapConfig.admission_enabled &&
@@ -148,7 +149,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
         (initializationAssumed ? '初期化時間は未確認で420秒を仮定しています。' : '') +
         (plan.estimated_staging_cost_microusd === null ? 'ソース準備用CPUの料金は未確認です。'
           : `ソース準備用CPUを含む計算費用の見積もりは最大$${(plan.estimated_total_compute_microusd/1_000_000).toFixed(6)}です。`) +
-        '通信・保存・制御処理は別途発生し得て、見積もりは請求の上限保証ではありません。' +
+        (fundedRunpod ? '費用上限の有効期限を提出時に再確認します。' : '自動再試行・保存・制御を含む請求上限の裏付けがないため、見積もりのみです。') +
         (executableNow ? '送信時に料金と実行環境を再確認します。' : '実行経路・料金・資源解放が未確認のため、まだ送信できません。')
       : hfDraft
       ? executableNow ? "ZeroGPU評価計画を保存しました。送信時に無料枠、費用上限、隔離と回収を再確認します。" : "ZeroGPU評価計画を保存しました。無料quota、秘密情報の隔離、成果物とcleanupの経路は未確認のため送信できません。一部の契約では無料quota超過後にプリペイド残高を消費し得ます。$0の計画値はプロバイダー側の課金停止を証明しません。準備・制御処理の費用も未確認です。"
@@ -176,7 +177,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       ...(hfDraft ? { submission_preflight_available:executableNow, provider_cost_cap_verified: false, prepaid_credit_spend_possible: true,
         execution_blockers: ['source_transport_unverified', 'isolation_unverified',
         'quota_unverified', 'result_recovery_unverified'] } : {}),
-      ...(runpodDraft ? { provider_cost_cap_verified:false,execution_blockers:['owner_adapter_unverified',
+      ...(runpodDraft ? { provider_cost_cap_verified:fundedRunpod,execution_blockers:[...(fundedRunpod?[]:['provider_charge_bound_unverified']),'owner_adapter_unverified',
         'provider_price_unverified','source_transport_unverified','isolation_unverified','cleanup_unverified'] } : {}),
       ...(kaggleDraft ? { submission_preflight_available:executableNow, provider_readiness:'unverified' } : {}),
       executable: kaggleDraft || hfDraft ? false : executableNow, run_id: existing.id,

@@ -22,6 +22,9 @@ const blocked=(runId,reason,summary)=>({schema_version:2,status:'blocked',human_
 export async function submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,savedPlanJson,controlPlaneSha,
     delegate,isConfigured,getSourceToken,{readOffer=readOwnerRunpodOfferForPlan,
       verifyEndpointAccess=verifyOwnerRunpodEndpointAccess,now=Math.floor(Date.now()/1000)}={}) {
+  if (plan?.provider_charge_hard_capped!==true)
+    return {...blocked(runId,'RUNPOD_COST_BOUND_UNVERIFIED','自動再試行・保存・制御を含む実験単位の請求上限が未確認です。準備もGPU実行も開始していません。'),
+      next_allowed_actions:['training_preview']};
   if (!matchesRunpodRelease(env,plan,now))
     return {...blocked(runId,'RUNPOD_FRESH_PLAN_REQUIRED','見積もり専用または料金条件が変わった計画です。再見積もり後に新しい計画を確認してください。'),
       next_allowed_actions:['training_preview']};
@@ -71,7 +74,9 @@ export async function submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,s
         canonicalJson(plan.command)!==canonicalJson(['python',plan.manifest.entrypoint,...(plan.manifest.arguments||[])]) ||
         canonicalJson(source.experiment_overlay??null)!==canonicalJson(plan.experiment_overlay??null))
       return blocked(runId,'TRAINING_PLAN_EXPIRED','固定commitの実験条件が計画と一致しません。');
-    await readOffer(env,{plan});
+    const offer=await readOffer(env,{plan});
+    if (offer?.provider_charge_hard_capped!==true || offer.evidence_sha256!==plan.funding.evidence_sha256)
+      return blocked(runId,'RUNPOD_COST_BOUND_UNVERIFIED','実行料金の上限を再確認できません。');
   } catch {return blocked(runId,'OWNER_RUNPOD_PREFLIGHT_UNAVAILABLE','リポジトリまたはRunPodの現在の実行条件を確認できません。');}
   try {
     const queue=await verifyEndpointAccess(env,{observeQueue:true});

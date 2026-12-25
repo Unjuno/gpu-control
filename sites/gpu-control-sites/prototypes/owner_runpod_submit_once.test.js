@@ -1,3 +1,4 @@
+import { bindFixture } from '../prototypes/runpod_funding_fixture.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -29,17 +30,18 @@ async function fixture({externalStaging=false}={}) {
     staging_max_seconds:1800,estimated_staging_cost_microusd:556,
     provider_charge_hard_capped:false,estimated_billable_seconds:545,manifest:{schema_version:1,task:'train',python_version:'3.12',
       entrypoint:'train.py',dependencies_lock:'requirements.lock',outputs:['metrics.json','checkpoints'],gpu_profiles:['T4']}};
+  const fundingEnv=bindFixture(plan,now);
   const json=JSON.stringify(plan),planFingerprint=await sha256Hex(JSON.stringify([owner,json]));
   sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,200,100,NULL,NULL,NULL,NULL,NULL,NULL)').run(runId,owner,planFingerprint,json);
   sqlite.prepare('INSERT INTO training_authorizations VALUES(?,?,?,?,100,99,150)').run(runId,owner,planFingerprint,owner);
   const db={prepare(sql){return {bind(...args){return {async first(){return sqlite.prepare(sql).get(...args)||null;}};}};}};
-  const env={DB:db,RUNPOD_STATE_KEY_B64:Buffer.alloc(32,8).toString('base64'),BUCKET:{async put(_key,body){return {size:body.length};}}};
+  const env={...fundingEnv,DB:db,RUNPOD_STATE_KEY_B64:Buffer.alloc(32,8).toString('base64'),BUCKET:{async put(_key,body){return {size:body.length};}}};
   const source=new TextEncoder().encode('source'),wheelhouse=new TextEncoder().encode('wheelhouse');
   const staged={repository:plan.repository,commit:plan.commit,manifest_sha256:plan.manifest_sha256,lock_sha256:plan.lock_sha256,
     wheelhouse_digest:'e'.repeat(64),source:{sha256:await sha256Hex(source),size_bytes:source.length,body:source},
     wheelhouse:{sha256:await sha256Hex(wheelhouse),size_bytes:wheelhouse.length,body:wheelhouse}};
   const envelope=await prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFingerprint,staged,now,externalStaging});
-  return {sqlite,env,staged,input:{owner,runId,planFingerprint,endpointId,envelope,now}};
+  return {sqlite,env,staged,input:{owner,runId,planFingerprint,endpointId,envelope,now,clock:()=>now*1000}};
 }
 
 test('external staging cannot submit until both immutable inputs are ready',async()=>{
@@ -187,6 +189,22 @@ test('a short remaining claim window cannot strand a paid job during startup',as
     const result=await submitOwnerRunpodOnce(f.env,{...f.input,now,send:async()=>{sends++;}});
     assert.equal(result.state,'not_sent');
     assert.equal(sends,0);
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_submissions').get().n,0);
+  } finally {f.sqlite.close();}
+});
+
+test('the final fence checks the saved plan against the live cap before any provider POST',async()=>{
+  const f=await fixture();
+  try {
+    const send=async()=>assert.fail('unfunded request');
+    const record=JSON.parse(f.env.OWNER_RUNPOD_COST_EVIDENCE);
+    for(const evidence of [undefined,'invalid',JSON.stringify({...record,automatic_retries:null}),
+      JSON.stringify({...record,storage_microusd:9999}),JSON.stringify({...record,auto_top_up:true}),
+      JSON.stringify({...record,evidence_sha256:'0'.repeat(64)})]){
+      const env={...f.env,OWNER_RUNPOD_COST_EVIDENCE:evidence};
+      assert.deepEqual(await submitOwnerRunpodOnce(env,{...f.input,send}),{state:'not_sent'});
+    }
+    assert.deepEqual(await submitOwnerRunpodOnce(f.env,{...f.input,clock:()=>201000,send}),{state:'not_sent'});
     assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_submissions').get().n,0);
   } finally {f.sqlite.close();}
 });

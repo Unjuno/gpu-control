@@ -64,6 +64,17 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
         : runpodStage ? `AND json_extract(plan_json, '$.provider')='runpod_gpu'
         AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'
         AND json_type(plan_json, '$.paid')='true' AND json_type(plan_json, '$.paid_fallback_allowed')='false'
+        AND json_type(plan_json,'$.release_bound')='true'
+        AND json_type(plan_json,'$.provider_charge_hard_capped')='true'
+        AND json_extract(plan_json,'$.funding.automatic_retries')=0
+        AND json_type(plan_json,'$.funding.expires_at')='integer' AND json_extract(plan_json,'$.funding.expires_at')>?
+        AND length(json_extract(plan_json,'$.funding.evidence_sha256'))=64
+        AND json_extract(plan_json,'$.funding.evidence_sha256') NOT GLOB '*[^0-9a-f]*'
+        AND json_extract(plan_json,'$.funding.staging_microusd')=json_extract(plan_json,'$.estimated_staging_cost_microusd')
+        AND json_extract(plan_json,'$.funding.maximum_total_microusd') BETWEEN
+          json_extract(plan_json,'$.estimated_total_compute_microusd') AND json_extract(plan_json,'$.max_cost_microusd')
+        AND NOT EXISTS (SELECT 1 FROM training_plans used WHERE used.dispatch_claimed_at IS NOT NULL
+          AND json_extract(used.plan_json,'$.funding.evidence_sha256')=json_extract(training_plans.plan_json,'$.funding.evidence_sha256'))
         AND json_type(plan_json, '$.estimated_staging_cost_microusd')='integer'
         AND json_extract(plan_json, '$.estimated_staging_cost_microusd')>0
         AND json_type(plan_json, '$.staging_hourly_microusd')='integer'
@@ -117,7 +128,7 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
     RETURNING plan_json`).bind(now, owner, runId, fingerprint, now, ...isolation.args, authorization.authorization_id,
       authorization.authorization_reference, authorization.control_plane_sha, owner,
       authorization.decision_record_id, now,
-      ...(runpodStage ? [now, now, monthStart, periodKey, monthStart] : []),
+      ...(runpodStage ? [now, now, now, monthStart, periodKey, monthStart] : []),
       ...(budgetReservation ? [runId, budgetReservation.source, fingerprint, periodKey,
         budgetReservation.requestedMicrousd] : []), ...(runpodStage || hfEvaluation ? [] : [monthStart, monthlyLimit]));
   const authorizationStatement = db.prepare(`UPDATE training_authorizations SET consumed_at=?

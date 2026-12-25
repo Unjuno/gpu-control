@@ -17,7 +17,8 @@ import { readOwnerRunpodOfferForPlan } from './owner_runpod_offer_reader.js';
 
 async function runpodReadyForConfirmation(env,plan) {
   try {
-    await readOwnerRunpodOfferForPlan(env,{plan});
+    const offer=await readOwnerRunpodOfferForPlan(env,{plan});
+    if (offer.provider_charge_hard_capped!==true || offer.evidence_sha256!==plan.funding?.evidence_sha256) return false;
     const queue=await verifyOwnerRunpodEndpointAccess(env,{observeQueue:true});
     return queue.state==='empty';
   } catch {return false;}

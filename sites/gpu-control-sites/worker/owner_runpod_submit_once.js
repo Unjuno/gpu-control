@@ -3,10 +3,12 @@ import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
 import { loadOwnerRunpodClaimCredential } from './owner_runpod_claim_credentials.js';
 import { validateSubmittedJob } from './runpod_provider.js';
+import { loadApprovedTrainingPlan } from './training_approved_plan.js';
+import { matchesRunpodRelease } from './owner_runpod_plan.js';
 
 // Trusted caller only. `send` must target the verified endpoint and must not
 // retry. A crash after the reservation leaves an intentionally uncertain row.
-export async function submitOwnerRunpodOnce(env,{owner,runId,planFingerprint,endpointId,envelope,now,send}) {
+export async function submitOwnerRunpodOnce(env,{owner,runId,planFingerprint,endpointId,envelope,now,send,clock=Date.now}) {
   if (!env?.DB || typeof owner!=='string' || !owner || owner.length>256 ||
       !/^[a-f0-9]{32}$/.test(runId||'') || !/^[a-f0-9]{64}$/.test(planFingerprint||'') ||
       !/^[A-Za-z0-9_-]{4,128}$/.test(endpointId||'') || !Number.isSafeInteger(now) || now<0 ||
@@ -20,6 +22,13 @@ export async function submitOwnerRunpodOnce(env,{owner,runId,planFingerprint,end
   // Never reserve or send a job whose signed start window may close
   // during normal initialization. Do not extend the approved deadline.
   if (envelope.plan.expires_at-now<=RUNPOD_DEFAULT_INITIALIZATION_SECONDS) return {state:'not_sent'};
+  const plan=await loadApprovedTrainingPlan(env.DB,owner,runId,planFingerprint);
+  const validFunds=()=>{
+    const at=Math.floor(clock()/1000);
+    return at>=now && envelope.plan.expires_at-at>RUNPOD_DEFAULT_INITIALIZATION_SECONDS &&
+      plan.provider_resource_id===endpointId && matchesRunpodRelease(env,plan,at);
+  };
+  if (!validFunds()) return {state:'not_sent'};
   let binding;
   try {
     binding=await loadOwnerRunpodClaimCredential(env.DB,runId,env.RUNPOD_STATE_KEY_B64,now);
@@ -43,6 +52,8 @@ export async function submitOwnerRunpodOnce(env,{owner,runId,planFingerprint,end
       AND p.cancel_requested_at IS NULL AND p.dispatch_rejection IS NULL AND p.provider_result_json IS NULL
       AND p.cleanup_confirmed_at IS NULL AND json_valid(p.plan_json)
       AND json_extract(p.plan_json,'$.provider')='runpod_gpu'
+      AND json_type(p.plan_json,'$.provider_charge_hard_capped')='true'
+      AND json_extract(p.plan_json,'$.funding.automatic_retries')=0
       AND json_extract(p.plan_json,'$.provider_resource_id')=?
       AND (SELECT COUNT(*) FROM owner_runpod_inputs i WHERE i.plan_id=c.plan_id AND i.owner_id=c.owner_id
         AND i.plan_fingerprint=c.plan_fingerprint AND i.worker_fingerprint=c.worker_fingerprint
@@ -50,6 +61,7 @@ export async function submitOwnerRunpodOnce(env,{owner,runId,planFingerprint,end
     ON CONFLICT(plan_id) DO NOTHING RETURNING plan_id`).bind(endpointId,now,runId,owner,planFingerprint,
       envelope.plan_fingerprint,envelope.plan.owner_binding_sha256,now,now,now,envelope.plan.expires_at,endpointId).first();
   if (!claimed) return {state:'not_sent'};
+  if (!validFunds()) return {state:'not_sent'};
   let receipt;
   try {receipt=validateSubmittedJob(await send(endpointId,{input:envelope}));}
   catch {return {state:'uncertain'};}

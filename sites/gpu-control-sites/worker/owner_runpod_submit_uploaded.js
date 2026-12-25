@@ -50,7 +50,8 @@ export async function submitUploadedOwnerRunpod(env,{owner,runId,planFingerprint
     if (result.state==='not_sent') {
       const current=await env.DB.prepare(`SELECT state FROM owner_runpod_submissions
         WHERE plan_id=? AND owner_id=? AND plan_fingerprint=?`).bind(runId,owner,planFingerprint).first();
-      return {state:current?.state==='accepted'?'accepted':'uncertain'};
+      if (!current) return {state:'unavailable'};
+      return {state:current.state==='accepted'?'accepted':'uncertain'};
     }
     return {state:result.state==='accepted'?'accepted':'uncertain'};
   } catch {return {state:mayHaveSubmitted?'uncertain':'unavailable'};}

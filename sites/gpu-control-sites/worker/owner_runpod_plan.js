@@ -1,6 +1,7 @@
 import { readOwnerRunpodDraftConfiguration } from './runpod_configuration.js';
 import { ownerRunpodTtlSeconds,RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS } from './runpod_execution_policy.js';
 import { ownerTrainingExecutionConfig } from './training_runtime_profile.js';
+import { ownerRunpodFunding, matchesRunpodFunding } from './owner_runpod_funding.js';
 
 // Fixed source, describe and upload CPU stages, each capped at 600 seconds.
 // This is a 10% buffered compute estimate, not a provider billing guarantee.
@@ -49,7 +50,7 @@ export function buildOwnerRunpodDraft(env,preview,now=Math.floor(Date.now()/1000
     staging.quote_expires_at>now && staging.quote_expires_at<=now+30*86400;
   const stagingEstimate=stagingKnown ? Math.ceil(staging.staging_hourly_microusd*OWNER_RUNPOD_PREPARATION_SECONDS/3240) : null;
   if (stagingKnown && (!Number.isSafeInteger(stagingEstimate) || estimate+stagingEstimate>ceiling)) return null;
-  return {execution_kind:'owner_selected_python',provider:'runpod_gpu',registration_id:s.registration_id,
+  const plan={execution_kind:'owner_selected_python',provider:'runpod_gpu',registration_id:s.registration_id,
     execution_spec_id:s.execution_spec_id,repository:s.repository,commit:s.commit,control_plane_sha:config.controlPlaneSha,
     manifest:m,manifest_sha256:s.manifest_sha256,lock_sha256:s.dependency_lock.sha256,
     ...(s.experiment_overlay ? {experiment_overlay:s.experiment_overlay} : {}),
@@ -65,16 +66,22 @@ export function buildOwnerRunpodDraft(env,preview,now=Math.floor(Date.now()/1000
     estimated_total_compute_microusd:stagingKnown ? estimate+stagingEstimate : null,
     quote_expires_at:config.quoteExpiresAt,
     price_source:env.OWNER_RUNPOD_CATALOG_DRAFT_ENABLED==='true'?'catalog_estimate':'operator_configured_maximum',
-    release_bound:env.OWNER_RUNPOD_RELEASE_ENABLED==='true' && env.OWNER_RUNPOD_CATALOG_DRAFT_ENABLED!=='true',
+    release_bound:false,
     provider_charge_hard_capped:false,paid:true,paid_fallback_allowed:false};
+  const funding=ownerRunpodFunding(env,plan,now);
+  return funding ? {...plan,funding,release_bound:true,provider_charge_hard_capped:true} : plan;
 }
 
 // Old drafts have no release binding. Never upgrade them when settings change.
 export function matchesRunpodRelease(env,plan,now=Math.floor(Date.now()/1000)) {
   if (env?.OWNER_RUNPOD_RELEASE_ENABLED!=='true' || env.OWNER_RUNPOD_CATALOG_DRAFT_ENABLED==='true' ||
-      plan?.release_bound!==true || plan.price_source!=='operator_configured_maximum') return false;
+      !matchesRunpodFunding(env,plan,now)) return false;
   const current=readOwnerRunpodDraftConfiguration(env,now);
+  const staging=ownerTrainingExecutionConfig(env);
   return Boolean(current && plan.quote_expires_at===current.quoteExpiresAt &&
+    plan.staging_image_id===env.OWNER_RUNPOD_STAGE_IMAGE_ID &&
+    plan.staging_hourly_microusd===staging.staging_hourly_microusd &&
+    plan.staging_quote_expires_at===staging.quote_expires_at && plan.staging_quote_expires_at>now &&
     plan.configured_max_hourly_microusd===current.hourlyMicrousd && plan.image===current.image &&
     plan.provider_resource_id===current.endpointId && plan.gpu_profile===current.gpuProfile &&
     plan.control_plane_sha===current.controlPlaneSha);

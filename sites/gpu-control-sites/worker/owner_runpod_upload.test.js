@@ -1,3 +1,4 @@
+import { bindFixture } from '../prototypes/runpod_funding_fixture.js';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
@@ -33,6 +34,7 @@ async function fixture() {
     estimated_billable_seconds:545,
     manifest:{schema_version:1,task:'train',python_version:'3.12',entrypoint:'train.py',dependencies_lock:'requirements.lock',
       outputs:['metrics.json','checkpoints'],gpu_profiles:['T4']}};
+  const fundingEnv=bindFixture(plan,now);
   const saved=JSON.stringify(plan),fp=await sha256Hex(JSON.stringify([owner,saved]));
   raw.prepare('INSERT INTO training_plans VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(runId,owner,fp,saved,1200,900,null,null,null,null,null,null);
   raw.prepare(`INSERT INTO training_authorizations(plan_id,owner_id,fingerprint,authorized_by,authorization_source,
@@ -50,7 +52,7 @@ async function fixture() {
     canonicalJson(binding),'described',canonicalJson(metadata),'sb-describe123',950,960);
   const DB={prepare(sql){return {bind(...values){return {async first(){return raw.prepare(sql).get(...values)||null;},
     async run(){const r=raw.prepare(sql).run(...values);return {meta:{changes:Number(r.changes)}};}};}};}};
-  const env={DB,RUNPOD_STATE_KEY_B64:Buffer.alloc(32,8).toString('base64'),BUCKET:{async put(_key,body){return {size:body.length};}},
+  const env={...fundingEnv,DB,RUNPOD_STATE_KEY_B64:Buffer.alloc(32,8).toString('base64'),BUCKET:{async put(_key,body){return {size:body.length};}},
     OWNER_RUNPOD_ENDPOINT_ID:'endpoint_123',OWNER_RUNPOD_WORKER_IMAGE:plan.image,OWNER_RUNPOD_GPU_PROFILE:'T4',
     OWNER_RUNPOD_GPU_ID:'NVIDIA T4',OWNER_RUNPOD_GPU_POOL_ID:'T4_POOL',RUNPOD_READ_API_KEY:'test-only-read-with-enough-characters',RUNPOD_OWNER_API_KEY:'test-key-with-enough-characters'};
   return {raw,env,args:{owner,runId,planFingerprint:fp,now},metadata,source,wheels};

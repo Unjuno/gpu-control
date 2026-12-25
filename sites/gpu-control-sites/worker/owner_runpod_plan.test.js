@@ -1,3 +1,4 @@
+import {reviewedBound} from '../prototypes/runpod_funding_fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildOwnerRunpodDraft,matchesRunpodRelease } from './owner_runpod_plan.js';
@@ -69,13 +70,26 @@ test('live pool pricing can only back a fresh image-bound draft, never a release
 });
 
 test('paid release requires a newly bound plan and the same operator quote',()=>{
-  const live={...env,OWNER_RUNPOD_RELEASE_ENABLED:'true'};
-  const draft=buildOwnerRunpodDraft(env,preview,now);
+  const live={...env,OWNER_RUNPOD_RELEASE_ENABLED:'true',OWNER_RUNPOD_STAGE_IMAGE_ID:'im-12345678',
+    OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'10000',OWNER_TRAINING_QUOTE_EXPIRES_AT:'1500'};
+  const draft=buildOwnerRunpodDraft(live,preview,now);
+  assert.equal(matchesRunpodRelease(live,draft,now),false);
+  live.OWNER_RUNPOD_COST_EVIDENCE=reviewedBound(draft,now);
   const plan=buildOwnerRunpodDraft(live,preview,now);
+  for (const change of [{automatic_retries:undefined},{automatic_retries:1},{automatic_retries:null},
+    {control_and_transfer_microusd:undefined},{restart_microusd:null},{storage_microusd:100000},
+    {covered_until:1800},{observed_at:now+1},{expires_at:now},{provider_charge_hard_capped:false},
+    {auto_top_up:true},{overage_allowed:true},{prepaid_reserved:false},{endpoint_id:'other'},
+    {staging_microusd:0},{evidence_sha256:'9'.repeat(64)}])
+    assert.equal(matchesRunpodRelease({...live,OWNER_RUNPOD_COST_EVIDENCE:reviewedBound(plan,now,change)},plan,now),false);
+  assert.equal(matchesRunpodRelease(live,{...plan,provider_charge_hard_capped:false},now),false);
+  assert.equal(matchesRunpodRelease(live,{...draft,provider_charge_hard_capped:true,release_bound:true},now),false);
   assert.equal(matchesRunpodRelease(live,draft,now),false);
   assert.equal(matchesRunpodRelease(live,plan,now),true);
   for (const change of [{OWNER_RUNPOD_CATALOG_DRAFT_ENABLED:'true'},{OWNER_RUNPOD_MAX_HOURLY_MICROUSD:'499999'},
-      {OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:'1601'},{OWNER_RUNPOD_RELEASE_ENABLED:'false'}])
+      {OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:'1601'},{OWNER_RUNPOD_RELEASE_ENABLED:'false'},
+      {OWNER_RUNPOD_STAGE_IMAGE_ID:'im-87654321'},{OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'10002'},
+      {OWNER_TRAINING_QUOTE_EXPIRES_AT:'1501'},{MAP_TRAINING_CONTROL_PLANE_SHA:'6'.repeat(40)}])
     assert.equal(matchesRunpodRelease({...live,...change},plan,now),false);
   for (const change of [{release_bound:undefined},{price_source:'catalog_estimate'}])
     assert.equal(matchesRunpodRelease(live,{...plan,...change},now),false);

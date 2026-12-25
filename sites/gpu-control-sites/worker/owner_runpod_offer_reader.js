@@ -31,8 +31,10 @@ export async function readOwnerRunpodOfferForPlan(env,{plan,fetchImpl=fetch,cloc
       gpuId=pool.gpuId;
       gpuPoolId=pool.poolId;
     }
-    return verifyOwnerRunpodOffer({plan,endpoint:configuration,catalog,gpuId,gpuPoolId,
-      now:Math.floor(clock()/1000)});
+    const now=Math.floor(clock()/1000);
+    // The catalog itself never establishes a monetary cap. Validate an
+    // independent bound against the original owner-approved plan first.
+    return verifyOwnerRunpodOffer({plan,endpoint:configuration,catalog,gpuId,gpuPoolId,now,env});
   } catch {throw new Error('OWNER_RUNPOD_OFFER_UNAVAILABLE');}
 }
 

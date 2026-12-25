@@ -1,12 +1,12 @@
 import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS, ownerRunpodTtlSeconds, RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS } from './runpod_execution_policy.js';
-import { OWNER_RUNPOD_PREPARATION_SECONDS } from './owner_runpod_plan.js';
+import { matchesRunpodRelease, OWNER_RUNPOD_PREPARATION_SECONDS } from './owner_runpod_plan.js';
 
 /** Validate freshly authenticated RunPod endpoint and catalog responses against
  * the saved owner plan. This does not submit work, prove GPU availability, or
  * guarantee a provider-side dollar cap. Caller must obtain both responses from
  * the fixed RunPod API and bind the plan to the authenticated owner first.
  */
-export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,now}) {
+export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,now,env}) {
   const invalid=()=>{throw new Error('OWNER_RUNPOD_OFFER_UNVERIFIED');};
   if (!plan || plan.provider!=='runpod_gpu' || plan.execution_kind!=='owner_selected_python' ||
       !['T4','L4'].includes(plan.gpu_profile) || plan.gpu_count!==1 ||
@@ -24,7 +24,8 @@ export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,no
       !Number.isSafeInteger(plan.staging_quote_expires_at) || plan.staging_quote_expires_at<=now ||
       !Number.isSafeInteger(plan.estimated_staging_cost_microusd) ||
       plan.estimated_staging_cost_microusd!==Math.ceil(plan.staging_hourly_microusd*OWNER_RUNPOD_PREPARATION_SECONDS/3240) ||
-      plan.paid!==true || plan.paid_fallback_allowed!==false || plan.provider_charge_hard_capped!==false) invalid();
+      plan.paid!==true || plan.paid_fallback_allowed!==false ||
+      (plan.provider_charge_hard_capped!==false && !matchesRunpodRelease(env,plan,now))) invalid();
   if (inspectOwnerRunpodEndpoint(endpoint,plan,gpuPoolId)!=='matched') invalid();
   const pool=inspectOwnerRunpodPool(endpoint,catalog);
   if (!pool || pool.eligibleCount!==1 || pool.gpuId!==gpuId) invalid();
@@ -35,7 +36,9 @@ export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,no
       !Number.isSafeInteger(estimate) || estimate+plan.estimated_staging_cost_microusd>plan.max_cost_microusd ||
       plan.estimated_billable_seconds!==billedSeconds) invalid();
   return {provider:'runpod_gpu',gpu_profile:plan.gpu_profile,hourly_microusd:hourlyMicrousd,
-    estimated_cost_microusd:estimate,observed_at:now,provider_charge_hard_capped:false};
+    estimated_cost_microusd:estimate,observed_at:now,provider_charge_hard_capped:plan.provider_charge_hard_capped,
+    ...(plan.provider_charge_hard_capped ? {evidence_sha256:plan.funding.evidence_sha256,
+      expires_at:Math.min(plan.funding.expires_at,plan.quote_expires_at,plan.staging_quote_expires_at)} : {})};
 }
 
 // The offer accounts for one cold start. A matching observation is necessary
