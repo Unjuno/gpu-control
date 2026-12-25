@@ -23,6 +23,33 @@ from owner_kaggle_input import collect_owner_outputs
 from owner_source_bundle import check_deadline, extract_owner_source_bundle
 from tensor_worker import evaluate
 from runtime_identity import runtime_identity
+from child_policy import MAX_SCRATCH_DIRS, MAX_SCRATCH_FILES
+
+
+def _allocate_outputs(output, declared):
+    """Create only plan-bound destinations before starting untrusted code."""
+    validate_output_paths(declared, require_checkpoint=False)
+    slots, dirs = set(), {output}
+    for name in declared:
+        parts = name.split('/')
+        if parts[0].lower() in ('checkpoint', 'checkpoints'):
+            parts = parts[1:]
+        elif name != 'metrics.json' and parts[0] != 'artifacts':
+            raise ValueError('unsupported_tensor_output')
+        if not parts:
+            raise ValueError('unsupported_tensor_output')
+        dest = output.joinpath(*parts)
+        if dest in slots or len(slots) >= MAX_SCRATCH_FILES:
+            raise ValueError('duplicate_tensor_output')
+        slots.add(dest)
+        dirs.update(dest.parents[:len(parts)-1])
+    if len(dirs) > MAX_SCRATCH_DIRS or slots.intersection(dirs):
+        raise ValueError('invalid_tensor_directories')
+    output.mkdir(mode=0o700, exist_ok=False)
+    for dest in slots:
+        dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        dest.touch(mode=0o600, exist_ok=False)
+    return slots
 
 
 def _bind_files(source, verified, plan, deadline):
@@ -98,13 +125,17 @@ def evaluate_verified_input(stream, descriptor, plan, *, owner, saved_plan_json,
                                         source,deadline=deadline)
             _bind_files(source,verified,plan,deadline)
             check_deadline(deadline)
-            output.mkdir(mode=0o700, exist_ok=False)
+            slots = _allocate_outputs(output, plan['manifest']['outputs'])
             call = (source, output, plan['command'][1], plan['command'][2:])
             if schedule is None:
                 evidence = evaluate(*call, deadline=deadline)
             else:
                 evidence = schedule(*call, deadline, plan['runtime_seconds'])
     check_deadline(deadline)
+    # Restore absent optional outputs after the restricted child has exited.
+    for slot in slots:
+        if slot.lstat().st_size == 0:
+            slot.unlink()
     result = collect_owner_outputs({'state':'succeeded','exit_code':0,'output':'','output_truncated':False,
                                     'gpu_activity_seen':False},output,paths,require_checkpoint=False,
                                    declared_outputs=plan['manifest']['outputs'])

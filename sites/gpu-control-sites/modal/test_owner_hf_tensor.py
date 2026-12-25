@@ -23,6 +23,20 @@ finally:
     sys.path.pop(0)
 
 
+def test_approved_output_slots_only(tmp_path):
+    root = tmp_path/'private'
+    slots = adapter._allocate_outputs(root, ['metrics.json', 'checkpoint/model.pt', 'artifacts/train/a.bin'])
+    assert {str(s.relative_to(root)) for s in slots} == {'metrics.json', 'model.pt', 'artifacts/train/a.bin'}
+    assert all(s.stat().st_size == 0 for s in slots)
+    with pytest.raises(FileExistsError):
+        adapter._allocate_outputs(root, ['metrics.json'])
+    for outputs in [['checkpoint/metrics.json'], ['artifacts/x', 'artifacts/x/y'], ['artifacts/../x'],
+                    ['checkpoint'], ['artifacts/'+'a/'*70+'x']]:
+        with pytest.raises(ValueError):
+            adapter._allocate_outputs(tmp_path/'invalid', ['metrics.json', *outputs])
+        assert not (tmp_path/'invalid').exists()
+
+
 def stage(tmp_path, *, bad_lock=False):
     repo, wheels, plan, binding = fixture(tmp_path)
     wheel = next(wheels.iterdir())

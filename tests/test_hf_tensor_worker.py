@@ -70,6 +70,7 @@ def test_real_restricted_child_and_binary_exchange(tmp_path):
     source, scratch = tmp_path/'source', tmp_path/'scratch'
     source.mkdir()
     scratch.mkdir()
+    (scratch/'result').touch()
     (source/'main.py').write_text("""
 import tensor_client as tc
 import struct, socket, sys

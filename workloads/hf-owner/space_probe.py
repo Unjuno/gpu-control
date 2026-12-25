@@ -24,7 +24,9 @@ denied(lambda: open('/proc/self/environ', 'rb'), errno.EACCES)
 denied(socket.socket, errno.EPERM)
 denied(socket.socketpair, errno.EPERM)
 denied(lambda: os.kill(os.getpid(), 0), errno.EPERM)
-with open(source+'/input', 'rb') as f, open('output', 'xb') as out:
+denied(lambda: open('undeclared', 'wb'), errno.EACCES)
+denied(lambda: os.open('.', os.O_TMPFILE | os.O_RDWR), errno.EPERM)
+with open(source+'/input', 'rb') as f, open('output', 'wb') as out:
     out.write(f.read())
 """
 
@@ -45,6 +47,7 @@ def probe_child_policy():
             source, scratch, private = root/'source', root/'scratch', root/'private'
             source.mkdir()
             scratch.mkdir()
+            (scratch/'output').touch(exist_ok=False)
             private.write_bytes(b'dummy')
             (source/'input').write_bytes(b'fixture')
             (source/'alias').symlink_to(private)

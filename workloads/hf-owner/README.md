@@ -1,8 +1,8 @@
 # Restricted tensor evaluation for ZeroGPU
 
-This is an offline integration candidate. No Space or MCP endpoint accepts
-these requests yet. The existing private Space exercise covers the child
-policy with dummy data only.
+The private Space can start with only the fixed CPU isolation check. Startup
+registers the guarded ZeroGPU function even with no execution endpoint. A
+running Space or a successful CPU probe is insufficient evidence of a GPU run.
 
 The trusted GPU parent accepts framed numeric requests on two dedicated
 pipes. It holds all device handles and accepts no Python object, model file,
@@ -22,8 +22,13 @@ attention = (x @ x.transpose()).softmax()
 values = struct.unpack('<4f', (attention @ x).read())
 ```
 
-Reserve standard input and output for the protocol. Write metrics to the
-declared scratch files. The client supports rank-two little-endian float32
+Reserve standard input and output for the protocol. The host pre-creates
+the declared output files under `GPU_CONTROL_CHECKPOINT_DIR`. Open these
+paths for writing in place. No temporary files, renames or new directories
+are allowed. The child may write only those inodes (at most 16, with up to
+64 pre-created directories including the root). Its 64 MiB budget is split
+equally across files, rounded down. Output validation still applies, including
+the 8 KiB metrics limit. The client supports rank-two little-endian float32
 matrices, matrix multiplication, transpose, addition and multiplication
 (including row broadcast), GELU, SiLU, layer normalization and softmax.
 Release handles explicitly. This API does not transparently run PyTorch
