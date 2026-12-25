@@ -29,7 +29,7 @@ def build(commit, destination):
             data=git('show',commit+':'+path)
             compile(data,path,'exec')
             files[name+'.py']=data
-    files['README.md']=b'---\ntitle: GPU Control Owner Eval\nsdk: gradio\npython_version: "3.12"\napp_file: app.py\n---\nPrivate evaluation host.\n'
+    files['README.md']=b'---\ntitle: GPU Control Owner Eval\nsdk: gradio\nsdk_version: 6.32.0\npython_version: "3.12"\napp_file: app.py\n---\nPrivate evaluation host.\n'
     files['requirements.txt']=b'packaging==25.0\nspaces==0.52.1\ntorch==2.11.0\n'
     destination.mkdir(mode=0o700,exist_ok=False)
     for name,data in files.items():

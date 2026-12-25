@@ -13,6 +13,7 @@ def test_private_space_bundle(tmp_path):
         build('main',dest)
     files=build(commit,dest)
     assert set(files)=={p.name for p in dest.iterdir()}
+    assert 'sdk_version: 6.32.0' in (dest/'README.md').read_text()
     assert 'provider_adapter.py' not in files and 'owner_hf_dispatch.py' not in files
     with pytest.raises(FileExistsError):
         build(commit,dest)
@@ -45,6 +46,16 @@ for config in [dict(OWNER_HF_EXECUTION_ENABLED='true'),dict(OWNER_HF_TRANSPORT_K
 os.environ.update(OWNER_HF_TRANSPORT_KEY='a'*64,OWNER_HF_CLAIM_KEY='b'*64)
 api=app.private_api()
 assert [r.path for r in api.routes]==['/internal/owner-evaluation/v1/receipt']
+# Keep the authenticated routes on the platform's single Gradio listener.
+import contextlib
+options={}
+sys.modules['gradio']=types.SimpleNamespace(
+    Blocks=lambda **kwargs: contextlib.nullcontext(types.SimpleNamespace(launch=lambda **kwargs:options.update(kwargs))),
+    Markdown=lambda *args: None)
+app.launch()
+assert options['share'] is False and 'server_port' not in options
+assert options['app_kwargs']['openapi_url'] is None
+assert [r.path for r in options['app_kwargs']['routes']]==['/internal/owner-evaluation/v1/receipt']
 os.environ['OWNER_HF_EXECUTION_ENABLED']='true'
 try:
     app.private_api()

@@ -80,9 +80,8 @@ def private_api():
     return api
 
 
-if __name__ == '__main__':
+def launch():
     import gradio as gr
-    import uvicorn
     api = private_api()
     with gr.Blocks(analytics_enabled=False) as page:
         gr.Markdown('GPU Control · Private evaluation')
@@ -90,5 +89,12 @@ if __name__ == '__main__':
             gr.Markdown('Execution disabled · No GPU requested')
             gr.Markdown('CPU isolation fixture: ' + api.state.bootstrap_probe)
             gr.Markdown('Evaluator: ' + runtime_identity())
-    gr.mount_gradio_app(api, page, path='/')
-    uvicorn.run(api, host='0.0.0.0', port=7860, access_log=False)
+    # ZeroGPU can reserve port 7860 for its proxy. Let Gradio bind its
+    # assigned port and install the Spaces request context for every route.
+    page.launch(share=False, ssr_mode=False, mcp_server=False, enable_monitoring=False,
+                app_kwargs={'routes': list(api.routes), 'docs_url': None,
+                            'redoc_url': None, 'openapi_url': None})
+
+
+if __name__ == '__main__':
+    launch()
