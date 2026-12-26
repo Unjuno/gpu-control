@@ -1329,10 +1329,12 @@ test('HF legacy client and explicit server pin share a plan without allowing tar
   } finally {f.close();}
 });
 
-for (const fault of ['cost','isolation','channel','lost','none']) test('owner ZeroGPU MCP preflight and single dispatch: '+fault,async()=>{
+for (const fault of ['cost','isolation','channel','lost','none','credit','overage','expired-credit','wrong-job']) test('owner ZeroGPU MCP preflight and single dispatch: '+fault,async()=>{
   const f=await fixture({task:'evaluate'});
   try {
     const revision='1'.repeat(40);
+    const covered=['credit','overage','expired-credit','wrong-job'].includes(fault);
+    if (covered) f.env.OWNER_HF_ADAPTER_COMMIT='d'.repeat(40);
     Object.assign(f.env,{OWNER_HF_RELEASE_ENABLED:'true',OWNER_HF_EXPECTED_SPACE_REVISION:revision,
       OWNER_HF_RESULT_READ_ENABLED:'true',OWNER_HF_CLAIM_ENABLED:'true',OWNER_HF_QUOTA_PREFLIGHT_ENABLED:'true',
       OWNER_HF_CLAIM_KEY_B64:Buffer.alloc(32,7).toString('base64')});
@@ -1351,14 +1353,19 @@ for (const fault of ['cost','isolation','channel','lost','none']) test('owner Ze
     const delegate=async (_env,owner,tool,args)=>{
       assert.equal(owner,f.owner);
       if(args.owner_hf_readiness) return {machine_state:{owner_hf_readiness:{
-        receipt_channel:fault==='channel'?'unverified_reply':'verified_empty_lookup',
+        receipt_channel:fault==='channel'?'unverified_reply':covered?'receiver_verified':'verified_empty_lookup',
         quota_state:'sufficient',quota_observation_only:true,execution_available:false,
         provider_cost_cap_verified:false,configured_account_match:true,isolation_verified:false,
         space_access:'verified',space_revision:revision,space_stage:'RUNNING',zero_gpu_configured:true}}};
       if(args.owner_hf_release) return {status:'ok',machine_state:{owner_hf_release:{
         run_id:input.run_id,plan_fingerprint:input.plan_fingerprint,space_revision:revision,
         control_plane_sha:plan.control_plane_sha,image_digest:plan.image_digest,provider_cost_cap_microusd:0,
-        staging_and_control_cap_microusd:fault==='cost'?1:0,prepaid_extension_disabled:true,
+        staging_and_control_cap_microusd:covered?100000:fault==='cost'?1:0,prepaid_extension_disabled:true,
+        ...(covered?{included_control:{adapter_commit:'d'.repeat(40),source:'modal_included_credit',workspace:'unjuno',
+          no_automatic_top_up:true,additional_charge_cap_microusd:fault==='overage'?1:0,available_after_reservations_microusd:100000,
+          run_id:fault==='wrong-job'?'f'.repeat(32):input.run_id,plan_fingerprint:input.plan_fingerprint,
+          observed_at:Math.floor(Date.now()/1000),expires_at:Math.floor(Date.now()/1000)+(fault==='expired-credit'?30:300),
+          covered_until:Math.floor(Date.now()/1000)+1000,evidence_sha256:'e'.repeat(64)}}:{}),
         isolation_verified:fault!=='isolation',recovery_verified:true,cleanup_supported:true,
         source_transport_verified:true,observed_at:Math.floor(Date.now()/1000)}}};
       sends++;
@@ -1369,7 +1376,7 @@ for (const fault of ['cost','isolation','channel','lost','none']) test('owner Ze
     };
     const submit=()=>submitTrainingPlan(f.env,f.owner,input,delegate,()=>true);
     const result=await submit();
-    if(['cost','isolation','channel'].includes(fault)){
+    if(['cost','isolation','channel','overage','expired-credit','wrong-job'].includes(fault)){
       assert.equal(result.blocking_reason,fault==='channel'?'HF_RECEIPT_CHANNEL_UNAVAILABLE':'HF_RELEASE_UNVERIFIED');
       assert.equal(sends,0);
       assert.equal(await getTrainingAuthorization(f.db,f.owner,input.run_id,input.plan_fingerprint),null);
@@ -1377,6 +1384,8 @@ for (const fault of ['cost','isolation','channel','lost','none']) test('owner Ze
       assert.equal(result.machine_state.state,fault==='lost'?'uncertain':'submitted');
       await submit();
       assert.equal(sends,1);
+      if(covered) assert.equal(f.sql.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?')
+        .get(input.run_id).reserved_microusd,100000);
     }
   } finally {f.close();}
 });

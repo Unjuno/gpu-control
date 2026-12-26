@@ -5,10 +5,10 @@ import os
 import re
 import time
 
-from owner_hf_recovery import HOST, PATH, _LOOKUP, _REPLY, _tag
+from owner_hf_recovery import HOST, PATH, _LOOKUP, _REPLY, _tag, receiver_tag
 
 
-def observe_receipt_channel(expected, revision, metadata):
+def observe_receipt_channel(expected, revision, metadata, *, receiver_digest=None):
     # No user-supplied identifier or payload enters the probe. Even for the
     # right account never forward a credential to a different/sleeping build.
     if (expected.lower() != 'unjuno' or metadata.get('space_access') != 'verified' or
@@ -40,9 +40,15 @@ def observe_receipt_channel(expected, revision, metadata):
             return 'route_unavailable'
         if reply.status != 200:
             return 'unavailable'
-        if hmac.compare_digest(reply.read(33), _tag(key, _REPLY + tag)):
+        if not hmac.compare_digest(reply.read(33), _tag(key, _REPLY + tag)):
+            return 'unverified_reply'
+        if receiver_digest is None:
             return 'verified_empty_lookup'
-        return 'unverified_reply'
+        value=reply.getheader('X-GPU-Control-Receiver')
+        if (not isinstance(value,str) or not re.fullmatch('[a-f0-9]{64}',value) or
+                not hmac.compare_digest(value,receiver_tag(key,tag,revision,receiver_digest))):
+            return 'receiver_unverified'
+        return 'receiver_verified'
     except TimeoutError:
         return 'timeout'
     except (OSError, http.client.HTTPException):

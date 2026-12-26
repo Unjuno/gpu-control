@@ -13,6 +13,29 @@ const env = {
   PROVIDER_ADAPTER_PROXY_TOKEN_SECRET: "ws-adaptertestsecret123",
 };
 
+test('only synchronous HF evaluation receives the bounded long deadline',async t=>{
+  const delays=[];
+  const real=globalThis.setTimeout;
+  t.mock.method(globalThis,'setTimeout',(fn,delay,...rest)=>{
+    delays.push(delay);
+    return real(fn,delay,...rest);
+  });
+  for(const [tool,provider,withRequest,ms] of [['training_submit','huggingface_space',true,120000],
+    ['training_status','huggingface_space',true,20000],['training_submit','kaggle',true,20000],
+    ['training_submit','huggingface_space',false,20000]]){
+    const args={approved_plan:{provider,execution_kind:'owner_selected_python'},
+      ...(withRequest?{owner_hf_evaluation_request:{}}:{})};
+    delays.length=0;
+    const reply=await callProviderAdapterTool(env,'owner-123',tool,args,async(_url,init)=>{
+      const signed=JSON.parse(init.body);
+      return new Response(JSON.stringify({ttl:signed.expires_at-signed.issued_at}),{status:200,
+        headers:{'content-type':'application/json'}});
+    });
+    assert.equal(delays[0],ms);
+    assert.equal(reply.ttl,60);
+  }
+});
+
 test("delegation signs the exact owner, tool, arguments and bounded validity window", async () => {
   let observed;
   const result = await callProviderAdapterTool(env, "owner-123", "experiment_capabilities", {}, async (url, init) => {

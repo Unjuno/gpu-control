@@ -75,8 +75,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const budgetPolicy = state === "prepared" ? await readProviderBudgetPolicy(db) : null;
   const monthlyLimit = runpodDraft ? ownerTrainingExecutionConfig(env).monthly_microusd : ownerSelected ? plan.monthly_budget_microusd : mapConfig.monthly_microusd;
   const budgetAssessment = budgetPolicy ? assessModalTrainingBudget(budgetPolicy, {
-    maxCostMicrousd: runpodDraft ? plan.estimated_staging_cost_microusd : plan.max_cost_microusd, monthlyLimitMicrousd: monthlyLimit,
-    requireRemaining: true, requireGpuAdmission: !kaggleDraft && !runpodDraft,
+    maxCostMicrousd: hfDraft ? plan.control_reservation_microusd : runpodDraft ? plan.estimated_staging_cost_microusd : plan.max_cost_microusd, monthlyLimitMicrousd: monthlyLimit,
+    requireRemaining: true, requireGpuAdmission: !kaggleDraft && !runpodDraft && !hfDraft,
   }) : null;
   const modalPolicyReady = budgetAssessment?.policyAvailable === true;
   const gpuAdmissionReady = kaggleDraft || runpodDraft || budgetAssessment?.gpuAdmissionEnabled === true;
@@ -84,10 +84,12 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const budgetWithinPolicy = budgetAssessment?.limitsSatisfied === true && (!runpodDraft ||
     runpodPolicy?.policy_available===true && Number.isSafeInteger(plan.max_cost_microusd) && plan.max_cost_microusd<=runpodPolicy.per_run_limit_microusd);
   const largeVerifierReady = !largeKaggleDraft || ownerKaggleLargeInputConfigured(env);
-  const submitAdmissionReady = hfDraft ? admission : largeVerifierReady && admission && gpuAdmissionReady && budgetWithinPolicy;
+  const hfCreditReady = plan.control_reservation_microusd===undefined || budgetAssessment?.ready===true;
+  const submitAdmissionReady = hfDraft ? admission && hfCreditReady : largeVerifierReady && admission && gpuAdmissionReady && budgetWithinPolicy;
   const readinessBlocker = state !== "prepared" ? null
     : !largeVerifierReady ? "OWNER_KAGGLE_VERIFIER_NOT_READY"
     : (hfDraft || runpodDraft || kaggleDraft) && !admission ? "OWNER_SELECTED_PROVIDER_NOT_READY"
+    : hfDraft && !hfCreditReady ? "TRAINING_BUDGET_EXCEEDS_MODAL_PROVIDER_POLICY"
     : hfDraft ? (providerConfigured ? null : "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED")
     : !modalPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE"
     : !gpuAdmissionReady ? "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
@@ -103,7 +105,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
           ...(providerResult.artifacts.length ? ['training_artifact'] : [])]
       : ["training_status"]
     : providerResult
-    ? [...(["succeeded", "completed_gpu_unverified"].includes(providerResult.state) ? [...(kaggleDraft && plan.manifest?.task === 'evaluate' && !providerResult.checkpoint ? [] : ["training_checkpoint"]),
+    ? [...(["succeeded", "completed_gpu_unverified"].includes(providerResult.state) ? [...((kaggleDraft || hfDraft) && plan.manifest?.task === 'evaluate' && !providerResult.checkpoint ? [] : ["training_checkpoint"]),
       ...(Array.isArray(providerResult.artifacts) && providerResult.artifacts.length ? ["training_artifact"] : [])]
       : (ownerSelected
         ? RECOVERABLE_CHECKPOINT_FAILURES.has(providerResult.failure_code) && validCheckpoint(providerResult.checkpoint)

@@ -25,6 +25,32 @@ class Journal(dict):
         return True
 
 
+@pytest.mark.parametrize('fault',['valid','expired','insufficient','overage','reused','different-adapter',
+                                  'different-plan','automatic-top-up','unknown-coverage','no-credit','boolean','extra'])
+def test_included_credit_is_per_run_and_distinct_from_zero_gpu_charges(monkeypatch,fault):
+    now=1796909000
+    build='a'*40
+    fp='c'*64
+    monkeypatch.setenv('GPU_CONTROL_BUILD_COMMIT',build)
+    plan=dict(run_id='d'*32,adapter_commit=build,control_reservation_microusd=100000,
+              additional_charge_cap_microusd=0,staging_and_control_cost='included_modal_credit')
+    credit=dict(run_id=plan['run_id'],plan_fingerprint=fp,adapter_commit=build,workspace='unjuno',
+                no_automatic_top_up=True,source='modal_included_credit',available_after_reservations_microusd=100000,
+                additional_charge_cap_microusd=0,observed_at=now-10,expires_at=now+600,
+                covered_until=now+1200,evidence_sha256='b'*64)
+    credit.update({'expired':{'expires_at':now+120},'insufficient':{'available_after_reservations_microusd':99999},
+        'overage':{'additional_charge_cap_microusd':1},'reused':{'run_id':'2'*32},
+        'different-adapter':{'adapter_commit':'a'*39+'e'},'different-plan':{'plan_fingerprint':'9'*64},
+        'automatic-top-up':{'no_automatic_top_up':False},'unknown-coverage':{'covered_until':now+1199},
+        'boolean':{'additional_charge_cap_microusd':False},'extra':{'debug':'unexpected'}}.get(fault,{}))
+    record=dict(staging_and_control_cap_microusd=100000,included_control=credit)
+    if fault=='no-credit':
+        record.pop('included_control')
+    assert lane._valid_funding(record,plan,fp,now)==(fault=='valid')
+    assert not lane._valid_funding(record,{},fp,now)
+    assert not lane._valid_funding({'staging_and_control_cap_microusd':0},plan,fp,now)
+
+
 @pytest.mark.parametrize('fault',['none','expired','cost','owner','revision','checkpoint','missing','isolated',
                                   'released','scratch_unknown'])
 def test_signed_adapter_routes_only_reviewed_owner_space(tmp_path,monkeypatch,fault):

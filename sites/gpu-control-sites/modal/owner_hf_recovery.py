@@ -13,6 +13,7 @@ HOST = 'unjuno-gpu-control-owner-eval.hf.space'
 PATH = '/internal/owner-evaluation/v1/receipt'
 _LOOKUP = b'gpu-control/owner-hf-lookup/v1\0'
 _REPLY = b'gpu-control/owner-hf-lookup-result/v1\0'
+_READY = b'gpu-control/owner-hf-receiver/v1\0'
 _LIMIT = 65536
 _PACKET_SIZE = 32 + 32 + 64 + 10 + 32 + 3  # MAC, run, fingerprint, timestamp, nonce and delimiters
 
@@ -39,7 +40,15 @@ def lookup_packet(store, packet, key):
     return _tag(key, _REPLY + tag + receipt) + receipt
 
 
-def install_receipt_route(app, *, store, transport_key):
+def receiver_tag(key, lookup_tag, revision, digest):
+    """Bind the trusted host's boot checks to the current empty lookup."""
+    if (len(lookup_tag)!=32 or not re.fullmatch('[a-f0-9]{40}',revision) or
+            not re.fullmatch('hf-python-sha256:[a-f0-9]{64}',digest)):
+        raise ValueError('invalid_hf_host')
+    return _tag(key,_READY+lookup_tag+revision.encode('ascii')+digest.encode('ascii')).hex()
+
+
+def install_receipt_route(app, *, store, transport_key, receiver=None):
     from fastapi import Request, Response
 
     @app.post(PATH, include_in_schema=False)
@@ -58,6 +67,10 @@ def install_receipt_route(app, *, store, transport_key):
                         raise ValueError()
                     packet.extend(chunk)
             data = await asyncio.to_thread(lookup_packet, store, bytes(packet), transport_key)
+            if len(data)==32 and receiver is not None:
+                identity=receiver()
+                if identity is not None:
+                    headers['X-GPU-Control-Receiver']=receiver_tag(transport_key,bytes(packet[:32]),*identity)
             return Response(data, media_type='application/octet-stream', headers=headers)
         except Exception:
             return Response(status_code=503, headers=headers)

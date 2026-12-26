@@ -286,6 +286,32 @@ test('recovery skips a fenced run but never hides a different unresolved submiss
   } finally { raw.close(); }
 });
 
+test('HF claims reserve covered Modal credit atomically and respect the live cancelled-stage fence',async()=>{
+  for(const fault of ['none','missing','proof','concurrent','insufficient','amount','overage','absent','quota']){
+    const {raw,db}=fixture(), auth=setup(raw,{proof:fault!=='proof',otherPending:fault==='concurrent'});
+    const run='b'.repeat(32);
+    try {
+      raw.exec("UPDATE modal_gpu_admission_policy SET admission_enabled=0");
+      if(fault!=='quota')raw.exec("INSERT INTO provider_free_policies VALUES('huggingface_space',0,0)");
+      if(fault==='insufficient')raw.exec('UPDATE modal_compute_budget_policy SET monthly_limit_microusd=599999');
+      const plan={execution_kind:'owner_selected_python',provider:'huggingface_space',paid_fallback_allowed:false,
+        max_cost_microusd:0,provider_max_cost_microusd:0,manifest:{task:'evaluate'},runtime_seconds:30,
+        accelerator:'ZeroGPU',control_reservation_microusd:fault==='amount'?200000:100000,
+        staging_and_control_cost:'included_modal_credit',additional_charge_cap_microusd:fault==='overage'?1:0};
+      raw.prepare('UPDATE training_plans SET plan_json=? WHERE id=?').run(JSON.stringify(plan),run);
+      const res={kind:'owner_hf_evaluation',source:'owner_selected_training',cpuLegacyGpuFenceVerified:fault!=='missing',
+        controlReservationMicrousd:fault==='absent'?undefined:100000};
+      const claim=()=>claimTrainingDispatch(db,owner,run,run[0].repeat(64),now,1000000,auth[run],1000000,res);
+      assert.equal(Boolean(await claim()),fault==='none',fault);
+      assert.equal(await claim(),null);
+      const costs=raw.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?');
+      assert.equal(costs.get(run)?.reserved_microusd,fault==='none'?100000:undefined);
+      assert.equal(costs.get(old).reserved_microusd,500000);
+      assert.equal(raw.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(old).cleanup_confirmed_at,null);
+    } finally {raw.close();}
+  }
+});
+
 test('RunPod requires authenticated live prevention and matching history, and blocks another unresolved job',async()=>{
   for(const defect of ['none','proof','adapter','concurrent','fingerprint','offline']){
     const {raw,db}=fixture(), auth=setup(raw,{proof:defect!=='proof',otherPending:defect==='concurrent'}), run='b'.repeat(32);

@@ -5,8 +5,9 @@ const DELEGATION_TTL_SECONDS = 60;
 // The authenticated Modal adapter can cold-start in roughly the same window as
 // the Modal control API.  Keep the request bounded, but allow the adapter to
 // finish authentication, volume initialization, and its idempotent submission
-// claim before the Sites edge aborts the transport.  Provider work itself is
-// spawned asynchronously and is not covered by this HTTP timeout.
+// claim before the Sites edge aborts the transport. The signed HF evaluation
+// is synchronous and has a 105-second adapter deadline. Its direct receipt
+// and read-only recovery remain usable if an upstream chat disconnects.
 const REQUEST_TIMEOUT_MS = 20000;
 const MAX_RESPONSE_BYTES = 64 * 1024;
 const TOOL = /^(?:experiment_(?:capabilities|prepare|submit|status|result|artifact|cancel|list)|runpod_queue_request|training_(?:submit|status|artifact|cancel|checkpoint))$/;
@@ -99,7 +100,10 @@ export async function callProviderAdapterTool(env, owner, tool, argumentsValue, 
     expires_at: issuedAt + DELEGATION_TTL_SECONDS,
   };
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const hfSubmission = tool==='training_submit' && argumentsValue.approved_plan?.provider==='huggingface_space' &&
+    argumentsValue.approved_plan?.execution_kind==='owner_selected_python' &&
+    Object.hasOwn(argumentsValue,'owner_hf_evaluation_request');
+  const timeout = setTimeout(() => controller.abort(), hfSubmission ? 120000 : REQUEST_TIMEOUT_MS);
   try {
     const response = await fetchImpl(endpoint(env, tool), {
       method: "POST", redirect: "manual", signal: controller.signal,

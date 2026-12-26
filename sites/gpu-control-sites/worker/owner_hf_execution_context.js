@@ -77,6 +77,11 @@ export async function claimOwnerHfExecution(db, owner, runId, fingerprint, revis
       AND a.decision_record_id='training-plan:'||p.id||':'||p.fingerprint
       AND a.control_plane_sha=? AND a.target_repository=? AND a.target_sha=?
       AND a.provider_resource_id=? AND a.runtime_seconds=? AND a.gpu_count=1
+      AND (json_type(p.plan_json,'$.control_reservation_microusd') IS NULL OR
+        EXISTS (SELECT 1 FROM modal_compute_budget_reservations r
+          WHERE r.run_id=p.id AND r.source='owner_selected_training' AND r.plan_fingerprint=p.fingerprint
+            AND r.reserved_microusd=json_extract(p.plan_json,'$.control_reservation_microusd')
+            AND r.reserved_microusd>0))
       AND EXISTS (SELECT 1 FROM provider_free_policies f WHERE f.provider='huggingface_space'
         AND f.max_cost_microusd=0 AND f.paid_fallback_allowed=0)
     ON CONFLICT(plan_id) DO NOTHING`).bind(revision,now,runId,owner,fingerprint,

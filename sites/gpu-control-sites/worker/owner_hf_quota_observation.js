@@ -1,3 +1,4 @@
+import {HF_EVALUATOR_DIGEST} from './owner_hf_submit.js';
 // Keep HF quota reads from consuming Kaggle's status/cleanup budget. The
 // limiter controls request volume only; it is not a provider-side cost cap.
 async function reserveOwnerHfQuota(db, now) {
@@ -40,7 +41,8 @@ export async function observeOwnerHfQuota(env, owner, runtimeSeconds, delegate, 
     const pin=env.OWNER_HF_EXPECTED_SPACE_REVISION;
     const pinned=typeof pin==='string' && /^[0-9a-f]{40}$/.test(pin);
     const response = await delegate(env, owner, 'experiment_capabilities',
-      {owner_hf_readiness:{runtime_seconds:runtimeSeconds,...(pinned?{expected_space_revision:pin}:{})}});
+      {owner_hf_readiness:{runtime_seconds:runtimeSeconds,...(pinned?{expected_space_revision:pin}:{}),
+        ...(pinned && env.OWNER_HF_ADAPTER_COMMIT?{receiver_digest:HF_EVALUATOR_DIGEST}:{})}});
     const value = response?.machine_state?.owner_hf_readiness;
     if (value?.quota_observation_only !== true || value?.execution_available !== false ||
         value?.provider_cost_cap_verified !== false || value?.isolation_verified !== false ||
@@ -55,7 +57,8 @@ export async function observeOwnerHfQuota(env, owner, runtimeSeconds, delegate, 
       const channel=pinned && value.space_revision===pin && value.space_stage==='RUNNING' &&
         value.zero_gpu_configured && value.quota_state==='sufficient' &&
         ['not_configured','access_denied','route_unavailable','unavailable','unverified_reply',
-          'timeout','verified_empty_lookup'].includes(value.receipt_channel) ? value.receipt_channel : 'not_checked';
+          'timeout','verified_empty_lookup','receiver_verified','receiver_unverified'].includes(value.receipt_channel)
+          ? value.receipt_channel : 'not_checked';
       return {...result,...(pinned?{receipt_channel:channel}:{}),space_access:'verified',space_revision:value.space_revision,
         space_stage:value.space_stage,zero_gpu_configured:value.zero_gpu_configured};
     }

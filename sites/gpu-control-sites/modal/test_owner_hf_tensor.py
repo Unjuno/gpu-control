@@ -6,6 +6,7 @@ import platform
 import struct
 import subprocess
 import sys
+from types import SimpleNamespace
 import zipfile
 
 import pytest
@@ -240,6 +241,7 @@ def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypa
         (output/'metrics.json').write_text('{"score":23}')
         return {'commands':6,'synchronized_cuda_matmuls':1}
     monkeypatch.setattr(adapter,'evaluate',fake_gpu)
+    monkeypatch.setitem(sys.modules,'space_probe',SimpleNamespace(probe_child_policy=lambda: {'state':'fixture_passed'}))
     import types
     class Provider:
         def release(self,code):
@@ -265,6 +267,14 @@ def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypa
     monkeypatch.setitem(sys.modules,'spaces',types.SimpleNamespace(GPU=gpu))
     import runpy
     parent=runpy.run_path(str(Path(adapter.__file__).with_name('space_parent.py')))
+    # Never pass repository code to a CUDA host if the sandbox differs
+    # from the web server. This test uses the mock GPU decorator above.
+    with monkeypatch.context() as guards:
+        guards.setattr(sys.modules['space_probe'],'probe_child_policy',lambda:{'state':'policy_unavailable'})
+        guards.setattr(adapter,'evaluate',lambda *_a,**_k:pytest.fail('unrestricted model started'))
+        with pytest.raises(RuntimeError,match='gpu_child_policy_unavailable'):
+            parent['_compute'](None,None,None,[],__import__('time').monotonic()+10,plan['runtime_seconds'])
+    calls.clear()
     monkeypatch.setitem(sys.modules,'space_parent',types.SimpleNamespace(receive_staged=parent['receive_staged']))
     import time
     transport_key=bytes(reversed(range(32)))

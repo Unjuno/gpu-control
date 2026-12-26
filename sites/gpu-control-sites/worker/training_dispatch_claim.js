@@ -1,4 +1,5 @@
 import { isolatedKaggleLease } from './kaggle_isolation.js';
+import { HF_CONTROL_RESERVE } from './owner_hf_funding.js';
 import { prepareModalComputeBudgetReservation, utcMonthKey } from "./provider_budget_policy.js";
 import { MAP_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
 
@@ -31,9 +32,13 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
       ((cpuStage || hfEvaluation) && modalReservation.source !== "owner_selected_training")) {
     throw new Error("TRAINING_BUDGET_NOT_CONFIGURED");
   }
-  const budgetReservation = modalReservation && !hfEvaluation ? {
+  const fundedHf = hfEvaluation && modalReservation.controlReservationMicrousd !== undefined;
+  if (fundedHf && modalReservation.controlReservationMicrousd!==HF_CONTROL_RESERVE)
+    throw new Error('TRAINING_BUDGET_NOT_CONFIGURED');
+  const budgetReservation = modalReservation && (!hfEvaluation || fundedHf) ? {
     runId, source: modalReservation.source, fingerprint, periodKey,
-    requestedMicrousd: modalReservation.requestedMicrousd, now, requireGpuAdmission: !cpuStage,
+    requestedMicrousd: fundedHf ? modalReservation.controlReservationMicrousd : modalReservation.requestedMicrousd,
+    now, requireGpuAdmission: !cpuStage && !hfEvaluation,
   } : null;
   const budgetInsert = budgetReservation ? prepareModalComputeBudgetReservation(db, budgetReservation) : null;
   const modalBudgetClaimGate = hfEvaluation ? `
@@ -48,6 +53,14 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
       AND json_extract(plan_json,'$.max_cost_microusd')=0
       AND json_type(plan_json,'$.provider_max_cost_microusd')='integer'
       AND json_extract(plan_json,'$.provider_max_cost_microusd')=0
+      ${fundedHf ? `AND json_extract(plan_json,'$.staging_and_control_cost')='included_modal_credit'
+        AND json_type(plan_json,'$.additional_charge_cap_microusd')='integer'
+        AND json_extract(plan_json,'$.additional_charge_cap_microusd')=0
+        AND json_type(plan_json,'$.control_reservation_microusd')='integer'
+        AND EXISTS (SELECT 1 FROM modal_compute_budget_reservations r
+          WHERE r.run_id=? AND r.source=? AND r.plan_fingerprint=? AND r.period_key=? AND r.reserved_microusd=?
+            AND r.reserved_microusd=json_extract(training_plans.plan_json,'$.control_reservation_microusd'))`
+        : "AND json_type(plan_json,'$.control_reservation_microusd') IS NULL"}
       AND EXISTS (SELECT 1 FROM provider_free_policies f WHERE f.provider='huggingface_space'
         AND f.max_cost_microusd=0 AND f.paid_fallback_allowed=0)` : budgetReservation ? `
       ${kaggleStage ? `AND json_extract(plan_json, '$.provider')='kaggle'
@@ -161,7 +174,8 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
 function holdsTrainingLease(now, modalReservation) {
   if (!Number.isSafeInteger(now) || now < 0) throw new Error("INVALID_ARGUMENTS");
   const kaggleStage = modalReservation?.kind === "owner_kaggle_stage";
-  const cpuStage = kaggleStage || modalReservation?.kind === "owner_runpod_stage";
+  const cpuStage = kaggleStage || modalReservation?.kind === "owner_runpod_stage" ||
+    modalReservation?.kind === 'owner_hf_evaluation';
   // This immutable, owner-bound fence covers one reviewed cancelled CPU
   // staging attempt. Its cleanup and budget remain unresolved and reserved.
   // Every other unclean run retains the normal owner-wide lease.
@@ -228,7 +242,7 @@ export async function findTrainingLeaseHolder(db, owner, runId, now, reservation
     ORDER BY p.dispatch_claimed_at,p.id LIMIT 1`).bind(owner, runId,...isolation.args).first();
 }
 
-// Both external GPU providers stage on Modal CPU. Require the authenticated
+// External GPU providers stage on Modal CPU. Require the authenticated
 // adapter's live GPU-start fence as well as the exact D1 check in the claim.
 export async function cpuStageLeaseEvidence(env,owner,delegate) {
   let verified = false;

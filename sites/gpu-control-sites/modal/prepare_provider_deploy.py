@@ -181,6 +181,8 @@ def main():
             if not args.execute:
                 return
         env['MODAL_IMAGE_BUILDER_VERSION'] = '2026.10'
+        # Image metadata, never a user-provided plan or a credential.
+        env['GPU_CONTROL_BUILD_COMMIT'] = args.commit
         subprocess.run([sys.executable, '-m', 'modal', 'deploy', '--env', 'main',
                         str(source / 'provider_adapter.py')], env=env, check=True)
 

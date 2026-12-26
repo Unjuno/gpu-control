@@ -1,4 +1,5 @@
 import { ownerRunpodPipelineConfigured } from "./owner_runpod_admission.js";
+import { hfReceiverConfigured } from './owner_hf_submit.js';
 import { ownerKaggleDatasetLimit } from "./training_policy.js";
 import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
 import { readProviderBudgetPolicy } from "./provider_budget_policy.js";
@@ -162,11 +163,14 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
   };
   // The registered Orbitune evaluator and an arbitrary owner repository are
   // different execution contracts. Provider enabled must not imply the latter.
+  const hfPreflight=hfReceiverConfigured(env);
   providerByRoute.get(PROVIDER_ROUTES.huggingface_space.id).owner_selected_repository = {
-    execution_available: false, allowed_task: 'evaluate', max_runtime_seconds: 60,
+    execution_available: hfPreflight?null:false, allowed_task: 'evaluate', max_runtime_seconds: 60,
+    submission_preflight_configured:hfPreflight, runtime:'restricted_tensor_client',
+    checkpoint_input_supported:false, next_actions:['training_preview'],
     isolation_verified: false, source_transport_verified: false, quota_verified: false,
     result_recovery_verified: false, paid_fallback_allowed: false,
-    blocking_reason: 'OWNER_SELECTED_PROVIDER_NOT_READY',
+    blocking_reason: hfPreflight?null:'OWNER_SELECTED_PROVIDER_NOT_READY',
   };
   const enabledByWorkloadId = new Map([
     [WORKLOAD, available],

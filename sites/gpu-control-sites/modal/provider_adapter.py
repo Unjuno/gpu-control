@@ -81,7 +81,8 @@ adapter_image = (
     adapter_image
     .add_local_dir(str(MODAL_ROOT), remote_path="/root/site-modal", copy=True,
                    ignore=ignore_provider_image_path)
-    .env({"PYTHONPATH": "/root/provider-runtime:/root/site-modal"})
+    .env({"PYTHONPATH": "/root/provider-runtime:/root/site-modal",
+          "GPU_CONTROL_BUILD_COMMIT": os.environ.get('GPU_CONTROL_BUILD_COMMIT','unbound')})
 )
 
 api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -1668,7 +1669,11 @@ def _dispatch_owner_hf_readiness(arguments):
     import math
     if (not isinstance(arguments, dict) or set(arguments) != {'owner_hf_readiness'} or
             not isinstance(arguments['owner_hf_readiness'], dict) or
-            set(arguments['owner_hf_readiness']) not in ({'runtime_seconds'}, {'runtime_seconds','expected_space_revision'}) or
+            set(arguments['owner_hf_readiness']) not in ({'runtime_seconds'}, {'runtime_seconds','expected_space_revision'},
+                {'runtime_seconds','expected_space_revision','receiver_digest'}) or
+            ('receiver_digest' in arguments['owner_hf_readiness'] and
+             (not isinstance(arguments['owner_hf_readiness']['receiver_digest'],str) or
+              not re.fullmatch('hf-python-sha256:[a-f0-9]{64}',arguments['owner_hf_readiness']['receiver_digest']))) or
             ('expected_space_revision' in arguments['owner_hf_readiness'] and
              (not isinstance(arguments['owner_hf_readiness']['expected_space_revision'], str) or
               not re.fullmatch('[a-f0-9]{40}', arguments['owner_hf_readiness']['expected_space_revision']))) or
@@ -1705,7 +1710,8 @@ def _dispatch_owner_hf_readiness(arguments):
             revision = arguments['owner_hf_readiness'].get('expected_space_revision')
             if account_match and revision and state == 'sufficient':
                 from owner_hf_channel import observe_receipt_channel
-                space['receipt_channel'] = observe_receipt_channel(expected, revision, space)
+                receiver=arguments['owner_hf_readiness'].get('receiver_digest')
+                space['receipt_channel'] = observe_receipt_channel(expected, revision, space, receiver_digest=receiver)
         except Exception:
             pass  # No provider exception or credential is returned to the client.
     return {'schema_version': 2, 'status': 'ok', 'human_summary': 'ZeroGPU利用枠の読み取り結果です。',
@@ -1917,8 +1923,9 @@ _owner_hf_api_secrets = ([modal.Secret.from_name('gpu-control-hf-owner-eval', re
     image=adapter_image, secrets=[provider_secret, adapter_auth_secret, *_owner_hf_api_secrets, *_existing_config('provider_adapter_api')],
     env=_training_environment(),
     volumes={"/data": data_volume, "/source-store": custom_source_volume,
-             "/checkpoint-store": custom_checkpoint_volume}, timeout=120, cpu=1, memory=1024,
-    max_containers=1,
+             "/checkpoint-store": custom_checkpoint_volume},
+    timeout=120, startup_timeout=120, scaledown_window=10,
+    cpu=(1,4), memory=(1024,4096), max_containers=1,
 )
 @modal.asgi_app(requires_proxy_auth=True)
 def provider_adapter_api():

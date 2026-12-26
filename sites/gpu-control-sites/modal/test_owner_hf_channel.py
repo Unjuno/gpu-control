@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 import owner_hf_channel as channel
-from owner_hf_recovery import lookup_packet
+from owner_hf_recovery import lookup_packet,receiver_tag,install_receipt_route,HOST,PATH
 import provider_adapter as adapter
 
 
@@ -78,3 +78,47 @@ def test_configuration_and_input_fail_closed(configured,monkeypatch):
         with pytest.raises(ValueError,match='invalid_hf_readiness'):
             adapter._dispatch_owner_hf_readiness({'owner_hf_readiness':{
                 'runtime_seconds':30,'expected_space_revision':bad}})
+
+
+def test_receiver_is_bound_to_lookup_revision_runtime_and_private_boot(configured,monkeypatch):
+    from fastapi import FastAPI
+    from starlette.testclient import TestClient
+    key=bytes.fromhex('1'*64)
+    digest='hf-python-sha256:'+'3'*64
+    api=FastAPI()
+    ready=[]
+    install_receipt_route(api,store={},transport_key=key,receiver=lambda:ready[0] if ready else None)
+    previous=[]
+    class Local:
+        def __init__(self,host,timeout):
+            assert host==HOST
+        def request(self,method,path,body,headers):
+            assert path==PATH
+            self.res=TestClient(api).post(path,content=body,headers=headers)
+            self.status=self.res.status_code
+        def getresponse(self):
+            return self
+        def read(self,n):
+            return self.res.content[:n]
+        def getheader(self,k):
+            value=self.res.headers.get(k)
+            if previous:
+                return previous[0]
+            if value:
+                previous.append(value)
+            return value
+        def close(self):
+            pass
+    monkeypatch.setattr(channel.http.client,'HTTPSConnection',Local)
+    def observe():
+        return channel.observe_receipt_channel('Unjuno',PIN,METADATA,receiver_digest=digest)
+    assert observe()=='receiver_unverified'
+    ready.append((PIN,digest))
+    assert observe()=='receiver_verified'
+    assert observe()=='receiver_unverified'
+    for bad in [('b'*40,digest),(PIN,'hf-python-sha256:'+'4'*64)]:
+        previous.clear()
+        ready[0]=bad
+        assert observe()=='receiver_unverified'
+    with pytest.raises(ValueError):
+        receiver_tag(key,b'',PIN,digest)

@@ -936,7 +936,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       preview.human_summary += observation.space_access === 'verified'
         ? ' 非公開Spaceの読み取り確認済み（'+observation.space_stage+'）。GPU確保・実行はしていません。'
         : ' 非公開Spaceの状態は未確認です。';
-      if (observation.receipt_channel==='verified_empty_lookup')
+      if (observation.receipt_channel==='receiver_verified')
+        preview.human_summary += ' 固定版の評価受付と結果照会を確認しました。実行承認と費用確認は別途必要です。';
+      else if (observation.receipt_channel==='verified_empty_lookup')
         preview.human_summary += ' 結果照会の署名付き疎通を確認しました。';
       else if (observation.receipt_channel && observation.receipt_channel!=='not_checked')
         preview.human_summary += ' 結果照会経路の確認に失敗しました（'+observation.receipt_channel+'）。';

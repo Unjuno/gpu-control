@@ -18,6 +18,12 @@ def _duration(source, output, entry, arguments, deadline, seconds):
 def _compute(source, output, entry, arguments, deadline, seconds):
     # The queue may have consumed the remaining wall time.
     check_deadline(deadline)
+    # The CUDA worker can have different kernel settings from the HTTP
+    # process. Exercise the real child restrictions here before model code.
+    from space_probe import probe_child_policy
+    if probe_child_policy()['state'] != 'fixture_passed':
+        raise RuntimeError('gpu_child_policy_unavailable')
+    check_deadline(deadline)
     return evaluator.evaluate(source, output, entry, arguments, deadline=deadline)
 
 

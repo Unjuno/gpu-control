@@ -36,6 +36,57 @@ def _bound(owner, request):
     return plan
 
 
+CONTROL_RESERVE = 100_000
+_CREDIT_FIELDS = {'run_id','plan_fingerprint','adapter_commit','source','workspace',
+                  'available_after_reservations_microusd','additional_charge_cap_microusd',
+                  'observed_at','expires_at','covered_until','evidence_sha256','no_automatic_top_up'}
+
+
+def _valid_funding(record, plan, fp, now):
+    cost = record.get('staging_and_control_cap_microusd')
+    if type(cost) is not int:
+        return False
+    if 'control_reservation_microusd' not in plan:
+        return (cost == 0 and 'included_control' not in record and
+                'adapter_commit' not in plan and 'additional_charge_cap_microusd' not in plan)
+    credit = record.get('included_control')
+    commit = os.environ.get('GPU_CONTROL_BUILD_COMMIT', '')
+    return bool(
+        re.fullmatch('[a-f0-9]{40}', commit) and plan.get('adapter_commit') == commit and
+        plan.get('staging_and_control_cost') == 'included_modal_credit' and
+        type(plan['control_reservation_microusd']) is int and
+        plan['control_reservation_microusd'] == CONTROL_RESERVE == cost and
+        type(plan.get('additional_charge_cap_microusd')) is int and plan['additional_charge_cap_microusd'] == 0 and
+        isinstance(credit, dict) and set(credit) == _CREDIT_FIELDS and
+        credit['run_id'] == plan['run_id'] and credit['plan_fingerprint'] == fp and
+        credit['workspace'] == 'unjuno' and credit['source'] == 'modal_included_credit' and
+        credit['adapter_commit'] == commit and credit['no_automatic_top_up'] is True and
+        all(type(credit[k]) is int for k in ('available_after_reservations_microusd',
+            'additional_charge_cap_microusd','covered_until','observed_at','expires_at')) and
+        credit['additional_charge_cap_microusd'] == 0 and
+        CONTROL_RESERVE <= credit['available_after_reservations_microusd'] <= 9007199254740991 and
+        credit['observed_at'] <= now < now+120 < credit['expires_at'] <= credit['observed_at']+3600 and
+        credit['covered_until'] >= credit['expires_at'] + 600 and
+        isinstance(credit['evidence_sha256'], str) and re.fullmatch('[a-f0-9]{64}', credit['evidence_sha256']))
+
+
+def _current_receiver(plan):
+    """Contact only the reviewed host. Refuse drift even after a valid preflight."""
+    from owner_hf_channel import observe_receipt_channel
+    from huggingface_hub import HfApi
+    try:
+        api=HfApi(token=os.environ['HF_TOKEN'])
+        info=api.space_info('Unjuno/gpu-control-owner-eval',timeout=4)
+        if info.private is not True or info.id.lower()!='unjuno/gpu-control-owner-eval':
+            return False
+        metadata={'space_access':'verified','space_stage':str(info.runtime.stage),'space_revision':info.sha,
+                  'zero_gpu_configured':info.runtime.hardware=='zero-a10g'}
+        return observe_receipt_channel('unjuno',plan['expected_space_revision'],metadata,
+            receiver_digest=plan['image_digest'])=='receiver_verified'
+    except Exception:
+        return False
+
+
 def release(store, owner, request):
     """Read a short-lived, independently reviewed deployment record, never user flags."""
     plan = _bound(owner, request)
@@ -47,7 +98,9 @@ def release(store, owner, request):
             not re.fullmatch('[a-f0-9]{64}', os.environ.get('OWNER_HF_TRANSPORT_KEY','')) or
             plan.get('checkpoint_source') is not None):
         return None
-    record = store.get('hf-release-v1:' + plan['expected_space_revision'])
+    key = ('hf-release-v2:' + plan['run_id'] + ':' + request['plan_fingerprint']
+           if 'control_reservation_microusd' in plan else 'hf-release-v1:' + plan['expected_space_revision'])
+    record = store.get(key)
     now = int(time.time())
     if (not isinstance(record, dict) or record.get('owner') != owner or
             type(record.get('verified_at')) is not int or type(record.get('expires_at')) is not int or
@@ -58,13 +111,15 @@ def release(store, owner, request):
             not all(record.get(k) is True for k in ('private_space','security_reviewed','scratch_bounded',
                 'isolation_verified','prepaid_extension_disabled','recovery_verified','cleanup_supported',
                 'source_transport_verified')) or
-            any(type(record.get(k)) is not int or record[k] != 0 for k in
-                ('provider_cost_cap_microusd','staging_and_control_cap_microusd'))):
+            type(record.get('provider_cost_cap_microusd')) is not int or record['provider_cost_cap_microusd'] != 0 or
+            not _valid_funding(record, plan, request['plan_fingerprint'], now) or
+            ('control_reservation_microusd' in plan and not _current_receiver(plan))):
         return None
     fields = ('space_revision','control_plane_sha','image_digest','isolation_verified',
               'prepaid_extension_disabled','recovery_verified','cleanup_supported','source_transport_verified',
               'provider_cost_cap_microusd','staging_and_control_cap_microusd')
     return {**{k:record[k] for k in fields}, 'run_id':plan['run_id'],
+            **({'included_control': record['included_control']} if 'included_control' in record else {}),
             'plan_fingerprint':request['plan_fingerprint'], 'observed_at':now}
 
 

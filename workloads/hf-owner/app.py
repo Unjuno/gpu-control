@@ -77,7 +77,11 @@ def private_api():
         raise RuntimeError('invalid_space_configuration')
     transport, claim = map(bytes.fromhex, secrets)
     cache = ReceiptCache()
-    install_receipt_route(api, store=cache, transport_key=transport)
+    def receiver():
+        if (getattr(api.state, 'pairing', False) is True and
+                getattr(api.state, 'isolation', '') == 'fixture_passed'):
+            return getattr(api.state, 'receiver', None)
+    install_receipt_route(api, store=cache, transport_key=transport, receiver=receiver)
     if os.environ.get('OWNER_HF_EXECUTION_ENABLED') != 'true':
         return api
     # Provision only after comparing the deployed tree with the exact release.
@@ -96,11 +100,14 @@ def private_api():
     observe_provider_release(APIClient, version('spaces'))
     @contextmanager
     def host_context():
+        if receiver() is None:
+            raise RuntimeError('private_receiver_unavailable')
         with tempfile.TemporaryDirectory(prefix='owner-hf-') as scratch:
             yield dict(store=cache, transport_key=transport, claim_key=claim,
                        observed_revision=revision, work_root=Path(scratch).resolve(),
                        deadline=time.monotonic()+105)
     install_private_route(api,host_context=host_context)
+    api.state.receiver=(revision, runtime_identity())
     return api
 
 
@@ -118,6 +125,8 @@ def build_page(api):
             gr.Markdown('CPU isolation fixture · ' + api.state.isolation)
             if os.environ.get('OWNER_HF_EXECUTION_ENABLED') != 'true':
                 gr.Markdown('Receipt recovery only · No GPU requested')
+            elif getattr(api.state,'receiver',None):
+                gr.Markdown('Signed receiver installed · GPU requires one authorized plan')
             gr.Markdown('Evaluator: ' + runtime_identity())
     return page
 
