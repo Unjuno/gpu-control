@@ -63,7 +63,8 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
           next_allowed_actions:['training_preview']};
         revisionState = 'matched';
         if (hfPreflightConfigured(env,plan,HF_EVALUATOR_DIGEST))
-          return submitOwnerHf(env,owner,runId,fingerprint,row.plan_json,controlPlaneSha,observation,delegate,getSourceToken);
+          return submitOwnerHf(env,owner,runId,fingerprint,row.plan_json,controlPlaneSha,observation,delegate,getSourceToken,
+            () => trainingPlanState(env,owner,runId,false,isConfigured));
       }
     }
     return { schema_version: 2, status: 'blocked',

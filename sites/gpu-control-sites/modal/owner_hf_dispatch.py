@@ -146,6 +146,53 @@ def _stage(root, plan, token):
     return json.loads(out)
 
 
+def _close_before_send(store, run, fp, reason):
+    """Compete for the sender's exact one-shot slot. Never overwrite a send."""
+    slot = 'hf-send-v1:' + run
+    stop = {'fingerprint': fp, 'rejection': reason}
+    if store.get('hf-stage-v1:' + run) != fp:
+        return None
+    if store.put(slot, stop, skip_if_exists=True) is not True and store.get(slot) != stop:
+        return None
+    return {'state': 'not_sent', 'run_id': run, 'plan_fingerprint': fp, 'reason': reason}
+
+
+def recover_unsent(store, owner, arguments, receipt):
+    """Called only after authenticated, plan-bound receipt recovery returned empty."""
+    if receipt != {'state': 'unknown', 'reason': 'HF_RESULT_NOT_OBSERVED'}:
+        return receipt
+    run, fp, plan = arguments['run_id'], arguments['plan_fingerprint'], arguments['approved_plan']
+    validate_owner_hf_plan_binding(owner, fp, arguments['saved_plan_json'], plan)
+    if plan['run_id'] != run or plan.get('control_reservation_microusd') != CONTROL_RESERVE:
+        return receipt
+    slot = store.get('hf-send-v1:' + run)
+    if store.get('hf-stage-v1:' + run) != fp:
+        return receipt
+    for reason in ('HF_SOURCE_PREPARATION_FAILED', 'HF_EXPIRED_BEFORE_SEND'):
+        if slot == {'fingerprint': fp, 'rejection': reason}:
+            return {'state': 'not_sent', 'run_id': run, 'plan_fingerprint': fp, 'reason': reason}
+    if slot is not None:
+        return receipt
+    # Older adapters could finish without recording a preparation failure.
+    # Require the original per-run grant, wait beyond the entire adapter
+    # lifetime and seal the send slot atomically. A missing receipt alone
+    # proves nothing. Sites independently checks expiry and the GPU claim.
+    grant = store.get('hf-release-v2:' + run + ':' + fp)
+    if not isinstance(grant, dict) or not isinstance(grant.get('included_control'), dict):
+        return receipt
+    credit = grant['included_control']
+    end = grant.get('expires_at')
+    if (grant.get('owner') != owner or grant.get('space_revision') != plan.get('expected_space_revision') or
+            grant.get('control_plane_sha') != plan.get('control_plane_sha') or
+            grant.get('image_digest') != plan.get('image_digest') or
+            credit.get('adapter_commit') != plan.get('adapter_commit') or
+            credit.get('run_id') != run or credit.get('plan_fingerprint') != fp or
+            type(end) is not int or credit.get('expires_at') != end or
+            not 300 <= int(time.time()) - end <= 86400):
+        return receipt
+    return _close_before_send(store, run, fp, 'HF_EXPIRED_BEFORE_SEND') or receipt
+
+
 def dispatch(store, owner, arguments):
     request = dict(arguments)
     token = request.pop('source_token',None)
@@ -165,18 +212,28 @@ def dispatch(store, owner, arguments):
         if store.put('hf-stage-v1:'+plan['run_id'],request['plan_fingerprint'],skip_if_exists=True) is not True:
             return {'state':'uncertain'}
         deadline = time.monotonic()+105
-        with tempfile.TemporaryDirectory(prefix='hf-owner-') as folder:
-            root = Path(folder)
-            binding = _stage(root,plan,token)
-            objects = root/'sources'/plan['run_id']
-            stream,descriptor = assemble_owner_hf_inputs(objects=objects,wheelhouse=objects/'wheelhouse',
-                plan=plan,stage_binding=binding,temporary_parent=root,deadline=deadline)
-            with stream:
-                if not release(store,owner,request):
-                    return {'state':'blocked','reason':'HF_RELEASE_EXPIRED'}
-                result = send_once(store,owner,receipt_request,descriptor,stream,
-                    transport_key=bytes.fromhex(os.environ['OWNER_HF_TRANSPORT_KEY']),
-                    hf_token=os.environ['HF_TOKEN'],deadline=deadline,release_proofs=proofs)
+        root = None
+        preparing = True
+        try:
+            with tempfile.TemporaryDirectory(prefix='hf-owner-') as folder:
+                root = Path(folder)
+                binding = _stage(root,plan,token)
+                objects = root/'sources'/plan['run_id']
+                stream,descriptor = assemble_owner_hf_inputs(objects=objects,wheelhouse=objects/'wheelhouse',
+                    plan=plan,stage_binding=binding,temporary_parent=root,deadline=deadline)
+                with stream:
+                    preparing = False
+                    if not release(store,owner,request):
+                        return {'state':'blocked','reason':'HF_RELEASE_EXPIRED'}
+                    result = send_once(store,owner,receipt_request,descriptor,stream,
+                        transport_key=bytes.fromhex(os.environ['OWNER_HF_TRANSPORT_KEY']),
+                        hf_token=os.environ['HF_TOKEN'],deadline=deadline,release_proofs=proofs)
+        except (OSError, ValueError, TimeoutError):
+            if (preparing and root is not None and _stage_removed(root) and
+                    plan.get('control_reservation_microusd') == CONTROL_RESERVE):
+                return _close_before_send(store, plan['run_id'], request['plan_fingerprint'],
+                                          'HF_SOURCE_PREPARATION_FAILED') or {'state': 'uncertain'}
+            raise
         if len(proofs)==1 and 'result' in result and _stage_removed(root):
             # The unsigned model report cannot create this marker. The Space
             # signs the owner, plan, report, revision and CUDA counts. Preserve

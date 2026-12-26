@@ -20,7 +20,7 @@ import { senderDiagnostic, readKernelSenderDiagnostic, recordOwnerKagglePrecreat
 import { recordOwnerKaggleStageReceipt, recordOwnerKaggleStageStop } from "./owner_kaggle_stage_receipt.js";
 import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
 import { progressKaggleDatasetVerification } from "./owner_kaggle_verify_dispatch.js";
-import { loadOwnerHfExecutionContext } from "./owner_hf_execution_context.js";
+import { loadOwnerHfExecutionContext, recordUnsentHfEvaluation } from "./owner_hf_execution_context.js";
 import { validateOwnerHfResult } from "./owner_hf_result.js";
 import {confirmHfCleanup,hfObservationSummary,reconcileHfCleanup} from './owner_hf_cleanup.js';
 import { canonicalJson } from "./canonical_json.js";
@@ -404,6 +404,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           const {release_proof,...receipt}=await delegate(env,owner,'training_status',{run_id:args.run_id,
             plan_fingerprint:context.plan_fingerprint,approved_plan:context.approved_plan,
             saved_plan_json:context.saved_plan_json,owner_hf_result_request:{}});
+          if (release_proof===undefined &&
+              await recordUnsentHfEvaluation(env.DB,context,receipt,Math.floor(Date.now()/1000)))
+            return trainingPlanState(env,owner,args.run_id,false,isConfigured);
           if (receipt?.state==='unknown' && receipt.reason==='HF_RESULT_NOT_OBSERVED' &&
               Object.keys(receipt).length===2) return {...local,status:'pending',
             human_summary:'ZeroGPU評価の保存済み結果が見つかりません。実行状態と資源解放は未確認です。再投入せず同じ実験を追跡してください。',

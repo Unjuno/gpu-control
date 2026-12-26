@@ -2,7 +2,7 @@
 export const HF_EVALUATOR_DIGEST = 'hf-python-sha256:e8aed75cdc4d5931dd4619b4e1ad60b0598fcf0b3c30b56bb5f6b00a8afea826';
 import {authorizeTrainingMcpSubmit,getTrainingAuthorization} from './training_authorization.js';
 import {claimTrainingDispatch,cpuStageLeaseEvidence,findTrainingLeaseHolder} from './training_dispatch_claim.js';
-import {loadOwnerHfExecutionContext} from './owner_hf_execution_context.js';
+import {loadOwnerHfExecutionContext,recordUnsentHfEvaluation} from './owner_hf_execution_context.js';
 import {sha256Hex} from './sha256.js';
 import {confirmHfCleanup} from './owner_hf_cleanup.js';
 import {hfControlCovered,hfControlMatches} from './owner_hf_funding.js';
@@ -33,7 +33,7 @@ export function hfPreflightConfigured(env, plan, digest) {
 
 // Only the authenticated adapter can supply current, exact-run release evidence.
 // The plan, a quota observation, and a release switch alone cannot start work.
-export async function submitOwnerHf(env,owner,run,fp,json,control,observation,delegate,getSourceToken) {
+export async function submitOwnerHf(env,owner,run,fp,json,control,observation,delegate,getSourceToken,readSavedState) {
   const plan=JSON.parse(json);
   const stop=(reason,summary)=>({schema_version:2,status:'blocked',blocking_reason:reason,
     human_summary:summary,machine_state:{run_id:run,provider:plan.provider,execution_available:false},
@@ -80,9 +80,13 @@ export async function submitOwnerHf(env,owner,run,fp,json,control,observation,de
   if (!claimed) return stop('TRAINING_DISPATCH_NOT_RESERVED','既存の実験または実行制限を確認してください。');
   let state='uncertain';
   try {
-    const {owner:boundOwner,...bound}=await loadOwnerHfExecutionContext(env.DB,owner,run,fp);
+    const context=await loadOwnerHfExecutionContext(env.DB,owner,run,fp);
+    const {owner:boundOwner,...bound}=context;
     const receipt=await delegate(env,boundOwner,'training_submit',{...bound,owner_hf_evaluation_request:{},
       ...(token ? {source_token:token} : {})});
+    if (await recordUnsentHfEvaluation(env.DB,context,receipt,Math.floor(Date.now()/1000))) {
+      return readSavedState();
+    }
     if (receipt?.run_id===run && receipt.plan_fingerprint===fp && receipt.state==='received') {
       state='submitted';
       if (await confirmHfCleanup(env,owner,run,fp,receipt.release_proof,Math.floor(Date.now()/1000)))

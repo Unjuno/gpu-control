@@ -53,7 +53,10 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   try { plan = JSON.parse(row.plan_json); } catch {}
   const runpodSubmission = plan.execution_kind === "owner_selected_python" && plan.provider === "runpod_gpu" &&
     row.dispatch_claimed_at !== null ? await readOwnerRunpodSubmissionState(db, owner, runId, row.fingerprint) : null;
+  const unsentHf = plan.provider==='huggingface_space' &&
+    ['HF_SOURCE_PREPARATION_FAILED','HF_EXPIRED_BEFORE_SEND'].includes(row.dispatch_rejection);
   const state = providerResult ? providerResult.state
+    : unsentHf ? 'blocked'
     : row.cancel_requested_at != null ? "cancel_requested"
     : providerObservation?.state ?? (runpodSubmission === "uncertain" ? "uncertain" : row.cancelled_at !== null ? "cancelled"
     : row.dispatch_rejection ? "blocked"
@@ -120,8 +123,11 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
           providerObservation.checkpoint_reported_size_bytes > 0 && providerObservation.checkpoint_reported_size_bytes <= 1024**3
           ? ['training_checkpoint_export'] : [])]
     : state === "prepared" ? [...(submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization) ? ["training_submit"] : []), "training_cancel"] : [];
-  return { schema_version: 2, status: "ok",
-    human_summary: readinessBlocker === "OWNER_KAGGLE_VERIFIER_NOT_READY"
+  return { schema_version: 2, status: unsentHf ? 'blocked' : "ok",
+    human_summary: unsentHf ? (row.dispatch_rejection==='HF_SOURCE_PREPARATION_FAILED'
+      ? 'ソースの準備に失敗しました。ZeroGPUへは未送信で、GPUは起動していません。この計画は再送できません。'
+      : '送信前に計画が失効しました。ZeroGPUの実行権は発行されていません。準備費用の予約は維持します。')
+      : readinessBlocker === "OWNER_KAGGLE_VERIFIER_NOT_READY"
       ? "大きなDatasetの照合経路はまだ準備中です。この計画は送信できません。"
       : readinessBlocker === "OWNER_SELECTED_PROVIDER_NOT_READY"
       ? (runpodDraft ? "RunPod計画は保存済みですが、料金と実行経路が未確認のため送信できません。"
@@ -147,6 +153,9 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         : row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
       ...(providerResult || providerObservation || {}),
       state,
+      ...(unsentHf ? {provider:'huggingface_space',submitted:false,resubmit_allowed:false,
+        control_reservation_microusd:plan.control_reservation_microusd,
+        staging_cleanup_state:row.dispatch_rejection==='HF_SOURCE_PREPARATION_FAILED'?'confirmed':'unknown'} : {}),
       ...(hfDraft && state === "prepared" ? { submission_preflight_available:submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization), provider_cost_cap_verified: false, prepaid_credit_spend_possible: true } : {}),
       ...(runpodDraft && state === "prepared" ? {provider_cost_cap_verified:matchesRunpodRelease(env,plan,now),provider_readiness:'unverified'} : {}),
       ...(runpodSubmission ? {provider_submission_state:runpodSubmission} : {}),
@@ -165,7 +174,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         ? { authorization_url: trainingAuthorizationUrl(runId, row.fingerprint) } : {}),
       ...(row.dispatch_rejection ? { reason: row.dispatch_rejection } : {}) },
     next_allowed_actions: nextAllowedActions,
-    blocking_reason: readinessBlocker };
+    blocking_reason: unsentHf ? row.dispatch_rejection : readinessBlocker };
 }
 
 function readProviderResult(value) {

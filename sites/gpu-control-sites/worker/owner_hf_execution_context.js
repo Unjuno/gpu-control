@@ -50,6 +50,34 @@ export async function loadOwnerHfExecutionContext(db, owner, runId, fingerprint)
     approved_plan:{...plan,run_id:runId}};
 }
 
+// Only accept the fixed adapter's sealed, pre-delivery outcome. Never infer a
+// rejection from a timeout or empty lookup. Keep the control budget reserved:
+// staging consumed resources even when the Space was never called.
+export async function recordUnsentHfEvaluation(db, context, receipt, now) {
+  const {owner,run_id:run,plan_fingerprint:fp,saved_plan_json:json,approved_plan:plan}=context;
+  if (receipt?.state!=='not_sent' || receipt.run_id!==run || receipt.plan_fingerprint!==fp ||
+      Object.keys(receipt).length!==4 || !Number.isSafeInteger(now) || now<=0 ||
+      !['HF_SOURCE_PREPARATION_FAILED','HF_EXPIRED_BEFORE_SEND'].includes(receipt.reason) ||
+      plan?.control_reservation_microusd!==100000 || plan.provider!=='huggingface_space' ||
+      plan.accelerator!=='ZeroGPU' || plan.manifest?.task!=='evaluate' ||
+      plan.provider_resource_id!=='gpu-control-provider-adapter/owner_hf_evaluation') return false;
+  const closed=await db.prepare(`UPDATE training_plans SET dispatch_rejection=?
+    WHERE id=? AND owner_id=? AND fingerprint=? AND plan_json=?
+      AND dispatch_claimed_at IS NOT NULL AND dispatch_claimed_at<=?
+      AND dispatch_rejection IS NULL AND cleanup_confirmed_at IS NULL AND cancelled_at IS NULL
+      AND provider_result_json IS NULL AND provider_observation_json IS NULL
+      AND (?='HF_SOURCE_PREPARATION_FAILED' OR expires_at<=?)
+      AND NOT EXISTS(SELECT 1 FROM owner_hf_execution_claims c WHERE c.plan_id=training_plans.id)
+      AND EXISTS(SELECT 1 FROM training_authorizations a WHERE a.plan_id=training_plans.id
+        AND a.owner_id=training_plans.owner_id AND a.fingerprint=training_plans.fingerprint
+        AND a.provider='huggingface_space' AND a.consumed_at=training_plans.dispatch_claimed_at)
+      AND EXISTS(SELECT 1 FROM modal_compute_budget_reservations r WHERE r.run_id=training_plans.id
+        AND r.source='owner_selected_training' AND r.plan_fingerprint=training_plans.fingerprint
+        AND r.reserved_microusd=?)`)
+    .bind(receipt.reason,run,owner,fp,json,now,receipt.reason,now-300,plan.control_reservation_microusd).run();
+  return closed?.meta?.changes===1;
+}
+
 // Internal second fence for a trusted receiver. The caller must authenticate
 // the adapter and verify live isolation, quota and admission separately.
 // Neither a status read nor a repeated claim authorizes execution.

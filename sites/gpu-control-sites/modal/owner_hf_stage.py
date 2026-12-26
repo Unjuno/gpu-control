@@ -30,8 +30,10 @@ def prepare(root, plan, token, *, stage=stage_to_mounts):
 
 if __name__ == '__main__':
     import resource
-    import signal
-    signal.alarm(75)
+    # _stage enforces 70 seconds of wall time on this whole process group.
+    # Leave ITIMER_REAL exclusively to the locked-wheel downloader, which
+    # rejects even an empty lock while another SIGALRM is armed.
+    resource.setrlimit(resource.RLIMIT_CPU, (75, 75))
     resource.setrlimit(resource.RLIMIT_FSIZE, (128 * 1024**2,)*2)
     raw = sys.stdin.buffer.read(131073)
     if len(raw) > 131072:

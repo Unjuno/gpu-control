@@ -1329,11 +1329,14 @@ test('HF legacy client and explicit server pin share a plan without allowing tar
   } finally {f.close();}
 });
 
-for (const fault of ['cost','isolation','channel','lost','none','credit','overage','expired-credit','wrong-job']) test('owner ZeroGPU MCP preflight and single dispatch: '+fault,async()=>{
+for (const fault of ['cost','isolation','channel','lost','none','credit','overage','expired-credit','wrong-job',
+    'unsent','recovered','race','mismatch','live','missing-reservation']) test('owner ZeroGPU MCP preflight and single dispatch: '+fault,async()=>{
   const f=await fixture({task:'evaluate'});
   try {
     const revision='1'.repeat(40);
-    const covered=['credit','overage','expired-credit','wrong-job'].includes(fault);
+    const rejected=['unsent','recovered','race','mismatch','live','missing-reservation'].includes(fault);
+    const covered=rejected||['credit','overage','expired-credit','wrong-job'].includes(fault);
+    if(rejected) f.sql.exec(readFileSync(new URL('../drizzle/0078_owner_hf_execution_claims.sql',import.meta.url),'utf8'));
     if (covered) f.env.OWNER_HF_ADAPTER_COMMIT='d'.repeat(40);
     Object.assign(f.env,{OWNER_HF_RELEASE_ENABLED:'true',OWNER_HF_EXPECTED_SPACE_REVISION:revision,
       OWNER_HF_RESULT_READ_ENABLED:'true',OWNER_HF_CLAIM_ENABLED:'true',OWNER_HF_QUOTA_PREFLIGHT_ENABLED:'true',
@@ -1371,12 +1374,62 @@ for (const fault of ['cost','isolation','channel','lost','none','credit','overag
       sends++;
       assert.equal(tool,'training_submit');
       assert.deepEqual(args.approved_plan,{...plan,run_id:input.run_id});
+      if (rejected && fault==='unsent') return {run_id:input.run_id,plan_fingerprint:input.plan_fingerprint,
+        state:'not_sent',reason:'HF_SOURCE_PREPARATION_FAILED'};
       if(fault==='lost') throw new Error('timeout');
       return {run_id:input.run_id,plan_fingerprint:input.plan_fingerprint,state:'received'};
     };
     const submit=()=>submitTrainingPlan(f.env,f.owner,input,delegate,()=>true);
     const result=await submit();
-    if(['cost','isolation','channel','overage','expired-credit','wrong-job'].includes(fault)){
+    if (rejected) {
+      const run=input.run_id,fp=input.plan_fingerprint,now=Math.floor(Date.now()/1000);
+      if (fault==='race') assert.equal(await claimOwnerHfExecution(f.db,f.owner,run,fp,revision,now),true);
+      if (fault==='missing-reservation')
+        f.sql.prepare('DELETE FROM modal_compute_budget_reservations WHERE run_id=?').run(run);
+      if (fault==='unsent') assert.equal(result.blocking_reason,'HF_SOURCE_PREPARATION_FAILED');
+      const realNow=Date.now;
+      const inspect=()=>handleTrainingTool('training_status',{run_id:run},{env:f.env,owner:f.owner,isConfigured:()=>true,
+        delegate:async (_env,_owner,tool)=>{
+          assert.equal(tool,'training_status');
+          return {state:'not_sent',run_id:run,plan_fingerprint:fault==='mismatch'?'1'.repeat(64):fp,
+            reason:'HF_EXPIRED_BEFORE_SEND'};
+        }});
+      let saved;
+      try {
+        if (fault!=='live') Date.now=()=>(now+1200)*1000;
+        saved=await inspect();
+      } finally {Date.now=realNow;}
+      if (!['unsent','recovered'].includes(fault)) {
+        assert.equal(saved.machine_state.cleanup_state,'unknown');
+        assert.equal(f.sql.prepare('SELECT dispatch_rejection FROM training_plans WHERE id=?').get(run).dispatch_rejection,null);
+        return;
+      }
+      assert.equal(saved.blocking_reason,fault==='unsent'?'HF_SOURCE_PREPARATION_FAILED':'HF_EXPIRED_BEFORE_SEND');
+      assert.equal(saved.machine_state.submitted,false);
+      assert.equal(saved.machine_state.cleanup_state,'not_required');
+      assert.equal(saved.machine_state.state,'blocked');
+      assert.equal(saved.machine_state.staging_cleanup_state,fault==='unsent'?'confirmed':'unknown');
+      assert.equal((await submit()).machine_state.state,'blocked');
+      assert.equal(sends,1);
+      assert.equal(f.sql.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?')
+        .get(run).reserved_microusd,100000);
+      const {listTrainingSources}=await import('./training_source.js');
+      const list=(await listTrainingSources(f.db,f.owner,f.env)).machine_state.runs.find(r=>r.run_id===run);
+      assert.equal(list.state,'blocked');
+      assert.equal(list.cleanup_state,'not_required');
+      f.sql.exec(`CREATE TABLE runs(id,state,owner_id,created_at,updated_at,completed_at,cleanup_state,result_json,
+        result_artifact_id,lease_id,cleanup_receipt_json,plan_id);
+        CREATE TABLE plans(id,workload,repository,source_sha,image_digest,provider);
+        CREATE TABLE gateway_delegated_plans(id,state,owner_id,cancelled_at,submit_attempted_at,provider_state,
+          provider_response_json,terminal_at,created_at,updated_at,workload,source_run_id,approved_plan_json,expires_at);`);
+      const {listExperiments}=await import('./experiment_list.js');
+      const experiments=(await listExperiments(f.env,f.owner,{state:'blocked'})).experiments;
+      const item=experiments.find(x=>x.run_id===run);
+      assert.equal(item?.state,list.state);
+      assert.equal(item?.cleanup_state,list.cleanup_state);
+      assert.equal(item?.submitted,false);
+      assert.equal((await listExperiments(f.env,'other',{state:'blocked'})).experiments.length,0);
+    } else if(['cost','isolation','channel','overage','expired-credit','wrong-job'].includes(fault)){
       assert.equal(result.blocking_reason,fault==='channel'?'HF_RECEIPT_CHANNEL_UNAVAILABLE':'HF_RELEASE_UNVERIFIED');
       assert.equal(sends,0);
       assert.equal(await getTrainingAuthorization(f.db,f.owner,input.run_id,input.plan_fingerprint),null);

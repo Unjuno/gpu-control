@@ -4,6 +4,8 @@ import hmac
 import json
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import time
 from types import SimpleNamespace
 
@@ -133,6 +135,101 @@ def test_signed_adapter_routes_only_reviewed_owner_space(tmp_path,monkeypatch,fa
     else:
         assert first==retry=={'state':'blocked','reason':'HF_RELEASE_UNVERIFIED'}
         assert not calls
+
+
+def test_real_stage_child_does_not_claim_downloader_alarm(tmp_path):
+    """Exercise __main__ in a fresh interpreter, replacing only the network fetch."""
+    repo, _, plan, _ = fixture(tmp_path)
+    manifest = {**plan['manifest'], 'dependencies_lock': '.gpu-control/generated-requirements.lock'}
+    raw = json.dumps(manifest, separators=(',', ':'))
+    lock = '# no additional wheels\n'
+    plan.update(repository='Unjuno/example', manifest=manifest, dependencies_lock=manifest['dependencies_lock'],
+                manifest_sha256=hashlib.sha256(raw.encode()).hexdigest(), lock_sha256=hashlib.sha256(lock.encode()).hexdigest(),
+                experiment_overlay={'manifest_json': raw, 'lock_text': lock})
+    child = """
+import runpy, shutil, sys
+sys.path.insert(0, sys.argv[1])
+import custom_training_fetch
+def fetch(repository, commit, destination):
+    shutil.copytree(sys.argv[2], destination)
+custom_training_fetch.fetch_public_commit = fetch
+runpy.run_module('owner_hf_stage', run_name='__main__')
+"""
+    scratch = tmp_path / 'child'
+    scratch.mkdir()
+    result = subprocess.run([sys.executable, '-I', '-c', child, str(Path(lane.__file__).parent), str(repo)],
+                            input=json.dumps({'plan': plan}).encode(), cwd=scratch, capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stderr
+    binding = json.loads(result.stdout)
+    assert binding['commit'] == plan['commit'] and binding['lock_sha256'] == plan['lock_sha256']
+    assert binding['wheelhouse_bytes'] == binding['wheelhouse_packages'] == 0
+
+
+@pytest.mark.parametrize('case', ['stage-failed', 'send-failed', 'expired', 'recent', 'granted', 'racing',
+                                  'wrong-plan', 'wrong-owner', 'missing-stage', 'lost-cleanup'])
+def test_unsent_evidence_only_for_sealed_transfer_slot(tmp_path, monkeypatch, case):
+    _, _, plan, _ = fixture(tmp_path)
+    run = plan.pop('run_id')
+    plan.update(repository='Unjuno/example', expected_space_revision='e'*40, control_plane_sha='c'*40,
+                image_digest='hf-python-sha256:'+'d'*64, provider_resource_id='gpu-control-provider-adapter/owner_hf_evaluation',
+                gpu_count=1, accelerator='ZeroGPU', max_cost_microusd=0, control_reservation_microusd=100000,
+                adapter_commit='8'*40)
+    saved = json.dumps(plan, separators=(',', ':'))
+    fp = hashlib.sha256(json.dumps(['owner', saved], separators=(',', ':')).encode()).hexdigest()
+    req = dict(run_id=run, plan_fingerprint=fp, saved_plan_json=saved, approved_plan={**plan, 'run_id':run})
+    empty = {'state':'unknown', 'reason':'HF_RESULT_NOT_OBSERVED'}
+    store = Journal()
+    key = 'hf-send-v1:' + run
+    def read():
+        return lane.recover_unsent(store, 'owner', {**req, 'owner_hf_result_request':{}}, empty)
+    def fail(*args, **kwargs):
+        raise ValueError('must not be exposed')
+    if case in ('stage-failed','send-failed','lost-cleanup'):
+        monkeypatch.setattr(lane, 'release', lambda *_: True)
+        monkeypatch.setattr(lane, '_stage', fail)
+        if case=='send-failed':
+            import io
+            monkeypatch.setattr(lane, '_stage', lambda *_: {})
+            monkeypatch.setattr(lane, 'assemble_owner_hf_inputs', lambda **_: (io.BytesIO(), {}))
+            monkeypatch.setattr(lane, 'send_once', fail)
+            monkeypatch.setenv('OWNER_HF_TRANSPORT_KEY', '0'*64)
+            monkeypatch.setenv('HF_TOKEN', 'hf_test')
+        if case=='lost-cleanup':
+            monkeypatch.setattr(lane, '_stage_removed', lambda _: False)
+        def submit():
+            return lane.dispatch(store, 'owner', {**req, 'owner_hf_evaluation_request':{}})
+        if case=='stage-failed':
+            assert submit()==read()==dict(state='not_sent', run_id=run, plan_fingerprint=fp,
+                                          reason='HF_SOURCE_PREPARATION_FAILED')
+            assert submit()=={'state':'uncertain'}
+        else:
+            with pytest.raises(ValueError):
+                submit()
+            assert read()==empty and key not in store
+        return
+    now = int(time.time())
+    end = now - (60 if case=='recent' else 400)
+    if case!='missing-stage':
+        store['hf-stage-v1:'+run] = fp
+    store['hf-release-v2:'+run+':'+fp] = dict(owner='other' if case=='wrong-owner' else 'owner',
+        space_revision=plan['expected_space_revision'], control_plane_sha=plan['control_plane_sha'],
+        image_digest=plan['image_digest'], expires_at=end,
+        included_control=dict(run_id=run, plan_fingerprint='f'*64 if case=='wrong-plan' else fp,
+                              adapter_commit=plan['adapter_commit'], expires_at=end))
+    if case=='granted':
+        store[key] = fp
+    if case=='racing':
+        def racing_put(key, value, *, skip_if_exists):
+            store[key] = fp
+            return False
+        monkeypatch.setattr(store, 'put', racing_put)
+    if case=='expired':
+        assert read()==read()==dict(state='not_sent', run_id=run, plan_fingerprint=fp,
+                                    reason='HF_EXPIRED_BEFORE_SEND')
+        assert store.put(key, fp, skip_if_exists=True) is False
+    else:
+        assert read()==empty
+        assert store.get(key)==(fp if case in ('granted','racing') else None)
 
 
 @pytest.mark.parametrize("lock",[b"# no additional wheels",b"# no additional wheels\n"])
