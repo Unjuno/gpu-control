@@ -11,6 +11,7 @@ import time
 
 from custom_training_fetch import valid_source_token
 from owner_hf_capacity import CONTROL_RESERVE, bind_capacity
+from owner_hf_review import current_review, digest
 from owner_hf_plan_binding import validate_owner_hf_plan_binding, read_owner_hf_receipt
 from owner_hf_sender import send_once
 from owner_hf_source import assemble_owner_hf_inputs
@@ -87,7 +88,7 @@ def _current_receiver(plan):
         return False
 
 
-def release(store, owner, request, *, allow_capacity=False):
+def release(store, owner, request, *, allow_capacity=False, observe=None):
     """Read a short-lived, independently reviewed deployment record, never user flags."""
     plan = _bound(owner, request)
     if (os.environ.get('OWNER_HF_SEPARATE_SECRET_ENABLED') != 'true' or
@@ -104,7 +105,12 @@ def release(store, owner, request, *, allow_capacity=False):
     now = int(time.time())
     if record is None and allow_capacity and 'control_reservation_microusd' in plan:
         record = bind_capacity(store, owner, plan, request['plan_fingerprint'],
-                               os.environ.get('GPU_CONTROL_BUILD_COMMIT', ''), now)
+                               os.environ.get('GPU_CONTROL_BUILD_COMMIT', ''), now, observe=observe)
+        now = int(time.time())
+    if isinstance(record,dict) and 'interactive_review_sha256' in record:
+        active = current_review(store,owner,os.environ.get('GPU_CONTROL_BUILD_COMMIT',''),now)
+        if not active or record['interactive_review_sha256'] != digest(active):
+            return None
     if (not isinstance(record, dict) or record.get('owner') != owner or
             type(record.get('verified_at')) is not int or type(record.get('expires_at')) is not int or
             not record['verified_at'] <= now < record['expires_at'] <= record['verified_at'] + 3600 or

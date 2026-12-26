@@ -22,9 +22,10 @@ objective
 For an experiment from your own GitHub repository, see the
 [ordinary chat quick start](docs/CHATGPT_SETUP.md#quick-start-from-an-ordinary-chatgpt-conversation)
 and [dated release checks](docs/STATUS.md). The owner has run a synthetic
-Modal training job from ChatGPT. A separate [ZeroGPU evaluation](docs/acceptance/2026-12-26-owner-zerogpu.md)
-ran through the authenticated MCP and was retrieved in a new chat. That route
-supports short evaluations through the restricted tensor client. The open
+Modal training job from ChatGPT. An [owner-selected ZeroGPU evaluation](docs/acceptance/2026-12-26-owner-zerogpu.md)
+also ran from ordinary ChatGPT. A fresh chat recovered the saved result.
+That route supports short evaluations through the restricted tensor client
+and requires current coverage for preparation and communication. The open
 Kaggle submission and the RunPod cost gate still limit owner-selected runs.
 Historical fixed-workload results apply only to the recorded versions. See the
 [architecture map](docs/architecture/repository-map.md) and

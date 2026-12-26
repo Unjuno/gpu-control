@@ -1,3 +1,4 @@
+import {pendingKaggleSend} from './kaggle_isolation.js';
 import {matchesRunpodRelease} from './owner_runpod_plan.js';
 import {RUNPOD_ESTIMATE_NOTICE, unverifiedRunpodCost} from './owner_runpod_estimate.js';
 import {readProviderObservation, readProviderResult} from './training_stored_record.js';
@@ -92,9 +93,10 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     runpodPolicy?.policy_available===true && Number.isSafeInteger(plan.max_cost_microusd) && plan.max_cost_microusd<=runpodPolicy.per_run_limit_microusd);
   const largeVerifierReady = !largeKaggleDraft || ownerKaggleLargeInputConfigured(env);
   const hfCreditReady = plan.control_reservation_microusd===undefined || budgetAssessment?.ready===true;
-  const hfLimit=hfDraft && state==='prepared' && admission && plan.control_reservation_microusd!==undefined
+  const preflightLimit=kaggleDraft && state==='prepared' && admission ? await pendingKaggleSend(env,owner)
+    : hfDraft && state==='prepared' && admission && plan.control_reservation_microusd!==undefined
     ? await hfPreflightBlocker(db,runId,now,row.expires_at) : null;
-  const submitAdmissionReady = hfDraft ? admission && hfCreditReady && !hfLimit : largeVerifierReady && admission && gpuAdmissionReady && budgetWithinPolicy;
+  const submitAdmissionReady = !preflightLimit && (hfDraft ? admission && hfCreditReady : largeVerifierReady && admission && gpuAdmissionReady && budgetWithinPolicy);
   const readinessBlocker = state !== "prepared" ? null
     : !largeVerifierReady ? "OWNER_KAGGLE_VERIFIER_NOT_READY"
     : (hfDraft || runpodDraft || kaggleDraft) && !admission ? "OWNER_SELECTED_PROVIDER_NOT_READY"
@@ -129,8 +131,10 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
           providerObservation.checkpoint_reported_size_bytes > 0 && providerObservation.checkpoint_reported_size_bytes <= 1024**3
           ? ['training_checkpoint_export'] : [])]
     : state === "prepared" ? [...(submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization) ? ["training_submit"] : []), "training_cancel"] : [];
-  return { schema_version: 2, status: unsentHf ? 'blocked' : "ok",
-    human_summary: hfLimit ? hfLimit.summary : unsentHf ? (row.dispatch_rejection==='HF_SOURCE_PREPARATION_FAILED'
+  const pendingKaggle = kaggleDraft && preflightLimit;
+  if (pendingKaggle) nextAllowedActions.unshift("training_list");
+  return { schema_version: 2, status: unsentHf || pendingKaggle ? 'blocked' : "ok",
+    human_summary: preflightLimit ? preflightLimit.summary : unsentHf ? (row.dispatch_rejection==='HF_SOURCE_PREPARATION_FAILED'
       ? 'ソースの準備に失敗しました。ZeroGPUへは未送信で、GPUは起動していません。この計画は再送できません。'
       : '送信前に計画が失効しました。ZeroGPUの実行権は発行されていません。準備費用の予約は維持します。')
       : readinessBlocker === "OWNER_KAGGLE_VERIFIER_NOT_READY"
@@ -159,7 +163,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         : row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
       ...(providerResult || providerObservation || {}),
       state,
-      ...hfLimit?.details,
+      ...preflightLimit?.details,
       ...(unsentHf ? {provider:'huggingface_space',submitted:false,resubmit_allowed:false,
         control_reservation_microusd:plan.control_reservation_microusd,
         staging_cleanup_state:row.dispatch_rejection==='HF_SOURCE_PREPARATION_FAILED'?'confirmed':'unknown'} : {}),
@@ -182,7 +186,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         ? { authorization_url: trainingAuthorizationUrl(runId, row.fingerprint) } : {}),
       ...(row.dispatch_rejection ? { reason: row.dispatch_rejection } : {}) },
     next_allowed_actions: nextAllowedActions,
-    blocking_reason: unsentHf ? row.dispatch_rejection : hfLimit?.reason ?? readinessBlocker };
+    blocking_reason: unsentHf ? row.dispatch_rejection : preflightLimit?.reason ?? readinessBlocker };
 }
 
 export async function persistTrainingProviderObservation(db, owner, runId, fingerprint, observation,

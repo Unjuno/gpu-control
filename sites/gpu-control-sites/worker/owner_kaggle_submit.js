@@ -8,6 +8,7 @@ import { canonicalJson } from './canonical_json.js';
 import { reserveOwnerKaggleStatus } from './owner_kaggle_receipt.js';
 import { recordOwnerKaggleStageRejection } from './owner_kaggle_rejection.js';
 import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from './owner_kaggle_admission.js';
+import {pendingKaggleSend} from './kaggle_isolation.js';
 
 const blocked = (runId, reason, summary) => ({ schema_version: 2, status: 'blocked',
   human_summary: summary, machine_state: { run_id: runId }, next_allowed_actions: ['training_status'], blocking_reason: reason });
@@ -62,6 +63,9 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
   if (!assessment.ready) return blocked(runId, assessment.blocker || 'PROVIDER_BUDGET_POLICY_UNAVAILABLE',
     '準備処理の予算枠を確認できません。');
 
+  const pending = await pendingKaggleSend(env, owner);
+  if (pending) return {...blocked(runId,pending.reason,pending.summary),
+    machine_state:{run_id:runId, ...pending.details},next_allowed_actions:['training_list']};
   let token, preview, readiness;
   try {
     token = await getSourceToken(plan.repository);

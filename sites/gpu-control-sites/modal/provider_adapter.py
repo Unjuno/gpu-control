@@ -1665,7 +1665,7 @@ def _private_space_observation(api, expected):
         return {'space_access':'unverified'}
 
 
-def _dispatch_owner_hf_readiness(arguments):
+def _dispatch_owner_hf_readiness(arguments, *, observed_seconds=None):
     """Read-only quota observation; never authorizes or dispatches a job."""
     import math
     if (not isinstance(arguments, dict) or set(arguments) != {'owner_hf_readiness'} or
@@ -1708,6 +1708,8 @@ def _dispatch_owner_hf_readiness(arguments):
                     math.isfinite(used) and used >= 0):
                 state = ('unsafe' if used != 0 else 'sufficient' if
                     remaining >= arguments['owner_hf_readiness']['runtime_seconds'] else 'insufficient')
+                if state == 'sufficient' and observed_seconds is not None:
+                    observed_seconds.append(int(remaining))
             revision = arguments['owner_hf_readiness'].get('expected_space_revision')
             if account_match and revision and state == 'sufficient':
                 from owner_hf_channel import observe_receipt_channel
@@ -1721,6 +1723,43 @@ def _dispatch_owner_hf_readiness(arguments):
             'configured_account_match': account_match, **space,
             'isolation_verified': False, 'execution_available': False}},
         'next_allowed_actions': [], 'blocking_reason': None}
+
+
+def _owner_hf_release_check(owner, request):
+    """One quota read per preflight. Never grant an execution on a balance read."""
+    from owner_hf_dispatch import release
+    observed = {}
+    def observe(plan):
+        seconds = []
+        response = _dispatch_owner_hf_readiness({'owner_hf_readiness': {
+            'runtime_seconds': plan['runtime_seconds'],
+            'expected_space_revision': plan['expected_space_revision'],
+            'receiver_digest': plan['image_digest']}}, observed_seconds=seconds)
+        state = response['machine_state']['owner_hf_readiness']
+        observed['owner_hf_readiness'] = state
+        if (len(seconds) == 1 and state.get('configured_account_match') is True and
+                state.get('quota_state') == 'sufficient' and state.get('receipt_channel') == 'receiver_verified' and
+                state.get('space_stage') == 'RUNNING' and state.get('zero_gpu_configured') is True and
+                state.get('space_revision') == plan['expected_space_revision']):
+            return seconds[0]
+        return None
+    evidence = release(submission_store, owner, request, allow_capacity=True, observe=observe)
+    if evidence and 'included_control' in evidence and not observed:
+        observe(json.loads(request['saved_plan_json']))
+    return {'schema_version':2, 'status':'ok' if evidence else 'blocked',
+            'human_summary':'ZeroGPU評価条件を確認しました。' if evidence else '評価条件は未確認です。',
+            'machine_state':{'owner_hf_release':evidence, **observed}, 'next_allowed_actions':[],
+            'blocking_reason':None if evidence else 'HF_RELEASE_UNVERIFIED'}
+
+
+def _owner_hf_coverage_status(owner):
+    """Report configuration from the private journal, without opening a slot."""
+    try:
+        from owner_hf_capacity import coverage_status
+        build = os.environ.get('GPU_CONTROL_BUILD_COMMIT','')
+        return {'build':build, 'state':coverage_status(submission_store,owner,build,int(time.time()))}
+    except Exception:
+        return {'state':'unknown'}
 
 
 @api.post("/internal/sites/v1/tools/{tool}")
@@ -1739,23 +1778,7 @@ async def invoke(tool: str, request: Request):
             if "owner_hf_release" in arguments:
                 if set(arguments) != {'owner_hf_release'}:
                     raise ValueError('invalid_hf_release')
-                from owner_hf_dispatch import release
-                evidence = await asyncio.to_thread(release, submission_store, owner, arguments['owner_hf_release'],
-                                                   allow_capacity=True)
-                result = {'schema_version':2, 'status':'ok' if evidence else 'blocked',
-                          'human_summary':'ZeroGPU評価条件を確認しました。' if evidence else '評価条件は未確認です。',
-                          'machine_state':{'owner_hf_release':evidence}, 'next_allowed_actions':[],
-                          'blocking_reason':None if evidence else 'HF_RELEASE_UNVERIFIED'}
-                if evidence and 'included_control' in evidence:
-                    # Mandatory live quota check for this funded, owner-bound
-                    # plan. The caller cannot supply the runtime or identity
-                    # independently of the plan verified by release().
-                    bound = json.loads(arguments['owner_hf_release']['saved_plan_json'])
-                    check = await asyncio.to_thread(_dispatch_owner_hf_readiness, {'owner_hf_readiness': {
-                        'runtime_seconds': bound['runtime_seconds'],
-                        'expected_space_revision': evidence['space_revision'],
-                        'receiver_digest': evidence['image_digest']}})
-                    result['machine_state']['owner_hf_readiness'] = check['machine_state']['owner_hf_readiness']
+                result = await asyncio.to_thread(_owner_hf_release_check,owner,arguments['owner_hf_release'])
             elif "owner_hf_readiness" in arguments:
                 result = await asyncio.to_thread(_dispatch_owner_hf_readiness, arguments)
             else:
@@ -1846,6 +1869,8 @@ async def invoke(tool: str, request: Request):
                 result = _service().invoke(owner, verified_tool, arguments)
         else:
             result = _service().invoke(owner, verified_tool, arguments)
+            if verified_tool == 'experiment_capabilities' and result.get('status') == 'ok':
+                result['machine_state']['owner_hf_coverage'] = await asyncio.to_thread(_owner_hf_coverage_status,owner)
         response_limit = MAX_BODY_BYTES
         if (verified_tool in {'training_checkpoint', 'training_artifact'} and
                 isinstance(arguments, dict) and arguments.get('kaggle_page') is True and

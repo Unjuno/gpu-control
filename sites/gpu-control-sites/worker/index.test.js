@@ -454,6 +454,40 @@ test("capabilities exposes all provider routes and enables only configured route
   }
 });
 
+test("owner coverage hints are scoped to the adapter build and never authorize a launch",async()=>{
+  const env=Object.assign(environment(),{
+    PROVIDER_ADAPTER_URL:'https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run',
+    PROVIDER_ADAPTER_KEY_ID:'sites-v1',PROVIDER_ADAPTER_HMAC_KEY_B64:Buffer.alloc(32,7).toString('base64'),
+    PROVIDER_ADAPTER_PROXY_TOKEN_ID:'wk-adaptertest123',PROVIDER_ADAPTER_PROXY_TOKEN_SECRET:'ws-adaptertestsecret123',
+    OWNER_HF_RELEASE_ENABLED:'true',OWNER_HF_RESULT_READ_ENABLED:'true',OWNER_HF_CLAIM_ENABLED:'true',
+    OWNER_HF_QUOTA_PREFLIGHT_ENABLED:'true',OWNER_HF_CLAIM_KEY_B64:Buffer.alloc(32,8).toString('base64'),
+    OWNER_HF_ADAPTER_COMMIT:'d'.repeat(40),OWNER_HF_EXPECTED_SPACE_REVISION:'a'.repeat(40)
+  });
+  const original=globalThis.fetch;
+  try {
+    for (const [hint,reason,stale] of [
+      ['exhausted','HF_COVERAGE_EXHAUSTED'],['review_required','HF_COVERAGE_REVIEW_REQUIRED'],
+      ['hour_ending','HF_COVERAGE_HOUR_ENDING'],['live_checks_required',null],
+      ['window_checked_at_submit',null],['exhausted',null,true],['malformed',null,true]
+    ]) {
+      let total=0;
+      globalThis.fetch=async()=>{total++;return new Response(JSON.stringify({
+        schema_version:2,status:'ok',human_summary:'Configured.',next_allowed_actions:[],blocking_reason:null,
+        machine_state:{providers:[],owner_hf_coverage:{build:stale?'b'.repeat(40):env.OWNER_HF_ADAPTER_COMMIT,
+          state:hint,private_metadata:'internal_marker'}}}),{headers:{'content-type':'application/json'}})};
+      const reply=await capabilities(env);
+      const source=reply.providers.find(x=>x.id==='huggingface_space').owner_selected_repository;
+      assert.equal(total,1);
+      assert.equal(source.blocking_reason,reason);
+      assert.equal(source.execution_available,reason?false:null);
+      assert.equal(source.operator_window.remaining_capacity,stale?'unknown':hint);
+      assert.deepEqual(source.next_actions,reason?['training_list']:['training_prepare']);
+      assert.equal(source.quota_verified,false);
+      assert.ok(!JSON.stringify(reply).includes('internal_marker'));
+    }
+  } finally {globalThis.fetch=original;}
+});
+
 test("Modal GPU account evidence is exact, short-lived, and leaves one cent of headroom", async () => {
   const body = { schema_version: 1, workspace: "unjuno", environment: "main",
     usage_limit_usd: "30.00", credits_used_usd: "0.15", charges_usd: "0.00",

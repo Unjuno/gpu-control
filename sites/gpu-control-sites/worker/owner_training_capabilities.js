@@ -102,15 +102,20 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
       : !budgetAvailable ? "OWNER_TRAINING_BUDGET_POLICY_UNAVAILABLE"
       : !capability.adapter_profile_matches ? "OWNER_TRAINING_ADAPTER_PROFILE_MISMATCH" : null;
     const { profile_fingerprint: _profileFingerprint, ...safeAdapterCapability } = adapterCapability || {};
+    const {owner_hf_coverage: hfCoverage, ...delegatedState} = delegated?.machine_state || {};
+    const coverageState = delegated?.status === 'ok' && typeof env.OWNER_HF_ADAPTER_COMMIT === 'string' &&
+      /^[a-f0-9]{40}$/.test(env.OWNER_HF_ADAPTER_COMMIT) && hfCoverage?.build === env.OWNER_HF_ADAPTER_COMMIT &&
+      ['review_required','exhausted','hour_ending','live_checks_required','window_checked_at_submit']
+        .includes(hfCoverage.state) ? hfCoverage.state : 'unknown';
     const safeDelegated = { ...delegated,
       provider_budget_policy_state: budgetPolicy.state,
       provider_budgets: providerBudgets,
-      machine_state: { ...delegated.machine_state,
+      machine_state: { ...delegatedState,
         owner_selected_training: adapterCapability ? safeAdapterCapability : adapterCapability } };
     if (capability.ready_to_prepare) {
       capability.next_actions = ["github_repositories", "training_register", "training_preview", "training_prepare", "training_list"];
     }
-    return { capability, adapter_configured: true, adapter_available: true,
+    return { capability, adapter_configured: true, adapter_available: true, hf_coverage: coverageState,
       adapter_capabilities: safeDelegated,
       adapter_providers: Array.isArray(delegated?.machine_state?.providers)
         ? delegated.machine_state.providers : [] };

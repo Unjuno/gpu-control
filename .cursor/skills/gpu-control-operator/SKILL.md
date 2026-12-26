@@ -60,6 +60,22 @@ Face readiness: pass the requested provider to `training_prepare` and follow
 that provider-specific plan and action list. A source registration or plan is
 never proof that the provider has run the code.
 
+For a new owner ZeroGPU run, read `experiment_capabilities` once for the
+current operator coverage unless already checked in this request. In
+`huggingface_space.owner_selected_repository`, a code starting with
+`HF_COVERAGE_` stops a new submission. Report `owner_action` without
+asking for keys, another approval, or another plan. This check reads
+deployment records without reserving a GPU or querying the user's quota.
+The adapter control call may itself consume included credit. A
+`live_checks_required` indication is a 30-second profile, subject to an
+exact request and fresh checks at submission. Never shorten a requested
+experiment silently. An existing result always remains readable.
+
+On `KAGGLE_PREVIOUS_SEND_UNCONFIRMED`, use `training_list` only. Match
+the prior attempt by `possible_previous_run_id`. Do not advance that
+submission via status, issue a replacement, or ask the user to reauthenticate
+solely on this evidence.
+
 Use `experiment_list` to recover the owner's existing run when the user refers
 to an earlier run or when a previous response was lost. Do not create a
 replacement run merely because status is uncertain.

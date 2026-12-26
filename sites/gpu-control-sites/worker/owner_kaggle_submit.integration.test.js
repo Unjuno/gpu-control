@@ -15,6 +15,7 @@ import { handleTrainingTool } from './training_tools.js';
 import { sha256Hex } from './sha256.js';
 import { canonicalJson } from './canonical_json.js';
 import { validTrainingToolArguments } from './training_input_contract.js';
+import { pendingKaggleSend } from './kaggle_isolation.js';
 
 async function fixture({ task = 'train' } = {}) {
   const sql = new DatabaseSync(':memory:');
@@ -94,6 +95,47 @@ async function fixture({ task = 'train' } = {}) {
   return {sql,db,env,owner,runId,fingerprint,plan,readiness,close(){globalThis.fetch=oldFetch;sql.close();}};
 }
 const args=(f)=>({run_id:f.runId,plan_fingerprint:f.fingerprint,approved_plan:f.plan});
+
+test('an unobserved Kaggle send suppresses approval and duplicate provider calls for this owner only',async()=>{
+  const f=await fixture(), previous='1'.repeat(32), fp='2'.repeat(64);
+  try {
+    f.env.OWNER_ISOLATED_KAGGLE_FINGERPRINT=fp;
+    f.sql.exec('ALTER TABLE owner_provider_operation_claims ADD COLUMN provider_version INTEGER;'+
+      'CREATE TABLE owner_kaggle_kernel_observations(plan_id TEXT);');
+    f.sql.prepare('INSERT INTO training_plans(id,owner_id,fingerprint,plan_json,dispatch_claimed_at) VALUES(?,?,?,?,?)')
+      .run(previous,f.owner,fp,JSON.stringify(f.plan),100);
+    f.sql.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?)')
+      .run(previous,f.owner,fp,'kaggle_kernel_push','sending',null);
+    assert.equal(await pendingKaggleSend(f.env,'other'),null);
+    assert.equal(await pendingKaggleSend({...f.env,OWNER_ISOLATED_KAGGLE_FINGERPRINT:'a'.repeat(64)},f.owner),null);
+    const first=await prepareTrainingPlan(f.env,f.owner,{provider:'kaggle',
+      registration_id:f.plan.registration_id,idempotency_key:'distinct-new-kaggle-plan'},async()=>null,()=>true);
+    const id=first.machine_state.run_id;
+    const status=await trainingPlanState(f.env,f.owner,id,false,()=>true);
+    for(const reply of [first,status]){
+      assert.equal(reply.status,'blocked');
+      assert.equal(reply.next_allowed_actions[0],'training_list');
+      assert.equal(reply.blocking_reason,'KAGGLE_PREVIOUS_SEND_UNCONFIRMED');
+      assert.equal(reply.machine_state.possible_previous_run_id,previous);
+      assert.equal(reply.machine_state.submission_preflight_available,false);
+      assert.equal(reply.machine_state.resubmit_allowed,false);
+      assert.ok(!reply.next_allowed_actions.includes('training_submit'));
+    }
+    const calls=[];
+    const res=await submitTrainingPlan(f.env,f.owner,args(f),async()=>calls.push('provider'),
+      ()=>true,async()=>calls.push('source'));
+    assert.equal(res.blocking_reason,'KAGGLE_PREVIOUS_SEND_UNCONFIRMED');
+    assert.deepEqual(res.next_allowed_actions,['training_list']);
+    assert.deepEqual(calls,[]);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM training_authorizations').get().n,0);
+    assert.equal(f.sql.prepare('SELECT state FROM owner_provider_operation_claims').get().state,'sending');
+    f.sql.prepare('INSERT INTO owner_kaggle_kernel_observations VALUES(?)').run(previous);
+    assert.equal(await pendingKaggleSend(f.env,f.owner),null);
+    f.sql.exec('DROP TABLE owner_kaggle_kernel_observations');
+    assert.equal((await pendingKaggleSend(f.env,f.owner)).reason,'KAGGLE_PREVIOUS_SEND_LOOKUP_UNAVAILABLE');
+  } finally { f.close(); }
+});
 
 test('preview distinguishes preparing an exact candidate from provider execution readiness', async()=>{
   const f=await fixture({task:'evaluate'});

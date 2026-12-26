@@ -5,7 +5,6 @@ chat, a repository manifest or the public Site. Inspect the private host and
 both providers first. No write unless --publish was supplied explicitly.
 """
 import argparse
-from decimal import Decimal, ROUND_CEILING
 import hashlib
 import json
 import re
@@ -13,10 +12,7 @@ import sys
 import time
 
 from owner_hf_capacity import capacity_key, capacity_remaining
-
-
-def _micros(amount):
-    return int((Decimal(str(amount))*1_000_000).to_integral_value(rounding=ROUND_CEILING))
+from owner_hf_billing import modal_charges
 
 
 def materialize(review, workspace, now):
@@ -33,17 +29,7 @@ def materialize(review, workspace, now):
             type(review.get('verified_at')) is not int or not 0 <= now-review['verified_at'] <= 300 or
             any(k in review for k in ('modal_metered_microusd','modal_billed_microusd','control_bound_microusd'))):
         raise ValueError('invalid_review')
-    bill=workspace.billing.summary()
-    rates=workspace.billing.rates()
-    cpu,memory,egress=[Decimal(str(rates[k])) for k in ('cpu_hour_cost','mem_gib_hour_cost','egress_gib_cost')]
-    if cpu<=0 or memory<=0 or egress<0 or bill.billed_cost!=0 or bill.metered_cost<0:
-        raise ValueError('coverage_unverified')
-    # The reviewed receiver profile allows at most five control invocations,
-    # each bounded by startup, request and scaledown. Reserve total transfer
-    # headroom independently from the no-wheel source limit.
-    bound=(4*cpu+4*memory)*1250/3600+egress/4
-    record=dict(review,modal_metered_microusd=_micros(bill.metered_cost),
-                modal_billed_microusd=0,control_bound_microusd=_micros(bound))
+    record=dict(review, **modal_charges(workspace))
     record['evidence_sha256']=hashlib.sha256(json.dumps(record,sort_keys=True).encode()).hexdigest()
     if capacity_remaining(record,record['owner'],record['adapter_commit'],now) is None:
         raise ValueError('incomplete_coverage')

@@ -134,6 +134,17 @@ substitute a fixed workload, or fall back to a paid provider.
 
 > GPU Controlで、私の owner/repository のモデルを無料GPUで評価できるか確認して。使える経路と足りない条件だけ教えて。まだ実行しないで。
 
+新しい実験を依頼する場合の例です。実行確認が表示されたら、対象ファイルと金額を確認し、今回だけ許可します。
+
+> GPU Controlで、私の owner/repository にある examples/eval.py をHugging Face ZeroGPUで1回だけ評価して。30秒、追加パッケージなし、出力はmetrics.jsonだけ。GPU料金・追加請求は0ドル、準備と通信はModal付与枠の0.10ドルまで。利用できなければ理由を教えて。結果と解放状況を4行で。
+
+対象はPython 3.12の標準ライブラリと専用の `tensor_client` を使う短い評価です。
+エージェントが `training_register` でコミットを固定し、
+`training_prepare` に `provider=huggingface_space` と `evaluation_entrypoint` を渡します。
+サーバーが評価設定と依存パッケージなしの宣言を補います。一般のPyTorch学習や
+既存checkpointの読み込みにはこの省略形を使えません。付与枠の確認が切れた場合も、
+以前の結果は「GPU Controlで前の owner_tensor_projection の結果を4行で見せて。再実行しないで」で確認できます。
+
 Use `training_register` to pin a new source when registration is requested.
 For a previously registered source, take the matching ID from `training_list`.
 If registration is outside a read-only request, report the missing registration.

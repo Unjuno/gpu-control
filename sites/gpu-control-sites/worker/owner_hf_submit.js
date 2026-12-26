@@ -67,6 +67,11 @@ export async function submitOwnerHf(env,owner,run,fp,json,control,observation,de
     const reply=await delegate(env,owner,'experiment_capabilities',{owner_hf_release:{
       run_id:run,plan_fingerprint:fp,saved_plan_json:json}});
     evidence=reply?.machine_state?.owner_hf_release;
+    if (!evidence && reply?.status==='blocked' && reply?.blocking_reason==='HF_RELEASE_UNVERIFIED' &&
+        plan.control_reservation_microusd!==undefined && reply?.machine_state?.owner_hf_readiness) {
+      const blocked=checkObservation(parseHfObservation(reply,plan.expected_space_revision));
+      if (blocked) return blocked;
+    }
     if (reply?.status!=='ok' || evidence?.run_id!==run || evidence.plan_fingerprint!==fp ||
         evidence.space_revision!==plan.expected_space_revision || evidence.image_digest!==plan.image_digest ||
         evidence.control_plane_sha!==control || evidence.provider_cost_cap_microusd!==0 ||

@@ -9,10 +9,10 @@ import hashlib
 import json
 import re
 
+from owner_hf_review import REVIEW_FLAGS, checked_window, current_review
+
 CONTROL_RESERVE = 100_000
-_FLAGS = ('private_space', 'security_reviewed', 'scratch_bounded', 'isolation_verified',
-          'prepaid_extension_disabled', 'recovery_verified', 'cleanup_supported',
-          'source_transport_verified', 'no_automatic_top_up')
+_FLAGS = REVIEW_FLAGS
 _AMOUNTS = ('verified_at', 'expires_at', 'covered_until', 'max_runs', 'max_seconds',
             'free_seconds', 'hf_prepaid_microusd', 'modal_included_microusd',
             'modal_limit_microusd', 'modal_metered_microusd', 'modal_billed_microusd',
@@ -54,7 +54,7 @@ def capacity_remaining(record, owner, build, now):
     return headroom if headroom >= record['max_runs'] * CONTROL_RESERVE else None
 
 
-def bind_capacity(store, owner, plan, fingerprint, build, now):
+def bind_capacity(store, owner, plan, fingerprint, build, now, *, observe=None):
     """Run only on the authenticated release preflight for a validated v2 plan."""
     overlay = plan.get('experiment_overlay')
     lock = overlay.get('lock_text') if isinstance(overlay,dict) else None
@@ -70,6 +70,16 @@ def bind_capacity(store, owner, plan, fingerprint, build, now):
         return None
     key = capacity_key(build, now)
     record = store.get(key)
+    review_digest = None
+    # An expired, malformed or exhausted manual allocation never falls
+    # through to another funding source. Only a separately opted-in build
+    # can use fresh observations, and only at exact-plan preflight.
+    if record is None and observe is not None:
+        fresh = checked_window(store, owner, plan, build, now, observe)
+        if fresh is None:
+            return None
+        record, review_digest = fresh
+        key = f'hf-interactive-v1:unjuno:{now//86400}'
     available = capacity_remaining(record, owner, build, now)
     if (available is None or plan['runtime_seconds'] > record['max_seconds'] or
             record['space_revision'] != plan['expected_space_revision'] or
@@ -78,7 +88,16 @@ def bind_capacity(store, owner, plan, fingerprint, build, now):
         return None
     run = plan['run_id']
     identity = {'run_id':run, 'plan_fingerprint':fingerprint, 'evidence_sha256':record['evidence_sha256']}
-    for index in range(record['max_runs']):
+    # D1 independently enforces five mandatory checks per rolling 24h.
+    # A daily journal ceiling cannot be reset by switching builds.
+    slots = 5 if review_digest else record['max_runs']
+    if available < slots * CONTROL_RESERVE:
+        return None
+    # A concurrent or interrupted check of this exact plan cannot take
+    # a second daily slot even if metering or timestamps have changed.
+    if review_digest and store.put(f'hf-interactive-plan-v1:{run}',fingerprint,skip_if_exists=True) is not True:
+        return None
+    for index in range(slots):
         slot = f'{key}:slot:{index}'
         if store.put(slot, identity, skip_if_exists=True) is not True and store.get(slot) != identity:
             continue
@@ -94,8 +113,32 @@ def bind_capacity(store, owner, plan, fingerprint, build, now):
                    'control_plane_sha','image_digest', *_FLAGS) if k != 'no_automatic_top_up'}
         release.update(provider_cost_cap_microusd=0, staging_and_control_cap_microusd=CONTROL_RESERVE,
                        included_control=credit)
+        if review_digest:
+            release['interactive_review_sha256'] = review_digest
         target = f'hf-release-v2:{run}:{fingerprint}'
         if store.put(target, release, skip_if_exists=True) is True or store.get(target) == release:
             return release
         return None
     return None
+
+
+def coverage_status(store, owner, build, now):
+    """Owner-only hints. No quota request, balance read, grant or provider job."""
+    if not isinstance(build,str) or not re.fullmatch('[a-f0-9]{40}',build):
+        return 'unknown'
+    key = capacity_key(build, now)
+    record = store.get(key)
+    if record is None:
+        if current_review(store, owner, build, now) is None:
+            return 'review_required'
+        if (now//3600+1)*3600 <= now+120:
+            return 'hour_ending'
+        key = f'hf-interactive-v1:unjuno:{now//86400}'
+        slots = 5
+        mode = 'live_checks_required'
+    else:
+        if capacity_remaining(record, owner, build, now) is None:
+            return 'review_required'
+        slots = record['max_runs']
+        mode = 'window_checked_at_submit'
+    return mode if any(store.get(f'{key}:slot:{i}') is None for i in range(slots)) else 'exhausted'

@@ -1,3 +1,31 @@
+// Do not solicit approval or run a paid readiness check for a new Kaggle
+// job while the owner's isolated kernel has an unobserved send. This read
+// never polls Kaggle and never releases or weakens the atomic dispatch gate.
+export async function pendingKaggleSend(env, owner) {
+  const fp=env.OWNER_ISOLATED_KAGGLE_FINGERPRINT;
+  if (typeof fp!=='string' || !/^[a-f0-9]{64}$/.test(fp)) return null;
+  try {
+    const row=await env.DB.prepare(`SELECT p.id FROM training_plans p
+      JOIN owner_provider_operation_claims k
+        ON (k.plan_id,k.owner_id,k.fingerprint)=(p.id,p.owner_id,p.fingerprint)
+      WHERE p.owner_id=? AND p.fingerprint=? AND p.dispatch_claimed_at IS NOT NULL
+        AND p.dispatch_rejection IS NULL AND p.cleanup_confirmed_at IS NULL
+        AND p.provider_result_json IS NULL AND json_extract(p.plan_json,'$.provider')='kaggle'
+        AND k.operation='kaggle_kernel_push' AND k.state='sending' AND k.provider_version IS NULL
+        AND NOT EXISTS(SELECT 1 FROM owner_kaggle_kernel_observations o WHERE o.plan_id=p.id)
+      LIMIT 1`).bind(owner,fp).first();
+    if (row===null) return null;
+    if (typeof row?.id==='string' && /^[a-f0-9]{32}$/.test(row.id)) return {
+      reason:'KAGGLE_PREVIOUS_SEND_UNCONFIRMED',
+      summary:'以前のKaggle送信が未確定です。新規実行・再送はせず、既存の履歴を確認してください。この記録だけでは認証エラーとは判断できません。',
+      details:{possible_previous_run_id:row.id,resubmit_allowed:false},
+    };
+  } catch { /* Missing state cannot authorize a provider request. */ }
+  return {reason:'KAGGLE_PREVIOUS_SEND_LOOKUP_UNAVAILABLE',
+    summary:'以前のKaggle送信記録を照合できません。新規実行・再送はせず、保存済みの履歴を確認してください。',
+    details:{resubmit_allowed:false}};
+}
+
 // An owner-reviewed fingerprint narrows an unresolved lease, never releases it.
 // Both dispatch and blocker lookup bind the prospective plan ID in D1.
 export function isolatedKaggleLease(reservation, runId, now) {

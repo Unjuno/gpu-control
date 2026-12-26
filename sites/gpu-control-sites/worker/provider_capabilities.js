@@ -3,6 +3,7 @@ import {unverifiedRunpodCost} from "./owner_runpod_estimate.js";
 import { hfReceiverConfigured } from './owner_hf_submit.js';
 import { ownerKaggleDatasetLimit } from "./training_policy.js";
 import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
+import {pendingKaggleSend} from './kaggle_isolation.js';
 import { readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { runpodConfigured } from "./runpod_provider.js";
 import { RUNPOD_WORKLOAD } from "./runpod_plan.js";
@@ -144,6 +145,10 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
     submission_preflight_configured: ownerKaggleAdmissionConfigured(env),
     dataset_limit: ownerKaggleDatasetLimit(), staging_may_incur_charges: true,
   };
+  const pending = await pendingKaggleSend(env,owner);
+  if (pending) Object.assign(providerByRoute.get(PROVIDER_ROUTES.kaggle.id).owner_selected_repository,
+    {execution_available:false,blocking_reason:pending.reason,owner_action:pending.summary,
+      ...pending.details, next_actions:['training_list']});
   // The registered Orbitune evaluator and an arbitrary owner repository are
   // different execution contracts. Provider enabled must not imply the latter.
   const hfPreflight=hfReceiverConfigured(env);
@@ -181,6 +186,26 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
   };
   const ownerTraining = await getOwnerTrainingCapability(env, owner, budgetPolicy);
   result.machine_state.owner_selected_training = ownerTraining.capability;
+  const hfSource = providerByRoute.get(PROVIDER_ROUTES.huggingface_space.id).owner_selected_repository;
+  if (hfPreflight && hfSource.operator_window) {
+    // A hint for a new request only. It cannot release a job, spend an
+    // approval or invalidate earlier receipts or explicit per-run evidence.
+    const state = ownerTraining.hf_coverage ?? 'unknown';
+    const needsReview = ['review_required','exhausted','hour_ending'].includes(state);
+    hfSource.operator_window.remaining_capacity = state;
+    hfSource.evaluation_entrypoint = 'relative_python_file';
+    hfSource.next_actions = needsReview ? ['training_list'] : ['training_prepare'];
+    if (state === 'live_checks_required') hfSource.operator_window.max_runtime_seconds = 30;
+    if (needsReview) {
+      hfSource.execution_available = false;
+      hfSource.blocking_reason = state === 'exhausted' ? 'HF_COVERAGE_EXHAUSTED' :
+        state === 'hour_ending' ? 'HF_COVERAGE_HOUR_ENDING' : 'HF_COVERAGE_REVIEW_REQUIRED';
+      hfSource.owner_action = state === 'exhausted' ?
+        '新規評価用の準備・通信枠を使用済みです。別の計画を作り直さず、利用枠の再確認を待ってください。' :
+        state === 'hour_ending' ? '現在の確認時間が終了します。次のUTC正時以降に利用条件を確認してください。' :
+        '新規評価には運用側で付与枠と自動課金設定の確認が必要です。キーの再発行や再送は不要です。';
+    }
+  }
   if (!ownerTraining.adapter_configured) {
     result.provider_adapter = { configured: false, available: false, blocker: "PROVIDER_ADAPTER_NOT_CONFIGURED" };
     return result;

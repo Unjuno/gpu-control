@@ -147,11 +147,52 @@ still checks live quota, receiver, exact authorization, budget and lease.
    preflight. Ordinary previews, result reads, and dispatch retries cannot
    allocate a slot. The adapter never overwrites an existing grant.
 
-The private observation has to be refreshed when it expires. The supported
-account APIs and current read-only credentials do not supply all these
-facts. Changing a token or sending an approval in chat cannot renew it.
+The private hourly observation has to be refreshed when it expires.
+Neither changing a token nor sending a chat message renews it.
 The optional preview allowance and mandatory submit allowance are separate.
 Use `training_list` to recover an existing submission, never another submit.
+
+### Optional interactive account checks
+
+The alternative requiring a separate operator decision defaults to off.
+Deployment, login and a past successful run cannot turn it on. An existing
+hourly record always takes precedence, including when expired or exhausted.
+An ordinary capabilities call reads only a hint from the adapter journal.
+It never queries billing, opens an allocation, or confirms quota. Control
+calls can still consume Modal credits.
+
+For an explicitly approved deployment, the operator must review owner
+identity, the adapter, the private Space, the current billing cycle, the
+included Modal amount, workspace limits, outstanding commitments and disabled
+auto-recharge on both accounts. Bind the review to that decision and to the
+exact build. Retain at least $1 of headroom beyond outstanding commitments
+and the full five-request control reserve. This safety margin does not grant
+permission to spend. The operator command `review_interactive_hf.py` checks
+the private input described by `owner_hf_review.py` on stdin. Run it first
+without options. Only `--publish` installs a decision. It must be at most
+five minutes old when published. It cannot extend beyond the current UTC
+billing month, apply to another build, or be overwritten. Use
+`--stop ADAPTER_COMMIT` before changing settings or revoking the decision.
+This prevents further grants and source sends without deleting history.
+It does not terminate a job already sent.
+
+Only the authenticated exact submit can request a fresh observation for a
+standalone, wheel-free tensor evaluation of at most 30 seconds. For every
+request verify the private receiver, remaining free quota, personal prepaid
+mode, zero paid credit balance, Modal cycle, spend, rates and remaining
+headroom. The Hub credit response does not prove auto-recharge is disabled.
+Keep the separately reviewed account setting current. Never infer it from
+a zero balance. Billing, identity or receiver uncertainty blocks the run.
+The Hub SDK pinned in the adapter predates `get_credits`, so the reader uses
+the same fixed personal billing endpoint with redirection disabled and a
+bounded response. No purchase or payment operation is supported.
+
+The per-plan proof lasts up to eight minutes and stops by the end of the UTC
+hour. It retains the single-use reservation of $0.10 of included Modal credit,
+zero additional charge cap, owner lease and one GPU claim. D1 limits mandatory
+checks to five per rolling 24 hours. A second independent journal limit is
+five per UTC day. No background task refreshes a decision or sends a job.
+After an interrupted check retain its slot and recover the same run.
 
 The adapter runs only the fixed source preparation script with a reduced
 environment. It passes the GitHub installation credential on stdin to that

@@ -90,7 +90,7 @@ def test_signed_adapter_routes_only_reviewed_owner_space(tmp_path,monkeypatch,fa
             evidence_sha256='e'*64)
         store['hf-release-v2:'+plan['run_id']+':'+fp]={**record,'included_control':credit,
                                                        'staging_and_control_cap_microusd':100000}
-    def observe(arguments):
+    def observe(arguments, *, observed_seconds=None):
         checked.append(arguments)
         return {'machine_state':{'owner_hf_readiness':{'quota_state':'sufficient'}}}
     monkeypatch.setattr(adapter, '_dispatch_owner_hf_readiness', observe)
