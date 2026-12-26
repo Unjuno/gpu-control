@@ -42,71 +42,71 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
   } : null;
   const budgetInsert = budgetReservation ? prepareModalComputeBudgetReservation(db, budgetReservation) : null;
   const modalBudgetClaimGate = hfEvaluation ? `
-      AND json_extract(plan_json,'$.provider')='huggingface_space'
+      AND (json_extract(plan_json,'$.provider')='huggingface_space'
       AND json_extract(plan_json,'$.execution_kind')='owner_selected_python'
       AND json_extract(plan_json,'$.manifest.task')='evaluate'
       AND json_extract(plan_json,'$.accelerator')='ZeroGPU'
       AND json_type(plan_json,'$.runtime_seconds')='integer'
       AND json_extract(plan_json,'$.runtime_seconds') BETWEEN 1 AND 60
-      AND json_type(plan_json,'$.paid_fallback_allowed')='false'
-      AND json_type(plan_json,'$.max_cost_microusd')='integer'
+      AND json_type(plan_json,'$.paid_fallback_allowed')='false')
+      AND (json_type(plan_json,'$.max_cost_microusd')='integer'
       AND json_extract(plan_json,'$.max_cost_microusd')=0
       AND json_type(plan_json,'$.provider_max_cost_microusd')='integer'
-      AND json_extract(plan_json,'$.provider_max_cost_microusd')=0
-      ${fundedHf ? `AND json_extract(plan_json,'$.staging_and_control_cost')='included_modal_credit'
+      AND json_extract(plan_json,'$.provider_max_cost_microusd')=0)
+      ${fundedHf ? `AND (json_extract(plan_json,'$.staging_and_control_cost')='included_modal_credit'
         AND json_type(plan_json,'$.additional_charge_cap_microusd')='integer'
         AND json_extract(plan_json,'$.additional_charge_cap_microusd')=0
-        AND json_type(plan_json,'$.control_reservation_microusd')='integer'
+        AND json_type(plan_json,'$.control_reservation_microusd')='integer')
         AND EXISTS (SELECT 1 FROM modal_compute_budget_reservations r
           WHERE r.run_id=? AND r.source=? AND r.plan_fingerprint=? AND r.period_key=? AND r.reserved_microusd=?
             AND r.reserved_microusd=json_extract(training_plans.plan_json,'$.control_reservation_microusd'))`
         : "AND json_type(plan_json,'$.control_reservation_microusd') IS NULL"}
       AND EXISTS (SELECT 1 FROM provider_free_policies f WHERE f.provider='huggingface_space'
         AND f.max_cost_microusd=0 AND f.paid_fallback_allowed=0)` : budgetReservation ? `
-      ${kaggleStage ? `AND json_extract(plan_json, '$.provider')='kaggle'
+      ${kaggleStage ? `AND (json_extract(plan_json, '$.provider')='kaggle'
         AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'
         AND json_type(plan_json, '$.provider_max_cost_microusd')='integer'
         AND json_extract(plan_json, '$.provider_max_cost_microusd')=0
         AND json_type(plan_json, '$.paid_fallback_allowed')='false'
-        AND json_extract(plan_json, '$.paid_fallback_allowed')=0
+        AND json_extract(plan_json, '$.paid_fallback_allowed')=0)
         AND EXISTS (SELECT 1 FROM provider_free_policies f WHERE f.provider='kaggle'
           AND f.max_cost_microusd=0 AND f.paid_fallback_allowed=0)
-        AND json_type(plan_json, '$.staging_max_cost_microusd')='integer'
+        AND (json_type(plan_json, '$.staging_max_cost_microusd')='integer'
         AND json_type(plan_json, '$.max_cost_microusd')='integer'
-        AND json_extract(plan_json, '$.staging_max_cost_microusd')=json_extract(plan_json, '$.max_cost_microusd')`
-        : runpodStage ? `AND json_extract(plan_json, '$.provider')='runpod_gpu'
+        AND json_extract(plan_json, '$.staging_max_cost_microusd')=json_extract(plan_json, '$.max_cost_microusd'))`
+        : runpodStage ? `AND (json_extract(plan_json, '$.provider')='runpod_gpu'
         AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'
         AND json_type(plan_json, '$.paid')='true' AND json_type(plan_json, '$.paid_fallback_allowed')='false'
         AND json_type(plan_json,'$.release_bound')='true'
-        AND json_type(plan_json,'$.provider_charge_hard_capped')='true'
-        AND json_extract(plan_json,'$.funding.automatic_retries')=0
+        AND json_type(plan_json,'$.provider_charge_hard_capped')='true')
+        AND (json_extract(plan_json,'$.funding.automatic_retries')=0
         AND json_type(plan_json,'$.funding.expires_at')='integer' AND json_extract(plan_json,'$.funding.expires_at')>?
         AND length(json_extract(plan_json,'$.funding.evidence_sha256'))=64
         AND json_extract(plan_json,'$.funding.evidence_sha256') NOT GLOB '*[^0-9a-f]*'
         AND json_extract(plan_json,'$.funding.staging_microusd')=json_extract(plan_json,'$.estimated_staging_cost_microusd')
         AND json_extract(plan_json,'$.funding.maximum_total_microusd') BETWEEN
-          json_extract(plan_json,'$.estimated_total_compute_microusd') AND json_extract(plan_json,'$.max_cost_microusd')
+          json_extract(plan_json,'$.estimated_total_compute_microusd') AND json_extract(plan_json,'$.max_cost_microusd'))
         AND NOT EXISTS (SELECT 1 FROM training_plans used WHERE used.dispatch_claimed_at IS NOT NULL
           AND json_extract(used.plan_json,'$.funding.evidence_sha256')=json_extract(training_plans.plan_json,'$.funding.evidence_sha256'))
-        AND json_type(plan_json, '$.estimated_staging_cost_microusd')='integer'
+        AND (json_type(plan_json, '$.estimated_staging_cost_microusd')='integer'
         AND json_extract(plan_json, '$.estimated_staging_cost_microusd')>0
         AND json_type(plan_json, '$.staging_hourly_microusd')='integer'
         AND json_extract(plan_json, '$.staging_hourly_microusd') BETWEEN 1 AND 1000000000
         AND json_type(plan_json, '$.staging_max_seconds')='integer'
         AND json_extract(plan_json, '$.staging_max_seconds')=1800
         AND json_extract(plan_json, '$.estimated_staging_cost_microusd')=
-          (json_extract(plan_json, '$.staging_hourly_microusd')*1800+3239)/3240
-        AND json_type(plan_json, '$.staging_quote_expires_at')='integer'
+          (json_extract(plan_json, '$.staging_hourly_microusd')*1800+3239)/3240)
+        AND (json_type(plan_json, '$.staging_quote_expires_at')='integer'
         AND json_extract(plan_json, '$.staging_quote_expires_at')>?
         AND json_type(plan_json, '$.quote_expires_at')='integer' AND json_extract(plan_json, '$.quote_expires_at')>?
         AND json_type(plan_json, '$.estimated_provider_cost_microusd')='integer'
-        AND json_extract(plan_json, '$.estimated_provider_cost_microusd')>0
-        AND json_type(plan_json, '$.estimated_total_compute_microusd')='integer'
+        AND json_extract(plan_json, '$.estimated_provider_cost_microusd')>0)
+        AND (json_type(plan_json, '$.estimated_total_compute_microusd')='integer'
         AND json_extract(plan_json, '$.estimated_total_compute_microusd')=
           json_extract(plan_json, '$.estimated_provider_cost_microusd')+json_extract(plan_json, '$.estimated_staging_cost_microusd')
         AND json_type(plan_json, '$.max_cost_microusd')='integer'
         AND json_extract(plan_json, '$.max_cost_microusd') BETWEEN 1 AND 1000000
-        AND json_extract(plan_json, '$.estimated_total_compute_microusd')<=json_extract(plan_json, '$.max_cost_microusd')
+        AND json_extract(plan_json, '$.estimated_total_compute_microusd')<=json_extract(plan_json, '$.max_cost_microusd'))
         AND NOT EXISTS (SELECT 1 FROM training_plans q WHERE q.dispatch_claimed_at>=? AND NOT json_valid(q.plan_json))
         AND EXISTS (SELECT 1 FROM provider_budget_policies b WHERE b.provider='runpod_gpu'
           AND json_extract(plan_json, '$.max_cost_microusd')<=b.per_run_limit_microusd
@@ -123,11 +123,15 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
           ${kaggleStage ? "AND r.reserved_microusd=json_extract(training_plans.plan_json, '$.staging_max_cost_microusd')" :
             runpodStage ? "AND r.reserved_microusd=json_extract(training_plans.plan_json, '$.estimated_staging_cost_microusd')" : ""})` : "";
   const isolation=isolatedKaggleLease(modalReservation,runId,now);
-  const claimStatement = db.prepare(`UPDATE training_plans SET dispatch_claimed_at=?
-    WHERE owner_id=? AND id=? AND fingerprint=?
+  // workerd limits SQL expression depth to 100. Materialize the lease check
+  // within this same write statement: a separate preflight read would race.
+  const claimStatement = db.prepare(`WITH held AS MATERIALIZED (
+      SELECT p.id FROM training_plans p WHERE p.owner_id=? AND p.id<>?
+        AND ${holdsTrainingLease(now, modalReservation)} ${isolation.sql}
+      LIMIT 1)
+    UPDATE training_plans SET dispatch_claimed_at=?
+    WHERE (owner_id=? AND id=? AND fingerprint=?
       AND cancelled_at IS NULL AND cancel_requested_at IS NULL AND dispatch_claimed_at IS NULL AND expires_at>?
-      AND NOT EXISTS (SELECT 1 FROM training_plans p WHERE p.owner_id=training_plans.owner_id
-        AND p.id<>training_plans.id AND ${holdsTrainingLease(now, modalReservation)} ${isolation.sql})
       AND EXISTS (SELECT 1 FROM training_authorizations a WHERE a.plan_id=training_plans.id
         AND a.owner_id=training_plans.owner_id AND a.fingerprint=training_plans.fingerprint
         AND a.authorization_id=? AND a.authorization_reference=? AND a.control_plane_sha=?
@@ -137,8 +141,9 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
       ${modalBudgetClaimGate}
       ${runpodStage || hfEvaluation ? '' : `AND json_extract(plan_json, '$.max_cost_microusd') +
         COALESCE((SELECT SUM(json_extract(p.plan_json, '$.max_cost_microusd'))
-          FROM training_plans p WHERE p.dispatch_claimed_at>=?), 0) <= ?`}
-    RETURNING plan_json`).bind(now, owner, runId, fingerprint, now, ...isolation.args, authorization.authorization_id,
+          FROM training_plans p WHERE p.dispatch_claimed_at>=?), 0) <= ?`})
+      AND NOT EXISTS (SELECT 1 FROM held)
+    RETURNING plan_json`).bind(owner, runId, ...isolation.args, now, owner, runId, fingerprint, now, authorization.authorization_id,
       authorization.authorization_reference, authorization.control_plane_sha, owner,
       authorization.decision_record_id, now,
       ...(runpodStage ? [now, now, now, monthStart, periodKey, monthStart] : []),
@@ -197,40 +202,42 @@ function holdsTrainingLease(now, modalReservation) {
   // Cost reservation, retained volumes/datasets and cleanup remain unchanged.
   const stoppedKaggleGate = modalReservation?.kaggleStoppedFenceReady === true ? `AND NOT EXISTS (
     SELECT 1 FROM owner_kaggle_stage_stops s
-    WHERE s.plan_id=p.id AND s.owner_id=p.owner_id AND s.fingerprint=p.fingerprint
+    JOIN owner_provider_operation_claims c
+      ON (c.plan_id,c.owner_id,c.fingerprint)=(s.plan_id,s.owner_id,s.fingerprint)
+      AND c.operation='kaggle_dataset_create'
+    JOIN owner_kaggle_sandboxes k
+      ON (k.plan_id,k.owner_id,k.fingerprint,k.operation,k.binding_sha256)=
+         (c.plan_id,c.owner_id,c.fingerprint,c.operation,c.binding_sha256)
+    LEFT JOIN owner_provider_operation_claims g ON g.plan_id=s.plan_id AND g.operation='kaggle_kernel_push'
+    LEFT JOIN owner_kaggle_sandboxes t
+      ON (t.plan_id,t.owner_id,t.fingerprint,t.operation,t.binding_sha256)=
+         (g.plan_id,g.owner_id,g.fingerprint,g.operation,g.binding_sha256)
+    LEFT JOIN owner_kaggle_kernel_observations h
+      ON (h.plan_id,h.owner_id,h.fingerprint,h.binding_sha256,h.provider_version)=
+         (g.plan_id,g.owner_id,g.fingerprint,g.binding_sha256,g.provider_version)
+    WHERE (s.plan_id,s.owner_id,s.fingerprint)=(p.id,p.owner_id,p.fingerprint)
       AND s.source_commit=json_extract(p.plan_json,'$.commit') AND s.observed_at>=p.dispatch_claimed_at
       AND json_extract(p.plan_json,'$.provider')='kaggle'
-      AND EXISTS (SELECT 1 FROM owner_provider_operation_claims c
-        JOIN owner_kaggle_sandboxes k ON k.plan_id=c.plan_id AND k.operation=c.operation
-          AND k.owner_id=c.owner_id AND k.fingerprint=c.fingerprint AND k.binding_sha256=c.binding_sha256
-        WHERE c.plan_id=s.plan_id AND c.owner_id=s.owner_id AND c.fingerprint=s.fingerprint
-          AND c.operation='kaggle_dataset_create'
-          AND (json_type(p.plan_json,'$.dataset_verification_runtime_seconds') IS NULL OR
-            (c.state='preflight_blocked' AND NOT EXISTS (SELECT 1 FROM owner_kaggle_dataset_verifications v WHERE v.plan_id=p.id)) OR
-            EXISTS (SELECT 1 FROM owner_kaggle_dataset_verifications v
-              WHERE v.plan_id=c.plan_id AND v.owner_id=c.owner_id AND v.fingerprint=c.fingerprint
-                AND v.binding_sha256=c.binding_sha256 AND v.dataset_id=c.dataset_id AND v.dataset_version=1
-                AND v.state='verified' AND v.sandbox_id IS NOT NULL AND v.sandbox_stopped_at IS NOT NULL
-                AND v.verified_at IS NOT NULL AND v.not_created_at IS NULL)) AND (
-            (c.state='preflight_blocked' AND k.sandbox_id IS NULL AND k.stopped_at IS NULL
-              AND k.not_created_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM owner_provider_operation_claims g
-                WHERE g.plan_id=p.id AND g.operation='kaggle_kernel_push'))
-            OR (c.state='completed' AND c.provider_version=1 AND k.sandbox_id IS NOT NULL
-              AND k.stopped_at IS NOT NULL AND k.not_created_at IS NULL AND EXISTS (
-                SELECT 1 FROM owner_provider_operation_claims g JOIN owner_kaggle_sandboxes t
-                  ON t.plan_id=g.plan_id AND t.owner_id=g.owner_id AND t.fingerprint=g.fingerprint
-                    AND t.operation=g.operation AND t.binding_sha256=g.binding_sha256
-                WHERE g.plan_id=c.plan_id AND g.owner_id=c.owner_id AND g.fingerprint=c.fingerprint
-                  AND g.operation='kaggle_kernel_push' AND g.dataset_id=c.dataset_id
-                  AND g.dataset_version=c.provider_version AND (
-                    (g.state='preflight_blocked' AND t.sandbox_id IS NULL AND t.stopped_at IS NULL AND t.not_created_at IS NOT NULL)
-                    OR (g.state='completed' AND g.provider_version=1 AND t.sandbox_id IS NOT NULL
-                      AND t.stopped_at IS NOT NULL AND t.not_created_at IS NULL AND EXISTS (
-                        SELECT 1 FROM owner_kaggle_kernel_observations h
-                        WHERE h.plan_id=g.plan_id AND h.owner_id=g.owner_id AND h.fingerprint=g.fingerprint
-                          AND h.binding_sha256=g.binding_sha256 AND h.provider_version=g.provider_version
-                          AND h.provider_state IN ('complete','error','cancelled')
-                          AND h.observed_at BETWEEN ${now - 60} AND ${now}))))))))` : "";
+      AND (json_type(p.plan_json,'$.dataset_verification_runtime_seconds') IS NULL OR
+        (c.state='preflight_blocked' AND NOT EXISTS (SELECT 1 FROM owner_kaggle_dataset_verifications v WHERE v.plan_id=p.id)) OR
+        EXISTS (SELECT 1 FROM owner_kaggle_dataset_verifications v
+          WHERE (v.plan_id,v.owner_id,v.fingerprint,v.binding_sha256,v.dataset_id,v.dataset_version)=
+             (c.plan_id,c.owner_id,c.fingerprint,c.binding_sha256,c.dataset_id,1)
+            AND v.state='verified' AND v.sandbox_id IS NOT NULL AND v.sandbox_stopped_at IS NOT NULL
+            AND v.verified_at IS NOT NULL AND v.not_created_at IS NULL))
+      AND (
+        (c.state='preflight_blocked' AND k.sandbox_id IS NULL AND k.stopped_at IS NULL
+          AND k.not_created_at IS NOT NULL AND g.plan_id IS NULL)
+        OR (c.state='completed' AND c.provider_version=1 AND k.sandbox_id IS NOT NULL
+          AND k.stopped_at IS NOT NULL AND k.not_created_at IS NULL
+          AND (g.owner_id,g.fingerprint,g.dataset_id,g.dataset_version)=
+              (c.owner_id,c.fingerprint,c.dataset_id,c.provider_version)
+          AND t.plan_id IS NOT NULL AND (
+            (g.state='preflight_blocked' AND t.sandbox_id IS NULL AND t.stopped_at IS NULL AND t.not_created_at IS NOT NULL)
+            OR (g.state='completed' AND g.provider_version=1 AND t.sandbox_id IS NOT NULL
+              AND t.stopped_at IS NOT NULL AND t.not_created_at IS NULL
+              AND h.provider_state IN ('complete','error','cancelled')
+              AND h.observed_at BETWEEN ${now - 60} AND ${now})))))` : "";
   return `p.dispatch_claimed_at IS NOT NULL AND p.dispatch_rejection IS NULL
     AND p.cleanup_confirmed_at IS NULL ${cancelledStageGate} ${stoppedKaggleGate}`;
 }

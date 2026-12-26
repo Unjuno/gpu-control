@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { claimTrainingDispatch, findTrainingLeaseHolder, cpuStageLeaseEvidence } from "./training_dispatch_claim.js";
 
@@ -390,4 +391,35 @@ test('a pinned uncertain Kaggle sender permits only an independent provider and 
       assert.equal(raw.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(old).reserved_microusd,500000);
     } finally {raw.close();}
   }
+});
+
+// Stock SQLite permits a much deeper tree than workerd. Compile the exact
+// statements against the migrated schema at the provider's depth limit.
+test('all dispatch and history fences fit D1 expression limits together', async t=>{
+  const statements=[], id='b'.repeat(32), fp='b'.repeat(64);
+  const {raw}=fixture();
+  t.after(()=>raw.close());
+  const auth=setup(raw)[id];
+  const capture={prepare:sql=>({bind:(...values)=>{
+    statements.push([sql,values]); return {first:async()=>null};
+  }}),batch:async()=>[]};
+  for (const kind of ['owner_hf_evaluation','owner_runpod_stage','owner_kaggle_stage',undefined]) {
+    for (const flag of [true,false]) {
+      const reservation={kind,source:'owner_selected_training',requestedMicrousd:100000,
+        controlReservationMicrousd:100000,isolatedKaggleFingerprint:'3'.repeat(64),
+        cpuLegacyGpuFenceVerified:true,legacyFenceReady:true,kaggleStoppedFenceReady:flag};
+      await findTrainingLeaseHolder(capture,owner,id,now,reservation);
+      await claimTrainingDispatch(capture,owner,id,fp,now,1000000,auth,1000000,reservation);
+    }
+  }
+  const result=spawnSync('python3',['-c',`
+import json,sqlite3,sys,pathlib
+db=sqlite3.connect(':memory:',cached_statements=0)
+for f in sorted(pathlib.Path('drizzle').glob('*.sql')):
+    db.executescript(f.read_text())
+db.setlimit(sqlite3.SQLITE_LIMIT_EXPR_DEPTH,100)
+for sql,values in json.load(sys.stdin):
+    db.execute('EXPLAIN '+sql,values)
+`],{cwd:new URL('../',import.meta.url),input:JSON.stringify(statements),encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
 });
