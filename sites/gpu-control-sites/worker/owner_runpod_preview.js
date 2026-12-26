@@ -77,7 +77,7 @@ export async function inspectOwnerRunpodSource(source, args, getSourceToken, fet
     schema_version:2,status:'blocked',human_summary:'指定された実験設定が固定commitと一致しません。',
     machine_state:common,next_allowed_actions:[],blocking_reason:'TRAINING_CONFIGURATION_NOT_FOUND'};
   return {schema_version:2,status:'blocked',
-    human_summary:'選択したGitHub commitの実験設定を確認しました。RunPodの独自リポジトリ実行はまだ準備中のため、計画の保存やGPUの確保は行っていません。',
+    human_summary:'選択したGitHub commitの実験設定を確認しました。計画の保存やGPUの確保は行っていません。',
     machine_state:{...common,execution_spec_id:specId,provider_quote:'unverified',isolation:'unverified',
       artifact_recovery:'unverified',cleanup:'unverified',provider_charge_hard_capped:false,
       ...(args.runtime_seconds !== undefined ? {requested_runtime_seconds:args.runtime_seconds} : {}),

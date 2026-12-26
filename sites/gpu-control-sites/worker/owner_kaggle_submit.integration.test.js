@@ -192,6 +192,30 @@ test('owner ZeroGPU evaluation plan is saved and cannot trigger another provider
   } finally {f.close();}
 });
 
+test('owner list and status agree on a large observation but list never includes its payload', async()=>{
+  const f=await fixture();
+  try {
+    const store=f.sql.prepare('UPDATE training_plans SET registration_id=?,dispatch_claimed_at=1,provider_observation_json=? WHERE id=?');
+    const cases=[
+      [{state:'completed_gpu_unverified',observed_at:2},'completed_gpu_unverified'],
+      [{state:'uncertain',observed_at:3},'uncertain'],
+      [{state:'uncertain',observed_at:'bad'},'dispatching'],
+    ];
+    for(const [record,expected] of cases) {
+      store.run(f.plan.registration_id,JSON.stringify({...record,detail:'untrusted'.repeat(1024)}),f.runId);
+      const list=await handleTrainingTool('training_list',{},{
+        env:f.env,owner:f.owner,delegate:async()=>assert.fail('local history only'),isConfigured:()=>true});
+      const item=list.machine_state.runs.find(row=>row.run_id===f.runId);
+      const single=await trainingPlanState(f.env,f.owner,f.runId,false,()=>true);
+      assert.equal(item.state,expected);
+      assert.equal(single.machine_state.state,expected);
+      assert.equal(item.cleanup_state,single.machine_state.cleanup_state);
+      assert.equal(item.result_available,false);
+      assert.equal(JSON.stringify(item).includes('untrusted'),false);
+    }
+  } finally { f.close(); }
+});
+
 test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while unverified',async()=>{
   const f=await fixture(),calls=[];
   try {
@@ -226,6 +250,7 @@ test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while
     const history=await list(f.owner);
     const draft=history.prepared_plans.find(item=>item.run_id===result.machine_state.run_id);
     assert.equal(draft.provider,'runpod_gpu');
+    assert.equal(draft.estimate_only,true);
     assert.equal(draft.submitted,false);
     assert.equal(draft.state,'prepared');
     assert.equal('plan_json' in draft,false);
@@ -233,11 +258,19 @@ test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while
     assert.deepEqual((await list('other')).prepared_plans,[]);
     const state=await trainingPlanState(f.env,f.owner,result.machine_state.run_id,false,()=>true);
     assert.equal(state.blocking_reason,'OWNER_SELECTED_PROVIDER_NOT_READY');
+    for(const response of [preview,result,state]) {
+      assert.equal(response.machine_state.estimate_only,true);
+      assert.equal(response.machine_state.approval_available,false);
+      assert.equal(response.machine_state.execution_blocker,'RUNPOD_COST_BOUND_UNVERIFIED');
+      assert.ok(response.machine_state.release_requirements.includes('no_automatic_retries'));
+      assert.match(response.human_summary,/見積もりのみ/);
+      assert.equal(response.machine_state.authorization_url,undefined);
+    }
     assert.ok(!state.next_allowed_actions.includes('training_submit'));
     const submit=await submitTrainingPlan(f.env,f.owner,{run_id:result.machine_state.run_id,
       plan_fingerprint:result.machine_state.plan_fingerprint,approved_plan:result.approved_plan},
       async(...x)=>calls.push(x),()=>true,async()=>{throw Error('no token call');});
-    assert.equal(submit.blocking_reason,'TRAINING_PROVIDER_NOT_READY');assert.equal(calls.length,0);
+    assert.equal(submit.blocking_reason,'RUNPOD_COST_BOUND_UNVERIFIED');assert.equal(calls.length,0);
     assert.equal((await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true)).machine_state.run_id,result.machine_state.run_id);
     await assert.rejects(prepareTrainingPlan(f.env,'other',input,async()=>null,()=>true),/TRAINING_REGISTRATION_NOT_FOUND/);
     const cancel=await handleTrainingTool('training_cancel',{run_id:result.machine_state.run_id},

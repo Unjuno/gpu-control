@@ -1,4 +1,6 @@
 import {matchesRunpodRelease} from './owner_runpod_plan.js';
+import {RUNPOD_ESTIMATE_NOTICE, unverifiedRunpodCost} from './owner_runpod_estimate.js';
+import {readProviderObservation, readProviderResult} from './training_stored_record.js';
 import {hfPreflightConfigured} from './owner_hf_submit.js';
 import {hfPreflightBlocker} from './owner_hf_submit_preflight.js';
 import {HF_EVALUATOR_DIGEST} from './owner_hf_submit.js';
@@ -71,9 +73,10 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const largeKaggleDraft = kaggleDraft && Object.hasOwn(plan, 'dataset_verification_runtime_seconds');
   const hfDraft = ownerSelected && plan.provider === "huggingface_space";
   const runpodDraft = ownerSelected && plan.provider === "runpod_gpu";
+  const fundedRunpod = runpodDraft && matchesRunpodRelease(env,plan,now);
   const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ?
     hfPreflightConfigured(env,plan,HF_EVALUATOR_DIGEST) && plan.control_plane_sha===trainingControlPlaneSha(env)
-    : runpodDraft ? matchesRunpodRelease(env,plan,now) && ownerRunpodPipelineConfigured(env) &&
+    : runpodDraft ? fundedRunpod && ownerRunpodPipelineConfigured(env) &&
     state==='prepared' && !cancel && await runpodReadyForConfirmation(env,plan) : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
   const providerConfigured = isConfigured(env);
   const budgetPolicy = state === "prepared" ? await readProviderBudgetPolicy(db) : null;
@@ -133,7 +136,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       : readinessBlocker === "OWNER_KAGGLE_VERIFIER_NOT_READY"
       ? "大きなDatasetの照合経路はまだ準備中です。この計画は送信できません。"
       : readinessBlocker === "OWNER_SELECTED_PROVIDER_NOT_READY"
-      ? (runpodDraft ? "RunPod計画は保存済みですが、料金と実行経路が未確認のため送信できません。"
+      ? (runpodDraft ? (!fundedRunpod ? 'RunPodの計画は保存済みです。'+RUNPOD_ESTIMATE_NOTICE : "RunPodの実行環境を確認できないため送信できません。")
         : hfDraft ? "ZeroGPU評価計画は保存済みですが、quota、秘密情報の隔離と実行経路はまだ確認されていません。一部の契約では無料quota超過後にプリペイド残高を消費し得ます。"
         : "Kaggle計画は保存済みですが、quota、アカウント権限と実行経路はまだ確認されていません。")
       : readinessBlocker === "OWNER_TRAINING_ADMISSION_DISABLED"
@@ -161,7 +164,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         control_reservation_microusd:plan.control_reservation_microusd,
         staging_cleanup_state:row.dispatch_rejection==='HF_SOURCE_PREPARATION_FAILED'?'confirmed':'unknown'} : {}),
       ...(hfDraft && state === "prepared" ? { submission_preflight_available:submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization), provider_cost_cap_verified: false, prepaid_credit_spend_possible: true } : {}),
-      ...(runpodDraft && state === "prepared" ? {provider_cost_cap_verified:matchesRunpodRelease(env,plan,now),provider_readiness:'unverified'} : {}),
+      ...(runpodDraft && state === "prepared" ? {provider_cost_cap_verified:fundedRunpod,provider_readiness:'unverified',
+        ...(!fundedRunpod ? unverifiedRunpodCost() : {})} : {}),
       ...(runpodSubmission ? {provider_submission_state:runpodSubmission} : {}),
       ...(kaggleDraft ? { provider_dataset_version: 'unverified',
         input_integrity: 'runner_checks_before_execution_not_independently_verified',
@@ -179,24 +183,6 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ...(row.dispatch_rejection ? { reason: row.dispatch_rejection } : {}) },
     next_allowed_actions: nextAllowedActions,
     blocking_reason: unsentHf ? row.dispatch_rejection : hfLimit?.reason ?? readinessBlocker };
-}
-
-function readProviderResult(value) {
-  if (typeof value !== "string" || value.length > 65536) return null;
-  try {
-    const result = JSON.parse(value);
-    return result && ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(result.state) ? result : null;
-  } catch { return null; }
-}
-
-function readProviderObservation(value) {
-  if (typeof value !== "string" || value.length > 32768) return null;
-  try {
-    const observation = JSON.parse(value);
-    return observation && ["staging", "running", "cleanup_pending", "cancel_requested", "cancelled",
-      "succeeded", "completed_gpu_unverified", "failed", "uncertain"].includes(observation.state) &&
-      Number.isInteger(observation.observed_at) ? observation : null;
-  } catch { return null; }
 }
 
 export async function persistTrainingProviderObservation(db, owner, runId, fingerprint, observation,

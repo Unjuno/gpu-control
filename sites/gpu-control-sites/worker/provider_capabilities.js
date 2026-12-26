@@ -1,4 +1,5 @@
 import { ownerRunpodPipelineConfigured } from "./owner_runpod_admission.js";
+import {unverifiedRunpodCost} from "./owner_runpod_estimate.js";
 import { hfReceiverConfigured } from './owner_hf_submit.js';
 import { ownerKaggleDatasetLimit } from "./training_policy.js";
 import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
@@ -130,6 +131,7 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
     execution_available: runpodPreflight ? null : false,
     submission_preflight_configured: runpodPreflight,
     catalog_draft_only: catalogDraft,
+    ...(catalogDraft ? unverifiedRunpodCost() : {}),
     blocking_reason: runpodPreflight ? null : catalogDraft ? 'OWNER_RUNPOD_CATALOG_DRAFT_ONLY' : 'OWNER_RUNPOD_ADAPTER_NOT_READY',
     exact_paid_plan_approval_required: true, provider_charge_hard_capped: false,
     paid_fallback_allowed: false, staging_may_incur_charges: true,

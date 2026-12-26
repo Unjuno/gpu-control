@@ -440,6 +440,8 @@ test("capabilities exposes all provider routes and enables only configured route
     assert.equal(draft.submission_preflight_configured,false);
     assert.equal(draft.execution_available,false);
     assert.equal(draft.blocking_reason,'OWNER_RUNPOD_CATALOG_DRAFT_ONLY');
+    assert.equal(draft.execution_blocker,'RUNPOD_COST_BOUND_UNVERIFIED');
+    assert.equal(draft.approval_available,false);
     assert.deepEqual(draft.next_actions,['training_preview']);
     const source = configured.providers.find(item => item.id === 'kaggle').owner_selected_repository;
     assert.equal(source.submission_preflight_configured,true);

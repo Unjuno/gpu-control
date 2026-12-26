@@ -1,3 +1,4 @@
+import {readProviderObservation, readProviderResult} from './training_stored_record.js';
 import { ownerTrainingExecutionConfig, trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
@@ -209,7 +210,10 @@ export async function listTrainingSources(db, owner, env = {}) {
     CASE WHEN json_valid(p.plan_json) THEN CASE json_extract(p.plan_json,'$.manifest.task')
       WHEN 'evaluate' THEN 'evaluate' WHEN 'train' THEN 'train' END END AS task`;
   const { results: prepared } = await db.prepare(`SELECT ${columns}, p.created_at,p.expires_at,
-    CASE WHEN json_valid(p.plan_json) THEN json_extract(p.plan_json,'$.price_source')='catalog_estimate' END AS estimate
+    CASE WHEN json_valid(p.plan_json) THEN json_extract(p.plan_json,'$.provider')='runpod_gpu' AND
+      (json_extract(p.plan_json,'$.price_source')='catalog_estimate' OR
+       json_type(p.plan_json,'$.provider_charge_hard_capped') IS NOT 'true' OR
+       json_type(p.plan_json,'$.release_bound') IS NOT 'true') END AS estimate
     FROM training_plans p JOIN training_registrations r
       ON p.registration_id=r.id AND p.owner_id=r.owner_id
     WHERE p.owner_id=? AND p.dispatch_claimed_at IS NULL AND p.cancelled_at IS NULL
@@ -225,17 +229,10 @@ export async function listTrainingSources(db, owner, env = {}) {
     ORDER BY p.dispatch_claimed_at DESC, p.id DESC LIMIT 50`).bind(owner).all();
   const runs = storedRuns.map(({ provider_result_json: resultJson, provider_observation_json: observationJson,
     dispatch_rejection, cleanup_confirmed_at, cancel_requested_at, ...run }) => {
-    let result = null;
-    if (typeof resultJson === "string" && resultJson.length <= 65536) {
-      try { result = JSON.parse(resultJson); } catch { result = null; }
-    }
-    let observation = null;
-    if (typeof observationJson === "string" && observationJson.length <= 4096) {
-      try { observation = JSON.parse(observationJson); } catch { observation = null; }
-    }
-    const observedState = ["staging", "running", "cleanup_pending", "cancel_requested", "cancelled",
-      "succeeded", "failed", "uncertain"].includes(observation?.state) ? observation.state : null;
-    const state = result && ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(result.state)
+    const result=readProviderResult(resultJson);
+    const observation=readProviderObservation(observationJson);
+    const observedState=observation?.state;
+    const state = result
       ? result.state : dispatch_rejection ? 'blocked' : cancel_requested_at != null ? "cancel_requested" : observedState || "dispatching";
     return { ...run, state, result_available: Boolean(result),
       cleanup_state: state==='blocked' ? 'not_required' : cleanup_confirmed_at !== null ? "confirmed" : "unknown",

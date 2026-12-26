@@ -1,4 +1,5 @@
 import {hfPreflightConfigured,submitOwnerHf} from './owner_hf_submit.js';
+import {RUNPOD_ESTIMATE_NOTICE, unverifiedRunpodCost} from './owner_runpod_estimate.js';
 import {HF_EVALUATOR_DIGEST} from './owner_hf_submit.js';
 import { authorizeTrainingMcpSubmit, getTrainingAuthorization, supportsMcpTrainingSubmit,
   trainingAuthorizationUrl } from "./training_authorization.js";
@@ -90,6 +91,11 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
   }
   if (ownerSelected && plan.provider === "kaggle") return submitOwnerKaggleStage(env, owner, runId,
     fingerprint, plan, controlPlaneSha, delegate, isConfigured, getSourceToken);
+  if (ownerSelected && plan.provider === 'runpod_gpu' && plan.provider_charge_hard_capped === false)
+    return {schema_version:2,status:'blocked',blocking_reason:'RUNPOD_COST_BOUND_UNVERIFIED',
+      human_summary:RUNPOD_ESTIMATE_NOTICE+' この呼び出しで準備やGPU実行は開始していません。',
+      machine_state:{run_id:runId,provider:plan.provider,...unverifiedRunpodCost()},
+      next_allowed_actions:['training_status']};
   if (ownerSelected && plan.provider === 'runpod_gpu' && env.OWNER_RUNPOD_RELEASE_ENABLED === 'true')
     return submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,row.plan_json,controlPlaneSha,
       delegate,isConfigured,getSourceToken);

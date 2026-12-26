@@ -17,7 +17,7 @@ export const schemas = {
   github_repositories: { type: "object", properties: {}, additionalProperties: false },
   training_preview: {
     type: "object", properties: {
-      registration_id: { type: "string", pattern: "^[0-9a-f]{32}$" },
+      registration_id: { type: "string", pattern: "^[0-9a-f]{32}$", description: "Preferred. Resolve this from training_list or training_register for the requested repository and commit. Do not ask the user for this ID. Omit repository and commit when using this field." },
       source_run_id: { type: "string", pattern: "^[0-9a-f]{32}$", description: "Optional owner-run checkpoint for an owner-selected Hugging Face evaluation draft. With configured Kaggle early reads, a completed Kaggle source may have cleanup unknown; the plan reports this explicitly. Resolve the run from the user's history; do not ask the user to supply an internal ID." },
       provider: { type: "string", enum: ["modal", "kaggle", "huggingface_space", "runpod_gpu"],
         description: "Requested provider. For RunPod an estimate never authorizes spending. Require a verified full cost ceiling, a listed submit action, and explicit user approval of this exact paid plan. Kaggle/Hugging Face availability depends on current server readiness. Never silently fall back to another provider." },
@@ -29,8 +29,8 @@ export const schemas = {
       dependency_lock_text: {type:"string",minLength:1,maxLength:32768,
         description:"Exact version and SHA-256 pinned wheel lock for experiment_manifest. Use one name==version --hash=sha256:<64 lowercase hex digits> per line from verified wheel metadata. Only for a ZeroGPU evaluation with no extra dependencies, use exactly # no additional wheels as the complete lock. Other comment-only locks require declared runtime packages. Never invent dependencies or hashes. No secrets or arbitrary installation commands."},
       execution_spec_id: { type: "string", pattern: "^[0-9a-f]{32}$" },
-      repository: { type: "string", maxLength: 159 },
-      commit: { type: "string", pattern: "^[0-9a-f]{40}$" },
+      repository: { type: "string", maxLength: 159, description: "Alternative to registration_id. Requires the matching registered commit, runtime_seconds and max_cost_microusd. For a repository name alone use training_register first." },
+      commit: { type: "string", pattern: "^[0-9a-f]{40}$", description: "Only with repository. Use the exact registered commit. Never infer a commit from the repository name." },
       runtime_seconds: { type: "integer", minimum: 1, maximum: 3000, description: "ZeroGPU evaluation allows up to 60 seconds and defaults the provider cost ceiling to zero. For other providers include max_cost_microusd with runtime_seconds. Control charges may apply separately." },
       max_cost_microusd: { type: "integer", minimum: 0, maximum: OWNER_TRAINING_MAX_COST_MICROUSD },
     }, required: [], additionalProperties: false,

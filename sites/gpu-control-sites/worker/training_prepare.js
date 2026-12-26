@@ -13,6 +13,7 @@ import { getOwnedTrainingSource } from "./training_source.js";
 import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from "./owner_kaggle_admission.js";
 import { buildOwnerRunpodDraft, matchesRunpodRelease } from "./owner_runpod_plan.js";
 import { ownerRunpodPipelineConfigured } from "./owner_runpod_admission.js";
+import {RUNPOD_ESTIMATE_NOTICE, unverifiedRunpodCost} from './owner_runpod_estimate.js';
 
 import { trainingControlPlaneSha } from './training_security_configuration.js';
 
@@ -156,9 +157,10 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       ? 'RunPodの固定commit・GPU・費用条件を計画として保存しました。' +
         (initializationAssumed ? '初期化時間は未確認で420秒を仮定しています。' : '') +
         (plan.estimated_staging_cost_microusd === null ? 'ソース準備用CPUの料金は未確認です。'
-          : `ソース準備用CPUを含む計算費用の見積もりは最大$${(plan.estimated_total_compute_microusd/1_000_000).toFixed(6)}です。`) +
-        (fundedRunpod ? '費用上限の有効期限を提出時に再確認します。' : '自動再試行・保存・制御を含む請求上限の裏付けがないため、見積もりのみです。') +
-        (executableNow ? '送信時に料金と実行環境を再確認します。' : '実行経路・料金・資源解放が未確認のため、まだ送信できません。')
+          : `ソース準備用CPUを含む計算費用の見積もりは$${(plan.estimated_total_compute_microusd/1_000_000).toFixed(6)}です。`) +
+        (!fundedRunpod ? RUNPOD_ESTIMATE_NOTICE : executableNow
+          ? 'この有料計画の個別承認が必要です。送信時に料金と実行環境を再確認します。'
+          : '実行環境または予算の条件を満たしていないため、まだ送信できません。')
       : hfDraft
       ? 'ZeroGPUの評価計画を保存しました。' +
         (plan.control_reservation_microusd ? 'GPU費用と追加請求の上限は$0です。送信時にModalの付与枠から準備・通信分$0.10を確保します。' :
@@ -191,7 +193,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       ...(hfDraft ? { ...hfLimit?.details, submission_preflight_available:executableNow, provider_cost_cap_verified: false, prepaid_credit_spend_possible: true,
         execution_blockers: executableNow ? [] : hfLimit ? [hfLimit.reason] : ['source_transport_unverified', 'isolation_unverified',
         'quota_unverified', 'result_recovery_unverified'] } : {}),
-      ...(runpodDraft ? { provider_cost_cap_verified:fundedRunpod,execution_blockers:executableNow?[]:[...(fundedRunpod?[]:['provider_charge_bound_unverified']),'owner_adapter_unverified',
+      ...(runpodDraft ? { ...(!fundedRunpod ? unverifiedRunpodCost() : {}),provider_cost_cap_verified:fundedRunpod,execution_blockers:executableNow?[]:[...(fundedRunpod?[]:['provider_charge_bound_unverified']),'owner_adapter_unverified',
         'provider_price_unverified','source_transport_unverified','isolation_unverified','cleanup_unverified'] } : {}),
       ...(kaggleDraft ? { submission_preflight_available:executableNow, provider_readiness:'unverified' } : {}),
       executable: kaggleDraft || hfDraft ? false : executableNow, run_id: existing.id,

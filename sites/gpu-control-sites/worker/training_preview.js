@@ -12,6 +12,7 @@ import { resolveOwnerEvaluationCheckpoint } from "./owner_evaluation_checkpoint.
 import { buildOwnerKagglePlan } from "./owner_kaggle_plan.js";
 import { inspectOwnerRunpodSource, addOwnerRunpodAccessEvidence } from "./owner_runpod_preview.js";
 import { buildOwnerRunpodDraft } from "./owner_runpod_plan.js";
+import {RUNPOD_ESTIMATE_NOTICE, unverifiedRunpodCost} from './owner_runpod_estimate.js';
 
 /** Resolve an owner source and build the currently supported exact plan. */
 export async function previewTrainingPlan(env, owner, args, getSourceToken = async () => null, {probeRunpodAccess=true}={}) {
@@ -33,6 +34,9 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
     if (probeRunpodAccess) await addOwnerRunpodAccessEvidence(env,preview);
     const draft=buildOwnerRunpodDraft(env,preview);
     if (draft) {
+      if (!draft.provider_charge_hard_capped) Object.assign(preview.machine_state,unverifiedRunpodCost());
+      if (preview.machine_state.owner_endpoint_access==='verified' && preview.machine_state.owner_endpoint_queue?.state==='empty')
+        preview.human_summary+=' RunPodに接続済みで、キューは空です。';
       const total=draft.estimated_total_compute_microusd;
       const usd=n=>'$'+(n/1e6).toFixed(6);
       preview.machine_state.compute_budget={
@@ -55,7 +59,7 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
       preview.next_allowed_actions=['training_prepare'];
       preview.human_summary+=draft.provider_charge_hard_capped
         ? ' 固定条件の計画を保存できます。有料実行には計画ごとの承認が必要です。'
-        : ' 再起動・保存・制御を含む請求上限を確認できないため、見積もりの保存まで可能です。';
+        : ' '+RUNPOD_ESTIMATE_NOTICE;
     }
     return preview;
   }
