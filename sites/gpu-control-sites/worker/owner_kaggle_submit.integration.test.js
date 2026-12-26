@@ -267,6 +267,9 @@ test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while
       OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:String(Math.floor(Date.now()/1000)+500)});
     const input={provider:'runpod_gpu',registration_id:f.plan.registration_id,idempotency_key:'runpod-owner-draft'};
     const preview=await previewTrainingPlan(f.env,f.owner,input,async()=>null);
+    assert.deepEqual(preview.machine_state.dependency_transfer,{
+      wheelhouse_limit_bytes:2*1024**3,per_wheel_limit_bytes:1024**3,wheelhouse_bytes:null,
+      size_check:'pending_staging',automatic_fallback_allowed:false});
     const budget=preview.machine_state.compute_budget;
     assert.equal(budget.automatic_submission_allowed,false);
     assert.equal(budget.provider_charge_hard_capped,false);
@@ -285,6 +288,8 @@ test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while
     const result=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
     assert.equal(result.machine_state.state,'prepared');assert.equal(result.machine_state.executable,false);
     assert.equal(result.approved_plan.provider,'runpod_gpu');assert.equal(result.approved_plan.commit,f.plan.commit);
+    assert.deepEqual(result.machine_state.dependency_transfer,preview.machine_state.dependency_transfer);
+    assert.equal(result.approved_plan.dependency_transfer,undefined);
     assert.equal(result.approved_plan.provider_charge_hard_capped,false);
     assert.ok(!result.next_allowed_actions.includes('training_submit'));
     const list=async owner=>(await handleTrainingTool('training_list',{},{
@@ -325,12 +330,14 @@ test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while
 test('explicitly enabled RunPod source stage reserves both provider policy and CPU before one signed delegation',async()=>{
   const f=await fixture(),calls=[];
   try {
-    f.sql.exec(`CREATE TABLE owner_runpod_source_stages(plan_id TEXT);
+    f.sql.exec(`CREATE TABLE owner_runpod_source_stages(plan_id TEXT,owner_id TEXT,fingerprint TEXT,source_commit TEXT,binding_json TEXT);
+      CREATE TABLE owner_runpod_input_cleanup(plan_id TEXT); CREATE TABLE owner_runpod_artifacts(plan_id TEXT);
       CREATE TABLE owner_runpod_input_descriptions(plan_id TEXT); CREATE TABLE owner_runpod_upload_stages(plan_id TEXT);
-      CREATE TABLE owner_runpod_execution_claims(plan_id TEXT); CREATE TABLE owner_runpod_claim_credentials(plan_id TEXT);
+      CREATE TABLE owner_runpod_execution_claims(plan_id TEXT,owner_id TEXT,plan_fingerprint TEXT); CREATE TABLE owner_runpod_claim_credentials(plan_id TEXT);
       CREATE TABLE owner_runpod_inputs(plan_id TEXT);
       CREATE TABLE owner_runpod_multipart_uploads(plan_id TEXT); CREATE TABLE owner_runpod_multipart_parts(plan_id TEXT);
       CREATE TABLE owner_runpod_submissions(plan_id TEXT,owner_id TEXT,plan_fingerprint TEXT,state TEXT);`);
+    f.sql.exec(readFileSync(new URL('../drizzle/0073_owner_runpod_submission_observation.sql',import.meta.url),'utf8'));
     const image='ghcr.io/unjuno/gpu-control-runpod-owner@sha256:'+'a'.repeat(64), endpoint='endpoint-1234';
     Object.assign(f.env,{OWNER_RUNPOD_WORKER_IMAGE:image,OWNER_RUNPOD_ENDPOINT_ID:endpoint,
       OWNER_RUNPOD_GPU_PROFILE:'T4',OWNER_RUNPOD_GPU_ID:'NVIDIA T4',OWNER_RUNPOD_GPU_POOL_ID:'T4_POOL',
@@ -340,7 +347,7 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
       OWNER_RUNPOD_DESCRIBE_ENABLED:'true',OWNER_RUNPOD_UPLOAD_ENABLED:'true',OWNER_RUNPOD_GPU_SUBMIT_ENABLED:'true',
       OWNER_RUNPOD_STATUS_ENABLED:'true',OWNER_RUNPOD_CANCEL_ENABLED:'true',OWNER_RUNPOD_RESULT_READ_ENABLED:'true',
       RUNPOD_STATE_KEY_B64:Buffer.alloc(32,8).toString('base64'),RUNPOD_READ_API_KEY:'test-only-read-with-enough-characters',RUNPOD_OWNER_API_KEY:'test-key-with-enough-characters',
-      BUCKET:{async get(){},async put(){},async createMultipartUpload(){},resumeMultipartUpload(){}}});
+      BUCKET:{async get(){},async put(){},async createMultipartUpload(){},resumeMultipartUpload(){},async head(){},async delete(){}}});
     const githubFetch=globalThis.fetch;
     let endpointAccess=false, inProgress=0;
     globalThis.fetch=async(url,options)=>{
@@ -387,6 +394,25 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
     assert.equal(f.sql.prepare('SELECT provider,dispatch_claimed_at FROM (SELECT json_extract(plan_json,\'$.provider\') provider,dispatch_claimed_at FROM training_plans WHERE id=?)').get(runId).provider,'runpod_gpu');
     await submitTrainingPlan(f.env,f.owner,submit,delegate,()=>true,async()=>null);
     assert.equal(calls.length,1);
+    const reason='RUNPOD_DEPENDENCY_SIZE_EXCEEDED';
+    let reads=0;
+    const inspect=(tool,params)=>handleTrainingTool(tool,params,{env:f.env,owner:f.owner,
+      delegate:async(_env,_owner,action)=>{assert.equal(action,'training_status');reads++;return {state:'blocked',reason};},
+      isConfigured:()=>true});
+    for(let i=0;i<2;i++) {
+      const persisted=await inspect('training_status',{run_id:runId});
+      assert.equal(persisted.blocking_reason,reason);
+      assert.equal(persisted.status,'blocked');
+      assert.equal(persisted.machine_state.staging_cleanup_state,'confirmed');
+      assert.equal(persisted.machine_state.submitted,false);
+      assert.equal(persisted.machine_state.resubmit_allowed,false);
+    }
+    const row=(await inspect('training_list',{})).machine_state.runs.find(x=>x.run_id===runId);
+    assert.equal(row.reason,reason);
+    assert.equal(row.staging_reservation_retained,true);
+    assert.equal(row.cleanup_state,'not_required');
+    assert.equal(reads,1);
+    assert.equal(f.sql.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(runId).reserved_microusd,200000);
   } finally {f.close();}
 });
 

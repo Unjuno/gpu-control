@@ -94,3 +94,37 @@ def test_source_stage_is_claimed_once_and_recovered_only_for_exact_plan(tmp_path
         'stage_stop':{'sandbox_id':'sb-12345678','commit':args['plan']['commit'],'exit_code':0}}
     source.tags = {**tags, 'gpu-control-commit':'0'*40}
     assert backend.inspect_source(req) == {'state':'uncertain','cleanup':'unknown'}
+
+
+def test_capacity_failure_requires_both_volumes_absent_and_an_exact_stopped_sender(tmp_path,monkeypatch):
+    from owner_runpod_input_backend import _run_directories_absent
+    result={'state':'blocked', 'reason':'RUNPOD_DEPENDENCY_SIZE_EXCEEDED'}
+    args=fixture(tmp_path)
+    req={key:args[key] for key in ('owner','plan_fingerprint','saved_plan_json','plan')}
+    run=args['plan']['run_id']
+    tags={'gpu-control-run':run, 'gpu-control-operation':'runpod_source',
+          'gpu-control-plan':args['plan_fingerprint'], 'gpu-control-commit':args['plan']['commit']}
+    roots=(tmp_path/'source', tmp_path/'checkpoint')
+    assert not _run_directories_absent(run,roots)
+    for path in roots:
+        path.mkdir()
+    assert not _run_directories_absent('../invalid',roots)
+    assert _run_directories_absent(run,roots)
+    monkeypatch.setattr('owner_runpod_input_backend._run_directories_absent',
+                        lambda key:_run_directories_absent(key,roots))
+    def inspect(sender):
+        events=[]
+        backend=OwnerRunpodInputBackend(app=None,image=None,source_volume=None,create=None,lookup=lambda _:sender,
+            reload_source=lambda:events.append('source'),reload_output=lambda:events.append('output'))
+        return backend.inspect_source(req),events
+
+    unknown={'state':'uncertain','cleanup':'unknown'}
+    assert inspect(Sandbox(tags,result))==(result,['source','output'])
+    assert inspect(Sandbox(tags,result,code=1))[0]==unknown
+    assert inspect(Sandbox({**tags,'gpu-control-commit':'0'*40},result))[0]==unknown
+    assert inspect(Sandbox(tags,{**result,'unexpected':'text'}))[0]==unknown
+    (roots[0]/run).symlink_to(tmp_path/'missing')
+    assert inspect(Sandbox(tags,result))[0]==unknown
+    (roots[0]/run).unlink()
+    (roots[1]/run).mkdir()
+    assert inspect(Sandbox(tags,result))[0]==unknown

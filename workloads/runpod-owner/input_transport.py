@@ -13,7 +13,8 @@ _HOST='gpu-control-sites.unjuno.chatgpt.site'
 _PATH='/internal/runpod/owner-input'
 _H32=re.compile(r'[a-f0-9]{32}\Z')
 _H64=re.compile(r'[a-f0-9]{64}\Z')
-_LIMITS={'source':68*1024*1024,'wheelhouse':2*1024**3+1024*1024}
+MAX_WHEELHOUSE_BYTES=4*1024**3
+_LIMITS={'source':68*1024*1024,'wheelhouse':MAX_WHEELHOUSE_BYTES+1024*1024}
 
 
 def input_envelope(run_id,worker_fingerprint,owner_binding,kind,issued_at,key):

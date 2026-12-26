@@ -65,7 +65,20 @@ def dispatch_owner_runpod_source(store, backend, owner, tool, args, *, admission
         return {'state':'blocked', 'reason':rejected['stage_rejection']}
     if existing is not None and existing != identity:
         raise ValueError('runpod_source_identity_mismatch')
+    # Recover a terminal source failure from an immutable, owner-specific
+    # no-send receipt even after sandbox logs have expired.
+    stopped_key = 'owner-runpod-source-size-limit:' + run
+    stopped = {'owner':owner, 'fingerprint':fingerprint}
+    receipt = {'state':'blocked', 'reason':'RUNPOD_DEPENDENCY_SIZE_EXCEEDED'}
+    prior = store.get(stopped_key)
+    if prior is not None:
+        return receipt if prior == stopped and existing == identity else {'state':'uncertain'}
     result = backend.inspect_source(request)
+    if result == receipt:
+        if existing == identity and (store.put(stopped_key, stopped, skip_if_exists=True) is True
+                                     or store.get(stopped_key) == stopped):
+            return receipt
+        return {'state':'uncertain'}
     if result.get('state') == 'source_ready':
         return {'state':'staging', 'phase':'source_ready', 'stage_binding':result['binding'],
                 'stage_stop':result['stage_stop']}

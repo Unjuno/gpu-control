@@ -1,3 +1,4 @@
+import {runpodInputLimits,RUNPOD_SOURCE_BYTES} from './owner_runpod_input_limits.js';
 import { sha256Hex } from './sha256.js';
 import { deleteOwnerRunpodInputObject } from './run_artifacts.js';
 
@@ -24,18 +25,19 @@ export async function cleanupOwnerRunpodInputs(env,{owner,runId,planFingerprint,
     .bind(runId,owner,planFingerprint).first();
   if (!plan || typeof plan.plan_json!=='string' || await sha256Hex(JSON.stringify([owner,plan.plan_json]))!==planFingerprint ||
       !h64(plan.worker_fingerprint)) return {state:'pending'};
-  const result=await env.DB.prepare(`SELECT kind,sha256,size_bytes,state FROM owner_runpod_inputs
+  const tables=runpodInputLimits(JSON.parse(plan.plan_json));
+  const result=await env.DB.prepare(`SELECT kind,sha256,size_bytes,state FROM ${tables.inputs}
     WHERE plan_id=? AND owner_id=? AND plan_fingerprint=? AND worker_fingerprint=? LIMIT 3`)
     .bind(runId,owner,planFingerprint,plan.worker_fingerprint).all();
   const rows=result?.results;
   if (!Array.isArray(rows) || rows.length!==2 || new Set(rows.map(x=>x.kind)).size!==2 ||
       rows.some(x=>!['source','wheelhouse'].includes(x.kind) || x.state!=='ready' || !h64(x.sha256) ||
-        !Number.isSafeInteger(x.size_bytes) || x.size_bytes<1 || x.size_bytes>2148532224)) return {state:'pending'};
+        !Number.isSafeInteger(x.size_bytes) || x.size_bytes<1 || x.size_bytes>(x.kind==='source'?RUNPOD_SOURCE_BYTES:tables.archive))) return {state:'pending'};
   for (const row of rows) {
-    const receipt=await env.DB.prepare(`INSERT INTO owner_runpod_input_cleanup
+    const receipt=await env.DB.prepare(`INSERT INTO ${tables.cleanup}
       (plan_id,kind,owner_id,plan_fingerprint,worker_fingerprint,sha256,state,observed_at)
       SELECT i.plan_id,i.kind,i.owner_id,i.plan_fingerprint,i.worker_fingerprint,i.sha256,'deleting',?
-      FROM owner_runpod_inputs i JOIN training_plans p ON p.id=i.plan_id AND p.owner_id=i.owner_id AND p.fingerprint=i.plan_fingerprint
+      FROM ${tables.inputs} i JOIN training_plans p ON p.id=i.plan_id AND p.owner_id=i.owner_id AND p.fingerprint=i.plan_fingerprint
       JOIN owner_runpod_upload_stages u ON u.plan_id=p.id AND u.owner_id=p.owner_id AND u.fingerprint=p.fingerprint
         AND u.worker_fingerprint=i.worker_fingerprint
       WHERE i.plan_id=? AND i.owner_id=? AND i.plan_fingerprint=? AND i.worker_fingerprint=? AND i.kind=?
@@ -43,7 +45,7 @@ export async function cleanupOwnerRunpodInputs(env,{owner,runId,planFingerprint,
         AND json_extract(p.provider_result_json,'$.state')='completed_gpu_unverified' AND u.state='uploaded'
       ON CONFLICT(plan_id,kind) DO NOTHING RETURNING state`)
       .bind(now,runId,owner,planFingerprint,plan.worker_fingerprint,row.kind,row.sha256).first();
-    const saved=receipt || await env.DB.prepare(`SELECT state FROM owner_runpod_input_cleanup WHERE plan_id=? AND kind=?
+    const saved=receipt || await env.DB.prepare(`SELECT state FROM ${tables.cleanup} WHERE plan_id=? AND kind=?
       AND owner_id=? AND plan_fingerprint=? AND worker_fingerprint=? AND sha256=?`)
       .bind(runId,row.kind,owner,planFingerprint,plan.worker_fingerprint,row.sha256).first();
     if (!saved || !['deleting','confirmed'].includes(saved.state)) return {state:'pending'};
@@ -57,7 +59,7 @@ export async function cleanupOwnerRunpodInputs(env,{owner,runId,planFingerprint,
       await deleteOwnerRunpodInputObject(env,key);
       if (await env.BUCKET.head(key)) return {state:'pending'};
     }
-    const confirmed=await env.DB.prepare(`UPDATE owner_runpod_input_cleanup SET state='confirmed',observed_at=?
+    const confirmed=await env.DB.prepare(`UPDATE ${tables.cleanup} SET state='confirmed',observed_at=?
       WHERE plan_id=? AND kind=? AND owner_id=? AND plan_fingerprint=? AND worker_fingerprint=? AND sha256=?
         AND state='deleting' RETURNING state`).bind(now,runId,row.kind,owner,planFingerprint,plan.worker_fingerprint,row.sha256).first();
     if (!confirmed) return {state:'pending'};

@@ -14,12 +14,10 @@ import tempfile
 import zipfile
 
 from custom_training_backend import CustomTrainingBackend
-from custom_training_dependencies import MAX_PACKAGES
+from custom_training_dependencies import MAX_PACKAGES, RUNPOD_WHEEL_BYTES
 from custom_training_plan import validate_custom_command, validate_output_paths
 from owner_hf_source import _BoundedArchive
 from owner_source_bundle import build_owner_source_bundle, check_deadline
-
-MAX_WHEELS = 2 * 1024**3
 
 
 def assemble_owner_runpod_inputs(*, objects, wheelhouse, plan, stage_binding, temporary_parent=None, deadline=None):
@@ -46,8 +44,7 @@ def assemble_owner_runpod_inputs(*, objects, wheelhouse, plan, stage_binding, te
             plan.get('gpu_profile') not in {'T4','L4'} or plan['gpu_profile'] not in manifest['gpu_profiles']):
         raise ValueError('invalid_runpod_plan')
     validate_output_paths(manifest.get('outputs'),require_checkpoint=manifest['task']=='train')
-    if (not CustomTrainingBackend.valid_runpod_stage_binding(stage_binding,plan) or
-            stage_binding['wheelhouse_bytes']>MAX_WHEELS):
+    if not CustomTrainingBackend.valid_runpod_stage_binding(stage_binding,plan):
         raise ValueError('training_source_binding_mismatch')
     bundle=build_owner_source_bundle(objects,plan['commit'],
         **({'overlay':plan['experiment_overlay']} if 'experiment_overlay' in plan else {}))
@@ -78,7 +75,7 @@ def assemble_owner_runpod_inputs(*, objects, wheelhouse, plan, stage_binding, te
                 fd=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=wheel_fd)
                 with os.fdopen(fd,'rb') as src:
                     info=os.fstat(src.fileno())
-                    if not stat.S_ISREG(info.st_mode) or not 1<=info.st_size<=1024**3:
+                    if not stat.S_ISREG(info.st_mode) or not 1<=info.st_size<=RUNPOD_WHEEL_BYTES:
                         raise ValueError('invalid_wheelhouse')
                     digest,size=hashlib.sha256(),0
                     with archive.open(name,'w',force_zip64=True) as dst:

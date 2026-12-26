@@ -1,3 +1,4 @@
+import {runpodInputLimits} from './owner_runpod_input_limits.js';
 import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS } from './runpod_execution_policy.js';
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
@@ -55,7 +56,7 @@ export async function submitOwnerRunpodOnce(env,{owner,runId,planFingerprint,end
       AND json_type(p.plan_json,'$.provider_charge_hard_capped')='true'
       AND json_extract(p.plan_json,'$.funding.automatic_retries')=0
       AND json_extract(p.plan_json,'$.provider_resource_id')=?
-      AND (SELECT COUNT(*) FROM owner_runpod_inputs i WHERE i.plan_id=c.plan_id AND i.owner_id=c.owner_id
+      AND (SELECT COUNT(*) FROM ${runpodInputLimits(plan).inputs} i WHERE i.plan_id=c.plan_id AND i.owner_id=c.owner_id
         AND i.plan_fingerprint=c.plan_fingerprint AND i.worker_fingerprint=c.worker_fingerprint
         AND i.kind IN ('source','wheelhouse') AND i.state='ready')=2
     ON CONFLICT(plan_id) DO NOTHING RETURNING plan_id`).bind(endpointId,now,runId,owner,planFingerprint,

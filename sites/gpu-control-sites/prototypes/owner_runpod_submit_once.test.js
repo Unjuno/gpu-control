@@ -1,5 +1,5 @@
 import { bindFixture, reviewedBound } from '../prototypes/runpod_funding_fixture.js';
-import { ownerRunpodFunding } from '../worker/owner_runpod_funding.js';
+import { matchesRunpodFunding, ownerRunpodFunding } from '../worker/owner_runpod_funding.js';
 import { NO_WHEELS, evaluationManifest } from '../worker/standalone_evaluation.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ import { submitOwnerRunpodOnce } from '../worker/owner_runpod_submit_once.js';
 import { createOwnerRunpodSender } from '../worker/owner_runpod_transport.js';
 import { submitVerifiedOwnerRunpod } from '../worker/owner_runpod_verified_submit.js';
 
-async function fixture({externalStaging=false}={}) {
+async function fixture({externalStaging=false,large=false}={}) {
   const sqlite=new DatabaseSync(':memory:');
   sqlite.exec(`CREATE TABLE training_plans(id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,plan_json TEXT,
     expires_at INTEGER,dispatch_claimed_at INTEGER,dispatch_rejection TEXT,cancelled_at INTEGER,
@@ -20,7 +20,8 @@ async function fixture({externalStaging=false}={}) {
     CREATE TABLE training_authorizations(plan_id TEXT,owner_id TEXT,fingerprint TEXT,authorized_by TEXT,
       consumed_at INTEGER,authorized_at INTEGER,expires_at INTEGER);`);
   for (const file of ['0067_owner_runpod_execution_claims.sql','0068_owner_runpod_claim_credentials.sql',
-      '0070_owner_runpod_inputs.sql','0072_owner_runpod_submissions.sql','0073_owner_runpod_submission_observation.sql'])
+      '0070_owner_runpod_inputs.sql','0072_owner_runpod_submissions.sql','0073_owner_runpod_submission_observation.sql',
+      '0084_owner_runpod_large_inputs.sql'])
     sqlite.exec(readFileSync(new URL(`../drizzle/${file}`,import.meta.url),'utf8'));
   const owner='owner',runId='f'.repeat(32),endpointId='endpoint_123',now=110;
   const plan={execution_kind:'owner_selected_python',provider:'runpod_gpu',provider_resource_id:endpointId,
@@ -33,6 +34,11 @@ async function fixture({externalStaging=false}={}) {
     provider_charge_hard_capped:false,estimated_billable_seconds:545,manifest:{schema_version:1,task:'train',python_version:'3.12',
       entrypoint:'train.py',dependencies_lock:'requirements.lock',outputs:['metrics.json','checkpoints'],gpu_profiles:['T4']}};
   const fundingEnv=bindFixture(plan,now);
+  if (large) {
+    fundingEnv.OWNER_RUNPOD_COST_EVIDENCE=reviewedBound(plan,now,{
+      large_input_worker_digest:plan.image_digest,wheelhouse_limit_bytes:4*1024**3});
+    plan.funding=ownerRunpodFunding(fundingEnv,plan,now);
+  }
   const json=JSON.stringify(plan),planFingerprint=await sha256Hex(JSON.stringify([owner,json]));
   sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,200,100,NULL,NULL,NULL,NULL,NULL,NULL)').run(runId,owner,planFingerprint,json);
   sqlite.prepare('INSERT INTO training_authorizations VALUES(?,?,?,?,100,99,150)').run(runId,owner,planFingerprint,owner);
@@ -55,18 +61,19 @@ test('external staging cannot submit until both immutable inputs are ready',asyn
   } finally {f.sqlite.close();}
 });
 
-test('external upload becomes submit-ready only after both exact receipts',async()=>{
-  const f=await fixture({externalStaging:true});let sends=0;
+for (const large of [false,true])
+test('external upload becomes submit-ready only after both exact receipts, extended='+large,async()=>{
+  const f=await fixture({externalStaging:true,large});let sends=0;
   try {
     const {owner,runId,planFingerprint,envelope,now}=f.input;
     const finish=()=>completeOwnerRunpodExternalStaging(f.env,{owner,runId,planFingerprint,
-      staged:f.staged,envelope,now});
+      staged:f.staged,envelope,now,plan:f.plan});
     assert.deepEqual(await finish(),{state:'pending'});
     for(const kind of ['source','wheelhouse']) {
       const item=f.staged[kind];
       await stageOwnerRunpodInput(f.env,{owner,runId,planFingerprint,workerPlan:envelope.plan,
         workerFingerprint:envelope.plan_fingerprint,ownerBindingSha256:envelope.plan.owner_binding_sha256,
-        kind,sha256:item.sha256,sizeBytes:item.size_bytes,body:item.body,now});
+        kind,sha256:item.sha256,sizeBytes:item.size_bytes,body:item.body,now,largeInputs:large});
       if(kind==='source') assert.deepEqual(await finish(),{state:'pending'});
     }
     const wrong={...f.staged,wheelhouse:{...f.staged.wheelhouse,sha256:'0'.repeat(64)}};
@@ -225,4 +232,22 @@ test('a standalone estimate requires verified support on the precise RunPod work
   env.OWNER_RUNPOD_COST_EVIDENCE=reviewedBound(plan,now,{
     standalone_cuda_worker_digest:plan.image_digest,automatic_retries:1});
   assert.equal(ownerRunpodFunding(env,standalone,now),null);
+});
+
+test('legacy approvals cannot inherit a larger transfer and changing the worker invalidates new approvals',async()=>{
+  const f=await fixture({large:true,externalStaging:true});
+  try {
+    const {env,plan,input:{now}}=f;
+    assert.equal(plan.funding.wheelhouse_limit_bytes,4294967296);
+    assert.equal(matchesRunpodFunding(env,plan,now),true);
+    for(const change of [{}, {wheelhouse_limit_bytes:4294967296},
+        {large_input_worker_digest:plan.image_digest},
+        {large_input_worker_digest:plan.image_digest,wheelhouse_limit_bytes:4294967297},
+        {large_input_worker_digest:'sha256:'+'e'.repeat(64),wheelhouse_limit_bytes:4294967296},
+        {large_input_worker_digest:plan.image_digest,wheelhouse_limit_bytes:4294967296,automatic_retries:1}]) {
+      env.OWNER_RUNPOD_COST_EVIDENCE=reviewedBound(plan,now,change);
+      assert.equal(matchesRunpodFunding(env,plan,now),false);
+      if (Object.keys(change).length) assert.equal(ownerRunpodFunding(env,plan,now),null);
+    }
+  } finally {f.sqlite.close();}
 });

@@ -106,3 +106,22 @@ def test_adapter_routes_runpod_to_the_separate_gated_source_stage(tmp_path, monk
     result=adapter._dispatch_custom_training(f['owner'],'training_submit',args,holder_id='fc-test')
     assert result=={'state':'blocked','reason':'OWNER_RUNPOD_SOURCE_ADMISSION_DISABLED'}
     assert backend.starts==0 and len(store.data)==1
+
+
+def test_verified_source_capacity_failure_survives_lost_response_without_another_source_or_gpu(tmp_path):
+    f,args,now=setup(tmp_path)
+    store=Store()
+    backend=Backend(f['stage_binding'])
+    receipt={'state':'blocked','reason':'RUNPOD_DEPENDENCY_SIZE_EXCEEDED'}
+    backend.inspect_source=lambda _:receipt
+    call=lambda tool,value:dispatch_owner_runpod_source(store,backend,f['owner'],tool,value,
+        admission_enabled=True,image_id='im-12345678',now=now)
+    status={k:v for k,v in args.items() if k in ('run_id','plan_fingerprint','saved_plan_json')}
+    status['approved_plan']=args['plan']
+    assert call('training_status',status)=={'state':'uncertain'}
+    assert call('training_submit',args)=={'state':'preparing'}
+    assert call('training_status',status)==receipt
+    backend.inspect_source=lambda _:1/0
+    assert call('training_status',status)==receipt
+    assert call('training_submit',args)=={'state':'uncertain'}
+    assert backend.starts==1

@@ -1,3 +1,4 @@
+import {runpodInputTables} from './owner_runpod_input_limits.js';
 import { loadOwnerRunpodClaimCredential } from './owner_runpod_claim_credentials.js';
 import { stageOwnerRunpodInput } from './owner_runpod_input_stage.js';
 
@@ -21,7 +22,7 @@ export async function handleOwnerRunpodStage(request,env,now=Math.floor(Date.now
         Object.keys(body).sort().join(',')!=='issued_at,kind,owner_binding_sha256,run_id,sha256,signature,size_bytes,worker_fingerprint,worker_plan' ||
         !H32.test(body.run_id||'') || !H64.test(body.worker_fingerprint||'') || !H64.test(body.owner_binding_sha256||'') ||
         !H64.test(body.sha256||'') || !H64.test(body.signature||'') || !['source','wheelhouse'].includes(body.kind) ||
-        !Number.isSafeInteger(body.size_bytes) || body.size_bytes<1 || body.size_bytes>2148532224 ||
+        !Number.isSafeInteger(body.size_bytes) || body.size_bytes<1 || body.size_bytes>runpodInputTables(false).archive ||
         !Number.isSafeInteger(body.issued_at) || Math.abs(now-body.issued_at)>60 ||
         request.headers.get('content-length')!==String(body.size_bytes) || !request.body) return reply(403);
     binding=await loadOwnerRunpodClaimCredential(env.DB,body.run_id,env.RUNPOD_STATE_KEY_B64,now);
@@ -34,7 +35,7 @@ export async function handleOwnerRunpodStage(request,env,now=Math.floor(Date.now
     const staged=await stageOwnerRunpodInput(env,{owner:binding.owner,runId:body.run_id,
       planFingerprint:binding.planFingerprint,workerPlan:body.worker_plan,workerFingerprint:body.worker_fingerprint,
       ownerBindingSha256:body.owner_binding_sha256,kind:body.kind,sha256:body.sha256,sizeBytes:body.size_bytes,
-      body:request.body,now});
+      body:request.body,now,largeInputs:binding.largeInputs});
     return reply(200,{accepted:true,kind:staged.kind,sha256:staged.sha256,size_bytes:staged.size_bytes});
   } catch {return reply(503);}
   finally {if (binding?.key instanceof Uint8Array) binding.key.fill(0);}

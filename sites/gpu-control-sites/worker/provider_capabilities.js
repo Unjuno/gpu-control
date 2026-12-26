@@ -1,4 +1,4 @@
-import { ownerRunpodPipelineConfigured } from "./owner_runpod_admission.js";
+import {ownerRunpodPipelineConfigured, runpodStorageReadiness} from "./owner_runpod_admission.js";
 import {unverifiedRunpodCost} from "./owner_runpod_estimate.js";
 import { hfReceiverConfigured } from './owner_hf_submit.js';
 import { ownerKaggleDatasetLimit } from "./training_policy.js";
@@ -127,13 +127,17 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
   }
   // Never infer a repository execution grant from the registered canary.
   const catalogDraft = env.OWNER_RUNPOD_CATALOG_DRAFT_ENABLED === 'true';
-  const runpodPreflight = !catalogDraft && ownerRunpodPipelineConfigured(env);
+  const pipelineConfigured=ownerRunpodPipelineConfigured(env);
+  const storage=(catalogDraft || pipelineConfigured) ? await runpodStorageReadiness(env.DB) : null;
+  const runpodPreflight = !catalogDraft && pipelineConfigured && storage?.standard===true;
   providerByRoute.get(PROVIDER_ROUTES.runpod_gpu.id).owner_selected_repository = {
     execution_available: runpodPreflight ? null : false,
     submission_preflight_configured: runpodPreflight,
     catalog_draft_only: catalogDraft,
+    ...(storage ? {input_ledger_ready:storage.standard,large_input_ledger_ready:storage.large} : {}),
     ...(catalogDraft ? unverifiedRunpodCost() : {}),
-    blocking_reason: runpodPreflight ? null : catalogDraft ? 'OWNER_RUNPOD_CATALOG_DRAFT_ONLY' : 'OWNER_RUNPOD_ADAPTER_NOT_READY',
+    blocking_reason: runpodPreflight ? null : catalogDraft ? 'OWNER_RUNPOD_CATALOG_DRAFT_ONLY' :
+      pipelineConfigured ? 'OWNER_RUNPOD_SCHEMA_NOT_READY' : 'OWNER_RUNPOD_ADAPTER_NOT_READY',
     exact_paid_plan_approval_required: true, provider_charge_hard_capped: false,
     paid_fallback_allowed: false, staging_may_incur_charges: true,
     next_actions: ['training_preview'],

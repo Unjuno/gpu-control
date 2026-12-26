@@ -1,3 +1,4 @@
+import {runpodInputLimits,RUNPOD_SOURCE_BYTES} from './owner_runpod_input_limits.js';
 import { runpodWheelBinding } from './standalone_evaluation.js';
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
@@ -87,7 +88,7 @@ export async function progressOwnerRunpodDescription(env,{owner,runId,planFinger
       m.repository!==plan.repository || m.commit!==plan.commit || m.manifest_sha256!==plan.manifest_sha256 ||
       m.lock_sha256!==plan.lock_sha256 || m.wheelhouse_digest!==binding.wheelhouse_sha256)
     throw new Error('OWNER_RUNPOD_DESCRIBE_INVALID');
-  for (const [kind,limit] of [['source',68*1024*1024],['wheelhouse',2*1024**3+1024*1024]]) {
+  for (const [kind,limit] of [['source',RUNPOD_SOURCE_BYTES],['wheelhouse',runpodInputLimits(plan).archive]]) {
     if (!exact(m[kind],['sha256','size_bytes']) || !hash(m[kind].sha256) || !Number.isSafeInteger(m[kind].size_bytes) ||
         m[kind].size_bytes<1 || m[kind].size_bytes>limit) throw new Error('OWNER_RUNPOD_DESCRIBE_INVALID');
   }

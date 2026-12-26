@@ -168,6 +168,12 @@ owner-scoped GitHub App connection before registering it:
    lists `training_submit` without a blocker, call `training_submit` with the
    exact returned plan. For RunPod, first get explicit user approval of that
    exact paid plan and its cost ceiling. A catalog estimate cannot be sent.
+   For package-based RunPod experiments, `dependency_transfer.size_check`
+   stays `pending_staging` until the trusted CPU stager selects the wheels.
+   Lockfile length cannot tell you whether they fit. On
+   `RUNPOD_DEPENDENCY_SIZE_EXCEEDED`, report no GPU submission, the CPU
+   staging reservation and the observed cleanup state. Do not resubmit,
+   weaken package hashes, change the worker or switch providers.
    For owner-selected Kaggle and ZeroGPU, `executable: false` means
    provider readiness is not yet verified; `submission_preflight_available=true`
    and the listed action mean submit can perform the required preflight.

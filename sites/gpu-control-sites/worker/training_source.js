@@ -237,6 +237,8 @@ export async function listTrainingSources(db, owner, env = {}) {
     return { ...run, state, result_available: Boolean(result),
       cleanup_state: state==='blocked' ? 'not_required' : cleanup_confirmed_at !== null ? "confirmed" : "unknown",
       ...(state==='blocked' ? {submitted:false,resubmit_allowed:false} : {}),
+        ...(state==='blocked' && run.provider==='runpod_gpu' && dispatch_rejection==='RUNPOD_DEPENDENCY_SIZE_EXCEEDED' ?
+          {reason:'RUNPOD_DEPENDENCY_SIZE_EXCEEDED',staging_cleanup_state:'confirmed',staging_reservation_retained:true} : {}),
       ...(observedState === 'cleanup_pending' && ['completed','failed','timed_out','cancelled'].includes(observation?.provider_terminal_state)
         ? {provider_terminal_state:observation.provider_terminal_state} : {}),
       ...(observation?.observed_at ? { observed_at: observation.observed_at } : {}) };

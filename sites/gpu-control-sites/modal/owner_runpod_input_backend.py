@@ -5,13 +5,37 @@ before start. This backend does not create or submit a RunPod GPU job.
 """
 import json
 import re
+import stat
+from pathlib import Path
 
 from custom_training_backend import CustomTrainingBackend
+from custom_training_dependencies import runpod_wheel_limit
 from custom_training_sandbox import create_owner_runpod_input_sandbox, create_owner_runpod_source_sandbox
 from owner_hf_plan_binding import validate_owner_hf_plan_binding
 from owner_runpod_source_contract import validate_request
 
 _H64 = re.compile(r'^[a-f0-9]{64}$')
+
+
+def _run_directories_absent(run_id, roots=(Path('/source-store'), Path('/checkpoint-store'))):
+    # Caller must already have waited for the tagged sandbox and reloaded
+    # both Volumes. Missing mounts, errors and dangling symlinks are not proof.
+    if not isinstance(run_id, str) or re.fullmatch(r'[0-9a-f]{32}', run_id) is None:
+        return False
+    for root in roots:
+        try:
+            if not stat.S_ISDIR(root.lstat().st_mode):
+                return False
+        except OSError:
+            return False
+        try:
+            (root / run_id).lstat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return False
+        return False
+    return True
 
 
 def _identity(request):
@@ -52,7 +76,7 @@ def _safe_result(value, request):
             any(metadata[k] != plan[k] for k in ('repository', 'commit', 'manifest_sha256', 'lock_sha256')) or
             metadata['wheelhouse_digest'] != request['stage_binding']['wheelhouse_sha256']):
         raise ValueError('invalid_runpod_input_result')
-    for kind, limit in (('source', 68 * 1024**2), ('wheelhouse', 2 * 1024**3 + 1024**2)):
+    for kind, limit in (('source', 68 * 1024**2), ('wheelhouse', runpod_wheel_limit(plan) + 1024**2)):
         item = metadata[kind]
         if (not isinstance(item, dict) or set(item) != {'sha256', 'size_bytes'} or
                 not isinstance(item['sha256'], str) or _H64.fullmatch(item['sha256']) is None or
@@ -107,6 +131,10 @@ class OwnerRunpodInputBackend:
             if not isinstance(raw, str) or len(raw.encode('utf-8')) > 4096:
                 return {'state': 'uncertain', 'cleanup': 'unknown'}
             result = json.loads(raw)
+            if result == {'state':'blocked', 'reason':'RUNPOD_DEPENDENCY_SIZE_EXCEEDED'}:
+                if _run_directories_absent(plan['run_id']):
+                    return result
+                return {'state':'uncertain', 'cleanup':'unknown'}
             binding = result.get('binding') if isinstance(result, dict) else None
             if (not isinstance(result, dict) or set(result) != {'state', 'binding'} or
                     result['state'] != 'source_ready' or not isinstance(binding, dict) or

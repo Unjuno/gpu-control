@@ -8,6 +8,7 @@ import hashlib
 import re
 
 from canonical_json import canonical_json_bytes
+from custom_training_dependencies import runpod_wheel_limit, RUNPOD_LEGACY_WHEELHOUSE
 from owner_hf_plan_binding import validate_owner_hf_plan_binding
 from owner_runpod_source import assemble_owner_runpod_inputs
 from owner_runpod_stage_transport import OwnerRunpodStageTransport
@@ -67,7 +68,8 @@ def stage_owner_runpod_bundle(*,objects,wheelhouse,plan,stage_binding,owner,plan
                 worker_plan['image_digest']!=plan['image_digest'] or type(worker_plan['expires_at']) is not int or
                 worker_plan['expires_at']<1):
             raise ValueError('invalid_owner_runpod_stage')
-        transport=transport_factory(key,worker_plan,worker_fingerprint)
+        options={'large_inputs':True} if runpod_wheel_limit(plan) > RUNPOD_LEGACY_WHEELHOUSE else {}
+        transport=transport_factory(key,worker_plan,worker_fingerprint,**options)
         for kind,stream in (('source',source),('wheelhouse',packaged)):
             check_deadline(deadline)
             entry=metadata[kind]

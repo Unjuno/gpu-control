@@ -83,6 +83,8 @@ export async function listExperiments(env, owner, args) {
         provider: plan.provider || "modal", execution_origin: plan.provider || "modal",
         result_available: Boolean(result), cleanup_state: state==='blocked' ? 'not_required' : row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
         ...(state==='blocked' ? {submitted:false,resubmit_allowed:false} : {}),
+        ...(state==='blocked' && plan.provider==='runpod_gpu' && row.dispatch_rejection==='RUNPOD_DEPENDENCY_SIZE_EXCEEDED' ?
+          {reason:'RUNPOD_DEPENDENCY_SIZE_EXCEEDED',staging_cleanup_state:'confirmed',staging_reservation_retained:true} : {}),
         ...(plan.provider === 'runpod_gpu' && plan.execution_kind === 'owner_selected_python' &&
           observation?.state === 'cleanup_pending' && ['completed','failed','timed_out','cancelled'].includes(observation.provider_terminal_state)
           ? {provider_terminal_state:observation.provider_terminal_state} : {}),

@@ -1,3 +1,4 @@
+import {runpodInputLimits} from './owner_runpod_input_limits.js';
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
 
@@ -27,5 +28,5 @@ export async function runpodWheelBinding(plan, binding) {
     return plan.provider === 'runpod_gpu' && standaloneCudaManifest(plan.provider,plan.manifest) &&
       plan.lock_sha256 === await sha256Hex(NO_WHEELS) && count === 0 && size === 0 && hash === await sha256Hex('');
   }
-  return count >= 1 && count <= 128 && size >= 1 && size <= 2*1024**3;
+  return count >= 1 && count <= 128 && size >= 1 && size <= runpodInputLimits(plan).wheels;
 }

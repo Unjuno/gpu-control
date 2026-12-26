@@ -8,7 +8,7 @@ import { previewTrainingPlan } from './training_preview.js';
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
 import { readOwnerRunpodOfferForPlan } from './owner_runpod_offer_reader.js';
-import { ownerRunpodPipelineConfigured } from './owner_runpod_admission.js';
+import {ownerRunpodPipelineConfigured, runpodStorageReady} from './owner_runpod_admission.js';
 import { recordOwnerRunpodSourceRejection } from './owner_runpod_rejection.js';
 import { verifyOwnerRunpodEndpointAccess } from './owner_runpod_status_transport.js';
 
@@ -30,15 +30,8 @@ export async function submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,s
       next_allowed_actions:['training_preview']};
   if (!ownerRunpodPipelineConfigured(env) || !isConfigured(env))
     return blocked(runId,'OWNER_RUNPOD_ADMISSION_DISABLED','RunPodの実行経路はまだ有効ではありません。');
-  try {
-    const schema=await env.DB.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN
-      ('owner_runpod_source_stages','owner_runpod_input_descriptions','owner_runpod_upload_stages',
-       'owner_runpod_execution_claims','owner_runpod_claim_credentials','owner_runpod_inputs','owner_runpod_submissions')`).first();
-    if (schema?.n!==7) return blocked(runId,'OWNER_RUNPOD_SCHEMA_NOT_READY','RunPodの実行記録が未準備のため開始しません。');
-    const multipart=await env.DB.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN
-      ('owner_runpod_multipart_uploads','owner_runpod_multipart_parts')`).first();
-    if (multipart?.n!==2) return blocked(runId,'OWNER_RUNPOD_SCHEMA_NOT_READY','RunPodの分割転送が未準備のため開始しません。');
-  } catch {return blocked(runId,'OWNER_RUNPOD_SCHEMA_NOT_READY','RunPodの実行記録を確認できません。');}
+  if (!await runpodStorageReady(env.DB,plan))
+    return blocked(runId,'OWNER_RUNPOD_SCHEMA_NOT_READY','RunPodの送信記録、成果物、解放確認に必要な保存先が未確認です。');
   const config=ownerTrainingExecutionConfig(env);
   const cost=plan.estimated_staging_cost_microusd;
   if (plan.provider!=='runpod_gpu' || plan.execution_kind!=='owner_selected_python' ||

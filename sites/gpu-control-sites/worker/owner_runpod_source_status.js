@@ -35,7 +35,7 @@ export async function observeOwnerRunpodSource(env,{owner,runId,planFingerprint,
     saved_plan_json:row.plan_json,approved_plan:{...plan,run_id:runId}});
   if (exact(result,['state']) && result.state==='preparing') return {state:'staging'};
   if (exact(result,['state','reason']) && result.state==='blocked' &&
-      result.reason==='OWNER_RUNPOD_SOURCE_ADMISSION_DISABLED') {
+      ['OWNER_RUNPOD_SOURCE_ADMISSION_DISABLED','RUNPOD_DEPENDENCY_SIZE_EXCEEDED'].includes(result.reason)) {
     if (await recordOwnerRunpodSourceRejection(env.DB,owner,runId,planFingerprint,result.reason))
       return {state:'blocked',reason:result.reason};
     return {state:'uncertain'};

@@ -286,6 +286,24 @@ in the reviewed funding evidence only after testing the empty-wheel contract
 on the exact pinned worker. Without that match, the result stays an estimate.
 The existing per-job cost proof and explicit owner approval remain mandatory.
 
+### RunPod dependency transfers
+
+The preview field `dependency_transfer` distinguishes the size of a package
+lock from the size of the wheels it selects. Ordinary plans allow 1 GiB per
+wheel and 2 GiB combined. Resolution checks declared sizes before fetching
+package bodies. A recorded `RUNPOD_DEPENDENCY_SIZE_EXCEEDED` means the CPU
+stage stopped before GPU submission. Its CPU reservation remains in the
+ledger. A lost stop or cleanup observation remains uncertain.
+
+Migration 0084 adds separate receipts for a possible 4 GiB transfer. The
+operator must verify the exact worker, including sufficient scratch space and
+the costs of upload and retrieval, before recording both
+`large_input_worker_digest` and `wheelhouse_limit_bytes=4294967296` in
+the reviewed cost evidence. The owner must approve the resulting paid plan.
+The new worker and both input ledgers must support the profile. A successful
+migration alone does not grant it. Source, inline payload and result limits
+stay unchanged. Existing plans and partial uploads keep their original limits.
+
 ### RunPod
 
 Sites configuration is separate from every other provider. The RunPod API key

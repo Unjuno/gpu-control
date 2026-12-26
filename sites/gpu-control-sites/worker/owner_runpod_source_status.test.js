@@ -71,3 +71,35 @@ test('wrong binding, missing stop proof, or cancellation cannot become a durable
     } finally {f.raw.close();}
   }
 });
+
+test('a stopped CPU capacity rejection never refunds staging or consumes a GPU claim',async()=>{
+  const reason='RUNPOD_DEPENDENCY_SIZE_EXCEEDED';
+  for(const defect of [null,'cancel','missingApproval','provider','cost','extra','execution']) {
+    const f=await fixture(),{owner,runId,planFingerprint}=f.args;
+    try {
+      f.raw.exec(`ALTER TABLE training_plans ADD COLUMN provider_result_json TEXT;
+        ALTER TABLE training_plans ADD COLUMN provider_observation_json TEXT;
+        ALTER TABLE training_plans ADD COLUMN cancelled_at INTEGER;
+        ALTER TABLE modal_compute_budget_reservations ADD COLUMN reserved_microusd INTEGER;
+        CREATE TABLE training_authorizations(plan_id TEXT,owner_id TEXT,fingerprint TEXT,authorized_by TEXT,
+          consumed_at INTEGER,provider TEXT);`);
+      const json=JSON.stringify({...f.plan,estimated_staging_cost_microusd:92223});
+      const next=await sha256Hex(JSON.stringify([owner,json]));
+      f.raw.prepare('UPDATE training_plans SET plan_json=?, fingerprint=? WHERE fingerprint=?').run(json,next,planFingerprint);
+      if(defect!=='missingApproval') f.raw.prepare('INSERT INTO training_authorizations VALUES(?,?,?,?,?,?)')
+        .run(runId,owner,next,owner,900,'runpod_gpu');
+      f.raw.prepare('INSERT INTO modal_compute_budget_reservations VALUES(?,?,?,?)')
+        .run(runId,'owner_selected_training',next,defect==='cost'?1:92223);
+      if (defect==='cancel') f.raw.exec('UPDATE training_plans SET cancel_requested_at=901');
+      if (defect==='provider') f.raw.exec("UPDATE training_plans SET provider_observation_json='{}'");
+      if (defect==='execution') f.raw.prepare('INSERT INTO owner_runpod_execution_claims VALUES(?)').run(runId);
+      const delegate=async()=>({state:'blocked',reason,...(defect==='extra'?{unexpected:'message'}:{})});
+      const read=()=>observeOwnerRunpodSource(f.env,{...f.args,planFingerprint:next,delegate});
+      if (defect==='extra') await assert.rejects(read(),/INVALID/);
+      else assert.deepEqual(await read(),defect?{state:'uncertain'}:{state:'blocked',reason});
+      assert.equal(f.raw.prepare('SELECT dispatch_rejection FROM training_plans').get().dispatch_rejection,defect?null:reason);
+      assert.equal(f.raw.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,1);
+      assert.equal(f.raw.prepare('SELECT count(*) n FROM owner_runpod_submissions').get().n,0);
+    } finally {f.raw.close();}
+  }
+});

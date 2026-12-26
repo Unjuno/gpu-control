@@ -1,11 +1,10 @@
+import {runpodInputTables,RUNPOD_SOURCE_BYTES} from './owner_runpod_input_limits.js';
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
 import { putOwnerRunpodInputStream } from './run_artifacts.js';
 
 const HEX32=/^[a-f0-9]{32}$/;
 const HEX64=/^[a-f0-9]{64}$/;
-const MAX_SOURCE=68*1024*1024;
-const MAX_WHEELS=2*1024**3+1024*1024;
 
 /** Trusted dispatcher only. Persist one immutable source or wheelhouse stream.
  * The caller stages a pinned, owner-authorized repository and locked wheels;
@@ -13,16 +12,17 @@ const MAX_WHEELS=2*1024**3+1024*1024;
  * It must run after the worker claim binding is registered but before submit.
  */
 export async function stageOwnerRunpodInput(env,{owner,runId,planFingerprint,workerPlan,
-  workerFingerprint,ownerBindingSha256,kind,sha256,sizeBytes,body,now}) {
+  workerFingerprint,ownerBindingSha256,kind,sha256,sizeBytes,body,now,largeInputs=false}) {
+  const tables=runpodInputTables(largeInputs);
   if (!env?.DB || typeof owner!=='string' || !owner || owner.length>256 ||
       !HEX32.test(runId||'') || !HEX64.test(planFingerprint||'') || !HEX64.test(workerFingerprint||'') ||
       !HEX64.test(ownerBindingSha256||'') || !HEX64.test(sha256||'') || !['source','wheelhouse'].includes(kind) ||
-      !Number.isSafeInteger(sizeBytes) || sizeBytes<1 || sizeBytes>(kind==='source'?MAX_SOURCE:MAX_WHEELS) ||
+      !Number.isSafeInteger(sizeBytes) || sizeBytes<1 || sizeBytes>(kind==='source'?RUNPOD_SOURCE_BYTES:tables.archive) ||
       !Number.isSafeInteger(now) || now<0 || !body || !workerPlan || typeof workerPlan!=='object' ||
       Array.isArray(workerPlan) || workerPlan.run_id!==runId || workerPlan.owner_binding_sha256!==ownerBindingSha256 ||
       kind==='source' && workerPlan.source_sha256!==sha256 ||
       await sha256Hex(canonicalJson(workerPlan))!==workerFingerprint) throw new Error('RUNPOD_INPUT_INVALID');
-  const reserved=await env.DB.prepare(`INSERT INTO owner_runpod_inputs
+  const reserved=await env.DB.prepare(`INSERT INTO ${tables.inputs}
     (plan_id,owner_id,plan_fingerprint,worker_fingerprint,kind,sha256,size_bytes,state,created_at)
     SELECT c.plan_id,c.owner_id,c.plan_fingerprint,c.worker_fingerprint,?,?,?,'uploading',?
       FROM owner_runpod_execution_claims c JOIN training_plans p
@@ -40,7 +40,7 @@ export async function stageOwnerRunpodInput(env,{owner,runId,planFingerprint,wor
   const object=await putOwnerRunpodInputStream(env,{key,body,sha256,
     metadata:{run_id:runId,worker_fingerprint:workerFingerprint,kind,sha256}});
   if (!object || object.size!==sizeBytes) throw new Error('RUNPOD_INPUT_UPLOAD_UNCERTAIN');
-  const ready=await env.DB.prepare(`UPDATE owner_runpod_inputs SET state='ready' WHERE plan_id=? AND owner_id=?
+  const ready=await env.DB.prepare(`UPDATE ${tables.inputs} SET state='ready' WHERE plan_id=? AND owner_id=?
     AND plan_fingerprint=? AND worker_fingerprint=? AND kind=? AND sha256=? AND size_bytes=? AND state='uploading'
     RETURNING plan_id`).bind(runId,owner,planFingerprint,workerFingerprint,kind,sha256,sizeBytes).first();
   if (!ready) throw new Error('RUNPOD_INPUT_UPLOAD_UNCERTAIN');

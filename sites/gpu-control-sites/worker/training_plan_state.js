@@ -15,7 +15,7 @@ import { sha256Hex } from "./sha256.js";
 import { validateOwnerHfResult } from "./owner_hf_result.js";
 import {hfObservationSummary} from './owner_hf_cleanup.js';
 import { readOwnerRunpodSubmissionState } from "./owner_runpod_submission_state.js";
-import { ownerRunpodPipelineConfigured } from "./owner_runpod_admission.js";
+import {ownerRunpodPipelineConfigured, runpodStorageReady} from "./owner_runpod_admission.js";
 
 import { verifyOwnerRunpodEndpointAccess } from './owner_runpod_status_transport.js';
 import { readOwnerRunpodOfferForPlan } from './owner_runpod_offer_reader.js';
@@ -57,10 +57,13 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   try { plan = JSON.parse(row.plan_json); } catch {}
   const runpodSubmission = plan.execution_kind === "owner_selected_python" && plan.provider === "runpod_gpu" &&
     row.dispatch_claimed_at !== null ? await readOwnerRunpodSubmissionState(db, owner, runId, row.fingerprint) : null;
+  const unsentRunpod = plan.provider==='runpod_gpu' && plan.execution_kind==='owner_selected_python' &&
+    ['OWNER_RUNPOD_SOURCE_ADMISSION_DISABLED','RUNPOD_DEPENDENCY_SIZE_EXCEEDED'].includes(row.dispatch_rejection);
+  const exceeded=unsentRunpod && row.dispatch_rejection==='RUNPOD_DEPENDENCY_SIZE_EXCEEDED';
   const unsentHf = plan.provider==='huggingface_space' &&
     ['HF_SOURCE_PREPARATION_FAILED','HF_EXPIRED_BEFORE_SEND'].includes(row.dispatch_rejection);
   const state = providerResult ? providerResult.state
-    : unsentHf ? 'blocked'
+    : unsentHf || unsentRunpod ? 'blocked'
     : row.cancel_requested_at != null ? "cancel_requested"
     : providerObservation?.state ?? (runpodSubmission === "uncertain" ? "uncertain" : row.cancelled_at !== null ? "cancelled"
     : row.dispatch_rejection ? "blocked"
@@ -78,7 +81,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ?
     hfPreflightConfigured(env,plan,HF_EVALUATOR_DIGEST) && plan.control_plane_sha===trainingControlPlaneSha(env)
     : runpodDraft ? fundedRunpod && ownerRunpodPipelineConfigured(env) &&
-    state==='prepared' && !cancel && await runpodReadyForConfirmation(env,plan) : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
+    state==='prepared' && !cancel && await runpodStorageReady(env.DB,plan) && await runpodReadyForConfirmation(env,plan) : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
   const providerConfigured = isConfigured(env);
   const budgetPolicy = state === "prepared" ? await readProviderBudgetPolicy(db) : null;
   const monthlyLimit = runpodDraft ? ownerTrainingExecutionConfig(env).monthly_microusd : ownerSelected ? plan.monthly_budget_microusd : mapConfig.monthly_microusd;
@@ -133,8 +136,11 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     : state === "prepared" ? [...(submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization) ? ["training_submit"] : []), "training_cancel"] : [];
   const pendingKaggle = kaggleDraft && preflightLimit;
   if (pendingKaggle) nextAllowedActions.unshift("training_list");
-  return { schema_version: 2, status: unsentHf || pendingKaggle ? 'blocked' : "ok",
-    human_summary: preflightLimit ? preflightLimit.summary : unsentHf ? (row.dispatch_rejection==='HF_SOURCE_PREPARATION_FAILED'
+  return { schema_version: 2, status: unsentHf || unsentRunpod || pendingKaggle ? 'blocked' : "ok",
+    human_summary: preflightLimit ? preflightLimit.summary : unsentRunpod ? (exceeded
+      ? '依存パッケージが転送上限または申告サイズを超えたため、GPUには未送信です。CPU準備を停止し、一時データの削除を確認しました。準備費用の予約は維持します。'
+      : 'RunPodの準備環境が無効のため開始せず、準備費用の予約を解放しました。')
+      : unsentHf ? (row.dispatch_rejection==='HF_SOURCE_PREPARATION_FAILED'
       ? 'ソースの準備に失敗しました。ZeroGPUへは未送信で、GPUは起動していません。この計画は再送できません。'
       : '送信前に計画が失効しました。ZeroGPUの実行権は発行されていません。準備費用の予約は維持します。')
       : readinessBlocker === "OWNER_KAGGLE_VERIFIER_NOT_READY"
@@ -164,6 +170,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ...(providerResult || providerObservation || {}),
       state,
       ...preflightLimit?.details,
+      ...(unsentRunpod ? {provider:'runpod_gpu',submitted:false,resubmit_allowed:false,
+        staging_cleanup_state:exceeded?'confirmed':'not_required',staging_reservation_retained:exceeded} : {}),
       ...(unsentHf ? {provider:'huggingface_space',submitted:false,resubmit_allowed:false,
         control_reservation_microusd:plan.control_reservation_microusd,
         staging_cleanup_state:row.dispatch_rejection==='HF_SOURCE_PREPARATION_FAILED'?'confirmed':'unknown'} : {}),
@@ -186,7 +194,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         ? { authorization_url: trainingAuthorizationUrl(runId, row.fingerprint) } : {}),
       ...(row.dispatch_rejection ? { reason: row.dispatch_rejection } : {}) },
     next_allowed_actions: nextAllowedActions,
-    blocking_reason: unsentHf ? row.dispatch_rejection : preflightLimit?.reason ?? readinessBlocker };
+    blocking_reason: unsentHf || unsentRunpod ? row.dispatch_rejection : preflightLimit?.reason ?? readinessBlocker };
 }
 
 export async function persistTrainingProviderObservation(db, owner, runId, fingerprint, observation,

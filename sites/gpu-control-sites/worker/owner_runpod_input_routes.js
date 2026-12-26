@@ -1,3 +1,4 @@
+import {runpodInputTables,RUNPOD_SOURCE_BYTES} from './owner_runpod_input_limits.js';
 import { readJsonRequest } from './http_request_body.js';
 import { loadOwnerRunpodClaimCredential } from './owner_runpod_claim_credentials.js';
 import { getOwnerRunpodInputStream } from './run_artifacts.js';
@@ -25,7 +26,8 @@ export async function handleOwnerRunpodInput(request,env,now=Math.floor(Date.now
     const key=await crypto.subtle.importKey('raw',binding.key,{name:'HMAC',hash:'SHA-256'},false,['verify']);
     const signature=Uint8Array.from(body.signature.match(/../g),x=>parseInt(x,16));
     if (!await crypto.subtle.verify('HMAC',key,signature,new TextEncoder().encode(message))) return deny();
-    const row=await env.DB.prepare(`SELECT i.sha256,i.size_bytes FROM owner_runpod_inputs i
+    const tables=runpodInputTables(binding.largeInputs);
+    const row=await env.DB.prepare(`SELECT i.sha256,i.size_bytes FROM ${tables.inputs} i
       JOIN owner_runpod_execution_claims c ON c.plan_id=i.plan_id AND c.owner_id=i.owner_id
         AND c.plan_fingerprint=i.plan_fingerprint AND c.worker_fingerprint=i.worker_fingerprint
       JOIN training_plans p ON p.id=c.plan_id AND p.owner_id=c.owner_id AND p.fingerprint=c.plan_fingerprint
@@ -35,7 +37,7 @@ export async function handleOwnerRunpodInput(request,env,now=Math.floor(Date.now
         AND p.provider_result_json IS NULL AND p.cleanup_confirmed_at IS NULL`).bind(body.run_id,binding.owner,
           binding.planFingerprint,body.worker_fingerprint,body.kind,body.owner_binding_sha256).first();
     if (!row || !H64.test(row.sha256||'') || !Number.isSafeInteger(row.size_bytes) || row.size_bytes<1 ||
-        row.size_bytes>2148532224) return deny();
+        row.size_bytes>(body.kind==='source'?RUNPOD_SOURCE_BYTES:tables.archive)) return deny();
     const path=`runpod/inputs/${body.run_id}/${body.worker_fingerprint}/${body.kind}/${row.sha256}`;
     const object=await getOwnerRunpodInputStream(env,path);
     if (!object || object.size!==row.size_bytes || !object.body || object.customMetadata?.run_id!==body.run_id ||

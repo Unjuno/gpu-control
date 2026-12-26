@@ -14,6 +14,7 @@ import urllib.error
 import urllib.request
 
 from canonical_json import canonical_json_bytes
+from custom_training_dependencies import MAX_WHEELHOUSE_BYTES, RUNPOD_LEGACY_WHEELHOUSE
 
 _STAGE_URL='https://gpu-control-sites.unjuno.chatgpt.site/internal/runpod/owner-stage'
 _MULTIPART_URL='https://gpu-control-sites.unjuno.chatgpt.site/internal/runpod/owner-stage-multipart'
@@ -28,7 +29,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class OwnerRunpodStageTransport:
-    def __init__(self,key,worker_plan,worker_fingerprint):
+    def __init__(self,key,worker_plan,worker_fingerprint,*,large_inputs=False):
         if (not isinstance(key,bytes) or len(key)!=32 or not isinstance(worker_plan,dict) or
                 not isinstance(worker_fingerprint,str) or _HEX64.fullmatch(worker_fingerprint) is None or
                 hashlib.sha256(canonical_json_bytes(worker_plan)).hexdigest()!=worker_fingerprint or
@@ -36,6 +37,7 @@ class OwnerRunpodStageTransport:
                 not isinstance(worker_plan.get('owner_binding_sha256'),str) or
                 _HEX64.fullmatch(worker_plan['owner_binding_sha256']) is None):
             raise ValueError('invalid_owner_stage_binding')
+        self._wheel_limit=MAX_WHEELHOUSE_BYTES if large_inputs is True else RUNPOD_LEGACY_WHEELHOUSE
         self._key=bytearray(key)
         self._plan=worker_plan.copy()
         self._fingerprint=worker_fingerprint
@@ -45,7 +47,7 @@ class OwnerRunpodStageTransport:
         self._key[:]=bytes(len(self._key))
 
     def upload(self,kind,stream,size_bytes,sha256,*,now=None):
-        limit=68*1024*1024 if kind=='source' else 2*1024**3+1024*1024
+        limit=68*1024*1024 if kind=='source' else self._wheel_limit+1024*1024
         issued=int(time.time()) if now is None else now
         if (kind not in {'source','wheelhouse'} or kind in self._attempted or not callable(getattr(stream,'read',None)) or
                 type(size_bytes) is not int or not 1<=size_bytes<=limit or not isinstance(sha256,str) or

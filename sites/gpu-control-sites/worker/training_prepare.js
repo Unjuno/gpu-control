@@ -13,8 +13,8 @@ import { buildOwnerKagglePlan } from "./owner_kaggle_plan.js";
 import { getOwnedTrainingSource } from "./training_source.js";
 import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from "./owner_kaggle_admission.js";
 import { buildOwnerRunpodDraft, matchesRunpodRelease } from "./owner_runpod_plan.js";
-import { ownerRunpodPipelineConfigured } from "./owner_runpod_admission.js";
-import {RUNPOD_ESTIMATE_NOTICE, unverifiedRunpodCost} from './owner_runpod_estimate.js';
+import {ownerRunpodPipelineConfigured, runpodStorageReady} from "./owner_runpod_admission.js";
+import {RUNPOD_ESTIMATE_NOTICE, unverifiedRunpodCost, runpodDependencyTransfer} from './owner_runpod_estimate.js';
 
 import { trainingControlPlaneSha } from './training_security_configuration.js';
 
@@ -126,7 +126,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const largeKaggleDraft = kaggleDraft && Object.hasOwn(plan, 'dataset_verification_runtime_seconds');
   const ownerConfig = ownerTrainingExecutionConfig(env);
   const fundedRunpod = runpodDraft && matchesRunpodRelease(env,plan,now);
-  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? hfPreflightConfigured(env,plan,HF_EVALUATOR_DIGEST) : runpodDraft ? fundedRunpod && endpointReady && ownerRunpodPipelineConfigured(env) : ownerSelected
+  const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ? hfPreflightConfigured(env,plan,HF_EVALUATOR_DIGEST) : runpodDraft ? fundedRunpod && endpointReady && ownerRunpodPipelineConfigured(env) && await runpodStorageReady(env.DB,plan) : ownerSelected
     ? ownerTrainingAdmissionEnabled(env) &&
       ownerConfig.max_runtime_seconds >= plan.runtime_seconds
     : mapConfig.admission_enabled &&
@@ -196,7 +196,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       ...(hfDraft ? { ...preflightLimit?.details, submission_preflight_available:executableNow, provider_cost_cap_verified: false, prepaid_credit_spend_possible: true,
         execution_blockers: executableNow ? [] : preflightLimit ? [preflightLimit.reason] : ['source_transport_unverified', 'isolation_unverified',
         'quota_unverified', 'result_recovery_unverified'] } : {}),
-      ...(runpodDraft ? { ...(!fundedRunpod ? unverifiedRunpodCost() : {}),provider_cost_cap_verified:fundedRunpod,execution_blockers:executableNow?[]:[...(fundedRunpod?[]:['provider_charge_bound_unverified']),'owner_adapter_unverified',
+      ...(runpodDraft ? { dependency_transfer:runpodDependencyTransfer(plan), ...(!fundedRunpod ? unverifiedRunpodCost() : {}),provider_cost_cap_verified:fundedRunpod,execution_blockers:executableNow?[]:[...(fundedRunpod?[]:['provider_charge_bound_unverified']),'owner_adapter_unverified',
         'provider_price_unverified','source_transport_unverified','isolation_unverified','cleanup_unverified'] } : {}),
       ...(kaggleDraft ? { ...preflightLimit?.details, submission_preflight_available:executableNow, provider_readiness:'unverified' } : {}),
       executable: kaggleDraft || hfDraft ? false : executableNow, run_id: existing.id,

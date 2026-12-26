@@ -45,3 +45,26 @@ Use `examples/owner_cuda_evaluation.py` only for a separately authorized
 acceptance run. For each of its 256 rows the expected output is `40*i+20`.
 The expected sum is 1,310,720. Record the trusted GPU observation, returned
 metrics and release confirmation separately.
+
+## Package-based training and input recovery
+
+A metadata-only comparison of one public training lock against [PyPI release
+metadata](https://docs.pypi.org/api/json/) found 29 matching Linux CPython
+3.12 wheels totaling 4,145,157,860 bytes. Existing RunPod jobs are limited to
+2 GiB. A valid lock and a price estimate alone do not show that training fits.
+
+Local tests generated synthetic files of those sizes and exercised ZIP64
+assembly, SHA-256 verification, all 495 signed multipart requests against a
+local SQLite ledger and simulated bucket, and worker extraction. The archive
+was 4,145,164,490 bytes. The receiver refused a duplicate part and a second
+completion. The test did not install any model dependencies, upload to the
+provider, or run a GPU. The checked-in tests use a smaller body for CI and
+exercise the final part at the 513-part upper bound.
+
+The new schema appends four tables. The old plan and its receipts remain on
+the old tables. A new profile needs a separate image-specific capacity
+attestation in a valid funding record. Tests cover missing or changed
+attestations, old receipts, ownership, cleanup and the no-send state when a
+trusted, stopped stager reports an oversized dependency set. The CPU cost
+reservation survives that rejection. Nothing here proves an endpoint has
+the necessary disk, memory, time or spending guarantees.

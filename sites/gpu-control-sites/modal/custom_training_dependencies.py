@@ -19,12 +19,28 @@ from packaging.version import InvalidVersion, Version
 MAX_LOCK_BYTES = 64 * 1024
 MAX_PACKAGES = 128
 MAX_WHEELHOUSE_BYTES = 4 * 1024 * 1024 * 1024
+RUNPOD_WHEEL_BYTES = 1024**3
+RUNPOD_LEGACY_WHEELHOUSE = 2 * 1024**3
 MAX_INDEX_BYTES = 4 * 1024 * 1024
 PACKAGE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]{0,127})==([A-Za-z0-9][A-Za-z0-9.!+_-]{0,127})$")
 HASH = re.compile(r"^--hash=sha256:([0-9a-f]{64})$")
 
 
 NO_WHEELS = b'# no additional wheels\n'
+
+
+def runpod_wheel_limit(plan):
+    """Only a funded, image-bound approval can opt in to larger transfers."""
+    funding = plan.get("funding")
+    image = plan.get("image_digest")
+    if (plan.get("provider") == "runpod_gpu" and plan.get("release_bound") is True and
+            plan.get("provider_charge_hard_capped") is True and isinstance(funding, dict) and
+            isinstance(image, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", image) and
+            funding.get("large_input_worker_digest") == image and
+            type(funding.get("wheelhouse_limit_bytes")) is int and
+            funding["wheelhouse_limit_bytes"] == MAX_WHEELHOUSE_BYTES):
+        return MAX_WHEELHOUSE_BYTES
+    return RUNPOD_LEGACY_WHEELHOUSE
 
 
 def standalone_evaluation(manifest, provider):
@@ -174,7 +190,7 @@ def _supports_entire_python_minor(requirement, python_version):
 
 
 def download_locked_wheels(lock_path, destination, *, python_version, timeout=220, open_url=None,
-                           max_total_bytes=None, allow_empty=False, kaggle_runtime_packages=None):
+                           max_total_bytes=None, max_wheel_bytes=None, allow_empty=False, kaggle_runtime_packages=None):
     """Stream locked PyPI wheels under a process-wide hard deadline.
 
     The dedicated trusted staging process is single-threaded and owns SIGALRM.
@@ -182,6 +198,9 @@ def download_locked_wheels(lock_path, destination, *, python_version, timeout=22
     """
     if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not 0 < timeout <= 300:
         raise ValueError("training_download_timeout_invalid")
+    if max_wheel_bytes is not None and (type(max_wheel_bytes) is not int or
+            not 1 <= max_wheel_bytes <= MAX_WHEELHOUSE_BYTES):
+        raise ValueError("training_wheelhouse_limit_invalid")
     if max_total_bytes is not None and (type(max_total_bytes) is not int or
             not 1 <= max_total_bytes <= MAX_WHEELHOUSE_BYTES):
         raise ValueError("training_wheelhouse_limit_invalid")
@@ -195,13 +214,14 @@ def download_locked_wheels(lock_path, destination, *, python_version, timeout=22
         signal.setitimer(signal.ITIMER_REAL, timeout)
         return _download_locked_wheels(lock_path, destination, python_version=python_version,
                                        timeout=timeout, open_url=open_url, max_total_bytes=max_total_bytes,
+                                       max_wheel_bytes=max_wheel_bytes,
                                        allow_empty=allow_empty, kaggle_runtime_packages=kaggle_runtime_packages)
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous)
 
 
-def _download_locked_wheels(lock_path, destination, *, python_version, timeout, open_url, max_total_bytes, allow_empty,
+def _download_locked_wheels(lock_path, destination, *, python_version, timeout, open_url, max_total_bytes, max_wheel_bytes, allow_empty,
                             kaggle_runtime_packages):
     if python_version not in {"3.11", "3.12", "3.13"}:
         raise ValueError("training_python_version_invalid")
@@ -267,7 +287,7 @@ def _download_locked_wheels(lock_path, destination, *, python_version, timeout, 
                     continue
                 matching = [rank[tag] for tag in wheel_tags if tag in rank]
                 if matching:
-                    if size > remaining:
+                    if size > remaining or (max_wheel_bytes is not None and size > max_wheel_bytes):
                         oversized = True
                     else:
                         candidates.append((min(matching), filename, url, size, digest))

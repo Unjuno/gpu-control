@@ -1,3 +1,4 @@
+import {runpodInputLimits,RUNPOD_SOURCE_BYTES} from './owner_runpod_input_limits.js';
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
 import { getTrainingAuthorization } from './training_authorization.js';
@@ -32,7 +33,7 @@ export async function progressOwnerRunpodUpload(env,{owner,runId,planFingerprint
       metadata.repository!==plan.repository || metadata.commit!==plan.commit || metadata.manifest_sha256!==plan.manifest_sha256 ||
       metadata.lock_sha256!==plan.lock_sha256 || metadata.wheelhouse_digest!==binding.wheelhouse_sha256)
     throw new Error('OWNER_RUNPOD_UPLOAD_INVALID');
-  for (const [kind,limit] of [['source',68*1024*1024],['wheelhouse',2*1024**3+1024*1024]])
+  for (const [kind,limit] of [['source',RUNPOD_SOURCE_BYTES],['wheelhouse',runpodInputLimits(plan).archive]])
     if (!exact(metadata[kind],['sha256','size_bytes']) || !hash(metadata[kind].sha256) ||
         !Number.isSafeInteger(metadata[kind].size_bytes) || metadata[kind].size_bytes<1 || metadata[kind].size_bytes>limit)
       throw new Error('OWNER_RUNPOD_UPLOAD_INVALID');
@@ -107,7 +108,7 @@ export async function progressOwnerRunpodUpload(env,{owner,runId,planFingerprint
       AND EXISTS (SELECT 1 FROM training_plans p WHERE p.id=owner_runpod_upload_stages.plan_id AND p.owner_id=owner_runpod_upload_stages.owner_id
         AND p.fingerprint=owner_runpod_upload_stages.fingerprint AND p.cancel_requested_at IS NULL
         AND p.dispatch_rejection IS NULL AND p.cleanup_confirmed_at IS NULL)
-      AND (SELECT COUNT(*) FROM owner_runpod_inputs i WHERE i.plan_id=owner_runpod_upload_stages.plan_id
+      AND (SELECT COUNT(*) FROM ${runpodInputLimits(plan).inputs} i WHERE i.plan_id=owner_runpod_upload_stages.plan_id
         AND i.owner_id=owner_runpod_upload_stages.owner_id AND i.plan_fingerprint=owner_runpod_upload_stages.fingerprint
         AND i.worker_fingerprint=owner_runpod_upload_stages.worker_fingerprint AND i.state='ready'
         AND ((i.kind='source' AND i.sha256=? AND i.size_bytes=?) OR (i.kind='wheelhouse' AND i.sha256=? AND i.size_bytes=?)))=2

@@ -1,3 +1,16 @@
+import {runpodInputLimits} from './owner_runpod_input_limits.js';
+import {NO_WHEELS} from './standalone_evaluation.js';
+
+// Only the trusted CPU stage selects and verifies the actual platform wheels.
+// The number of bytes in requirements.lock is never a download estimate.
+export function runpodDependencyTransfer(plan) {
+  const profile=runpodInputLimits(plan);
+  const empty=plan?.experiment_overlay?.lock_text===NO_WHEELS;
+  return {wheelhouse_limit_bytes:profile.wheels,per_wheel_limit_bytes:1024**3,
+    wheelhouse_bytes:empty?0:null, size_check:empty?'no_wheels':'pending_staging',
+    automatic_fallback_allowed:false};
+}
+
 // Display metadata only. Never copy any of this into a plan or a release.
 // The current queue, catalog and remaining balance cannot prove this bound.
 export const RUNPOD_ESTIMATE_NOTICE =

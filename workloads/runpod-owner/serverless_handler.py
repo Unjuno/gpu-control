@@ -31,13 +31,12 @@ from isolated_runner import run_isolated_cancellable
 from owner_source_bundle import extract_owner_source_bundle
 from claim_transport import OwnerClaimTransport
 from artifact_transport import OwnerArtifactTransport
-from input_transport import OwnerInputTransport
+from input_transport import OwnerInputTransport, MAX_WHEELHOUSE_BYTES as _MAX_WHEELHOUSE_BYTES
 from control_transport import OwnerControlTransport
 from owner_bootstrap import GENERATED_LOCK, NO_WHEELS, validate_profile
 
 _MAX_INPUT = 7 * 1024 * 1024
 _MAX_WHEEL_BYTES = 1024**3
-_MAX_WHEELHOUSE_BYTES = 2 * 1024**3
 _MAX_ARTIFACT_BYTES = 1024**3
 _MAX_TOTAL_ARTIFACT_BYTES = 2 * 1024**3
 _HEX32 = re.compile(r"[a-f0-9]{32}\Z")

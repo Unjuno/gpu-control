@@ -1,3 +1,4 @@
+import {RUNPOD_LARGE_WHEELS} from './owner_runpod_input_limits.js';
 import {canonicalJson} from './canonical_json.js';
 import {NO_WHEELS,standaloneCudaManifest} from './standalone_evaluation.js';
 import {ownerRunpodTtlSeconds, RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS} from './runpod_execution_policy.js';
@@ -39,6 +40,12 @@ export function ownerRunpodFunding(env, plan, now) {
       !Number.isSafeInteger(record.covered_until) || !Number.isSafeInteger(plan.estimated_billable_seconds) ||
       !Number.isSafeInteger(plan.staging_max_seconds) ||
       record.covered_until < record.expires_at + plan.estimated_billable_seconds + plan.staging_max_seconds) return null;
+  // Bind a larger private transfer to one compatible image and the
+  // existing cost record. A partial/unknown capability invalidates release.
+  const extended = Object.hasOwn(record,'large_input_worker_digest') || Object.hasOwn(record,'wheelhouse_limit_bytes');
+  if (extended && (record.large_input_worker_digest !== plan.image_digest ||
+      record.wheelhouse_limit_bytes !== RUNPOD_LARGE_WHEELS || plan.experiment_overlay?.lock_text === NO_WHEELS))
+    return null;
   // These are worst-case amounts after provider-side enforcement, never estimates.
   const {compute_with_startup_idle_microusd:compute, restart_microusd:restart,
     storage_microusd:storage, staging_microusd:staging, control_and_transfer_microusd:control} = record;
@@ -46,6 +53,7 @@ export function ownerRunpodFunding(env, plan, now) {
       compute < plan.estimated_provider_cost_microusd || staging !== plan.estimated_staging_cost_microusd ||
       compute + restart + storage + staging + control > plan.max_cost_microusd) return null;
   return {evidence_sha256:record.evidence_sha256, expires_at:record.expires_at, covered_until:record.covered_until,
+    ...(extended ? {large_input_worker_digest:plan.image_digest,wheelhouse_limit_bytes:RUNPOD_LARGE_WHEELS} : {}),
     automatic_retries:0, compute_with_startup_idle_microusd:compute, restart_microusd:restart,
     storage_microusd:storage,staging_microusd:staging,control_and_transfer_microusd:control,
     maximum_total_microusd:compute + restart + storage + staging + control};

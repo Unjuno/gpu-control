@@ -1,3 +1,4 @@
+import {RUNPOD_MAX_PARTS,RUNPOD_MAX_ARCHIVE,RUNPOD_SOURCE_BYTES,runpodInputTables} from './owner_runpod_input_limits.js';
 import { loadOwnerRunpodClaimCredential } from './owner_runpod_claim_credentials.js';
 import { beginOwnerRunpodMultipart,putOwnerRunpodMultipartPart,completeOwnerRunpodMultipart,RUNPOD_PART_BYTES }
   from './owner_runpod_multipart.js';
@@ -33,10 +34,10 @@ export async function handleOwnerRunpodMultipart(request,env,now=Math.floor(Date
       'action,issued_at,kind,owner_binding_sha256,part_number,part_sha256,part_size,run_id,sha256,signature,size_bytes,worker_fingerprint,worker_plan' ||
       !['begin','part','complete'].includes(body.action) || !h32(body.run_id) || !h64(body.worker_fingerprint) ||
       !h64(body.owner_binding_sha256) || !h64(body.sha256) || !h64(body.signature) || !['source','wheelhouse'].includes(body.kind) ||
-      !Number.isSafeInteger(body.size_bytes) || body.size_bytes<1 || body.size_bytes>2148532224 ||
+      !Number.isSafeInteger(body.size_bytes) || body.size_bytes<1 || body.size_bytes>(body.kind==='source'?RUNPOD_SOURCE_BYTES:RUNPOD_MAX_ARCHIVE) ||
       !Number.isSafeInteger(body.issued_at) || Math.abs(now-body.issued_at)>60 || !Number.isSafeInteger(body.part_number) ||
       !Number.isSafeInteger(body.part_size) || typeof body.part_sha256!=='string' ||
-      (body.action==='part' ? !(body.part_number>=1 && body.part_number<=257 && body.part_size>=1 &&
+      (body.action==='part' ? !(body.part_number>=1 && body.part_number<=RUNPOD_MAX_PARTS && body.part_size>=1 &&
         body.part_size<=RUNPOD_PART_BYTES && h64(body.part_sha256)) :
         !(body.part_number===0 && body.part_size===0 && body.part_sha256==='')) ||
       request.headers.get('content-length')!==String(body.part_size)) return reply(403);
@@ -48,10 +49,11 @@ export async function handleOwnerRunpodMultipart(request,env,now=Math.floor(Date
     const key=await crypto.subtle.importKey('raw',binding.key,{name:'HMAC',hash:'SHA-256'},false,['verify']);
     const signature=Uint8Array.from(body.signature.match(/../g),x=>parseInt(x,16));
     if (!await crypto.subtle.verify('HMAC',key,signature,new TextEncoder().encode(message))) return reply(403);
-    const common={owner:binding.owner,runId:body.run_id,planFingerprint:binding.planFingerprint,
+    if (body.size_bytes>runpodInputTables(binding.largeInputs).archive) return reply(403);
+    const common={owner:binding.owner,largeInputs:binding.largeInputs,sizeBytes:body.size_bytes,runId:body.run_id,planFingerprint:binding.planFingerprint,
       workerFingerprint:body.worker_fingerprint,kind:body.kind,sha256:body.sha256};
     const result=body.action==='begin' ? await beginOwnerRunpodMultipart(env,{...common,workerPlan:body.worker_plan,
-      ownerBindingSha256:body.owner_binding_sha256,sizeBytes:body.size_bytes,now}) : body.action==='part'
+      ownerBindingSha256:body.owner_binding_sha256,now}) : body.action==='part'
       ? await putOwnerRunpodMultipartPart(env,{...common,partNumber:body.part_number,partSha256:body.part_sha256,
         bytes:await readPart(request,body.part_size)}) : await completeOwnerRunpodMultipart(env,common);
     return reply(200,{accepted:result.state!=='uncertain',...result});

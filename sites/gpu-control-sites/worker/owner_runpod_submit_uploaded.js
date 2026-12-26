@@ -39,7 +39,7 @@ export async function submitUploadedOwnerRunpod(env,{owner,runId,planFingerprint
     if (!binding || binding.owner!==owner || binding.planFingerprint!==planFingerprint) return {state:'unavailable'};
     envelope={plan:worker,plan_fingerprint:row.worker_fingerprint,staged_inputs:false,
       callback_key_b64:btoa(String.fromCharCode(...binding.key))};
-    const ready=await completeOwnerRunpodExternalStaging(env,{owner,runId,planFingerprint,staged,envelope,now});
+    const ready=await completeOwnerRunpodExternalStaging(env,{owner,runId,planFingerprint,staged,envelope,now,plan});
     if (ready.state!=='ready') return {state:'unavailable'};
     envelope.callback_key_b64='';
     envelope=ready.envelope;

@@ -63,3 +63,59 @@ def test_sandbox_limits_network_and_binds_run_tags(tmp_path):
     assert options['env']['GPU_CONTROL_SOURCE_TOKEN'] == 'x'*30
     with pytest.raises(ValueError):
         create_owner_runpod_source_sandbox({**request(args),'owner':'other'}, **params)
+
+
+@pytest.mark.parametrize('sizes', [(1024**3+1,), (1024**3-1, 1024**3, 2)])
+def test_runpod_rejects_oversized_locked_set_before_download(tmp_path, sizes):
+    from test_custom_training_dependencies import wheel, lock_for, fake_opener
+    args = fixture(tmp_path)
+    lock = tmp_path / 'synthetic.lock'
+    packages = {f'demo{n}':b'x' for n in range(len(sizes))}
+    lock_for(lock, packages)
+    items = [wheel(name, b'x', size=size) for name, size in zip(packages, sizes)]
+    calls = []
+
+    def run_stage(*_args, download, **_kwargs):
+        return download(lock, tmp_path / 'download', python_version='3.12',
+                        open_url=fake_opener(items, {}, calls))
+
+    with pytest.raises(ValueError, match='training_wheelhouse_too_large'):
+        stage(request(args), stage_fn=run_stage)
+    assert len(calls) == len(items) and all(url.startswith('https://pypi.org/') for url in calls)
+    assert not (tmp_path / 'download').exists()
+
+
+def test_runpod_capacity_is_bound_to_approved_image_and_never_exceeds_global_limit(tmp_path):
+    from custom_training_backend import CustomTrainingBackend
+    from custom_training_dependencies import runpod_wheel_limit
+    args = fixture(tmp_path)
+    plan = args['plan']
+    oversize = {**args['stage_binding'], 'wheelhouse_packages':29,'wheelhouse_bytes':4_145_157_860}
+    image = 'sha256:' + 'b'*64
+    grant = {'wheelhouse_limit_bytes':4*1024**3, 'large_input_worker_digest':image}
+    extended = {**plan, 'image_digest':image, 'provider_charge_hard_capped':True,
+                'release_bound':True, 'funding':grant}
+    for alternate in (plan, {**extended,'release_bound':False}, {**extended,'provider_charge_hard_capped':False},
+                      {**extended,'image_digest':'sha256:'+'c'*64},
+                      {**extended,'funding':{**grant,'wheelhouse_limit_bytes':4*1024**3+1}}):
+        assert runpod_wheel_limit(alternate) == 2*1024**3
+        assert not CustomTrainingBackend.valid_runpod_stage_binding(oversize, alternate)
+    assert runpod_wheel_limit(extended) == 4*1024**3
+    assert CustomTrainingBackend.valid_runpod_stage_binding(oversize, extended)
+    assert not CustomTrainingBackend.valid_runpod_stage_binding({**oversize,'wheelhouse_bytes':4*1024**3+1},extended)
+
+
+def test_stager_only_reports_fixed_size_failure_and_never_converts_a_cleanup_fault(monkeypatch,capsys):
+    import owner_runpod_source_stage as module
+    def run(reason):
+        def fail(*a,**kw):
+            raise ValueError(reason)
+        monkeypatch.setattr(module,'stage',fail)
+        monkeypatch.setenv('GPU_CONTROL_RUNPOD_SOURCE_REQUEST','{}')
+        module.main()
+    run('training_wheelhouse_too_large')
+    assert json.loads(capsys.readouterr().out)=={'state':'blocked','reason':'RUNPOD_DEPENDENCY_SIZE_EXCEEDED'}
+    for reason in ('stage_cleanup_unconfirmed','training_wheel_hash_mismatch','unexpected raw data'):
+        with pytest.raises(ValueError):
+            run(reason)
+        assert not capsys.readouterr().out

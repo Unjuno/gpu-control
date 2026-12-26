@@ -1,3 +1,4 @@
+import {largeRunpodInputs,runpodInputLimits,RUNPOD_MAX_ARCHIVE,RUNPOD_SOURCE_BYTES} from './owner_runpod_input_limits.js';
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
 import { registerOwnerRunpodExecution } from './owner_runpod_execution_claim.js';
@@ -31,9 +32,9 @@ export async function prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFing
       !H64.test(planFingerprint||'') || !Number.isSafeInteger(now) || now<0 || !staged ||
       !H64.test(staged.source?.sha256||'') || !H64.test(staged.wheelhouse?.sha256||'') ||
       !H64.test(staged.wheelhouse_digest||'') || !Number.isSafeInteger(staged.source?.size_bytes) ||
-      staged.source.size_bytes<1 || staged.source.size_bytes>68*1024*1024 ||
+      staged.source.size_bytes<1 || staged.source.size_bytes>RUNPOD_SOURCE_BYTES ||
       !Number.isSafeInteger(staged.wheelhouse?.size_bytes) || staged.wheelhouse.size_bytes<1 ||
-      staged.wheelhouse.size_bytes>2*1024**3+1024*1024 || typeof externalStaging!=='boolean' ||
+      staged.wheelhouse.size_bytes>RUNPOD_MAX_ARCHIVE || typeof externalStaging!=='boolean' ||
       !externalStaging && (!staged.source?.body || !staged.wheelhouse?.body))
     throw new Error('RUNPOD_WORKER_INPUT_INVALID');
   const row=await env.DB.prepare(`SELECT p.plan_json,p.expires_at,p.dispatch_claimed_at FROM training_plans p
@@ -50,6 +51,8 @@ export async function prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFing
       now<row.dispatch_claimed_at || now>=row.dispatch_claimed_at+OWNER_RUNPOD_PREPARATION_SECONDS)
     throw new Error('RUNPOD_WORKER_PLAN_INVALID');
   let p; try {p=JSON.parse(row.plan_json);} catch {throw new Error('RUNPOD_WORKER_PLAN_INVALID');}
+  if (staged.wheelhouse.size_bytes>runpodInputLimits(p).archive || (largeRunpodInputs(p) && !externalStaging))
+    throw new Error('RUNPOD_WORKER_INPUT_INVALID');
   const m=p?.manifest, args=m?.arguments??[], outputs=m?.outputs;
   if (p?.provider!=='runpod_gpu' || p.execution_kind!=='owner_selected_python' ||
       typeof p.repository!=='string' || !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(p.repository) ||
@@ -97,7 +100,7 @@ export async function prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFing
  * `staged` must be the trusted CPU preflight result, never MCP input. A lost
  * response is reconciled from D1; this function does not upload or submit.
  */
-export async function completeOwnerRunpodExternalStaging(env,{owner,runId,planFingerprint,staged,envelope,now}) {
+export async function completeOwnerRunpodExternalStaging(env,{owner,runId,planFingerprint,staged,envelope,now,plan}) {
   if (!env?.DB || typeof owner!=='string' || !owner || owner.length>256 || !H32.test(runId||'') ||
       !H64.test(planFingerprint||'') || !Number.isSafeInteger(now) || now<0 || !envelope ||
       Object.keys(envelope).sort().join(',')!=='callback_key_b64,plan,plan_fingerprint,staged_inputs' ||
@@ -110,11 +113,11 @@ export async function completeOwnerRunpodExternalStaging(env,{owner,runId,planFi
       staged.manifest_sha256!==envelope.plan.manifest_sha256 || staged.lock_sha256!==envelope.plan.lock_sha256 ||
       staged.wheelhouse_digest!==envelope.plan.wheelhouse_sha256 ||
       staged.source?.sha256!==envelope.plan.source_sha256) throw new Error('RUNPOD_EXTERNAL_STAGE_INVALID');
-  for (const [kind,limit] of [['source',68*1024*1024],['wheelhouse',2*1024**3+1024*1024]]) {
+  for (const [kind,limit] of [['source',RUNPOD_SOURCE_BYTES],['wheelhouse',runpodInputLimits(plan).archive]]) {
     const input=staged[kind];
     if (!input || !H64.test(input.sha256||'') || !Number.isSafeInteger(input.size_bytes) ||
         input.size_bytes<1 || input.size_bytes>limit) throw new Error('RUNPOD_EXTERNAL_STAGE_INVALID');
-    const row=await env.DB.prepare(`SELECT i.kind FROM owner_runpod_inputs i
+    const row=await env.DB.prepare(`SELECT i.kind FROM ${runpodInputLimits(plan).inputs} i
       JOIN owner_runpod_execution_claims c ON c.plan_id=i.plan_id AND c.owner_id=i.owner_id
         AND c.plan_fingerprint=i.plan_fingerprint AND c.worker_fingerprint=i.worker_fingerprint
       JOIN training_plans p ON p.id=c.plan_id AND p.owner_id=c.owner_id AND p.fingerprint=c.plan_fingerprint
