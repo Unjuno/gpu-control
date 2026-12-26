@@ -404,10 +404,12 @@ test('all dispatch and history fences fit D1 expression limits together', async 
     statements.push([sql,values]); return {first:async()=>null};
   }}),batch:async()=>[]};
   for (const kind of ['owner_hf_evaluation','owner_runpod_stage','owner_kaggle_stage',undefined]) {
-    for (const flag of [true,false]) {
+    for (const [flag,independent] of (kind==='owner_kaggle_stage'
+        ? [[true,true],[false,true],[true,false],[false,false]] : [[true,false],[false,false]])) {
       const reservation={kind,source:'owner_selected_training',requestedMicrousd:100000,
         controlReservationMicrousd:100000,isolatedKaggleFingerprint:'3'.repeat(64),
-        cpuLegacyGpuFenceVerified:true,legacyFenceReady:true,kaggleStoppedFenceReady:flag};
+        cpuLegacyGpuFenceVerified:true,legacyFenceReady:true,kaggleStoppedFenceReady:flag,
+        ...(independent?{independentEvaluation:{previous:'a'.repeat(32),until:now+120,json:'{}',fingerprint:fp}}:{})};
       await findTrainingLeaseHolder(capture,owner,id,now,reservation);
       await claimTrainingDispatch(capture,owner,id,fp,now,1000000,auth,1000000,reservation);
     }
@@ -418,6 +420,7 @@ db=sqlite3.connect(':memory:',cached_statements=0)
 for f in sorted(pathlib.Path('drizzle').glob('*.sql')):
     db.executescript(f.read_text())
 db.setlimit(sqlite3.SQLITE_LIMIT_EXPR_DEPTH,100)
+db.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER,100)
 for sql,values in json.load(sys.stdin):
     db.execute('EXPLAIN '+sql,values)
 `],{cwd:new URL('../',import.meta.url),input:JSON.stringify(statements),encoding:'utf8'});

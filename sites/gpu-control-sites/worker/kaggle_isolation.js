@@ -44,16 +44,18 @@ function isolationMatch(reservation, runId, now) {
     return {sql:'',args:[]};
   // Re-evaluate against the same DB snapshot as the atomic dispatch claim.
   // A second request cannot follow a lost response, even after cleanup.
-  const target=kaggle ? `p.id=? AND q.fingerprint=? AND q.plan_json=?
+  // Keep conjunctions balanced. D1 also counts the outer lease and UPDATE
+  // predicates against the expression depth limit. All tests stay atomic.
+  const target=kaggle ? `(p.id=? AND q.fingerprint=? AND q.plan_json=?
       AND p.dispatch_claimed_at IS NOT NULL AND p.dispatch_rejection IS NULL
       AND p.cleanup_confirmed_at IS NULL AND p.cancel_requested_at IS NULL
-      AND q.dispatch_claimed_at IS NULL AND q.cancelled_at IS NULL AND q.cancel_requested_at IS NULL
-      AND json_extract(q.plan_json,'$.provider')='kaggle'
+      AND q.dispatch_claimed_at IS NULL AND q.cancelled_at IS NULL AND q.cancel_requested_at IS NULL)
+      AND (json_extract(q.plan_json,'$.provider')='kaggle'
       AND json_extract(q.plan_json,'$.repository')<>json_extract(p.plan_json,'$.repository') COLLATE NOCASE
       AND json_extract(q.plan_json,'$.commit')<>s.source_commit
       AND json_extract(p.plan_json,'$.manifest.task')='train'
       AND json_extract(q.plan_json,'$.manifest.task')='evaluate'
-      AND json_extract(q.plan_json,'$.manifest.entrypoint')<>json_extract(p.plan_json,'$.manifest.entrypoint')
+      AND json_extract(q.plan_json,'$.manifest.entrypoint')<>json_extract(p.plan_json,'$.manifest.entrypoint'))
       AND NOT EXISTS (SELECT 1 FROM training_plans prior WHERE prior.owner_id=p.owner_id
         AND prior.id<>p.id AND prior.dispatch_claimed_at>=p.dispatch_claimed_at
         AND json_extract(prior.plan_json,'$.provider')='kaggle')` :
@@ -70,22 +72,22 @@ function isolationMatch(reservation, runId, now) {
       AND ds.operation=d.operation AND ds.binding_sha256=d.binding_sha256
     JOIN owner_kaggle_sandboxes ks ON ks.plan_id=p.id AND ks.owner_id=p.owner_id AND ks.fingerprint=p.fingerprint
       AND ks.operation=k.operation AND ks.binding_sha256=k.binding_sha256
-    WHERE p.fingerprint=? AND q.id=? AND q.owner_id=p.owner_id AND q.id<>p.id
+    WHERE (p.fingerprint=? AND q.id=? AND q.owner_id=p.owner_id AND q.id<>p.id
       AND s.observed_at BETWEEN p.dispatch_claimed_at AND ?
       AND ds.stopped_at BETWEEN s.observed_at AND ?
-      AND ks.stopped_at BETWEEN ds.stopped_at AND ?
-      AND ds.sandbox_id IS NOT NULL AND ks.sandbox_id IS NOT NULL AND ds.sandbox_id<>ks.sandbox_id
+      AND ks.stopped_at BETWEEN ds.stopped_at AND ?)
+      AND (ds.sandbox_id IS NOT NULL AND ks.sandbox_id IS NOT NULL AND ds.sandbox_id<>ks.sandbox_id
       AND ds.not_created_at IS NULL AND ks.not_created_at IS NULL
-      AND p.provider_result_json IS NULL
-      AND json_extract(p.plan_json,'$.execution_kind')='owner_selected_python'
+      AND p.provider_result_json IS NULL)
+      AND (json_extract(p.plan_json,'$.execution_kind')='owner_selected_python'
       AND json_extract(p.plan_json,'$.provider')='kaggle'
       AND json_type(p.plan_json,'$.dataset_verification_runtime_seconds') IS NULL
       AND json_extract(p.plan_json,'$.commit')=s.source_commit
-      AND json_extract(q.plan_json,'$.execution_kind')='owner_selected_python'
-      AND ${target}
-      AND json_type(q.plan_json,'$.checkpoint_source') IS NULL
+      AND json_extract(q.plan_json,'$.execution_kind')='owner_selected_python')
+      AND (${target})
+      AND (json_type(q.plan_json,'$.checkpoint_source') IS NULL
       AND length(json_extract(q.plan_json,'$.commit'))=40
-      AND json_extract(q.plan_json,'$.manifest.task') IN ('train','evaluate')
+      AND json_extract(q.plan_json,'$.manifest.task') IN ('train','evaluate'))
       AND (json_extract(q.plan_json,'$.commit')<>s.source_commit
         OR json_extract(q.plan_json,'$.manifest.task')<>json_extract(p.plan_json,'$.manifest.task')
         OR json_extract(q.plan_json,'$.manifest.entrypoint')<>json_extract(p.plan_json,'$.manifest.entrypoint'))
