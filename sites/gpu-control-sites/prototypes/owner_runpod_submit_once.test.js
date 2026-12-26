@@ -138,7 +138,9 @@ test('verified dispatcher checks the bound endpoint and fresh quote before sendi
       gpu:{count:1,pools:['T4_POOL']},workers:{min:0,max:1,idleTimeout:5,initTimeout:420},timeout:30000,
       ports:[],networkVolumes:[],mounts:{network:[],global:[],external:[]},args:'',env:{
         GPU_CONTROL_IMAGE_DIGEST:'sha256:'+'d'.repeat(64),GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}};
+    const inventory={workers:[],summary:{total:0,running:0,idle:0,initializing:0,throttled:0,unhealthy:0}};
     const fetchImpl=async(url,init)=>{calls.push({url,method:init.method});
+      if(url.endsWith('/workers')) return Response.json(inventory);
       if(url.endsWith('/health')) return Response.json({jobs:{inQueue:0,inProgress:0},workers:{running:0}});
       if(url.endsWith('/v2/catalog/gpus')) return new Response(JSON.stringify({gpus:[{id:'NVIDIA T4',pool:'T4_POOL',price:{serverless:0.04}}]}));
       if (url.includes('/v2/serverless/')) return new Response(JSON.stringify(endpoint));
@@ -147,6 +149,14 @@ test('verified dispatcher checks the bound endpoint and fresh quote before sendi
     for (const jobs of [{inQueue:1,inProgress:0},{inQueue:0,inProgress:1},{}]) {
       const denied=await submitVerifiedOwnerRunpod(config,{...input,fetchImpl:(url,init)=>
         url.endsWith('/health') ? Response.json({jobs,workers:{running:0}}) : fetchImpl(url,init)});
+      assert.equal(denied.state,'not_sent');
+      assert.equal(calls.filter(c=>c.method==='POST').length,0);
+      assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_submissions').get().n,0);
+    }
+    for (const check of [()=>new Response(null,{status:403}),()=>Response.json({workers:[{}],
+      summary:{...inventory.summary,total:1,idle:1}})]) {
+      const denied=await submitVerifiedOwnerRunpod(config,{...input,fetchImpl:(url,init)=>
+        url.endsWith('/workers') ? check() : fetchImpl(url,init)});
       assert.equal(denied.state,'not_sent');
       assert.equal(calls.filter(c=>c.method==='POST').length,0);
       assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_submissions').get().n,0);

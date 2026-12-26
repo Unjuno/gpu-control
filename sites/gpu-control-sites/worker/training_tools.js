@@ -33,7 +33,7 @@ import { observeOwnerRunpodSource } from './owner_runpod_source_status.js';
 import { progressOwnerRunpodDescription } from './owner_runpod_describe.js';
 import { progressOwnerRunpodUpload } from './owner_runpod_upload.js';
 import { submitUploadedOwnerRunpod } from './owner_runpod_submit_uploaded.js';
-import { cleanupOwnerRunpodInputs } from './owner_runpod_input_cleanup.js';
+import { reconcileOwnerRunpodRelease } from './owner_runpod_release.js';
 import { progressOwnerKaggleCheckpointExport } from './owner_kaggle_export_orchestrator.js';
 
 const trainingTools = new Set([
@@ -208,9 +208,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           ...existing, status:'blocked', human_summary:'投入済みZeroGPU評価の中止はこの経路では未対応です。状態を確認します。',
           next_allowed_actions:['training_status'],blocking_reason:'PROVIDER_CANCEL_UNSUPPORTED' };
         if (plan.provider === 'runpod_gpu' && plan.execution_kind === 'owner_selected_python' &&
-            existing.machine_state.state === 'cleanup_pending' && existing.machine_state.provider_terminal_state)
-          return {...existing,human_summary:'RunPodジョブは既に終端です。結果と資源解放は未確認です。',
-            next_allowed_actions:['training_status']};
+            (existing.machine_state.provider_terminal_state ||
+              ['completed_gpu_unverified','failed','cancelled'].includes(existing.machine_state.state)))
+          return {...existing,human_summary:'RunPodジョブは既に終端です。新たな中止要求は出していません。'+existing.human_summary,
+            next_allowed_actions:existing.machine_state.cleanup_state==='confirmed' ? existing.next_allowed_actions :
+              [...new Set(['training_status',...existing.next_allowed_actions])]};
       }
     }
     const local = await trainingPlanState(env, owner, args.run_id, name === "training_cancel", isConfigured);
@@ -325,17 +327,23 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           }
         } catch { /* Preserve the durable state if source readback cannot be trusted. */ }
       }
-      // Only the configured owner endpoint may be observed. A terminal job is
-      // not proof of a verified result or provider resource cleanup.
-      if (local.machine_state.state==='completed_gpu_unverified') {
-        let inputCleanup='pending';
-        try {inputCleanup=(await cleanupOwnerRunpodInputs(env,{owner,runId:args.run_id,
-          planFingerprint:local.machine_state.plan_fingerprint,now:Math.floor(Date.now()/1000)})).state;}
-        catch { /* An incomplete or ambiguous deletion is retried against the same bound keys. */ }
-        return {...local,human_summary:inputCleanup==='confirmed'
-          ? 'RunPodの成果物とmetricsを保存し、一時入力を削除しました。実GPU使用と資源解放は未確認です。'
-          : 'RunPodの成果物とmetricsを保存しました。一時入力の削除、実GPU使用、資源解放は未確認です。',
-          machine_state:{...local.machine_state,input_cleanup_state:inputCleanup,cleanup_state:'unknown'}};
+      // Never turn an unverified completed output into a failure just to
+      // finish cleanup. The result reader below must validate that output.
+      if (name==='training_status' && (['completed_gpu_unverified','failed','cancelled'].includes(local.machine_state.state) ||
+          ['cancelled','failed','timed_out'].includes(local.machine_state.provider_terminal_state))) {
+        const release=await reconcileOwnerRunpodRelease(env,{owner,runId:args.run_id,
+          planFingerprint:local.machine_state.plan_fingerprint});
+        const saved=await trainingPlanState(env,owner,args.run_id,false,isConfigured);
+        if (saved.machine_state.cleanup_state==='confirmed') return saved;
+        const actions=saved.next_allowed_actions.filter(x=>x!=='training_status');
+        const wait=Number.isSafeInteger(release.next_check_at);
+        return {...saved,human_summary:saved.human_summary+(wait
+          ? ' ジョブの終了とワーカー数ゼロを1回確認しました。指定時刻以降に同じ実験をもう一度確認します。'
+          : release.compute==='confirmed'?' 計算資源は解放済みです。一時入力の削除が未確認です。'
+          : ' RunPodの解放は未確認です。再送しないでください。'),
+          machine_state:{...saved.machine_state,compute_cleanup_state:release.compute,input_cleanup_state:release.inputs,
+            ...(wait?{next_check_at:release.next_check_at}:{}),resubmit_allowed:false},
+          next_allowed_actions:['training_status',...actions],blocking_reason:release.reason||null};
       }
       if (name === 'training_status' && local.machine_state.provider_terminal_state &&
           !(local.machine_state.provider_terminal_state==='completed' && env.OWNER_RUNPOD_RESULT_READ_ENABLED==='true')) {

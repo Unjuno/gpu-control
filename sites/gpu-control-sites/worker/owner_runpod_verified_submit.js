@@ -11,7 +11,7 @@ export async function submitVerifiedOwnerRunpod(env,{owner,runId,planFingerprint
   if (offer.provider_charge_hard_capped!==true) return {state:'not_sent',offer};
   // CPU staging can outlast an earlier queue check. A fresh empty snapshot
   // supplements the atomic submission fence, never replaces it or proves cleanup.
-  const queue=await verifyOwnerRunpodEndpointAccess(env,{fetchImpl,observeQueue:true});
+  const queue=await verifyOwnerRunpodEndpointAccess(env,{fetchImpl,observeQueue:true,observeWorkers:true});
   if (queue.state!=='empty' || offer.expires_at<=Math.floor(clock()/1000)) return {state:'not_sent',offer};
   const send=createOwnerRunpodSender(env,{fetchImpl});
   const result=await submitOwnerRunpodOnce(env,{owner,runId,planFingerprint,endpointId:env.OWNER_RUNPOD_ENDPOINT_ID,

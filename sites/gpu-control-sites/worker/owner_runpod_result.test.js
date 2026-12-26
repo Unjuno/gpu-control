@@ -7,7 +7,7 @@ import { verifyOwnerRunpodResult, persistOwnerRunpodResult } from './owner_runpo
 async function fixture() {
   const sqlite=new DatabaseSync(':memory:');
   sqlite.exec(`CREATE TABLE training_plans(id TEXT,owner_id TEXT,fingerprint TEXT,plan_json TEXT,dispatch_claimed_at INTEGER,
-      provider_result_json TEXT,cleanup_confirmed_at INTEGER);
+      provider_result_json TEXT,cleanup_confirmed_at INTEGER,provider_observation_json TEXT);
     CREATE TABLE owner_runpod_execution_claims(plan_id TEXT,owner_id TEXT,plan_fingerprint TEXT,worker_fingerprint TEXT,
       owner_binding_sha256 TEXT,claimed_at INTEGER);
     CREATE TABLE owner_runpod_submissions(plan_id TEXT,owner_id TEXT,plan_fingerprint TEXT,worker_fingerprint TEXT,state TEXT,provider_job_id TEXT);
@@ -15,7 +15,7 @@ async function fixture() {
   const owner='owner',runId='a'.repeat(32),worker='c'.repeat(64),binding=await sha256Hex(owner);
   const plan={provider:'runpod_gpu',execution_kind:'owner_selected_python',manifest:{outputs:['metrics.json','checkpoints']}};
   const json=JSON.stringify(plan),planFingerprint=await sha256Hex(JSON.stringify([owner,json]));
-  sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,?,NULL,NULL)').run(runId,owner,planFingerprint,json,1);
+  sqlite.prepare('INSERT INTO training_plans VALUES(?,?,?,?,?,NULL,NULL,NULL)').run(runId,owner,planFingerprint,json,1);
   sqlite.prepare('INSERT INTO owner_runpod_execution_claims VALUES(?,?,?,?,?,?)').run(runId,owner,planFingerprint,worker,binding,2);
   sqlite.prepare('INSERT INTO owner_runpod_submissions VALUES(?,?,?,?,?,?)').run(runId,owner,planFingerprint,worker,'accepted','job_1234');
   const artifacts=[],objects=new Map();

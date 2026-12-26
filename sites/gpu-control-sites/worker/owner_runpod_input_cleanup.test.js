@@ -8,7 +8,7 @@ import { cleanupOwnerRunpodInputs } from './owner_runpod_input_cleanup.js';
 async function fixture() {
   const raw=new DatabaseSync(':memory:');
   raw.exec(`CREATE TABLE training_plans(id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,plan_json TEXT,
-    dispatch_claimed_at INTEGER,provider_result_json TEXT);
+    dispatch_claimed_at INTEGER,provider_result_json TEXT,provider_observation_json TEXT);
     CREATE TABLE owner_runpod_execution_claims(plan_id TEXT,owner_id TEXT,plan_fingerprint TEXT,worker_fingerprint TEXT,claimed_at INTEGER);
     CREATE TABLE owner_runpod_upload_stages(plan_id TEXT,owner_id TEXT,fingerprint TEXT,state TEXT,sandbox_id TEXT,worker_fingerprint TEXT);
     CREATE TABLE owner_runpod_inputs(plan_id TEXT,kind TEXT,owner_id TEXT,plan_fingerprint TEXT,worker_fingerprint TEXT,
@@ -17,7 +17,9 @@ async function fixture() {
   const owner='owner',runId='a'.repeat(32),worker='b'.repeat(64),now=100;
   const json=JSON.stringify({provider:'runpod_gpu',execution_kind:'owner_selected_python'});
   const planFingerprint=await sha256Hex(JSON.stringify([owner,json]));
-  raw.prepare('INSERT INTO training_plans VALUES(?,?,?,?,?,?)').run(runId,owner,planFingerprint,json,1,'{"state":"completed_gpu_unverified"}');
+  const releaseObservation=JSON.stringify({state:'cleanup_pending',provider_terminal_state:'completed',
+    empty_since:20,compute_released_at:30,runpod_release_binding:'5'.repeat(64),runpod_terminal_binding:'6'.repeat(64)});
+  raw.prepare('INSERT INTO training_plans VALUES(?,?,?,?,?,?,?)').run(runId,owner,planFingerprint,json,1,'{"state":"completed_gpu_unverified"}',releaseObservation);
   raw.prepare('INSERT INTO owner_runpod_execution_claims VALUES(?,?,?,?,?)').run(runId,owner,planFingerprint,worker,2);
   raw.prepare('INSERT INTO owner_runpod_upload_stages VALUES(?,?,?,?,?,?)').run(runId,owner,planFingerprint,'uploaded','sb-12345678',worker);
   const objects=new Map();
@@ -28,7 +30,7 @@ async function fixture() {
   const DB={prepare(sql){return {bind(...args){return {async first(){return raw.prepare(sql).get(...args)||null;},
     async all(){return {results:raw.prepare(sql).all(...args)};}};}};}};
   const deleted=[];const BUCKET={async head(key){return objects.get(key)||null;},async delete(key){deleted.push(key);objects.delete(key);}};
-  return {raw,env:{DB,BUCKET},args:{owner,runId,planFingerprint,now},objects,deleted};
+  return {raw,env:{DB,BUCKET},args:{owner,runId,planFingerprint,now,releaseObservation},objects,deleted};
 }
 test('removes only bound temporary inputs after verified result and stopped uploader; replay is idempotent',async()=>{
   const f=await fixture();try {
@@ -59,6 +61,37 @@ test('reconciles a deletion whose response was lost without touching another key
     await assert.rejects(cleanupOwnerRunpodInputs(f.env,f.args));
     assert.equal(f.deleted.length,1);
     assert.deepEqual(await cleanupOwnerRunpodInputs(f.env,f.args),{state:'confirmed'});
+    assert.equal(f.deleted.length,2);
+  } finally {f.raw.close();}
+});
+
+test('missing, stale and malformed compute receipts never authorize a deletion, even if stored',async()=>{
+  const f=await fixture();
+  try {
+    const valid=JSON.parse(f.args.releaseObservation);
+    const cases=[undefined,'{}','broken',...[{state:'running'},{empty_since:-1},{compute_released_at:25},
+      {compute_released_at:101},{runpod_terminal_binding:null},{runpod_release_binding:null},
+      {provider_terminal_state:'failed'}].map(x=>JSON.stringify({...valid,...x}))];
+    for (const releaseObservation of cases) {
+      f.raw.prepare('UPDATE training_plans SET provider_observation_json=?').run(releaseObservation??null);
+      assert.deepEqual(await cleanupOwnerRunpodInputs(f.env,{...f.args,releaseObservation}),{state:'pending'});
+    }
+    assert.equal(f.deleted.length,0);
+  } finally {f.raw.close();}
+});
+
+test('a missing response or a reappearing input prevents cleanup confirmation',async()=>{
+  const f=await fixture();
+  try {
+    const [key,value]=[...f.objects][0];
+    const head=f.env.BUCKET.head;
+    f.env.BUCKET.head=async()=>undefined;
+    assert.deepEqual(await cleanupOwnerRunpodInputs(f.env,f.args),{state:'pending'});
+    assert.equal(f.deleted.length,0);
+    f.env.BUCKET.head=head;
+    assert.deepEqual(await cleanupOwnerRunpodInputs(f.env,f.args),{state:'confirmed'});
+    f.objects.set(key,value);
+    assert.deepEqual(await cleanupOwnerRunpodInputs(f.env,f.args),{state:'pending'});
     assert.equal(f.deleted.length,2);
   } finally {f.raw.close();}
 });

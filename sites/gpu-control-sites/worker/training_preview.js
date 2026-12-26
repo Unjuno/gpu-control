@@ -35,8 +35,9 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
     const draft=buildOwnerRunpodDraft(env,preview);
     if (draft) {
       if (!draft.provider_charge_hard_capped) Object.assign(preview.machine_state,unverifiedRunpodCost());
-      if (preview.machine_state.owner_endpoint_access==='verified' && preview.machine_state.owner_endpoint_queue?.state==='empty')
-        preview.human_summary+=' RunPodに接続済みで、キューは空です。';
+      if (preview.machine_state.owner_endpoint_access==='verified' && preview.machine_state.owner_endpoint_queue?.state==='empty' &&
+          preview.machine_state.owner_endpoint_queue.worker_inventory?.total===0)
+        preview.human_summary+=' RunPodに接続済みで、キューは空です。ワーカー一覧も0件です。これは個別ジョブの解放証明ではありません。';
       const total=draft.estimated_total_compute_microusd;
       const usd=n=>'$'+(n/1e6).toFixed(6);
       const transfer=runpodDependencyTransfer(draft,preview.machine_state.dependency_transfer?.public_metadata);

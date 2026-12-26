@@ -170,6 +170,25 @@ KaggleはPython 3.13、RunPodはPython 3.12で、標準ライブラリとCUDAド
 Kaggleの送信が未確定なら既存の履歴だけを調べます。RunPodの見積もりからは
 実行できません。対応ワーカー、課金上限の証拠、個別の計画への承認が必要です。
 
+### RunPodの結果と解放を確認する
+
+> さっきのRunPod実験の結果と、ワーカー停止、一時入力の削除を確認して。再実行はしないで。
+
+エージェントは履歴から同じ実験を選び、`training_status` を使います。
+`RUNPOD_IDLE_RECHECK` の場合は `next_check_at` まで待ち、同じ実験を再照会します。
+ジョブの終了を照合し、キュー、処理中のジョブ、[全ワーカー数](https://docs.runpod.io/api-reference-v2/serverless/list-serverless-endpoint-workers)
+がすべてゼロの状態を6秒以上、300秒以内の間隔で2回確認してから、
+一時的なソースと依存ファイルだけを削除します。成果物は残ります。
+`RUNPOD_RELEASE_UNVERIFIED` は解放未確認、`RUNPOD_INPUT_CLEANUP_PENDING` は
+計算資源の解放確認後に一時入力の削除確認が残っている状態です。
+[非同期の結果保持期間](https://docs.runpod.io/serverless/endpoints/send-requests)
+が過ぎても、保存した結果と終了記録を元のジョブに照合できれば確認を続けられます。
+該当ジョブの記録がない場合、404や空のキューだけでは解放を確定しません。
+
+`cleanup_state=confirmed` の範囲はRunPodの計算資源と一時入力です。
+実GPUの使用、Modal Volumeの残存、最終料金はそれぞれ別に確認します。
+この確認機能によって実行受付や課金上限は変わりません。
+
 Use `training_register` to pin a new source when registration is requested.
 For a previously registered source, take the matching ID from `training_list`.
 If registration is outside a read-only request, report the missing registration.

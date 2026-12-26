@@ -14,12 +14,12 @@ const SOURCE_ERRORS = new Set(['TRAINING_SOURCE_INVALID', 'TRAINING_GITHUB_RATE_
 export async function addOwnerRunpodAccessEvidence(env, preview, verify=verifyOwnerRunpodEndpointAccess) {
   if (!preview?.machine_state || !env?.OWNER_RUNPOD_ENDPOINT_ID || !env?.RUNPOD_OWNER_API_KEY) return preview;
   try {
-    const queue=await verify(env,{observeQueue:true});
+    const queue=await verify(env,{observeQueue:true,observeWorkers:true});
     if (queue && typeof queue==='object') {
       preview.machine_state.owner_endpoint_queue=queue;
       if (queue.state!=='empty') preview.human_summary=(preview.human_summary||'')+
-        (queue.state==='busy' ? ' RunPodに実行中または待機中の処理があります。既存の実験を確認してください。'
-          : ' RunPodのキュー状態が不明なため、新規送信はできません。');
+        (queue.state==='busy' ? ' RunPodにジョブまたはワーカーが残っています。既存の実験を確認してください。'
+          : ' RunPodのキューまたはワーカー一覧が未確認のため、新規送信はできません。');
     }
     preview.machine_state.owner_endpoint_access='verified';
   } catch {

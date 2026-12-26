@@ -24,7 +24,7 @@ async function runpodReadyForConfirmation(env,plan) {
   try {
     const offer=await readOwnerRunpodOfferForPlan(env,{plan});
     if (offer.provider_charge_hard_capped!==true || offer.evidence_sha256!==plan.funding?.evidence_sha256) return false;
-    const queue=await verifyOwnerRunpodEndpointAccess(env,{observeQueue:true});
+    const queue=await verifyOwnerRunpodEndpointAccess(env,{observeQueue:true,observeWorkers:true});
     return queue.state==='empty';
   } catch {return false;}
 }
@@ -51,7 +51,11 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     FROM training_plans WHERE owner_id=? AND id=?`).bind(owner, runId).first();
   if (!row) throw new Error("RUN_NOT_FOUND");
   const providerResult = readProviderResult(row.provider_result_json);
-  const providerObservation = readProviderObservation(row.provider_observation_json);
+  const storedObservation=readProviderObservation(row.provider_observation_json);
+  // Terminal and release bindings belong to D1, including on malformed
+  // records that cannot supply a stored result to the caller.
+  const providerObservation=storedObservation ? Object.fromEntries(Object.entries(storedObservation)
+    .filter(([k])=>!['runpod_release_binding','runpod_terminal_binding','compute_released_at','empty_since'].includes(k))) : null;
   const authorization = await getTrainingAuthorization(db, owner, runId, row.fingerprint);
   let plan = {};
   try { plan = JSON.parse(row.plan_json); } catch {}
@@ -110,13 +114,17 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     : !budgetWithinPolicy ? "TRAINING_BUDGET_EXCEEDS_MODAL_PROVIDER_POLICY"
     : !admission ? (ownerSelected ? "OWNER_TRAINING_ADMISSION_DISABLED" : "MAP_TRAINING_ADMISSION_DISABLED")
     : !providerConfigured ? "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED" : null;
-  const nextAllowedActions = providerResult?.state === "completed_gpu_unverified" && row.cleanup_confirmed_at === null
+  const runpodEnd=runpodDraft && providerResult && ['completed_gpu_unverified','failed','cancelled'].includes(providerResult.state);
+  const runpodReleased=runpodEnd && row.cleanup_confirmed_at!==null;
+  const runpodOutputs=runpodEnd && Array.isArray(providerResult.artifacts) ? providerResult.artifacts : [];
+  const nextAllowedActions = runpodEnd ? [
+    ...(!runpodReleased ? ['training_status'] : []),
+    ...(runpodOutputs.filter(item=>typeof item?.path==='string' &&
+      /(^|\/)(checkpoint|checkpoints)(\/|$)/i.test(item.path)).length===1 ? ['training_checkpoint'] : []),
+    ...(runpodOutputs.length ? ['training_artifact'] : [])]
+    : providerResult?.state === "completed_gpu_unverified" && row.cleanup_confirmed_at === null
     ? kaggleDraft && env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true'
       ? ["training_status", ...(providerResult.checkpoint ? ["training_checkpoint"] : []), ...(Array.isArray(providerResult.artifacts) && providerResult.artifacts.length ? ["training_artifact"] : [])]
-      : runpodDraft && Array.isArray(providerResult.artifacts)
-        ? ['training_status', ...(providerResult.artifacts.filter(item=>typeof item?.path==='string' &&
-            /(^|\/)(checkpoint|checkpoints)(\/|$)/i.test(item.path)).length===1 ? ['training_checkpoint'] : []),
-          ...(providerResult.artifacts.length ? ['training_artifact'] : [])]
       : ["training_status"]
     : providerResult
     ? [...(["succeeded", "completed_gpu_unverified"].includes(providerResult.state) ? [...((kaggleDraft || hfDraft) && plan.manifest?.task === 'evaluate' && !providerResult.checkpoint ? [] : ["training_checkpoint"]),
@@ -157,6 +165,10 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ? "Modal計算ルート共通の予算ポリシーを確認できません。"
       : readinessBlocker === "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED"
       ? "保存済み計画は確認できましたが、実行アダプターが設定されていません。"
+      : runpodEnd ? (state==='completed_gpu_unverified' ? 'RunPodの結果を保存しました。実GPUの使用は未確認です。'
+        : state==='cancelled' ? 'RunPodの中止を確認しました。'
+        : providerResult.provider_terminal_state==='timed_out' ? 'RunPodの実行は時間切れです。' : 'RunPodのジョブは失敗しました。')+
+        (runpodReleased ? ' キューとワーカーはゼロ、一時入力は削除済みです。保存データと最終料金は別途確認が必要です。' : '')
       : hfDraft && state === 'completed_gpu_unverified' ? hfObservationSummary({...providerResult,
           cleanup_state:row.cleanup_confirmed_at!==null?'confirmed':'unknown'})
       : state === "completed_gpu_unverified"
@@ -179,6 +191,12 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ...(runpodDraft && state === "prepared" ? {provider_cost_cap_verified:fundedRunpod,provider_readiness:'unverified',
         ...(!fundedRunpod ? unverifiedRunpodCost() : {})} : {}),
       ...(runpodSubmission ? {provider_submission_state:runpodSubmission} : {}),
+      ...(runpodEnd ? {provider:'runpod_gpu',resubmit_allowed:false,cleanup:runpodReleased?'confirmed':'unknown',
+        cleanup_scope:'runpod_compute_and_staged_inputs',final_cost_verified:false,
+        modal_volume_retention:'unverified',
+        compute_cleanup_state:runpodReleased?'confirmed':'unknown',
+        input_cleanup_state:runpodReleased?'confirmed':'pending',
+        ...(state==='completed_gpu_unverified'?{provider_terminal_state:'completed'}:{})} : {}),
       ...(kaggleDraft ? { provider_dataset_version: 'unverified',
         input_integrity: 'runner_checks_before_execution_not_independently_verified',
         ...(state === 'prepared' ? {provider_readiness:'unverified',
@@ -223,6 +241,8 @@ export async function persistTrainingProviderObservation(db, owner, runId, finge
   if (new TextEncoder().encode(json).length > 32768) return false;
   const saved = await db.prepare(`UPDATE training_plans SET provider_observation_json=?
     WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
+      AND CASE WHEN json_valid(plan_json) AND json_extract(plan_json,'$.provider')='runpod_gpu'
+        THEN provider_result_json IS NULL AND cleanup_confirmed_at IS NULL ELSE 1 END
       ${runpodTerminal ? `AND provider_result_json IS NULL AND cleanup_confirmed_at IS NULL AND json_valid(plan_json)
         AND json_extract(plan_json, '$.provider')='runpod_gpu'
         AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'` : ''}

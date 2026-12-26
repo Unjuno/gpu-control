@@ -81,6 +81,12 @@ export async function verifyOwnerRunpodResult(env,{owner,runId,planFingerprint,j
     artifacts:wire.artifacts.map(item=>({...item}))};
 }
 
+// Store the exact terminal evidence in the same D1 update as the result.
+// The async status resource expires. An expired response alone proves nothing.
+export function runpodTerminalBinding(owner,runId,fp,jobId,worker,terminal,resultJson) {
+  return sha256Hex(JSON.stringify(['runpod-terminal-v1',owner,runId,fp,jobId,worker,terminal,resultJson]));
+}
+
 /** Persist only the verified output for the same claimed plan and receipts. */
 export async function persistOwnerRunpodResult(env,context) {
   const {owner,runId,planFingerprint,job}=context;
@@ -89,7 +95,11 @@ export async function persistOwnerRunpodResult(env,context) {
   if (!before || typeof before.plan_json!=='string' || await sha256Hex(JSON.stringify([owner,before.plan_json]))!==planFingerprint)
     throw new Error('OWNER_RUNPOD_RESULT_INVALID');
   const result=await verifyOwnerRunpodResult(env,context);
-  const saved=await env.DB.prepare(`UPDATE training_plans SET provider_result_json=?
+  const resultJson=JSON.stringify(result);
+  const observation=JSON.stringify({state:'cleanup_pending',provider_terminal_state:'completed',
+    observed_at:Math.floor(Date.now()/1000),runpod_terminal_binding:await runpodTerminalBinding(
+      owner,runId,planFingerprint,job.id,job.output.plan_fingerprint,'completed',resultJson)});
+  const saved=await env.DB.prepare(`UPDATE training_plans SET provider_result_json=?,provider_observation_json=?
     WHERE id=? AND owner_id=? AND fingerprint=? AND plan_json=? AND provider_result_json IS NULL AND cleanup_confirmed_at IS NULL
       AND dispatch_claimed_at IS NOT NULL AND json_valid(plan_json)
       AND json_extract(plan_json,'$.provider')='runpod_gpu'
@@ -99,7 +109,7 @@ export async function persistOwnerRunpodResult(env,context) {
           AND s.worker_fingerprint=c.worker_fingerprint
         WHERE c.plan_id=training_plans.id AND c.owner_id=training_plans.owner_id
           AND c.plan_fingerprint=training_plans.fingerprint AND c.claimed_at IS NOT NULL
-          AND s.state='accepted' AND s.provider_job_id=?)
+          AND s.state='accepted' AND s.provider_job_id=? AND c.worker_fingerprint=?)
       AND (SELECT COUNT(*) FROM owner_runpod_artifacts a WHERE a.plan_id=training_plans.id
         AND a.owner_id=training_plans.owner_id AND a.plan_fingerprint=training_plans.fingerprint)=?
       AND NOT EXISTS (SELECT 1 FROM json_each(?) j WHERE NOT EXISTS (
@@ -107,7 +117,7 @@ export async function persistOwnerRunpodResult(env,context) {
           AND a.plan_fingerprint=training_plans.fingerprint AND a.state='ready'
           AND a.artifact_id=json_extract(j.value,'$.artifact_id') AND a.path=json_extract(j.value,'$.path')
           AND a.sha256=json_extract(j.value,'$.sha256') AND a.size_bytes=json_extract(j.value,'$.size_bytes')))
-    RETURNING id`).bind(JSON.stringify(result),runId,owner,planFingerprint,before.plan_json,job.id,result.artifacts.length,
+    RETURNING id`).bind(resultJson,observation,runId,owner,planFingerprint,before.plan_json,job.id,job.output.plan_fingerprint,result.artifacts.length,
       JSON.stringify(result.artifacts)).first();
   return Boolean(saved);
 }

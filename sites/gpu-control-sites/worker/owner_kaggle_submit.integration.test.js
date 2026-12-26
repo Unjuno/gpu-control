@@ -512,6 +512,7 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
     const githubFetch=globalThis.fetch;
     let endpointAccess=false, inProgress=0;
     globalThis.fetch=async(url,options)=>{
+      if(String(url).endsWith('/workers')) return Response.json({workers:[],summary:{total:0,running:0,idle:0,initializing:0,throttled:0,unhealthy:0}});
       if (String(url)===`https://api.runpod.ai/v2/${endpoint}/health`)
         return endpointAccess ? Response.json({jobs:{inQueue:0,inProgress},workers:{running:0}}) : new Response(null,{status:401});
       if (!String(url).startsWith('https://api.runpod.io/')) return githubFetch(url,options);

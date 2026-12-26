@@ -193,7 +193,12 @@ test('a 513-part wheel archive remains owner-bound and recoverable after upload'
     raw.prepare('INSERT INTO owner_runpod_upload_stages VALUES(?,?,?,?,?,?)')
       .run(a.runId,a.owner,a.planFingerprint,'uploaded','sb-12345678',a.workerFingerprint);
     assert.equal((await cleanupOwnerRunpodInputs(env,a)).state,'pending');
-    raw.exec(`UPDATE training_plans SET provider_result_json='{"state":"completed_gpu_unverified"}'`);
+    raw.exec(`ALTER TABLE training_plans ADD COLUMN provider_observation_json TEXT;
+      UPDATE training_plans SET provider_result_json='{"state":"completed_gpu_unverified"}'`);
+    a.now=110;
+    a.releaseObservation=JSON.stringify({state:'cleanup_pending',provider_terminal_state:'completed',
+      empty_since:100,compute_released_at:108,runpod_release_binding:'5'.repeat(64),runpod_terminal_binding:'6'.repeat(64)});
+    raw.prepare('UPDATE training_plans SET provider_observation_json=?').run(a.releaseObservation);
     assert.equal((await handleOwnerRunpodInput(request(),env,100)).status,403);
     assert.equal((await cleanupOwnerRunpodInputs(env,{...a,owner:'other'})).state,'pending');
     assert.equal(deleted.length,0);

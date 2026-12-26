@@ -72,9 +72,9 @@ export async function submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,s
       return blocked(runId,'RUNPOD_COST_BOUND_UNVERIFIED','実行料金の上限を再確認できません。');
   } catch {return blocked(runId,'OWNER_RUNPOD_PREFLIGHT_UNAVAILABLE','リポジトリまたはRunPodの現在の実行条件を確認できません。');}
   try {
-    const queue=await verifyEndpointAccess(env,{observeQueue:true});
+    const queue=await verifyEndpointAccess(env,{observeQueue:true,observeWorkers:true});
     if (queue?.state!=='empty') return blocked(runId,'RUNPOD_QUEUE_NOT_EMPTY_OR_UNKNOWN',
-      'RunPodの待機・実行中ジョブがゼロと確認できないため、CPU準備を開始していません。');
+      'RunPodの待機・実行中ジョブとワーカーがすべてゼロと確認できないため、CPU準備を開始していません。');
   }
   catch {return blocked(runId,'RUNPOD_OWNER_ACCESS_UNVERIFIED','RunPodの専用キーまたはエンドポイントへの接続を確認できません。準備は開始していません。');}
   now=Math.floor(Date.now()/1000);
