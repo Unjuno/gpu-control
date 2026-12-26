@@ -127,7 +127,9 @@ assert conn.execute("SELECT label FROM experiment_run_context WHERE owner_id=? A
                     ("owner", "f" * 32)).fetchone() == ("MAP-44M smoke",)
 oauth_tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'mcp_oauth_%'")}
 assert oauth_tables == {"mcp_oauth_clients", "mcp_oauth_registration_limits", "mcp_oauth_authorization_requests",
-                       "mcp_oauth_authorization_codes", "mcp_oauth_tokens"}
+                       "mcp_oauth_authorization_codes", "mcp_oauth_tokens", "mcp_oauth_registration_pacing"}
+assert conn.execute("SELECT scope,next_at FROM mcp_oauth_registration_pacing").fetchall() == [("workspace", 0)]
+assert conn.execute("SELECT count(*) FROM registered_hf_execution_claims").fetchone() == (0,)
 assert "requester_ip_hash" in {row[1] for row in conn.execute("PRAGMA table_info(mcp_oauth_authorization_requests)")}
 assert conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='mcp_oauth_authorization_requests_enforce_pending_caps'").fetchone() == (1,)
 try:

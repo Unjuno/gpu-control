@@ -659,7 +659,8 @@ def provider_submit_worker(owner: str, arguments: dict[str, Any]) -> dict[str, A
         submission_store.put(run_id, {**record, "state": "running",
                                      "worker_started_at": int(time.time())})
         failure_stage = "provider_submission"
-        response = service.submit_validated(run)
+        from provider_adapter_core import dispatch_input
+        response = service.submit_validated(dispatch_input(run, arguments))
         failure_stage = "submission_persistence"
         submission_store.put(run_id, {**record, "state": "submitted", "response": response})
         data_volume.commit()

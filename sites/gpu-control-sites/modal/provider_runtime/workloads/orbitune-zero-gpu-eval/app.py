@@ -7,6 +7,7 @@ receives the worker's artifact write token.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -43,14 +44,11 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _parameters(value: str) -> dict[str, str]:
-    try:
-        parsed = json.loads(value)
-    except (TypeError, json.JSONDecodeError) as exc:
-        raise gr.Error("INVALID_ARTIFACT_REFERENCE") from exc
+def _parameters(parsed: dict) -> dict[str, str]:
     expected = {"artifact_repo_id", "artifact_revision", "artifact_path", "artifact_sha256"}
     allowed_repo = os.environ.get("GPU_CONTROL_HF_ARTIFACT_REPO", "")
-    if (not isinstance(parsed, dict) or set(parsed) != expected or
+    if (not allowed_repo or not isinstance(parsed, dict) or set(parsed) != expected or
+            not all(isinstance(v, str) for v in parsed.values()) or
             parsed.get("artifact_repo_id") != allowed_repo or
             REVISION_RE.fullmatch(parsed.get("artifact_revision", "")) is None or
             PATH_RE.fullmatch(parsed.get("artifact_path", "")) is None or
@@ -67,16 +65,67 @@ def _batch(model: OrbituneGPT, device: torch.device) -> tuple[torch.Tensor, torc
     return values[:, :-1].to(device), values[:, 1:].to(device)
 
 
-@spaces.GPU(duration=60, size="large")
+def _claim(value: dict) -> bool:
+    # No redirects or automatic retries. A lost response may already have
+    # consumed the only permitted claim for this run.
+    conn = http.client.HTTPSConnection("gpu-control-sites.unjuno.chatgpt.site", timeout=5)
+    try:
+        body = json.dumps(value, separators=(",", ":"), allow_nan=False).encode("ascii")
+        conn.request("POST", "/internal/hf/orbitune-claim", body=body,
+                     headers={"Content-Type": "application/json", "Cache-Control": "no-store"})
+        response = conn.getresponse()
+        return response.status == 200 and response.read(64) == b'{"accepted":true}'
+    except (OSError, http.client.HTTPException, ValueError):
+        return False
+    finally:
+        conn.close()
+
+
 def evaluate(request_id: str, parameters_json: str, source_sha: str) -> dict:
-    if REQUEST_RE.fullmatch(request_id or "") is None or source_sha != SOURCE_SHA:
-        raise gr.Error("INVALID_REQUEST_IDENTITY")
-    parameters = _parameters(parameters_json)
+    """The only Gradio evaluation entry point runs on the CPU."""
+    try:
+        if (not isinstance(request_id, str) or source_sha != SOURCE_SHA or
+                not isinstance(parameters_json, str) or len(parameters_json) > 2048):
+            raise ValueError()
+        value = json.loads(parameters_json)
+        if (not isinstance(value, dict) or set(value) != {
+                "artifact", "expires_at", "run_id", "fingerprint", "revision", "proof", "runtime_seconds"} or
+                not all(isinstance(value[k], str) for k in ("run_id", "fingerprint", "revision", "proof")) or
+                not re.fullmatch("[a-f0-9]{32}", value["run_id"]) or
+                not SHA256_RE.fullmatch(value["fingerprint"]) or not SHA256_RE.fullmatch(value["proof"]) or
+                not REVISION_RE.fullmatch(value["revision"]) or type(value["expires_at"]) is not int or
+                not int(time.time()) < value["expires_at"] <= int(time.time()) + 600 or
+                type(value["runtime_seconds"]) is not int or not 1 <= value["runtime_seconds"] <= 60 or
+                request_id != value["run_id"] + "-" + value["fingerprint"][:12]):
+            raise ValueError()
+        parameters = _parameters(value["artifact"])
+    except (ValueError, TypeError, RecursionError):
+        raise gr.Error("INVALID_EVALUATION_REQUEST") from None
+    if not _claim(value):
+        raise gr.Error("EXECUTION_NOT_AUTHORIZED")
     with _LOCK:
         existing = _RESULTS.get(request_id)
         if existing is not None:
             return existing
         _RESULTS[request_id] = {"request_id": request_id, "state": "running"}
+    try:
+        response = _evaluate_gpu(request_id, parameters, value["runtime_seconds"])
+    except Exception:
+        # The invocation may have crossed the provider boundary.
+        response = {"request_id": request_id, "state": "unknown"}
+    with _LOCK:
+        _RESULTS[request_id] = response
+    return response
+
+
+def _duration(request_id, parameters, seconds):
+    if type(seconds) is not int or not 1 <= seconds <= 60:
+        raise ValueError("INVALID_RUNTIME")
+    return seconds
+
+
+@spaces.GPU(duration=_duration, size="large")
+def _evaluate_gpu(request_id: str, parameters: dict, seconds: int) -> dict:
     started = time.perf_counter()
     try:
         token = os.environ.get("HF_READ_TOKEN", "")
@@ -132,8 +181,6 @@ def evaluate(request_id: str, parameters_json: str, source_sha: str) -> dict:
             }
     except Exception:
         response = {"request_id": request_id, "state": "failed"}
-    with _LOCK:
-        _RESULTS[request_id] = response
     return response
 
 

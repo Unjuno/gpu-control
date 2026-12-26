@@ -7,6 +7,7 @@ persists.  It deliberately has no database or arbitrary execution API.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
 import time
 from dataclasses import dataclass
@@ -255,6 +256,20 @@ def _validated_run(owner: str, arguments: object, now: int) -> dict[str, Any]:
     }
 
 
+def dispatch_input(run: dict[str, Any], arguments: dict[str, Any]) -> dict[str, Any]:
+    """Bind one ephemeral Space proof only after validation and journal claim."""
+    if run["plan"]["provider"] != "huggingface_space":
+        return run
+    authorization = arguments["authorization"]
+    expires = authorization["expires_at"]
+    message = "\n".join(("gpu-control/orbitune-claim/v1", run["id"], run["fingerprint"],
+                         str(expires), HF_REVISION)).encode("ascii")
+    proof = hmac.digest(bytes.fromhex(authorization["authorization_id"]), message, "sha256").hex()
+    return {**run, "orbitune_grant": {"expires_at": expires, "proof": proof,
+            "revision": HF_REVISION, "run_id": run["id"], "fingerprint": run["fingerprint"],
+            "runtime_seconds": run["plan"]["runtime_seconds"]}}
+
+
 @dataclass
 class ProviderAdapter:
     kaggle: Any
@@ -339,7 +354,8 @@ class ProviderAdapter:
         )
 
     def submit(self, owner: str, arguments: object) -> dict[str, Any]:
-        return self.submit_validated(self.validate_submission(owner, arguments))
+        run = self.validate_submission(owner, arguments)
+        return self.submit_validated(dispatch_input(run, arguments))
 
     def observe(self, tool: str, arguments: object) -> dict[str, Any]:
         if (not isinstance(arguments, dict) or not isinstance(arguments.get("run_id"), str) or

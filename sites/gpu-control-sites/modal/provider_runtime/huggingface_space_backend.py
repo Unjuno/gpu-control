@@ -204,13 +204,21 @@ class HuggingFaceSpaceBackend:
             raise RuntimeError("Hugging Face worker token is not configured")
         space_id, request_id, source_sha, parameters, runtime = self._identity(run)
         manifest = run["plan"].get("workload_manifest") or run["registered_workload_manifest"]
+        grant = run.get("orbitune_grant")
+        if (not isinstance(grant,dict) or
+                set(grant) != {"run_id","fingerprint","expires_at","runtime_seconds","revision","proof"} or
+                grant["run_id"] != run["id"] or grant["fingerprint"] != run["fingerprint"] or
+                grant["runtime_seconds"] != runtime or grant["revision"] != manifest["source_revision"] or
+                type(grant["expires_at"]) is not int or not isinstance(grant["proof"], str) or
+                re.fullmatch("[0-9a-f]{64}", grant["proof"]) is None):
+            raise ValueError("Hugging Face approval is unavailable")
         self.verify_space(space_id, manifest["source_revision"])
         self.verify_contract(space_id)
         self._quota(runtime)
         response = self._response(
             self._client(space_id).predict(
                 request_id,
-                json.dumps(parameters, allow_nan=False, sort_keys=True, separators=(",", ":")),
+                json.dumps({"artifact": parameters, **grant}, allow_nan=False, sort_keys=True, separators=(",", ":")),
                 source_sha,
                 api_name="/evaluate",
             ),
