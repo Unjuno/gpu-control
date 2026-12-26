@@ -167,7 +167,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
           '準備・制御処理の費用は未確認です。一部の契約では無料枠を超えるとプリペイド残高を消費します。$0の計画値はプロバイダー側の課金停止を証明しません。') +
         (plan.checkpoint_source ? '既存checkpointを入力する経路は未対応のため送信できません。' :
           !hfBudgetReady ? '制御処理用の残枠を確認できないため送信できません。' :
-          executableNow ? '送信時にこの計画の承認、無料枠、隔離と結果回収を再確認します。' :
+          executableNow ? '送信時にこの計画の承認、無料枠、隔離と結果回収を再確認します。有効な運用確認記録がなければGPUは起動しません。' :
           '現時点では実行受付を確認できないため送信できません。無料quota超過後の有料延長は使用しません。')
       : kaggleDraft
       ? `Kaggle計画を保存しました。sourceと依存wheelは合計${largeKaggleDraft ? `${plan.dataset_source_wheel_bytes_limit / (1024 ** 3)} GiB` : '64 MiB'}までです。GPUセッションの時間上限には、結果の保存に最大60秒を確保します。準備と実験に使える時間はそれより短くなります。CPU準備は最大600秒、Dataset送信は最大${plan.dataset_upload_runtime_seconds}秒、kernel投入は最大60秒${largeKaggleDraft ? '、Dataset照合は最大300秒' : ''}として同じ予算枠で見積もります。通常の結果取得は合計64 MiB・12秒以内で、大きなcheckpointは回収できない場合があります。制御関数・通信・保存等の料金は別です。` +

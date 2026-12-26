@@ -150,6 +150,9 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
   providerByRoute.get(PROVIDER_ROUTES.huggingface_space.id).owner_selected_repository = {
     execution_available: hfPreflight?null:false, allowed_task: 'evaluate', max_runtime_seconds: 60,
     submission_preflight_configured:hfPreflight, runtime:'restricted_tensor_client',
+    ...(env.OWNER_HF_ADAPTER_COMMIT ? {current_included_credit_evidence_required:true,
+      operator_window:{task:'evaluate',extra_wheels:false,outputs:['metrics.json'],max_validity_seconds:3600,
+        remaining_capacity:'checked_at_submit',owner_confirmation_required:true}} : {}),
     checkpoint_input_supported:false, next_actions:['training_preview'],
     isolation_verified: false, source_transport_verified: false, quota_verified: false,
     result_recovery_verified: false, paid_fallback_allowed: false,

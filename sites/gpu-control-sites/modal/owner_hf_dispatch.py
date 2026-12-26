@@ -10,6 +10,7 @@ import tempfile
 import time
 
 from custom_training_fetch import valid_source_token
+from owner_hf_capacity import CONTROL_RESERVE, bind_capacity
 from owner_hf_plan_binding import validate_owner_hf_plan_binding, read_owner_hf_receipt
 from owner_hf_sender import send_once
 from owner_hf_source import assemble_owner_hf_inputs
@@ -36,7 +37,6 @@ def _bound(owner, request):
     return plan
 
 
-CONTROL_RESERVE = 100_000
 _CREDIT_FIELDS = {'run_id','plan_fingerprint','adapter_commit','source','workspace',
                   'available_after_reservations_microusd','additional_charge_cap_microusd',
                   'observed_at','expires_at','covered_until','evidence_sha256','no_automatic_top_up'}
@@ -87,7 +87,7 @@ def _current_receiver(plan):
         return False
 
 
-def release(store, owner, request):
+def release(store, owner, request, *, allow_capacity=False):
     """Read a short-lived, independently reviewed deployment record, never user flags."""
     plan = _bound(owner, request)
     if (os.environ.get('OWNER_HF_SEPARATE_SECRET_ENABLED') != 'true' or
@@ -102,6 +102,9 @@ def release(store, owner, request):
            if 'control_reservation_microusd' in plan else 'hf-release-v1:' + plan['expected_space_revision'])
     record = store.get(key)
     now = int(time.time())
+    if record is None and allow_capacity and 'control_reservation_microusd' in plan:
+        record = bind_capacity(store, owner, plan, request['plan_fingerprint'],
+                               os.environ.get('GPU_CONTROL_BUILD_COMMIT', ''), now)
     if (not isinstance(record, dict) or record.get('owner') != owner or
             type(record.get('verified_at')) is not int or type(record.get('expires_at')) is not int or
             not record['verified_at'] <= now < record['expires_at'] <= record['verified_at'] + 3600 or

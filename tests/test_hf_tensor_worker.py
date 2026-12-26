@@ -1,8 +1,10 @@
 import platform
+import runpy
 import struct
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 from pathlib import Path
 
 import pytest
@@ -120,3 +122,30 @@ def test_torch_attention_matches_reference():
     broker.apply(frame(7,out))
     with pytest.raises(ValueError):
         broker.apply(frame(8,out))
+
+
+def test_two_layer_repository_example_has_independent_numeric_oracle(monkeypatch):
+    # Arithmetic only. This fixture is deliberately unable to attest a GPU.
+    live = []
+    multiplies = []
+    class Matrix:
+        def __init__(self, rows):
+            self.rows=rows
+            live.append(self)
+        def __matmul__(self, other):
+            multiplies.append((len(self.rows),len(other.rows)))
+            return Matrix([[sum(a*b for a,b in zip(row,col,strict=True)) for col in zip(*other.rows)]
+                           for row in self.rows])
+        def read(self):
+            return struct.pack('<64f',*(row[0] for row in self.rows))
+        def release(self):
+            live.remove(self)
+    def matrix(n,m,payload):
+        values=struct.unpack(f'<{n*m}f',payload)
+        return Matrix([values[i*m:(i+1)*m] for i in range(n)])
+    monkeypatch.setitem(sys.modules,'tensor_client',SimpleNamespace(matrix=matrix))
+    script=BASE.parents[1]/'examples'/'owner_tensor_projection.py'
+    result=runpy.run_path(str(script))['evaluate']()
+    assert result=={'rows':64,'output_sum':10144}
+    assert multiplies==[(64,2),(64,2)]
+    assert not live

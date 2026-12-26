@@ -1740,7 +1740,8 @@ async def invoke(tool: str, request: Request):
                 if set(arguments) != {'owner_hf_release'}:
                     raise ValueError('invalid_hf_release')
                 from owner_hf_dispatch import release
-                evidence = await asyncio.to_thread(release, submission_store, owner, arguments['owner_hf_release'])
+                evidence = await asyncio.to_thread(release, submission_store, owner, arguments['owner_hf_release'],
+                                                   allow_capacity=True)
                 result = {'schema_version':2, 'status':'ok' if evidence else 'blocked',
                           'human_summary':'ZeroGPU評価条件を確認しました。' if evidence else '評価条件は未確認です。',
                           'machine_state':{'owner_hf_release':evidence}, 'next_allowed_actions':[],

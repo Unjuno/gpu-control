@@ -111,10 +111,47 @@ in its private journal, scoped to the exact Space revision, evaluator digest,
 control-plane commit and owner. It expires within an hour. No chat tool can
 create or renew it. The record must reflect independent evidence of review,
 bounded scratch, private isolation, receipt recovery and cleanup, disabled
-prepaid extension and zero cost including staging and control. An observation
-of remaining quota alone cannot supply this evidence. No record is provisioned
-by this source change. Checkpoint-dependent plans remain closed until the
+prepaid extension and zero additional charges including staging and control.
+An observation of remaining quota alone cannot supply this evidence.
+Checkpoint-dependent plans remain closed until the
 owner-bound download path is connected to dispatch.
+
+### Time-limited infrastructure checks for natural-language requests
+
+For a reviewed deployment the trusted operator can supply the account
+observations before a run ID exists. Use this only for a Python 3.12
+`evaluate` plan with an explicit overlay, the exact no-wheel lock and
+`metrics.json` as the sole output. The operator never approves model code
+on the owner's behalf. The owner requests each run and the signed submit
+still checks live quota, receiver, exact authorization, budget and lease.
+
+1. Check the exact build, CI, security review, isolation probe, private
+   Space revision, receipt channel and previous cleanup. Check the current
+   HF balance, no paid extension, remaining quota, Modal included amount,
+   limit, D1 commitments and control costs. Stop if any is unknown.
+2. Supply a private reviewed JSON observation on stdin to
+   `sites/gpu-control-sites/modal/review_owner_hf_capacity.py` from the
+   trusted operator environment. Its input is the strict field set in
+   `owner_hf_capacity.py` minus the three values calculated from the live
+   Modal billing summary and rates. Use UTC seconds and integer microdollars.
+   Bind the evidence digest to the checked deployment and account records.
+   Never use repository-supplied fields, a chat message, or a test fixture.
+3. The default dry run checks the workspace, live bill, costs, reservations
+   and headroom. The observation must be at most five minutes old at issue.
+   Use `--publish` only for the reviewed number of requests (1–5). One
+   immutable window per build expires by the end of that UTC hour. It
+   cannot authorize extra charges. Publication itself starts no experiment.
+4. During an authenticated submit preflight the adapter consumes one slot
+   and binds its original expiry and reserved amount to the exact owner,
+   run and fingerprint. A slot stays consumed even after an interrupted
+   preflight. Ordinary previews, result reads, and dispatch retries cannot
+   allocate a slot. The adapter never overwrites an existing grant.
+
+The private observation has to be refreshed when it expires. The supported
+account APIs and current read-only credentials do not supply all these
+facts. Changing a token or sending an approval in chat cannot renew it.
+The optional preview allowance and mandatory submit allowance are separate.
+Use `training_list` to recover an existing submission, never another submit.
 
 The adapter runs only the fixed source preparation script with a reduced
 environment. It passes the GitHub installation credential on stdin to that

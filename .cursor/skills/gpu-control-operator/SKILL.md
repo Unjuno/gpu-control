@@ -149,6 +149,11 @@ owner-scoped GitHub App connection before registering it:
    preview just to make that check. On `HF_SUBMIT_PREFLIGHT_LIMIT`, give the
    retry time and check expiry first. On `HF_SUBMIT_PREFLIGHT_UNAVAILABLE`,
    inspect the same plan once. Never create plans to work around limits.
+   On `HF_RELEASE_UNVERIFIED`, report missing current infrastructure or
+   included-credit evidence. A browser login and another approval cannot
+   supply it. Do not ask for keys, repeat the submit or promise completion.
+   For a compatible no-wheel tensor evaluation, omit optional preview and
+   carry the exact plan through its mandatory server preflight.
    `HF_SOURCE_PREPARATION_FAILED` and `HF_EXPIRED_BEFORE_SEND` mean the
    adapter sealed the transfer slot before upload and Sites saw no GPU grant.
    Report that no GPU job started, keep any control reservation, and never

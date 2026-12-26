@@ -74,7 +74,7 @@ export async function submitOwnerHf(env,owner,run,fp,json,control,observation,de
         evidence.prepaid_extension_disabled!==true ||
         evidence.isolation_verified!==true || evidence.recovery_verified!==true ||
         evidence.cleanup_supported!==true || evidence.source_transport_verified!==true)
-      return stop('HF_RELEASE_UNVERIFIED','評価環境の隔離、費用上限、結果回収と解放を確認できません。');
+      return stop('HF_RELEASE_UNVERIFIED','非公開Spaceの確認記録、または準備・通信を含む無料枠の有効な裏付けがありません。GPUは起動していません。運用側の確認が必要です。この計画は再送しないでください。');
     if (plan.control_reservation_microusd!==undefined) {
       const blocked=checkObservation(parseHfObservation(reply,plan.expected_space_revision));
       if (blocked) return blocked;
