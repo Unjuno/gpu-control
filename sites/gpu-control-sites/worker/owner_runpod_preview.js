@@ -1,3 +1,4 @@
+import { describeOwnerRunpodQueue } from './owner_runpod_workers.js';
 import { observeOwnerRunpodPool } from './owner_runpod_offer_reader.js';
 import { inlineTrainingSourceContract, probeTrainingEntrypoint, readTrainingSourceContract } from './training_contract.js';
 import { publicWheelEstimate } from './owner_runpod_estimate.js';
@@ -17,9 +18,7 @@ export async function addOwnerRunpodAccessEvidence(env, preview, verify=verifyOw
     const queue=await verify(env,{observeQueue:true,observeWorkers:true});
     if (queue && typeof queue==='object') {
       preview.machine_state.owner_endpoint_queue=queue;
-      if (queue.state!=='empty') preview.human_summary=(preview.human_summary||'')+
-        (queue.state==='busy' ? ' RunPodにジョブまたはワーカーが残っています。既存の実験を確認してください。'
-          : ' RunPodのキューまたはワーカー一覧が未確認のため、新規送信はできません。');
+      preview.human_summary=(preview.human_summary||'')+describeOwnerRunpodQueue(queue);
     }
     preview.machine_state.owner_endpoint_access='verified';
   } catch {

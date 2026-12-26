@@ -104,11 +104,6 @@ async function verifyTerminal(env,ctx,fetchImpl) {
   return true;
 }
 
-async function readIdle(env,fetchImpl) {
-  const q=await verifyOwnerRunpodEndpointAccess(env,{fetchImpl,timeoutMs:8000,observeQueue:true,observeWorkers:true});
-  return q.state==='empty' && q.worker_inventory?.total===0;
-}
-
 // Only a status request for an existing submission can reach this function.
 // Two matching zero-worker snapshots span the idle timeout. A timeout,
 // contradictory reading or a stale first sample cannot finish the proof.
@@ -140,15 +135,18 @@ export async function reconcileOwnerRunpodRelease(env,{owner,runId,planFingerpri
     if (!released) {
       if (prior && start<o.empty_since+interval)
         return {...unknown,reason:'RUNPOD_IDLE_RECHECK',next_check_at:o.empty_since+interval};
-      let idle=false;
-      try {idle=await readIdle(env,fetchImpl);} catch { /* Reset the first sample, never the dispatch fence. */ }
+      let queue;
+      try {
+        queue=await verifyOwnerRunpodEndpointAccess(env,{fetchImpl,timeoutMs:8000,observeQueue:true,observeWorkers:true});
+      } catch { /* Reset the first sample, never the dispatch fence. */ }
       const now=seconds();
-      if (!Number.isSafeInteger(now) || now<start || now-start>30) idle=false;
+      if (!Number.isSafeInteger(now) || now<start || now-start>30) queue=undefined;
+      const idle=queue?.state==='empty' && queue.worker_inventory?.total===0;
       const receipt={state:'cleanup_pending',provider_terminal_state:terminal,observed_at:now,
         runpod_terminal_binding:terminalBinding};
       if (!idle) {
         if (prior || !o.runpod_terminal_binding) await record(env.DB,ctx,JSON.stringify(receipt),result);
-        return unknown;
+        return queue?{...unknown,queue}:unknown;
       }
       const second=prior && now<=o.empty_since+300;
       const observed=JSON.stringify({...receipt,runpod_release_binding:seal,

@@ -35,9 +35,6 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
     const draft=buildOwnerRunpodDraft(env,preview);
     if (draft) {
       if (!draft.provider_charge_hard_capped) Object.assign(preview.machine_state,unverifiedRunpodCost());
-      if (preview.machine_state.owner_endpoint_access==='verified' && preview.machine_state.owner_endpoint_queue?.state==='empty' &&
-          preview.machine_state.owner_endpoint_queue.worker_inventory?.total===0)
-        preview.human_summary+=' RunPodに接続済みで、キューは空です。ワーカー一覧も0件です。これは個別ジョブの解放証明ではありません。';
       const total=draft.estimated_total_compute_microusd;
       const usd=n=>'$'+(n/1e6).toFixed(6);
       const transfer=runpodDependencyTransfer(draft,preview.machine_state.dependency_transfer?.public_metadata);
@@ -60,6 +57,7 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
         : ` GPU等の見積もりは${usd(draft.estimated_provider_cost_microusd)}、CPU準備は${usd(draft.estimated_staging_cost_microusd)}、合計は${usd(total)}です。指定上限は${usd(draft.max_cost_microusd)}です。` +
           (draft.provider_charge_hard_capped ? ` 制御処理を含む確認済み上限は${usd(draft.funding.maximum_total_microusd)}です。` : '制御関数の費用は別途で、請求上限は保証されません。');
       preview.machine_state.plan_prepare_available=true;
+      preview.machine_state.prepare_effect=draft.provider_charge_hard_capped?'save_plan':'save_estimate_only';
       preview.next_allowed_actions=['training_prepare'];
       preview.human_summary+=draft.provider_charge_hard_capped
         ? ' 固定条件の計画を保存できます。有料実行には計画ごとの承認が必要です。'

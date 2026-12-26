@@ -33,6 +33,7 @@ import { observeOwnerRunpodSource } from './owner_runpod_source_status.js';
 import { progressOwnerRunpodDescription } from './owner_runpod_describe.js';
 import { progressOwnerRunpodUpload } from './owner_runpod_upload.js';
 import { submitUploadedOwnerRunpod } from './owner_runpod_submit_uploaded.js';
+import { describeOwnerRunpodQueue } from './owner_runpod_workers.js';
 import { reconcileOwnerRunpodRelease } from './owner_runpod_release.js';
 import { progressOwnerKaggleCheckpointExport } from './owner_kaggle_export_orchestrator.js';
 
@@ -340,8 +341,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         return {...saved,human_summary:saved.human_summary+(wait
           ? ' ジョブの終了とワーカー数ゼロを1回確認しました。指定時刻以降に同じ実験をもう一度確認します。'
           : release.compute==='confirmed'?' 計算資源は解放済みです。一時入力の削除が未確認です。'
-          : ' RunPodの解放は未確認です。再送しないでください。'),
+          : (release.queue?describeOwnerRunpodQueue(release.queue):'')+' RunPodの解放は未確認です。再送しないでください。'),
           machine_state:{...saved.machine_state,compute_cleanup_state:release.compute,input_cleanup_state:release.inputs,
+            ...(release.queue?{owner_endpoint_queue:release.queue}:{}),
             ...(wait?{next_check_at:release.next_check_at}:{}),resubmit_allowed:false},
           next_allowed_actions:['training_status',...actions],blocking_reason:release.reason||null};
       }

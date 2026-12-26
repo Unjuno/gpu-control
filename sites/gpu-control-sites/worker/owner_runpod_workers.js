@@ -3,7 +3,7 @@ import { readBoundedResponseBytes } from './http_response_body.js';
 
 // The health endpoint counts running workers. It can report zero while an
 // idle or initializing worker is still present. Use RunPod's independent
-// serverless:read inventory. No worker fields, IDs or secrets leave here.
+// serverless:read inventory. Only validated, aggregate counts leave here.
 const counts=['running','idle','initializing','throttled','unhealthy'];
 export async function readOwnerRunpodWorkers(env,{fetchImpl=fetch,timeoutMs=10000}={}) {
   const id=env?.OWNER_RUNPOD_ENDPOINT_ID,key=readRunpodReadApiKey(env);
@@ -29,7 +29,23 @@ export async function readOwnerRunpodWorkers(env,{fetchImpl=fetch,timeoutMs=1000
         counts.some(k=>!Number.isSafeInteger(summary[k]) || summary[k]<0) ||
         summary.total!==workers.length || counts.reduce((n,k)=>n+summary[k],0)!==workers.length)
       return {state:'unknown'};
-    return {state:workers.length?'busy':'empty',total:workers.length};
+    return {state:workers.length?'busy':'empty',total:workers.length,
+      counts:Object.fromEntries(counts.map(k=>[k,summary[k]]))};
   } catch {return {state:'unknown'};}
   finally {clearTimeout(timer);controller.abort();}
+}
+
+const names={running:'稼働中',idle:'待機中',initializing:'初期化中',throttled:'GPUの空き待ち',unhealthy:'異常'};
+const valid=n=>Number.isSafeInteger(n) && n>=0;
+export function describeOwnerRunpodQueue(q) {
+  if (![q?.queued_jobs,q?.active_jobs,q?.running_workers].every(valid))
+    return ' RunPodのキューを確認できません。';
+  const jobs=` RunPodはキュー${q.queued_jobs}件、処理中${q.active_jobs}件、稼働ワーカー${q.running_workers}件。`;
+  const fleet=q.worker_inventory;
+  if (!valid(fleet?.total) || !counts.every(k=>valid(fleet?.counts?.[k])))
+    return jobs+' 全ワーカーの内訳は未確認です。';
+  const detail=counts.filter(k=>fleet.counts[k]).map(k=>names[k]+fleet.counts[k]+'件').join('、');
+  const inventory=`一覧は計${fleet.total}件${detail?'（'+detail+'）':''}。`;
+  return jobs+inventory+(q.state==='empty'?'この時点の件数だけでは個別の解放を証明できません。'
+    :'ワーカー一覧とキューがともに空になるまで新規送信は行いません。');
 }

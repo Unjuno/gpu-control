@@ -170,6 +170,12 @@ KaggleはPython 3.13、RunPodはPython 3.12で、標準ライブラリとCUDAド
 Kaggleの送信が未確定なら既存の履歴だけを調べます。RunPodの見積もりからは
 実行できません。対応ワーカー、課金上限の証拠、個別の計画への承認が必要です。
 
+見積もりで `prepare_effect=save_estimate_only` が返ったら、実行の承認は不要です。
+下書きの保存を明示的に希望した場合だけ、エージェントが保存します。
+キューや処理中の件数と、ワーカーの状態は別々に表示します。
+[GPUの空き待ち](https://docs.runpod.io/serverless/troubleshooting)（`throttled`）や
+初期化中のワーカーは、処理中の実験数に加えません。
+
 ### RunPodの結果と解放を確認する
 
 > さっきのRunPod実験の結果と、ワーカー停止、一時入力の削除を確認して。再実行はしないで。

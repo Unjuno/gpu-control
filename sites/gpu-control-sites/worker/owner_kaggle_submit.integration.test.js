@@ -445,6 +445,8 @@ test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while
     const low=await previewTrainingPlan(priced,f.owner,{...input,runtime_seconds:120,max_cost_microusd:quote.estimated_total_compute_microusd-1},async()=>null);
     assert.deepEqual(low.next_allowed_actions,[]);
     assert.equal(preview.machine_state.plan_prepare_available,true);
+    assert.equal(preview.machine_state.prepare_effect,'save_estimate_only');
+    assert.equal(preview.machine_state.approval_available,false);
     assert.deepEqual(preview.next_allowed_actions,['training_prepare']);
     const result=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
     assert.equal(result.machine_state.state,'prepared');assert.equal(result.machine_state.executable,false);

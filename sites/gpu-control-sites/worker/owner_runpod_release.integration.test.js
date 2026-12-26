@@ -158,7 +158,8 @@ test('a health count of zero cannot override an idle, initializing, throttled, u
       Response.json({workers:{running:0},jobs:{inQueue:0,inProgress:0}});
     const data=await verifyOwnerRunpodEndpointAccess(config,{fetchImpl,observeWorkers:true,observeQueue:true});
     assert.equal(data.state,'busy');
-    assert.deepEqual(data.worker_inventory,{state:'busy',total:1});
+    assert.deepEqual(data.worker_inventory,{state:'busy',total:1,
+      counts:{running:0,idle:0,initializing:0,throttled:0,unhealthy:0,[key]:1}});
     assert.doesNotMatch(JSON.stringify(data),/redact/);
   }
   for (const make of [
@@ -355,4 +356,23 @@ test('two clients resuming the same idle observation cannot double-delete or rep
     assert.equal(f.row().provider_result_json,result);
     assert.equal((await f.state()).machine_state.cleanup_state,'confirmed');
   } finally {f.raw.close();}
+});
+
+test('status explains a throttled worker without exposing its details or marking the saved job active',async()=>{
+  const f=await fixture('COMPLETED');
+  const fetch=globalThis.fetch,clock=Date.now;
+  try {
+    f.fleet={workers:[{id:'not-public'}],summary:{...blank,total:1,throttled:1}};
+    globalThis.fetch=f.fetchImpl;Date.now=()=>f.now*1000;
+    const observed=await handleTrainingTool('training_status',{run_id:runId},{env:f.env,owner,
+      isConfigured:()=>true,delegate:async()=>assert.fail('do not delegate')});
+    assert.equal(observed.machine_state.state,'completed_gpu_unverified');
+    assert.equal(observed.machine_state.cleanup_state,'unknown');
+    assert.equal(observed.machine_state.owner_endpoint_queue.worker_inventory.counts.throttled,1);
+    assert.equal(observed.blocking_reason,'RUNPOD_RELEASE_UNVERIFIED');
+    assert.equal(observed.machine_state.resubmit_allowed,false);
+    assert.match(observed.human_summary,/GPUの空き待ち1件/);
+    assert.doesNotMatch(JSON.stringify(observed),/not-public|解放済み/);
+    assert.equal(f.deleted.length,0);
+  } finally {globalThis.fetch=fetch;Date.now=clock;f.raw.close();}
 });

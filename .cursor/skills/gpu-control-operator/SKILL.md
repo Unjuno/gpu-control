@@ -172,6 +172,11 @@ owner-scoped GitHub App connection before registering it:
    lists `training_submit` without a blocker, call `training_submit` with the
    exact returned plan. For RunPod, first get explicit user approval of that
    exact paid plan and its cost ceiling. A catalog estimate cannot be sent.
+   With `prepare_effect=save_estimate_only`, give the estimate and the
+   blocker. Stop unless the user explicitly wants to save a draft. Never ask
+   for payment approval on an estimate. For `owner_endpoint_queue` report
+   `active_jobs` separately from `worker_inventory.counts`. A throttled
+   worker is waiting for GPU capacity. It does not prove a job is running.
    For package-based RunPod experiments, `dependency_transfer.size_check`
    stays `pending_staging` until the trusted CPU stager selects the wheels.
    Lockfile length cannot tell you whether they fit. On
