@@ -153,14 +153,21 @@ test('verified dispatcher checks the bound endpoint and fresh quote before sendi
       assert.equal(calls.filter(c=>c.method==='POST').length,0);
       assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_submissions').get().n,0);
     }
+    const listed=(status,version=4,isStale=false)=>({
+      endpointVersion:4,workers:[{status,version,isStale}],
+      summary:{...inventory.summary,total:1,[status.toLowerCase()]:1}});
     for (const check of [()=>new Response(null,{status:403}),()=>Response.json({workers:[{}],
-      summary:{...inventory.summary,total:1,idle:1}})]) {
+      summary:{...inventory.summary,total:1,idle:1}}),
+      ...[listed('THROTTLED'),listed('INITIALIZING'),listed('RUNNING'),listed('UNHEALTHY'),
+        listed('IDLE',3),listed('IDLE',4,true)].map(v=>()=>Response.json(v))]) {
       const denied=await submitVerifiedOwnerRunpod(config,{...input,fetchImpl:(url,init)=>
         url.endsWith('/workers') ? check() : fetchImpl(url,init)});
       assert.equal(denied.state,'not_sent');
       assert.equal(calls.filter(c=>c.method==='POST').length,0);
       assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_submissions').get().n,0);
     }
+    // A current, stopped IDLE row is not a running worker.
+    Object.assign(inventory,listed('IDLE'));
     const result=await submitVerifiedOwnerRunpod(config,input);
     assert.equal(result.state,'accepted');assert.equal(result.offer.hourly_microusd,40000);
     assert.equal(calls.filter(call=>call.method==='POST').length,1);

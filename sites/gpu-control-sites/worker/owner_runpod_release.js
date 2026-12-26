@@ -1,3 +1,4 @@
+import {runpodComputeStopped} from './owner_runpod_workers.js';
 import {canonicalJson} from './canonical_json.js';
 import {runpodTerminalBinding,verifyOwnerRunpodResult} from './owner_runpod_result.js';
 import {sha256Hex} from './sha256.js';
@@ -105,7 +106,7 @@ async function verifyTerminal(env,ctx,fetchImpl) {
 }
 
 // Only a status request for an existing submission can reach this function.
-// Two matching zero-worker snapshots span the idle timeout. A timeout,
+// Two matching zero-running-worker snapshots span the idle timeout. A timeout,
 // contradictory reading or a stale first sample cannot finish the proof.
 export async function reconcileOwnerRunpodRelease(env,{owner,runId,planFingerprint,fetchImpl=fetch,clock=Date.now}) {
   if (env.OWNER_RUNPOD_STATUS_ENABLED!=='true') return unknown;
@@ -141,7 +142,7 @@ export async function reconcileOwnerRunpodRelease(env,{owner,runId,planFingerpri
       } catch { /* Reset the first sample, never the dispatch fence. */ }
       const now=seconds();
       if (!Number.isSafeInteger(now) || now<start || now-start>30) queue=undefined;
-      const idle=queue?.state==='empty' && queue.worker_inventory?.total===0;
+      const idle=runpodComputeStopped(queue);
       const receipt={state:'cleanup_pending',provider_terminal_state:terminal,observed_at:now,
         runpod_terminal_binding:terminalBinding};
       if (!idle) {

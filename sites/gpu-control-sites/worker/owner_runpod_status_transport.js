@@ -25,7 +25,8 @@ export async function verifyOwnerRunpodEndpointAccess(env, {fetchImpl=fetch,time
       if (![inQueue,inProgress,running].every(n=>Number.isSafeInteger(n) && n>=0))
         return {state:'unknown'};
       const fleet=observeWorkers ? await readOwnerRunpodWorkers(env,{fetchImpl,timeoutMs}) : null;
-      return {state:inQueue || inProgress || running ? 'busy' : fleet?.state ?? 'empty',
+      const busy=inQueue || inProgress || running || fleet?.state==='busy';
+      return {state:busy?'busy':fleet?.state==='unknown'?'unknown':'empty',
         queued_jobs:inQueue,active_jobs:inProgress,running_workers:running,
         ...(fleet ? {worker_inventory:fleet} : {})};
     }

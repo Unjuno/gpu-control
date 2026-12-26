@@ -182,9 +182,14 @@ Kaggleの送信が未確定なら既存の履歴だけを調べます。RunPod�
 
 エージェントは履歴から同じ実験を選び、`training_status` を使います。
 `RUNPOD_IDLE_RECHECK` の場合は `next_check_at` まで待ち、同じ実験を再照会します。
-ジョブの終了を照合し、キュー、処理中のジョブ、[全ワーカー数](https://docs.runpod.io/api-reference-v2/serverless/list-serverless-endpoint-workers)
+ジョブの終了を照合し、キュー、処理中のジョブ、[一覧内の稼働ワーカー数](https://docs.runpod.io/api-reference-v2/serverless/list-serverless-endpoint-workers)
 がすべてゼロの状態を6秒以上、300秒以内の間隔で2回確認してから、
 一時的なソースと依存ファイルだけを削除します。成果物は残ります。
+[RunPodの状態定義](https://docs.runpod.io/serverless/workers/overview#worker-states)に従い、
+`Idle`、`Throttled`、`Initializing` は停止中として扱います。ジョブが終わった後も
+料金が発生する待機時間中は `Running` です。`Unhealthy` は再試行の可能性があるため、
+解放を確定しません。空き待ちや初期化中は新規送信も止めます。
+停止中の `Idle` から新規送信する場合には、現行の設定バージョンとの一致も必要です。
 `RUNPOD_RELEASE_UNVERIFIED` は解放未確認、`RUNPOD_INPUT_CLEANUP_PENDING` は
 計算資源の解放確認後に一時入力の削除確認が残っている状態です。
 [非同期の結果保持期間](https://docs.runpod.io/serverless/endpoints/send-requests)

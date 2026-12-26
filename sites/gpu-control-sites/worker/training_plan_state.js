@@ -168,7 +168,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       : runpodEnd ? (state==='completed_gpu_unverified' ? 'RunPodの結果を保存しました。実GPUの使用は未確認です。'
         : state==='cancelled' ? 'RunPodの中止を確認しました。'
         : providerResult.provider_terminal_state==='timed_out' ? 'RunPodの実行は時間切れです。' : 'RunPodのジョブは失敗しました。')+
-        (runpodReleased ? ' キューとワーカーはゼロ、一時入力は削除済みです。保存データと最終料金は別途確認が必要です。' : '')
+        (runpodReleased ? ' 待機・処理中のジョブと稼働ワーカーはゼロで、一時入力は削除済みです。保存データと最終料金は別途確認が必要です。' : '')
       : hfDraft && state === 'completed_gpu_unverified' ? hfObservationSummary({...providerResult,
           cleanup_state:row.cleanup_confirmed_at!==null?'confirmed':'unknown'})
       : state === "completed_gpu_unverified"

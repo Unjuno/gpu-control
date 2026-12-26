@@ -29,13 +29,44 @@ export async function readOwnerRunpodWorkers(env,{fetchImpl=fetch,timeoutMs=1000
         counts.some(k=>!Number.isSafeInteger(summary[k]) || summary[k]<0) ||
         summary.total!==workers.length || counts.reduce((n,k)=>n+summary[k],0)!==workers.length)
       return {state:'unknown'};
-    return {state:workers.length?'busy':'empty',total:workers.length,
-      counts:Object.fromEntries(counts.map(k=>[k,summary[k]]))};
+    // Check each reported status too. A zero running count must never
+    // overrule a running worker, a missing status or a partial inventory.
+    const observed=Object.fromEntries(counts.map(k=>[k,0]));
+    let current=true;
+    for (const worker of workers) {
+      const status=worker?.status;
+      const key=typeof status==='string'?status.toLowerCase():'';
+      if (!counts.includes(key)) return {state:'unknown'};
+      observed[key]++;
+      if (worker.isStale!==false || payload.endpointVersion==null ||
+          worker.version!==payload.endpointVersion) current=false;
+    }
+    if (counts.some(k=>observed[k]!==summary[k])) return {state:'unknown'};
+    return {state:observed.running?'busy':workers.length?'scaled_down':'empty',
+      total:workers.length,counts:observed,...(workers.length?{current_version:current}:{})};
   } catch {return {state:'unknown'};}
   finally {clearTimeout(timer);controller.abort();}
 }
 
-const names={running:'稼働中',idle:'待機中',initializing:'初期化中',throttled:'GPUの空き待ち',unhealthy:'異常'};
+// https://docs.runpod.io/serverless/workers/overview#worker-states
+// Idle is scaled down. During the billed idle timeout the state is Running.
+// Unhealthy can be retried, so it cannot close a release here.
+export function runpodComputeStopped(q) {
+  const f=q?.worker_inventory,c=f?.counts;
+  return q?.state==='empty' && q.queued_jobs===0 && q.active_jobs===0 && q.running_workers===0 &&
+    (f?.state==='empty' || f?.state==='scaled_down') && counts.every(k=>valid(c?.[k])) &&
+    c.running===0 && c.unhealthy===0 && c.idle+c.initializing+c.throttled===f.total;
+}
+
+// Quiet compute is only one precondition for a new submission. Idle workers
+// must match the current endpoint. Throttled or initializing is not ready.
+export function runpodDispatchInventoryClear(q) {
+  if (!runpodComputeStopped(q)) return false;
+  const f=q.worker_inventory;
+  return f.total===0 || (f.total===1 && f.counts.idle===1 && f.current_version===true);
+}
+
+const names={running:'稼働中',idle:'停止・起動可能',initializing:'初期化中',throttled:'GPUの空き待ち',unhealthy:'異常'};
 const valid=n=>Number.isSafeInteger(n) && n>=0;
 export function describeOwnerRunpodQueue(q) {
   if (![q?.queued_jobs,q?.active_jobs,q?.running_workers].every(valid))
@@ -46,6 +77,8 @@ export function describeOwnerRunpodQueue(q) {
     return jobs+' 全ワーカーの内訳は未確認です。';
   const detail=counts.filter(k=>fleet.counts[k]).map(k=>names[k]+fleet.counts[k]+'件').join('、');
   const inventory=`一覧は計${fleet.total}件${detail?'（'+detail+'）':''}。`;
-  return jobs+inventory+(q.state==='empty'?'この時点の件数だけでは個別の解放を証明できません。'
-    :'ワーカー一覧とキューがともに空になるまで新規送信は行いません。');
+  const stopped=fleet.state==='scaled_down' && q.running_workers===0 && !fleet.counts.unhealthy
+    ?'一覧のワーカーは停止中で、現在のワーカー計算料金は発生していません。':'';
+  return jobs+inventory+stopped+(runpodDispatchInventoryClear(q)?'':'現在は新規送信できません。')+
+    'この時点の件数だけでは個別の解放を証明できません。';
 }

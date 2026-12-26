@@ -140,16 +140,20 @@ test('read-only shared pool observation does not expose credentials or authorize
 test('a queued allocation never becomes an active job, spend or release claim in a preview',async()=>{
   const env={OWNER_RUNPOD_ENDPOINT_ID:'owner-endpoint',RUNPOD_OWNER_API_KEY:'not-a-real-secret'};
   const counts={running:0,idle:0,initializing:0,throttled:1,unhealthy:0};
-  for (const [inventory,detail] of [[{state:'busy',total:1,counts},'GPUの空き待ち1件'],
-      [{state:'busy',total:1,counts:{...counts,throttled:0,initializing:1}},'初期化中1件'],
+  for (const [inventory,detail] of [[{state:'scaled_down',total:1,counts},'GPUの空き待ち1件'],
+      [{state:'scaled_down',total:1,counts:{...counts,throttled:0,initializing:1}},'初期化中1件'],
       [{state:'empty',total:0,counts:{...counts,throttled:0}},'一覧は計0件'],
       [{state:'unknown'},'未確認']]) {
     const preview={machine_state:{execution_available:false}};
     await addOwnerRunpodAccessEvidence(env,preview,async(_,options)=>{
       assert.deepEqual(options,{observeQueue:true,observeWorkers:true});
-      return {state:inventory.state,queued_jobs:0,active_jobs:0,running_workers:0,worker_inventory:inventory};
+      return {state:inventory.state==='unknown'?'unknown':'empty',queued_jobs:0,active_jobs:0,running_workers:0,worker_inventory:inventory};
     });
     assert.ok(preview.human_summary.includes(detail));
+    if (inventory.state==='scaled_down') {
+      assert.match(preview.human_summary,/ワーカーは停止中/);
+      assert.match(preview.human_summary,/新規送信できません/);
+    }
     assert.match(preview.human_summary,/処理中0件、稼働ワーカー0件/);
     assert.doesNotMatch(preview.human_summary,/解放済み|実行中です|実験を確認してください|課金中/);
     assert.equal(preview.machine_state.execution_available,false);

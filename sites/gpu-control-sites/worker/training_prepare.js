@@ -1,3 +1,4 @@
+import {runpodDispatchInventoryClear} from './owner_runpod_workers.js';
 import {pendingKaggleSend} from './kaggle_isolation.js';
 import {HF_EVALUATOR_DIGEST,hfPreflightConfigured} from './owner_hf_submit.js';
 import {hfControlTerms} from './owner_hf_funding.js';
@@ -40,8 +41,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   // Keep display-only estimates out of the exact plan and its fingerprint.
   const wheelMetadata=preview.machine_state?.dependency_transfer?.public_metadata;
   const endpointReady = preview.machine_state?.pool_observation?.endpoint_configuration === 'matched' &&
-    preview.machine_state?.owner_endpoint_access === 'verified' && preview.machine_state?.owner_endpoint_queue?.state === 'empty' &&
-    preview.machine_state.owner_endpoint_queue.worker_inventory?.total === 0;
+    preview.machine_state?.owner_endpoint_access === 'verified' && runpodDispatchInventoryClear(preview.machine_state.owner_endpoint_queue);
   const initializationAssumed = preview.machine_state?.pool_observation?.initialization_assumption_only === true;
   if (inputs.provider==='runpod_gpu' && preview.blocking_reason==='OWNER_RUNPOD_ADAPTER_NOT_READY' &&
       preview.machine_state?.registration_id) {

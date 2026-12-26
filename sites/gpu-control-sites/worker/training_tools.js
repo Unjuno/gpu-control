@@ -339,7 +339,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         const actions=saved.next_allowed_actions.filter(x=>x!=='training_status');
         const wait=Number.isSafeInteger(release.next_check_at);
         return {...saved,human_summary:saved.human_summary+(wait
-          ? ' ジョブの終了とワーカー数ゼロを1回確認しました。指定時刻以降に同じ実験をもう一度確認します。'
+          ? ' ジョブの終了と稼働ワーカー数ゼロを1回確認しました。指定時刻以降に同じ実験をもう一度確認します。'
           : release.compute==='confirmed'?' 計算資源は解放済みです。一時入力の削除が未確認です。'
           : (release.queue?describeOwnerRunpodQueue(release.queue):'')+' RunPodの解放は未確認です。再送しないでください。'),
           machine_state:{...saved.machine_state,compute_cleanup_state:release.compute,input_cleanup_state:release.inputs,

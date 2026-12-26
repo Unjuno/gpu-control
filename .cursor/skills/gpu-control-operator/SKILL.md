@@ -175,8 +175,10 @@ owner-scoped GitHub App connection before registering it:
    With `prepare_effect=save_estimate_only`, give the estimate and the
    blocker. Stop unless the user explicitly wants to save a draft. Never ask
    for payment approval on an estimate. For `owner_endpoint_queue` report
-   `active_jobs` separately from `worker_inventory.counts`. A throttled
-   worker is waiting for GPU capacity. It does not prove a job is running.
+   `active_jobs` separately from `worker_inventory.counts`. Throttled means
+   scaled down and waiting for GPU capacity. Idle and Initializing are also
+   scaled down. During a billed idle timeout the state is Running. Report
+   cleanup only from the saved job, never from the worker count alone.
    For package-based RunPod experiments, `dependency_transfer.size_check`
    stays `pending_staging` until the trusted CPU stager selects the wheels.
    Lockfile length cannot tell you whether they fit. On

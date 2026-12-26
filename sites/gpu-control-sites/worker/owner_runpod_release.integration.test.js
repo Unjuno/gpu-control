@@ -1,3 +1,4 @@
+import {runpodComputeStopped,runpodDispatchInventoryClear} from './owner_runpod_workers.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
@@ -151,19 +152,24 @@ test('failure, timeout and cancellation need an exact terminal job, worker relea
   }
 });
 
-test('a health count of zero cannot override an idle, initializing, throttled, unhealthy or unreadable fleet',async()=>{
+test('independent inventory distinguishes scaled down, busy, unhealthy and unreadable workers',async()=>{
   for(const key of ['idle','initializing','throttled','unhealthy','running']) {
     const fetchImpl=async url=>url.endsWith('/workers') ?
-      Response.json({workers:[{private:'redact'}],summary:{...blank,total:1,[key]:1}}) :
+      Response.json({endpointVersion:4,workers:[{status:key.toUpperCase(),isStale:false,version:4,private:'redact'}],summary:{...blank,total:1,[key]:1}}) :
       Response.json({workers:{running:0},jobs:{inQueue:0,inProgress:0}});
     const data=await verifyOwnerRunpodEndpointAccess(config,{fetchImpl,observeWorkers:true,observeQueue:true});
-    assert.equal(data.state,'busy');
-    assert.deepEqual(data.worker_inventory,{state:'busy',total:1,
+    assert.equal(data.state,key==='running'?'busy':'empty');
+    assert.equal(runpodComputeStopped(data),['idle','initializing','throttled'].includes(key));
+    assert.equal(runpodDispatchInventoryClear(data),key==='idle');
+    assert.deepEqual(data.worker_inventory,{state:key==='running'?'busy':'scaled_down',total:1,current_version:true,
       counts:{running:0,idle:0,initializing:0,throttled:0,unhealthy:0,[key]:1}});
     assert.doesNotMatch(JSON.stringify(data),/redact/);
   }
   for (const make of [
     ()=>Response.json({workers:[],summary:{}}),
+    ()=>Response.json({workers:[{status:'RUNNING'}],summary:{...blank,total:1,idle:1}}),
+    ()=>Response.json({workers:[{status:'UNRECOGNIZED'}],summary:{...blank,total:1,idle:1}}),
+    ()=>Response.json({workers:[{}],summary:{...blank,total:1,idle:1}}),
     ()=>Response.json({workers:[],summary:{...blank,unhealthy:1}}),
     ()=>Response.json({workers:[{}],summary:blank}),()=>Response.json({workers:[],summary:{...blank,total:'0'}}),
     ()=>Response.json({workers:[],summary:blank,nextPageToken:'partial'}),
@@ -185,7 +191,7 @@ test('busy and interrupted snapshots reset the idle interval, never the original
       await f.refresh();
       f.now=107;
       if(fault==='job') f.active=1;
-      if(fault==='worker') f.fleet={workers:[{}],summary:{...blank,total:1,idle:1}};
+      if(fault==='worker') f.fleet={workers:[{status:'RUNNING'}],summary:{...blank,total:1,running:1}};
       if(fault==='denied') f.fetchImpl=async()=>new Response('no',{status:403});
       if(fault==='timeout') f.fetchImpl=async()=>{throw Error('timeout');};
       if(fault==='stale') f.now=410;
@@ -358,21 +364,35 @@ test('two clients resuming the same idle observation cannot double-delete or rep
   } finally {f.raw.close();}
 });
 
-test('status explains a throttled worker without exposing its details or marking the saved job active',async()=>{
+test('status can release stopped workers without waiting for the inventory to disappear',async()=>{
   const f=await fixture('COMPLETED');
   const fetch=globalThis.fetch,clock=Date.now;
   try {
-    f.fleet={workers:[{id:'not-public'}],summary:{...blank,total:1,throttled:1}};
     globalThis.fetch=f.fetchImpl;Date.now=()=>f.now*1000;
-    const observed=await handleTrainingTool('training_status',{run_id:runId},{env:f.env,owner,
-      isConfigured:()=>true,delegate:async()=>assert.fail('do not delegate')});
+    const call=async key=>{
+      f.fleet={workers:[{id:'not-public',status:key.toUpperCase()}],summary:{...blank,total:1,[key]:1}};
+      return handleTrainingTool('training_status',{run_id:runId},{env:f.env,owner,
+        isConfigured:()=>true,delegate:async()=>assert.fail('do not delegate')});
+    };
+    for (const key of ['unhealthy','running']) {
+      const blocked=await call(key);
+      assert.equal(blocked.blocking_reason,'RUNPOD_RELEASE_UNVERIFIED');
+      assert.equal(blocked.machine_state.owner_endpoint_queue.worker_inventory.counts[key],1);
+      assert.equal(blocked.machine_state.cleanup_state,'unknown');
+      assert.doesNotMatch(JSON.stringify(blocked),/not-public|解放済み/);
+    }
+    const observed=await call('throttled');
     assert.equal(observed.machine_state.state,'completed_gpu_unverified');
     assert.equal(observed.machine_state.cleanup_state,'unknown');
-    assert.equal(observed.machine_state.owner_endpoint_queue.worker_inventory.counts.throttled,1);
-    assert.equal(observed.blocking_reason,'RUNPOD_RELEASE_UNVERIFIED');
+    assert.equal(observed.blocking_reason,'RUNPOD_IDLE_RECHECK');
     assert.equal(observed.machine_state.resubmit_allowed,false);
-    assert.match(observed.human_summary,/GPUの空き待ち1件/);
+    assert.match(observed.human_summary,/稼働ワーカー数ゼロ/);
     assert.doesNotMatch(JSON.stringify(observed),/not-public|解放済み/);
     assert.equal(f.deleted.length,0);
+    f.now=107;
+    const last=await call('idle');
+    assert.equal(last.machine_state.cleanup_state,'confirmed');
+    assert.match(last.human_summary,/稼働ワーカーはゼロ/);
+    assert.equal(f.deleted.length,2);
   } finally {globalThis.fetch=fetch;Date.now=clock;f.raw.close();}
 });
