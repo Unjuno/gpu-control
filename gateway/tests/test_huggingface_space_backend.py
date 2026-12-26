@@ -118,6 +118,8 @@ def run():
     return {
         "id": "run-1",
         "fingerprint": "f" * 64,
+        "orbitune_grant": {"run_id": "run-1", "fingerprint": "f" * 64, "expires_at": 1100,
+                           "proof": "b" * 64, "revision": "e" * 40, "runtime_seconds": 30},
         "started_at": 1000,
         "plan": {
             "runtime_seconds": 30,
@@ -137,6 +139,17 @@ def run():
             },
         },
     }
+
+
+def test_legacy_submit_without_sites_grant_cannot_contact_the_space():
+    request = run()
+    request.pop("orbitune_grant")
+    api = FakeApi(Quota())
+    client = FakeClient([])
+    backend = HuggingFaceSpaceBackend(settings(), api=api, client_factory=lambda *_: client)
+    with pytest.raises(ValueError, match="approval is unavailable"):
+        backend.start(request)
+    assert api.calls == client.calls == []
 
 
 def test_start_checks_free_quota_and_returns_bounded_durable_request_handle():

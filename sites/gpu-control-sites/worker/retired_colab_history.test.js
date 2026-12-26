@@ -50,4 +50,3 @@ test("a prepared historical run cannot be resumed and a saved expiry does not as
   assert.equal(expired.machine_state.state, "expired");
   assert.equal(expired.machine_state.cleanup_state, "not_required");
 });
-
