@@ -8,7 +8,7 @@ export const TRAINING_MANIFEST_PATH = ".gpu-control/experiment.json";
 const MANIFEST_PATH = TRAINING_MANIFEST_PATH;
 const MAX_MANIFEST_BYTES = 8 * 1024;
 
-function validRelativePythonPath(value) {
+export function validRelativePythonPath(value) {
   return typeof value === "string" && value.length <= 240 && value.endsWith(".py") &&
     !value.startsWith("/") && value.split("/").every((part) =>
       part && part !== "." && part !== ".." && /^[A-Za-z0-9_.-]+$/.test(part));

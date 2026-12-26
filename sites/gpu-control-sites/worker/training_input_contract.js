@@ -3,6 +3,7 @@ import { MAP_TRAINING_REPOSITORY, validGithubBranch } from "./training_source.js
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
 import { validRunLabel } from "./experiment_run_context.js";
+import { validRelativePythonPath } from "./training_contract.js";
 
 function randomHex(byteLength) {
   const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
@@ -18,6 +19,23 @@ export function normalizeTrainingArguments(name, input, env) {
       args.commit === undefined && args.branch === undefined &&
       canonicalRepository === MAP_TRAINING_REPOSITORY) {
     args.commit = mapTrainingConfiguration(env).source_sha;
+  }
+  // Expand only an explicit, dependency-free tensor evaluation. On conflict
+  // keep the unknown key so strict argument validation rejects the request.
+  if ((name === "training_preview" || name === "training_prepare") &&
+      args.provider === "huggingface_space" && validRelativePythonPath(args.evaluation_entrypoint) &&
+      !["experiment_manifest", "dependency_lock_text", "source_run_id", "execution_spec_id",
+        "kaggle_runtime_package_names"].some(key => Object.hasOwn(args, key)) &&
+      (args.runtime_seconds === undefined || (Number.isSafeInteger(args.runtime_seconds) &&
+        args.runtime_seconds >= 1 && args.runtime_seconds <= 60)) &&
+      (args.max_cost_microusd === undefined || args.max_cost_microusd === 0)) {
+    // T4 is the v1 source compatibility profile. The Space selects hardware.
+    args.experiment_manifest = {schema_version:1, task:"evaluate", entrypoint:args.evaluation_entrypoint,
+      python_version:"3.12", dependencies_lock:".gpu-control/generated-requirements.lock",
+      gpu_profiles:["T4"], outputs:["metrics.json"]};
+    args.dependency_lock_text = "# no additional wheels\n";
+    args.runtime_seconds ??= 30;
+    delete args.evaluation_entrypoint;
   }
   // A duration alone must never grant a positive spend allowance.
   if ((name === "training_preview" || name === "training_prepare") &&

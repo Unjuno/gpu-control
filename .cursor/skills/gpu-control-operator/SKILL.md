@@ -130,9 +130,14 @@ owner-scoped GitHub App connection before registering it:
    those would repeat checks that prepare already performs. Use them only for a
    detailed diagnostic or when the user asks to inspect or plan without
    running. The server generates the run ID and idempotency key.
-   For a ZeroGPU evaluation using only the standard library and the supplied
-   `tensor_client`, use `# no additional wheels\n` as the full lock text and
-   `metrics.json` as the output. Retain hash-locked wheels if the code needs
+   For a standalone ZeroGPU evaluation using only Python 3.12, the standard
+   library and `tensor_client`, pass `provider: huggingface_space` and the
+   requested relative script path in `evaluation_entrypoint`. The server
+   supplies the no-wheel lock, `metrics.json` output and 30s default (1–60s).
+   Omit the manifest and lock fields with this shorthand. For a checkpoint
+   input or an older client, use the explicit evaluation manifest with
+   `# no additional wheels\n` as the full lock text if no wheels are needed.
+   Retain hash-locked wheels if the code needs
    dependencies. Never change the task or provider to bypass a blocker.
 4. When the same current user request asks to run the plan and preparation
    lists `training_submit` without a blocker, call `training_submit` with the
