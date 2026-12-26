@@ -3,7 +3,7 @@ import {unverifiedRunpodCost} from "./owner_runpod_estimate.js";
 import { hfReceiverConfigured } from './owner_hf_submit.js';
 import { ownerKaggleDatasetLimit } from "./training_policy.js";
 import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
-import {pendingKaggleSend} from './kaggle_isolation.js';
+import {pendingKaggleSend,independentKaggleHint} from './kaggle_isolation.js';
 import { readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { runpodConfigured } from "./runpod_provider.js";
 import { RUNPOD_WORKLOAD } from "./runpod_plan.js";
@@ -150,7 +150,14 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
     dataset_limit: ownerKaggleDatasetLimit(), staging_may_incur_charges: true,
   };
   const pending = await pendingKaggleSend(env,owner);
-  if (pending) Object.assign(providerByRoute.get(PROVIDER_ROUTES.kaggle.id).owner_selected_repository,
+  const separate=await independentKaggleHint(env,owner,pending);
+  const kaggleRoute=providerByRoute.get(PROVIDER_ROUTES.kaggle.id).owner_selected_repository;
+  if (separate && kaggleRoute.submission_preflight_configured) Object.assign(kaggleRoute,{
+    execution_available:null,independent_evaluation_only:separate,protected_run:pending.details,
+    owner_action:'以前の送信は保留中です。明示的に依頼された別ファイル1件だけ計画できます。既存の送信は再実行しません。',
+    next_actions:['training_list','training_prepare'],
+  });
+  else if (pending) Object.assign(kaggleRoute,
     {execution_available:false,blocking_reason:pending.reason,owner_action:pending.summary,
       ...pending.details, next_actions:['training_list']});
   // The registered Orbitune evaluator and an arbitrary owner repository are

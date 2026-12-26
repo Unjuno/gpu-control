@@ -122,3 +122,25 @@ RunPod endpoint was reachable with an empty queue and a matching catalog
 configuration. A 120-second L4 estimate was $0.205765 before additional
 control costs. Automatic retries and the full billable lifetime lack an
 enforced per-job ceiling. No RunPod job was submitted in this check.
+
+## Interactive owner evaluation through ChatGPT, Sites v184
+
+The owner selected `examples/owner_tensor_evaluation.py` at
+`9d1408a5da2b3ef93e9d6f66e9c48938c1889a05` in this repository. ChatGPT
+initially reused an unrelated 64-row projection at the same commit. After
+the filename was clarified, the chat created one new plan and submitted
+it once. The authenticated history grew by one run. The terminal result was
+still readable about fourteen hours later. One synchronized CUDA matrix
+multiplication was observed. The Space confirmed GPU release and scratch
+deletion. The report leaves whole-program GPU use unverified.
+
+The 256-row result summed to 1,310,720. Reconstructing the expected
+38-byte `metrics.json` with `json.dumps({"rows":256,"output_sum":sum(40.0*i+20 for i in range(256))})`
+reproduced the reported SHA-256. This checks the reported digest against
+the expected output without downloading an artifact. HF showed 0.1 of
+5 minutes used and zero charges. The Modal workspace reported zero billed
+charges at the later check. These are account snapshots, not per-run invoices.
+
+The private operator decision is scoped to the active provider build and
+December billing cycle. Future submits must pass live checks. A change
+of build or billing cycle needs a fresh review. Never copy a prior receipt.

@@ -131,6 +131,15 @@ substitute a fixed workload, or fall back to a paid provider.
 
 > Kaggleの未確定の送信について、保存された履歴だけで、入力データの受け付け、Notebookの受け付け、GPU実行と解放のどこまで分かるか教えて。再送しないで。
 
+履歴では `repository`、`commit`、`provider`、`task` と `entrypoint` を照合します。
+同じコミットで複数のファイルを使えるため、ファイル名がない過去の記録から一致を推定しません。
+
+明示的に別の評価を依頼された場合に限り、Kaggleの `independent_evaluation_only` に
+記載された別リポジトリのファイルを1回だけ準備できます。未確定の学習とは
+コミット・タスク・ファイルも異なる必要があります。無料GPUを120秒、追加パッケージと
+外部入力なし、出力は `metrics.json` のみです。確認時に準備用のModal付与枠も照合します。
+既存学習の再送、結果の流用、費用予約の解放は行いません。
+
 `KAGGLE_PREVIOUS_SEND_UNCONFIRMED` の場合は `training_list` だけを使います。
 `machine_state.kaggle_recovery` は直近50件より前の対象でも参照できます。
 Datasetのバージョンと送信処理の停止が記録されていても、Notebookの受付、
@@ -665,3 +674,15 @@ authentication. Disable the old key first where reversible. Verify access
 again before permanent removal. Preserve ambiguous duplicates until the
 active reference can be identified. Keep signing, encryption and state keys
 separate from provider API keys.
+
+### 未確定のKaggle学習と独立した評価
+
+管理者は以前の学習の指紋を固定したまま、別の明示依頼に限って
+`OWNER_KAGGLE_INDEPENDENT_EVALUATION` をSitesに設定できます。
+値は `previous`（保留中のrun）、`repository`（小文字）、`commit`（完全なSHA）、
+`entrypoint`、`runtime_seconds`（120）、`until`（24時間以内のUTCのUnix秒）だけを含む
+非公開のJSONです。チャットに値を入力する必要はありません。これは事前選択であり、
+実行には本人の正確な計画、通常の予算確認・権限確認・無料枠確認が必要です。
+
+送信権の取得が1件でもあれば、以前の学習を保持したまま二つ目の評価を実行できません。
+設定の変更や削除で保留中の実行をやり直したり、費用を戻したりしません。

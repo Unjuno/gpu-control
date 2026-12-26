@@ -74,7 +74,12 @@ Modal, RunPod or ZeroGPU work. Require the source and both senders stopped,
 a completed dataset and an ambiguous kernel send with no provider observation.
 The new plan must change commit, task or entrypoint and cannot consume the
 unresolved checkpoint. Never resend, mark cleanup, refund the earlier cost
-reservation or bypass any other active lease. This does not enable generic workflows,
+reservation or bypass any other active lease. An explicitly requested independent
+Kaggle evaluation additionally needs the operator's expiring selection in
+`owner_selected_acceptance.isolated_kaggle_lease.separate_evaluation`. This
+allows one dispatch for a different repository, commit, task and file, with
+no checkpoint or packages. Never select an alternative for a lost response.
+This does not enable generic workflows,
 CLI invocation, paid fallback, automatic retries, or unattended execution.
 
 Leaving parked mode requires an explicit human request plus a reviewed repository change. Changing the mode is not itself spend authorization; all independent GitHub, provider, pricing, workload, prompt/context security, completion-evidence, and cleanup gates still apply.

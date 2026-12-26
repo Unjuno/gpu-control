@@ -1,5 +1,5 @@
 import {runpodDispatchInventoryClear} from './owner_runpod_workers.js';
-import {pendingKaggleSend} from './kaggle_isolation.js';
+import {kagglePlanGate} from './kaggle_isolation.js';
 import {HF_EVALUATOR_DIGEST,hfPreflightConfigured} from './owner_hf_submit.js';
 import {hfControlTerms} from './owner_hf_funding.js';
 import {hfPreflightBlocker} from './owner_hf_submit_preflight.js';
@@ -150,7 +150,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       requireRemaining:true,requireGpuAdmission:false}).ready);
   const gpuBudgetReady = hfDraft ? hfBudgetReady : runpodDraft ? runpodBudgetReady : assessModalTrainingBudget(currentBudgetPolicy, { maxCostMicrousd: plan.max_cost_microusd,
     monthlyLimitMicrousd: planMonthlyBudget, requireRemaining:true, requireGpuAdmission: !kaggleDraft }).ready;
-  const preflightLimit=kaggleDraft && state==='prepared' && admission ? await pendingKaggleSend(env,owner)
+  const preflightLimit=kaggleDraft && state==='prepared' && admission ? (await kagglePlanGate(env,owner,existing.id,fingerprint,plan,now)).blocker
     : hfDraft && state==='prepared' && admission && plan.control_reservation_microusd!==undefined
     ? await hfPreflightBlocker(env.DB,existing.id,now,existing.expires_at) : null;
   const executableNow = state === "prepared" && !preflightLimit && (!largeKaggleDraft || ownerKaggleLargeInputConfigured(env)) && admission && gpuBudgetReady && providerConfigured &&

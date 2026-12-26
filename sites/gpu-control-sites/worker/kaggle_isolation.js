@@ -1,5 +1,7 @@
-// Do not solicit approval or run a paid readiness check for a new Kaggle
-// job while the owner's isolated kernel has an unobserved send. This read
+import {NO_WHEELS,standaloneCudaManifest} from './standalone_evaluation.js';
+import {sha256Hex} from './sha256.js';
+
+// Stored evidence for the protected run. Independent admission is separate. This read
 // never polls Kaggle and never releases or weakens the atomic dispatch gate.
 export async function pendingKaggleSend(env, owner) {
   const fp=env.OWNER_ISOLATED_KAGGLE_FINGERPRINT;
@@ -29,11 +31,34 @@ export async function pendingKaggleSend(env, owner) {
 // An owner-reviewed fingerprint narrows an unresolved lease, never releases it.
 // Both dispatch and blocker lookup bind the prospective plan ID in D1.
 export function isolatedKaggleLease(reservation, runId, now) {
+  const match=isolationMatch(reservation,runId,now);
+  return {sql:match.sql ? `AND NOT ${match.sql}` : '',args:match.args};
+}
+
+function isolationMatch(reservation, runId, now) {
   const fp=reservation?.isolatedKaggleFingerprint;
+  const kaggle=reservation?.kind==='owner_kaggle_stage';
+  const grant=reservation?.independentEvaluation;
   if (typeof fp!=='string'||!/^[a-f0-9]{64}$/.test(fp)||
-      reservation.source!=='owner_selected_training'||reservation.kind==='owner_kaggle_stage')
+      reservation.source!=='owner_selected_training'||(kaggle && (!grant || grant.until<=now)))
     return {sql:'',args:[]};
-  return {args:[fp,runId,now,now,now],sql:`AND NOT EXISTS (
+  // Re-evaluate against the same DB snapshot as the atomic dispatch claim.
+  // A second request cannot follow a lost response, even after cleanup.
+  const target=kaggle ? `p.id=? AND q.fingerprint=? AND q.plan_json=?
+      AND p.dispatch_claimed_at IS NOT NULL AND p.dispatch_rejection IS NULL
+      AND p.cleanup_confirmed_at IS NULL AND p.cancel_requested_at IS NULL
+      AND q.dispatch_claimed_at IS NULL AND q.cancelled_at IS NULL AND q.cancel_requested_at IS NULL
+      AND json_extract(q.plan_json,'$.provider')='kaggle'
+      AND json_extract(q.plan_json,'$.repository')<>json_extract(p.plan_json,'$.repository') COLLATE NOCASE
+      AND json_extract(q.plan_json,'$.commit')<>s.source_commit
+      AND json_extract(p.plan_json,'$.manifest.task')='train'
+      AND json_extract(q.plan_json,'$.manifest.task')='evaluate'
+      AND json_extract(q.plan_json,'$.manifest.entrypoint')<>json_extract(p.plan_json,'$.manifest.entrypoint')
+      AND NOT EXISTS (SELECT 1 FROM training_plans prior WHERE prior.owner_id=p.owner_id
+        AND prior.id<>p.id AND prior.dispatch_claimed_at>=p.dispatch_claimed_at
+        AND json_extract(prior.plan_json,'$.provider')='kaggle')` :
+    `json_extract(q.plan_json,'$.provider') IN ('modal','runpod_gpu','huggingface_space')`;
+  return {args:[fp,runId,now,now,now,...(kaggle?[grant.previous,grant.fingerprint,grant.json]:[])],sql:`EXISTS (
     SELECT 1 FROM training_plans q
     JOIN owner_kaggle_stage_stops s ON s.plan_id=p.id AND s.owner_id=p.owner_id AND s.fingerprint=p.fingerprint
     JOIN owner_provider_operation_claims d ON d.plan_id=p.id AND d.owner_id=p.owner_id AND d.fingerprint=p.fingerprint
@@ -57,7 +82,7 @@ export function isolatedKaggleLease(reservation, runId, now) {
       AND json_type(p.plan_json,'$.dataset_verification_runtime_seconds') IS NULL
       AND json_extract(p.plan_json,'$.commit')=s.source_commit
       AND json_extract(q.plan_json,'$.execution_kind')='owner_selected_python'
-      AND json_extract(q.plan_json,'$.provider') IN ('modal','runpod_gpu','huggingface_space')
+      AND ${target}
       AND json_type(q.plan_json,'$.checkpoint_source') IS NULL
       AND length(json_extract(q.plan_json,'$.commit'))=40
       AND json_extract(q.plan_json,'$.manifest.task') IN ('train','evaluate')
@@ -66,4 +91,67 @@ export function isolatedKaggleLease(reservation, runId, now) {
         OR json_extract(q.plan_json,'$.manifest.entrypoint')<>json_extract(p.plan_json,'$.manifest.entrypoint'))
       AND NOT EXISTS (SELECT 1 FROM owner_kaggle_kernel_observations h WHERE h.plan_id=p.id)
   )`};
+}
+
+// The operator selects one independent file, never supplies a command or a
+// replacement for the old job. The normal source, budget and authorization
+// gates still apply. No field submitted to MCP can install this decision.
+function selectedEvaluation(env, previous, now) {
+  const raw=env.OWNER_KAGGLE_INDEPENDENT_EVALUATION;
+  if (typeof raw!=='string' || raw.length>1024 || !previous) return null;
+  let v;
+  try {v=JSON.parse(raw);} catch {return null;}
+  if (!v || Object.keys(v).sort().join(',')!=='commit,entrypoint,previous,repository,runtime_seconds,until' ||
+      v.previous!==previous || !Number.isSafeInteger(v.until) || v.until<=now || v.until>now+86400 ||
+      v.runtime_seconds!==120 ||
+      typeof v.repository!=='string'||!/^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_.-]{1,100}$/.test(v.repository)||
+      typeof v.commit!=='string'||!/^[a-f0-9]{40}$/.test(v.commit)||
+      typeof v.entrypoint!=='string'||v.entrypoint.length>240||!/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.py$/.test(v.entrypoint))
+    return null;
+  return v;
+}
+
+export async function independentKaggleHint(env,owner,pending,now=Math.floor(Date.now()/1000)) {
+  const v=selectedEvaluation(env,pending?.details?.possible_previous_run_id,now);
+  if (!v) return null;
+  try {
+    const first=await env.DB.prepare(`SELECT p.id FROM training_plans p WHERE p.id=? AND p.owner_id=?
+      AND p.fingerprint=? AND p.cancel_requested_at IS NULL
+      AND json_extract(p.plan_json,'$.repository')<>? COLLATE NOCASE
+      AND json_extract(p.plan_json,'$.commit')<>? AND json_extract(p.plan_json,'$.manifest.task')='train'
+      AND json_extract(p.plan_json,'$.manifest.entrypoint')<>?
+      AND NOT EXISTS (SELECT 1 FROM training_plans q WHERE q.owner_id=p.owner_id AND q.id<>p.id
+        AND q.dispatch_claimed_at>=p.dispatch_claimed_at AND json_extract(q.plan_json,'$.provider')='kaggle')`)
+      .bind(v.previous,owner,env.OWNER_ISOLATED_KAGGLE_FINGERPRINT,v.repository,v.commit,v.entrypoint).first();
+    if (first?.id!==v.previous) return null;
+  } catch {return null;}
+  const {previous,...hint}=v;
+  return {...hint,task:'evaluate',additional_packages:false,output:'metrics.json',max_cost_microusd:0,
+    preflight_required:true,can_resubmit_previous:false};
+}
+
+export async function kagglePlanGate(env,owner,runId,fingerprint,plan,now) {
+  const blocker=await pendingKaggleSend(env,owner);
+  if (!blocker) return {blocker:null};
+  const scope=selectedEvaluation(env,blocker.details.possible_previous_run_id,now);
+  if (!scope || !Number.isSafeInteger(now) || plan.provider!=='kaggle' ||
+      plan.execution_kind!=='owner_selected_python' || plan.repository!==scope.repository ||
+      plan.commit!==scope.commit || plan.manifest?.entrypoint!==scope.entrypoint ||
+      plan.runtime_seconds!==scope.runtime_seconds || plan.provider_max_cost_microusd!==0 ||
+      plan.paid_fallback_allowed!==false || plan.gpu_count!==1 || plan.accelerator!=='NvidiaTeslaT4' ||
+      !standaloneCudaManifest('kaggle',plan.manifest) || plan.experiment_overlay?.lock_text!==NO_WHEELS ||
+      plan.lock_sha256!==await sha256Hex(NO_WHEELS) || 'checkpoint_source' in plan ||
+      'dataset_verification_runtime_seconds' in plan || 'kaggle_runtime_package_names' in plan ||
+      'kaggle_runtime_packages' in plan) return {blocker};
+  const json=JSON.stringify(plan);
+  if (fingerprint!==await sha256Hex(JSON.stringify([owner,json]))) return {blocker};
+  const isolation={isolatedKaggleFingerprint:env.OWNER_ISOLATED_KAGGLE_FINGERPRINT,
+    independentEvaluation:{previous:scope.previous,until:scope.until,json,fingerprint}};
+  const match=isolationMatch({...isolation,kind:'owner_kaggle_stage',source:'owner_selected_training'},runId,now);
+  if (match.sql) try {
+    const ok=await env.DB.prepare(`SELECT p.id FROM training_plans p WHERE p.owner_id=? AND p.id=? AND ${match.sql}`)
+      .bind(owner,scope.previous,...match.args).first();
+    if (ok?.id===scope.previous) return {blocker:null,isolation};
+  } catch { /* An incomplete receipt or unavailable database is never a grant. */ }
+  return {blocker};
 }

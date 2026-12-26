@@ -1,3 +1,5 @@
+import {evaluationManifest,NO_WHEELS} from './standalone_evaluation.js';
+import {kagglePlanGate,independentKaggleHint} from './kaggle_isolation.js';
 import {reviewedBound} from '../prototypes/runpod_funding_fixture.js';
 import assert from 'node:assert/strict';
 import { createHmac, createHash } from 'node:crypto';
@@ -1724,4 +1726,149 @@ for (const fault of ['cost','isolation','channel','lost','none','credit','overag
         .get(input.run_id).reserved_microusd,100000);
     }
   } finally {f.close();}
+});
+
+test('training history distinguishes files at one commit and never returns the private overlay',async()=>{
+  const f=await fixture({task:'evaluate'});
+  try {
+    const list=async owner=>(await handleTrainingTool('training_list',{},{
+      env:f.env,owner,delegate:async()=>assert.fail('history must be local'),isConfigured:()=>true})).machine_state;
+    const insert=f.sql.prepare(`INSERT INTO training_plans
+      (id,registration_id,owner_id,fingerprint,plan_json,expires_at,dispatch_claimed_at) VALUES(?,?,?,?,?,?,?)`);
+    const paths=['examples/a.py','examples/b.py','../unsafe.py',null, {private_field:'private payload'},'x'.repeat(241)+'.py'];
+    for(const [i,path] of paths.entries()){
+      const id=String(i+1).padStart(32,'0');
+      const plan={...f.plan,manifest:{...f.plan.manifest,entrypoint:path},experiment_overlay:{lock_text:'private payload'}};
+      insert.run(id,f.plan.registration_id,f.owner,'d'.repeat(64),JSON.stringify(plan),Math.floor(Date.now()/1000)+600,i?i:null);
+    }
+    const {runs,prepared_plans}=await list(f.owner);
+    assert.equal(prepared_plans.find(x=>x.entrypoint)?.entrypoint,paths[0]);
+    assert.deepEqual(runs.filter(x=>x.entrypoint).map(x=>x.entrypoint),[paths[1]]);
+    assert.doesNotMatch(JSON.stringify([runs,prepared_plans]),/history_entrypoint|unsafe|private payload|lock_text|plan_json/);
+    const other=await list('other');
+    assert.deepEqual([other.runs,other.prepared_plans],[[],[]]);
+  }finally{f.close();}
+});
+
+async function independentFixture() {
+  const f=await isolatedFixture();
+  const registration='f'.repeat(32);
+  const selection={previous:f.runId,repository:'owner/other',commit:'4'.repeat(40),
+    entrypoint:'examples/eval.py',runtime_seconds:120,until:Math.floor(Date.now()/1000)+3600};
+  f.sql.exec(`CREATE TABLE owner_kaggle_stage_stops(plan_id TEXT,owner_id TEXT,fingerprint TEXT,source_commit TEXT,observed_at INTEGER);
+    ALTER TABLE owner_kaggle_kernel_observations ADD COLUMN owner_id TEXT;
+    ALTER TABLE owner_kaggle_kernel_observations ADD COLUMN fingerprint TEXT;
+    ALTER TABLE owner_kaggle_kernel_observations ADD COLUMN binding_sha256 TEXT;
+    ALTER TABLE owner_kaggle_kernel_observations ADD COLUMN provider_version INTEGER;
+    ALTER TABLE owner_kaggle_kernel_observations ADD COLUMN provider_state TEXT;
+    ALTER TABLE owner_kaggle_kernel_observations ADD COLUMN observed_at INTEGER;
+    CREATE TABLE owner_kaggle_dataset_verifications(plan_id TEXT,owner_id TEXT,fingerprint TEXT,binding_sha256 TEXT,
+      dataset_id TEXT,dataset_version INTEGER,state TEXT,sandbox_id TEXT,sandbox_stopped_at INTEGER,verified_at INTEGER,not_created_at INTEGER);`);
+  f.sql.prepare('INSERT INTO owner_kaggle_stage_stops VALUES(?,?,?,?,?)').run(f.runId,f.owner,f.fingerprint,f.plan.commit,100);
+  f.sql.prepare('INSERT INTO training_registrations VALUES(?,?,?,?,?,?)').run(registration,f.owner,
+    selection.repository,selection.commit,'owner_selected_python',102);
+  f.env.OWNER_KAGGLE_INDEPENDENT_EVALUATION=JSON.stringify(selection);
+  globalThis.fetch=async(url,options)=>{
+    assert.equal(options?.method,'HEAD');
+    return new Response(null,{status:new URL(url).pathname.endsWith('/eval.py')?200:404});
+  };
+  const input={registration_id:registration,provider:'kaggle',max_cost_microusd:0,runtime_seconds:120,
+    experiment_manifest:evaluationManifest('kaggle',selection.entrypoint),dependency_lock_text:NO_WHEELS};
+  const prepare=key=>prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:key},async()=>null,()=>true);
+  const close=f.close;
+  return {...f,input,selection,prepare,close};
+}
+
+test('independent Kaggle preflight and atomic claim keep the held training isolated and allow exactly one file',async()=>{
+  const f=await independentFixture();
+  try {
+    const pending=await pendingKaggleSend(f.env,f.owner);
+    assert.equal((await independentKaggleHint(f.env,f.owner,pending)).entrypoint,f.selection.entrypoint);
+    const first=await f.prepare('test-exact-independent-eval-1');
+    assert.ok(first.next_allowed_actions.includes('training_submit'),first.blocking_reason||first.human_summary);
+    const run=first.machine_state.run_id;
+    assert.ok((await trainingPlanState(f.env,f.owner,run,false,()=>true)).next_allowed_actions.includes('training_submit'));
+    const second=await f.prepare('test-exact-independent-eval-2');
+    const {plan_fingerprint:fp}=first.machine_state;
+    const now=Math.floor(Date.now()/1000);
+    const gate=await kagglePlanGate(f.env,f.owner,run,fp,first.approved_plan,now);
+    assert.equal(gate.blocker,null);
+    for(const id of [run,second.machine_state.run_id]){
+      assert.ok(await authorizeTrainingMcpSubmit(f.db,f.owner,id,fp,f.plan.control_plane_sha,now));
+    }
+    const claim=async id=>claimTrainingDispatch(f.db,f.owner,id,fp,now,30000000,
+      await getTrainingAuthorization(f.db,f.owner,id,fp),30000000,
+      {...gate.isolation,kind:'owner_kaggle_stage',source:'owner_selected_training',requestedMicrousd:100000});
+    const claims=await Promise.all([run,second.machine_state.run_id].map(claim));
+    assert.equal(claims.filter(Boolean).length,1);
+    const active=claims[0]?run:second.machine_state.run_id;
+    const waiting=active===run?second.machine_state.run_id:run;
+    f.sql.prepare('UPDATE training_plans SET cleanup_confirmed_at=? WHERE id=?').run(now+1,active);
+    assert.equal(await independentKaggleHint(f.env,f.owner,pending),null);
+    assert.equal((await trainingPlanState(f.env,f.owner,waiting,false,()=>true)).blocking_reason,'KAGGLE_PREVIOUS_SEND_UNCONFIRMED');
+    assert.equal(Boolean(await claim(waiting)),false);
+    assert.equal(f.sql.prepare('SELECT COUNT(*) AS n FROM modal_compute_budget_reservations').get().n,1);
+    const original=f.sql.prepare('SELECT * FROM training_plans WHERE id=?').get(f.runId);
+    assert.equal(original.cleanup_confirmed_at,null);
+    assert.equal(original.dispatch_claimed_at,100);
+    assert.equal((await pendingKaggleSend(f.env,f.owner)).details.possible_previous_run_id,f.runId);
+  }finally{f.close();}
+});
+
+test('independent Kaggle submission goes through normal authorization and its own staging reservation',async()=>{
+  const f=await independentFixture();
+  try {
+    const first=await f.prepare('one-owner-selected-exact-eval');
+    const run=first.machine_state.run_id;
+    const input={run_id:run,plan_fingerprint:first.machine_state.plan_fingerprint,approved_plan:first.approved_plan};
+    const calls=[];
+    const sent=await submitTrainingPlan(f.env,f.owner,input,async (_env,_owner,tool,body)=>{
+      calls.push(tool);
+      if(tool==='experiment_capabilities')return {machine_state:{owner_kaggle_stage:f.readiness}};
+      assert.equal(body.plan.manifest.entrypoint,f.selection.entrypoint);
+      assert.equal(body.plan.repository,f.selection.repository);
+      return {state:'staging'};
+    },()=>true,async()=>null);
+    assert.equal(sent.machine_state.state,'staging',sent.blocking_reason||sent.human_summary);
+    assert.deepEqual(calls,['experiment_capabilities','training_submit']);
+    assert.ok(f.sql.prepare('SELECT consumed_at FROM training_authorizations WHERE plan_id=?').get(run).consumed_at);
+    assert.equal(f.sql.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(run).reserved_microusd,100000);
+    assert.equal(f.sql.prepare('SELECT state FROM owner_provider_operation_claims WHERE plan_id=? AND operation=?').get(f.runId,'kaggle_kernel_push').state,'sending');
+    const held=await f.request('training_list');
+    assert.equal(held.machine_state.kaggle_recovery.run_id,f.runId);
+    assert.equal(held.machine_state.kaggle_recovery.cleanup_state,'unknown');
+  }finally{f.close();}
+});
+
+test('independent Kaggle exceptions reject unbound sources and missing evidence without delegation',async()=>{
+  const f=await independentFixture();
+  try {
+    const saved=await f.prepare('independent-eval-ineligible');
+    const run=saved.machine_state.run_id,plan=saved.approved_plan;
+    const check=async (p=plan)=>{
+      const mark=await sha256Hex(JSON.stringify([f.owner,JSON.stringify(p)]));
+      f.sql.prepare('UPDATE training_plans SET plan_json=?,fingerprint=? WHERE id=?').run(JSON.stringify(p),mark,run);
+      const g=await kagglePlanGate(f.env,f.owner,run,mark,p,Math.floor(Date.now()/1000));
+      assert.equal(g.blocker?.reason,'KAGGLE_PREVIOUS_SEND_UNCONFIRMED');
+      assert.equal(g.isolation,undefined);
+    };
+    for(const patch of [
+      {previous:'2'.repeat(32)},{commit:'1'.repeat(40)},{entrypoint:'other.py'},{repository:'owner/somewhere'},
+      {runtime_seconds:121},{until:1},{until:f.selection.until+86400},{extra:true}
+    ]){
+      f.env.OWNER_KAGGLE_INDEPENDENT_EVALUATION=JSON.stringify({...f.selection,...patch});
+      await check();
+    }
+    f.env.OWNER_KAGGLE_INDEPENDENT_EVALUATION=JSON.stringify(f.selection);
+    for(const patch of [{provider_max_cost_microusd:1},{paid_fallback_allowed:true},{gpu_count:2},
+      {experiment_overlay:undefined},{lock_sha256:'b'.repeat(64)},{checkpoint_source:{run_id:f.runId}},
+      {manifest:{...plan.manifest,arguments:['--more']}},{kaggle_runtime_package_names:['torch']},
+      {dataset_verification_runtime_seconds:60}])await check({...plan,...patch});
+    f.sql.prepare('UPDATE owner_kaggle_sandboxes SET stopped_at=NULL WHERE plan_id=?').run(f.runId);
+    await check();
+    const rejected=await submitTrainingPlan(f.env,f.owner,{run_id:run,plan_fingerprint:saved.machine_state.plan_fingerprint,
+      approved_plan:plan},async()=>assert.fail('no delegation'),()=>true,async()=>assert.fail('no source token'));
+    assert.equal(rejected.blocking_reason,'KAGGLE_PREVIOUS_SEND_UNCONFIRMED');
+    assert.equal(f.sql.prepare('SELECT COUNT(*) AS n FROM training_authorizations').get().n,0);
+  }finally{f.close();}
 });

@@ -1,4 +1,4 @@
-import {pendingKaggleSend} from './kaggle_isolation.js';
+import {kagglePlanGate} from './kaggle_isolation.js';
 import {matchesRunpodRelease} from './owner_runpod_plan.js';
 import {RUNPOD_ESTIMATE_NOTICE, unverifiedRunpodCost} from './owner_runpod_estimate.js';
 import {readProviderObservation, readProviderResult} from './training_stored_record.js';
@@ -100,7 +100,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     runpodPolicy?.policy_available===true && Number.isSafeInteger(plan.max_cost_microusd) && plan.max_cost_microusd<=runpodPolicy.per_run_limit_microusd);
   const largeVerifierReady = !largeKaggleDraft || ownerKaggleLargeInputConfigured(env);
   const hfCreditReady = plan.control_reservation_microusd===undefined || budgetAssessment?.ready===true;
-  const preflightLimit=kaggleDraft && state==='prepared' && admission ? await pendingKaggleSend(env,owner)
+  const preflightLimit=kaggleDraft && state==='prepared' && admission ? (await kagglePlanGate(env,owner,runId,row.fingerprint,plan,now)).blocker
     : hfDraft && state==='prepared' && admission && plan.control_reservation_microusd!==undefined
     ? await hfPreflightBlocker(db,runId,now,row.expires_at) : null;
   const submitAdmissionReady = !preflightLimit && (hfDraft ? admission && hfCreditReady : largeVerifierReady && admission && gpuAdmissionReady && budgetWithinPolicy);

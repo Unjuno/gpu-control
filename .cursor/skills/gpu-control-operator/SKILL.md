@@ -75,6 +75,10 @@ If the selected repository route says `stage_image_matches=false`, report
 a deployment mismatch and avoid new submissions. Keep any earlier blocker
 and its recovery action. A match is a version check only, never admission.
 
+For a separately requested Kaggle test, `independent_evaluation_only` in
+capabilities identifies the sole selected file, commit and duration. Only
+for that match use the normal owner plan and preflight. It cannot authorize
+a replacement, a dependency on the held run, a second dispatch or fallback.
 On `KAGGLE_PREVIOUS_SEND_UNCONFIRMED`, use `training_list` only. Match
 the prior attempt by `possible_previous_run_id`. Do not advance that
 submission via status, issue a replacement, or ask the user to reauthenticate
@@ -83,6 +87,12 @@ the matching run falls outside the latest 50 attempts. A dataset version
 or stopped sender is not a Notebook receipt, CUDA result, or proof of
 release. If that summary is absent, keep receipt and cleanup unknown.
 Other providers follow their own admission and recovery actions.
+
+For owner-selected code use `training_list`. Match repository, commit,
+provider, task and `entrypoint`. Identical commits can run different files.
+A label or an absent path cannot prove that the requested file ran. Never
+substitute an earlier result for a new request. If the same request may
+already have been submitted, reconcile that attempt before doing anything else.
 
 Use `experiment_list` to recover the owner's existing run when the user refers
 to an earlier run or when a previous response was lost. Do not create a

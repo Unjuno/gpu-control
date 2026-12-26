@@ -1,19 +1,14 @@
 import { NO_WHEELS, standaloneCudaManifest } from "./standalone_evaluation.js";
 import { trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
 export { trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
-import { parseTrainingSource } from "./training_source.js";
+import { parseTrainingSource, validRelativePythonPath } from "./training_source.js";
+export { validRelativePythonPath } from "./training_source.js";
 import { sha256Hex } from "./sha256.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 
 export const TRAINING_MANIFEST_PATH = ".gpu-control/experiment.json";
 const MANIFEST_PATH = TRAINING_MANIFEST_PATH;
 const MAX_MANIFEST_BYTES = 8 * 1024;
-
-export function validRelativePythonPath(value) {
-  return typeof value === "string" && value.length <= 240 && value.endsWith(".py") &&
-    !value.startsWith("/") && value.split("/").every((part) =>
-      part && part !== "." && part !== ".." && /^[A-Za-z0-9_.-]+$/.test(part));
-}
 
 /** Check existence at the immutable commit; staging still verifies file type. */
 export async function probeTrainingEntrypoint(repository, commit, path, fetchImpl = fetch, installationToken = null) {

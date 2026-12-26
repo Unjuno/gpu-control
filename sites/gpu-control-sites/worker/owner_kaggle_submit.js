@@ -8,7 +8,7 @@ import { canonicalJson } from './canonical_json.js';
 import { reserveOwnerKaggleStatus } from './owner_kaggle_receipt.js';
 import { recordOwnerKaggleStageRejection } from './owner_kaggle_rejection.js';
 import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from './owner_kaggle_admission.js';
-import {pendingKaggleSend} from './kaggle_isolation.js';
+import {kagglePlanGate} from './kaggle_isolation.js';
 
 const blocked = (runId, reason, summary) => ({ schema_version: 2, status: 'blocked',
   human_summary: summary, machine_state: { run_id: runId }, next_allowed_actions: ['training_status'], blocking_reason: reason });
@@ -63,7 +63,7 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
   if (!assessment.ready) return blocked(runId, assessment.blocker || 'PROVIDER_BUDGET_POLICY_UNAVAILABLE',
     '準備処理の予算枠を確認できません。');
 
-  const pending = await pendingKaggleSend(env, owner);
+  const {blocker:pending,isolation}=await kagglePlanGate(env,owner,runId,fingerprint,plan,now);
   if (pending) return {...blocked(runId,pending.reason,pending.summary),
     machine_state:{run_id:runId, ...pending.details},next_allowed_actions:['training_list']};
   let token, preview, readiness;
@@ -145,9 +145,9 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
       auth.authorized_at === null || auth.expires_at <= now || auth.consumed_at !== null) {
     return blocked(runId, 'TRAINING_AUTHORIZATION_REQUIRED', 'この実験計画の所有者認証を確認できません。');
   }
-  const reservation = { kind: 'owner_kaggle_stage', source: 'owner_selected_training', requestedMicrousd: budget,
+  const reservation = { ...isolation, kind: 'owner_kaggle_stage', source: 'owner_selected_training', requestedMicrousd: budget,
       ...await cpuStageLeaseEvidence(env,owner,delegate) };
-  const claimed = await claimTrainingDispatch(env.DB, owner, runId, fingerprint, now,
+  const claimed = await claimTrainingDispatch(env.DB, owner, runId, fingerprint, Math.floor(Date.now()/1000),
     plan.monthly_budget_microusd, auth, OWNER_TRAINING_MAX_MONTHLY_MICROUSD,
     reservation);
   if (!claimed) {

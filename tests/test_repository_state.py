@@ -265,6 +265,15 @@ def test_owner_selected_acceptance_has_no_implicit_activation() -> None:
         "include_staging_storage_control_and_retries", "private_artifacts_only",
         "independent_gpu_evidence_required"))
     isolated = cfg["isolated_kaggle_lease"]
+    assert isolated["separate_evaluation"] == {
+        "provider": "kaggle",
+        "require_owner_request_and_expiring_operator_selection": True,
+        "maximum_dispatches_per_unresolved_training": 1,
+        "require_distinct_repository_commit_task_entrypoint": True,
+        "allow_checkpoint_or_packages": False,
+        "runtime_seconds": 120,
+        "gpu_cost_microusd": 0,
+    }
     assert set(isolated["allowed_independent_providers"]) == {"modal", "runpod_gpu", "huggingface_space"}
     assert all(isolated[k] is True for k in ("require_owner_selected_fingerprint",
         "require_stopped_stager_and_both_senders", "require_completed_dataset_and_unobserved_kernel_send",

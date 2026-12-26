@@ -18,6 +18,9 @@ using the directory from the environment. The owner code cannot attest its
 own GPU usage. Check the trusted observer and report cleanup separately.
 A missing or stale stage image requires operator attention. A pending
 Kaggle send stays on its existing run. Never retry by changing providers.
+An explicit separate evaluation can proceed only for the source named by
+`independent_evaluation_only`. Use the exact `evaluation_entrypoint` and
+120 seconds. A grant hint is not a quota check or submit permission.
 
 ## Logical tool sequence
 

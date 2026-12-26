@@ -4,6 +4,18 @@ import { ownerTrainingExecutionConfig, trainingRuntimeProfileConfigured } from "
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 
+export function validRelativePythonPath(value) {
+  return typeof value === "string" && value.length <= 240 && value.endsWith(".py") &&
+    !value.startsWith("/") && value.split("/").every((part) =>
+      part && part !== "." && part !== ".." && /^[A-Za-z0-9_.-]+$/.test(part));
+}
+
+// The filename distinguishes same-commit experiments. Never return inline
+// arguments, arbitrary stored text, source data or the lock file in history.
+function historyIdentity({history_entrypoint,...item}) {
+  return validRelativePythonPath(history_entrypoint) ? {...item, entrypoint:history_entrypoint} : item;
+}
+
 export const MAP_TRAINING_REPOSITORY = "unjuno/model-as-a-paper";
 
 // Rows created before migration, including old-worker inserts during rollout,
@@ -209,7 +221,10 @@ export async function listTrainingSources(db, owner, env = {}) {
       WHEN 'modal' THEN 'modal' WHEN 'huggingface_space' THEN 'huggingface_space'
       WHEN 'runpod_gpu' THEN 'runpod_gpu' WHEN 'kaggle' THEN 'kaggle' END END AS provider,
     CASE WHEN json_valid(p.plan_json) THEN CASE json_extract(p.plan_json,'$.manifest.task')
-      WHEN 'evaluate' THEN 'evaluate' WHEN 'train' THEN 'train' END END AS task`;
+      WHEN 'evaluate' THEN 'evaluate' WHEN 'train' THEN 'train' END END AS task,
+    CASE WHEN json_valid(p.plan_json) THEN CASE WHEN json_type(p.plan_json,'$.manifest.entrypoint')='text'
+      AND length(json_extract(p.plan_json,'$.manifest.entrypoint')) BETWEEN 1 AND 240
+      THEN json_extract(p.plan_json,'$.manifest.entrypoint') END END AS history_entrypoint`;
   const { results: prepared } = await db.prepare(`SELECT ${columns}, p.created_at,p.expires_at,
     CASE WHEN json_valid(p.plan_json) THEN json_extract(p.plan_json,'$.provider')='runpod_gpu' AND
       (json_extract(p.plan_json,'$.price_source')='catalog_estimate' OR
@@ -220,7 +235,7 @@ export async function listTrainingSources(db, owner, env = {}) {
     WHERE p.owner_id=? AND p.dispatch_claimed_at IS NULL AND p.cancelled_at IS NULL
       AND p.cancel_requested_at IS NULL AND p.dispatch_rejection IS NULL AND p.expires_at>?
     ORDER BY p.created_at DESC,p.id DESC LIMIT 10`).bind(owner,Math.floor(Date.now()/1000)).all();
-  const prepared_plans=prepared.map(({estimate,...item})=>({...item,state:'prepared',submitted:false,
+  const prepared_plans=prepared.map(({estimate,...item})=>({...historyIdentity(item),state:'prepared',submitted:false,
     estimate_only:estimate===1,cleanup_state:'not_required'}));
   const { results: storedRuns } = await db.prepare(`SELECT ${columns},
       p.dispatch_claimed_at, p.dispatch_rejection, p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json, p.cancel_requested_at
@@ -235,7 +250,7 @@ export async function listTrainingSources(db, owner, env = {}) {
     const observedState=observation?.state;
     const state = result
       ? result.state : dispatch_rejection ? 'blocked' : cancel_requested_at != null ? "cancel_requested" : observedState || "dispatching";
-    return { ...run, state, result_available: Boolean(result),
+    return { ...historyIdentity(run), state, result_available: Boolean(result),
       cleanup_state: state==='blocked' ? 'not_required' : cleanup_confirmed_at !== null ? "confirmed" : "unknown",
       ...(state==='blocked' ? {submitted:false,resubmit_allowed:false} : {}),
         ...(state==='blocked' && run.provider==='runpod_gpu' && dispatch_rejection==='RUNPOD_DEPENDENCY_SIZE_EXCEEDED' ?
@@ -269,8 +284,8 @@ export async function listTrainingSources(db, owner, env = {}) {
   if (runs.some(run=>run!==protectedRun) || prepared_plans.length) nextActions.push("training_status");
   return { schema_version: 2, status: "ok",
     human_summary: recovery ? 'Kaggleの未確定送信はkaggle_recoveryの保存記録を参照してください。'+
-      recovery.owner_action+'他の実験は通常どおり確認できます。'
-      : "実行履歴はruns、未送信の計画はprepared_plansです。実験の続きは同じrunのtraining_statusで確認します。独自ソースのuncheckedは未検査です。新たな実行依頼なら指定先を保ってtraining_prepareで検証と計画保存に進み、確認だけならtraining_previewを使います。",
+      recovery.owner_action+'他の実験は実行ファイル名も照合してください。同一コミットでも異なるファイルは別実験です。'
+      : "実行履歴はruns、未送信の計画はprepared_plansです。同じコミットでも実行ファイルが違えば別実験です。実験の続きは同じrunのtraining_statusで確認します。独自ソースのuncheckedは未検査です。新たな実行依頼なら指定先を保ってtraining_prepareで検証と計画保存に進み、確認だけならtraining_previewを使います。",
     machine_state: { registrations, runs, prepared_plans, ...(recovery ? {kaggle_recovery:recovery} : {}),
       execution_specs: specs.map(({ spec_json, ...item }) => ({ ...item, ...JSON.parse(spec_json) })) },
     next_allowed_actions: nextActions, blocking_reason: null };
