@@ -4,6 +4,7 @@ import {validGatewayPrepare} from './experiment_input_contract.js';
 import {HUMAN_AUTHORIZATION_TTL_SECONDS} from './human_authorization_policy.js';
 import {WORKLOADS} from './workload_registry.js';
 import {sha256Hex} from './sha256.js';
+import {matchesOwnerKaggleArtifact} from './registered_prepare.js';
 
 const spec=WORKLOADS.huggingface_evaluation;
 const bytes=hex=>Uint8Array.from(hex.match(/../g),pair=>parseInt(pair,16));
@@ -21,7 +22,7 @@ export async function handleOrbituneClaim(request,env,now=Math.floor(Date.now()/
        !Number.isSafeInteger(b.expires_at)||b.expires_at<=now||b.expires_at>now+HUMAN_AUTHORIZATION_TTL_SECONDS||
        !validGatewayPrepare({idempotency_key:'registered-claim',workload:spec.id,repository:spec.repository,
          commit:spec.source_sha,max_cost_usd:'0',runtime_seconds:b.runtime_seconds,parameters:b.artifact})) return reply(false);
-    const row=await env.DB.prepare(`SELECT p.owner_id,p.approved_plan_json,a.authorization_id
+    const row=await env.DB.prepare(`SELECT p.owner_id,p.approved_plan_json,p.source_run_id,a.authorization_id
       FROM gateway_delegated_plans p JOIN gateway_delegated_authorizations a
         ON a.plan_id=p.id AND a.owner_id=p.owner_id AND a.fingerprint=p.fingerprint
       WHERE p.id=? AND p.fingerprint=? AND p.workload=? AND a.expires_at=?`)
@@ -40,7 +41,8 @@ export async function handleOrbituneClaim(request,env,now=Math.floor(Date.now()/
        canonicalJson(plan.workload_manifest)!==canonicalJson(spec.adapter_manifest)||
        canonicalJson(plan.parameters)!==canonicalJson(b.artifact)||
        await sha256Hex(row.owner_id)!==plan.owner_binding_sha256||
-       await sha256Hex(canonicalJson(plan))!==b.fingerprint) return reply(false);
+       await sha256Hex(canonicalJson(plan))!==b.fingerprint ||
+       !await matchesOwnerKaggleArtifact(env,row.owner_id,b.artifact,row.source_run_id)) return reply(false);
     const claimed=await env.DB.prepare(`INSERT INTO registered_hf_execution_claims
         (run_id,plan_fingerprint,claimed_at)
       SELECT p.id,p.fingerprint,? FROM gateway_delegated_plans p

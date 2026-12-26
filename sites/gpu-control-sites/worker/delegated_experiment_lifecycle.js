@@ -9,6 +9,7 @@ import { WORKLOADS } from "./workload_registry.js";
 import { GOOGLE_COLAB_WORKLOAD, readRetiredColabRun } from "./retired_colab_history.js";
 import { readRetiredColabArtifact } from "./retired_colab_artifacts.js";
 import { modalGpuWorkloadAdmissionEnabled } from "./modal_gpu_policy.js";
+import { matchesOwnerKaggleArtifact } from "./registered_prepare.js";
 
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
 const ZERO_GPU_WORKLOAD = WORKLOADS.huggingface_evaluation.id;
@@ -101,7 +102,9 @@ export async function prepareDelegatedExperiment(env, owner, args, services) {
   const fingerprint = state?.plan_fingerprint;
   if (!/^[0-9a-f]{32}$/.test(runId || "") || !/^[0-9a-f]{64}$/.test(fingerprint || "") ||
       !validGatewayApprovedPlan(plan) || plan.workload !== args.workload ||
-      plan.repository !== args.repository || plan.source_sha !== args.commit) {
+      plan.repository !== args.repository || plan.source_sha !== args.commit ||
+      (args.workload === ZERO_GPU_WORKLOAD && (!plan.parameters ||
+        canonical(plan.parameters) !== canonical(args.parameters)))) {
     throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
   }
   const planJson = canonical(plan);
@@ -169,6 +172,12 @@ export async function submitDelegatedExperiment(env, owner, args, services) {
         human_summary: "無料provider policyとplanが一致しないため、providerには接続していません。",
         machine_state: { run_id: args.run_id, provider_policy_authorized: false }, next_allowed_actions: [],
         blocking_reason: "FREE_PROVIDER_PLAN_POLICY_MISMATCH" };
+    }
+    if (provider === "huggingface_space" && plan.state === "prepared" &&
+        !await matchesOwnerKaggleArtifact(env, owner, approvedPlan.parameters, plan.source_run_id)) {
+      return {schema_version:2,status:"blocked",blocking_reason:"KAGGLE_ARTIFACT_REFERENCE_UNAVAILABLE",
+        human_summary:"本人のKaggle実験と成果物の一致を確認できないため、評価は開始していません。",
+        machine_state:{run_id:args.run_id,provider_policy_authorized:false},next_allowed_actions:["experiment_list"]};
     }
     try {
       policyAuthorized = await authorizeFreeProviderPolicy(env, {

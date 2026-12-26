@@ -5,7 +5,7 @@ import { trainingPlanState } from "./training_plan_state.js";
 import { createOwnedRepositoryReadToken } from "./github_app_connection.js";
 import { prepareRunpodExperiment, RUNPOD_WORKLOAD } from "./runpod_plan.js";
 import { submitRunpodExperiment, synchronizeRunpodExperiment } from "./runpod_lifecycle.js";
-import { registeredPrepareArguments, resolveZeroGpuPrepare } from "./registered_prepare.js";
+import { registeredPrepareArguments, resolveZeroGpuPrepare, matchesOwnerKaggleArtifact } from "./registered_prepare.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { reserveProviderBudget } from "./provider_budget_policy.js";
 import { getExperimentCapabilities } from "./provider_capabilities.js";
@@ -75,10 +75,12 @@ async function dispatchMcpToolCore(name, args, request, env, context, principal,
   if (name === "experiment_capabilities") return getExperimentCapabilities(env, owner, { modalConfigured });
   if (name === "experiment_prepare") {
     let prepareArgs = args;
-    if (args.workload_id === ZERO_GPU_WORKLOAD) {
-      prepareArgs = await resolveZeroGpuPrepare(env, owner, args);
+    if (args.workload_id === ZERO_GPU_WORKLOAD || args.workload === ZERO_GPU_WORKLOAD) {
+      prepareArgs = args.workload_id === ZERO_GPU_WORKLOAD
+        ? await resolveZeroGpuPrepare(env, owner, args)
+        : await matchesOwnerKaggleArtifact(env, owner, args.parameters, args.source_run_id) ? args : null;
       if (!prepareArgs) return { schema_version: 2, status: "blocked",
-        human_summary: "指定された所有者のKaggle実行から、cleanup済みの固定artifact参照を解決できませんでした。Kaggle run IDを確認してください。",
+        human_summary: "本人の成功・解放確認済みのKaggle履歴と一致する成果物がありません。保存済みの実験一覧を確認してください。",
         machine_state: { workload: ZERO_GPU_WORKLOAD, source_run_id: args.source_run_id },
         next_allowed_actions: ["experiment_list"], blocking_reason: "KAGGLE_ARTIFACT_REFERENCE_UNAVAILABLE" };
     } else if (args.workload_id) {

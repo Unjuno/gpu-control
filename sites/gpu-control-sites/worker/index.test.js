@@ -1253,6 +1253,7 @@ test("registered RunPod workload ID resolves its fixed plan without allocating a
 });
 
 test("registered ZeroGPU workload resolves only an owned completed Kaggle artifact", async () => {
+  const sourceSha = "44a1b806160ab5bc721a370d034a6dfcb28f27a8";
   const sourceRun = "1".repeat(32);
   // Artifact repository commits are created per run and are distinct from
   // the fixed Hugging Face Space source revision in the workload registry.
@@ -1298,7 +1299,7 @@ test("registered ZeroGPU workload resolves only an owned completed Kaggle artifa
     return new Response(JSON.stringify({ schema_version: 2, status: "ok", human_summary: "prepared",
       machine_state: { run_id: "4".repeat(32), plan_fingerprint: "5".repeat(64), state: "prepared" },
       approved_plan: { schema_version: 2, workload: "orbitune-zero-gpu-eval-v1", repository: "Unjuno/orbitune",
-        source_sha: "44a1b806160ab5bc721a370d034a6dfcb28f27a8", provider: "huggingface_space", max_cost_usd: "0", paid_fallback_allowed: false } }));
+        source_sha: sourceSha, parameters: delegated.parameters, provider: "huggingface_space", max_cost_usd: "0", paid_fallback_allowed: false } }));
   };
 
   try {
@@ -1313,6 +1314,20 @@ test("registered ZeroGPU workload resolves only an owned completed Kaggle artifa
     assert.equal(delegated.parameters.artifact_revision, revision);
     assert.equal(delegated.parameters.artifact_sha256, artifactSha);
     assert.equal(delegated.max_cost_usd, "0");
+    const raw = {...delegated, idempotency_key:'raw-provenance-check'};
+    for (const change of [{artifact_revision:"6".repeat(40)}, {artifact_sha256:"7".repeat(64)},
+      {artifact_path:'runs/'+'f'.repeat(32)+'/orbitune-output.zip'}]) {
+      delegated = null;
+      const denied = await toolCall(env, "test-owner", "experiment_prepare", {
+        ...raw, parameters:{...raw.parameters, ...change},
+      });
+      assert.equal(JSON.parse((await denied.json()).result.content[0].text).blocking_reason,
+        "KAGGLE_ARTIFACT_REFERENCE_UNAVAILABLE");
+      assert.equal(delegated,null);
+    }
+    const allowed = await toolCall(env, "test-owner", "experiment_prepare", raw);
+    assert.equal(JSON.parse((await allowed.json()).result.content[0].text).status,"ok");
+    assert.deepEqual(delegated.parameters,raw.parameters);
   } finally { globalThis.fetch = originalFetch; }
 });
 

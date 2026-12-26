@@ -7,6 +7,7 @@ import {WORKLOADS} from './workload_registry.js';
 import {canonicalJson} from './canonical_json.js';
 import {sha256Hex} from './sha256.js';
 import {handleOrbituneClaim} from './orbitune_claim.js';
+import {submitDelegatedExperiment} from './delegated_experiment_lifecycle.js';
 
 async function fixture(t) {
   const db=new DatabaseSync(':memory:');
@@ -25,9 +26,20 @@ async function fixture(t) {
   const proof=createHmac('sha256',Buffer.from(auth,'hex')).update(
     ['gpu-control/orbitune-claim/v1',run,fingerprint,1100,spec.source_revision].join('\n')).digest('hex');
   const body={run_id:run,expires_at:1100,revision:spec.source_revision,fingerprint,proof,runtime_seconds:30,artifact};
+  const source='c'.repeat(32);
+  const result={cleanup_confirmed:true,result:{external_artifacts:[{service:'huggingface_hub',
+    private:true,repo_type:'model',repo_id:spec.artifact_repository,run_id:source,source_sha:spec.source_sha,
+    path_in_repo:artifact.artifact_path,revision:artifact.artifact_revision,sha256:artifact.artifact_sha256}]}};
+  db.prepare(`INSERT INTO gateway_delegated_plans
+    (id,owner_id,idempotency_key,fingerprint,workload,approved_plan_json,state,created_at,expires_at,
+     submit_attempted_at,provider_state,provider_response_json)
+    VALUES(?,?,'source-key',?,?,?,'submitted',100,500,150,'succeeded',?)`)
+    .run(source,owner,'9'.repeat(64),WORKLOADS.kaggle_training.id,JSON.stringify({source_sha:spec.source_sha}),
+      JSON.stringify(result));
   db.prepare(`INSERT INTO gateway_delegated_plans
     (id,owner_id,idempotency_key,fingerprint,workload,approved_plan_json,state,created_at,expires_at,submit_attempted_at)
     VALUES(?,?,'example-key',?,?,?,'submitted',500,1100,991)`).run(run,owner,fingerprint,spec.id,raw);
+  db.prepare('UPDATE gateway_delegated_plans SET source_run_id=? WHERE id=?').run(source,run);
   db.prepare(`INSERT INTO gateway_delegated_authorizations
     (authorization_id,owner_id,plan_id,fingerprint,authorization_source,authorized_at,expires_at,consumed_at) VALUES
     (?,?,?,?,'chatgpt_mcp_write_confirmation',990,1100,990)`).run(auth,owner,run,fingerprint);
@@ -35,8 +47,20 @@ async function fixture(t) {
   const env={DB:{prepare:sql=>({bind:(...args)=>({first:async()=>db.prepare(sql).get(...args)})})}};
   const claim=(changes={},at=1000)=>handleOrbituneClaim(new Request('https://example.test/internal/hf/orbitune-claim',
     {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,...changes})}),env,at);
-  return {db,claim,artifact};
+  return {db,claim,artifact,env,run,owner,plan,fingerprint};
 }
+
+test('a saved ZeroGPU draft loses dispatch if the owner source no longer matches',async t=>{
+  const {db,env,run,owner,plan,fingerprint}=await fixture(t);
+  db.prepare("UPDATE gateway_delegated_plans SET state='prepared',expires_at=?,submit_attempted_at=NULL WHERE id=?")
+    .run(Math.floor(Date.now()/1000)+300,run);
+  db.exec("DELETE FROM provider_free_run_authorizations; DELETE FROM gateway_delegated_authorizations;");
+  db.exec("UPDATE gateway_delegated_plans SET provider_response_json='{}' WHERE idempotency_key='source-key'");
+  const result=await submitDelegatedExperiment(env,owner,{run_id:run,plan_fingerprint:fingerprint,provider_approved_plan:plan},{});
+  assert.equal(result.blocking_reason,'KAGGLE_ARTIFACT_REFERENCE_UNAVAILABLE');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM provider_free_run_authorizations").get().n,0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM gateway_delegated_authorizations").get().n,0);
+});
 
 test('only one exact authenticated Orbitune dispatch is consumed, even across Space restarts',async t=>{
   const {db,claim,artifact}=await fixture(t);
@@ -58,6 +82,11 @@ test('only one exact authenticated Orbitune dispatch is consumed, even across Sp
 test('Orbitune denies missing owner approval, a cancelled, terminal or unsent plan and missing free policy',async t=>{
   const {db,claim}=await fixture(t);
   for(const change of [
+    "UPDATE gateway_delegated_plans SET source_run_id=NULL WHERE idempotency_key='example-key'",
+    "UPDATE gateway_delegated_plans SET owner_id='elsewhere' WHERE idempotency_key='source-key'",
+    "UPDATE gateway_delegated_plans SET provider_state='failed' WHERE idempotency_key='source-key'",
+    "UPDATE gateway_delegated_plans SET provider_response_json=json_set(provider_response_json,'$.cleanup_confirmed','false') WHERE idempotency_key='source-key'",
+    "UPDATE gateway_delegated_plans SET approved_plan_json='{}' WHERE idempotency_key='source-key'",
     "UPDATE gateway_delegated_plans SET state='prepared'",
     "UPDATE gateway_delegated_plans SET cancelled_at=992",
     "UPDATE gateway_delegated_plans SET provider_state='succeeded'",

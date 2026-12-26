@@ -12,6 +12,8 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
+import struct
 import tempfile
 import threading
 import time
@@ -32,6 +34,7 @@ SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 PATH_RE = re.compile(r"^runs/[0-9a-f]{32}/orbitune-output\.zip$")
 MAX_BUNDLE_BYTES = 67 * 1024 * 1024
 MAX_CHECKPOINT_BYTES = 64 * 1024 * 1024
+MAX_JSON_BYTES = 1024 * 1024
 _RESULTS: dict[str, dict] = {}
 _LOCK = threading.Lock()
 
@@ -42,6 +45,57 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _read_training_bundle(bundle: Path) -> tuple[bytes, dict]:
+    """Accept only the bounded four-file archive written by the Kaggle publisher."""
+    prefix = "gpu-control-output/"
+    limits = {prefix + name: MAX_JSON_BYTES for name in
+              ("result.json", "training-config.json", "evaluation.json")}
+    limits[prefix + "checkpoint.pt"] = MAX_CHECKPOINT_BYTES
+    # Check the fixed-size directory before ZipFile allocates per-entry objects.
+    # The trusted publisher emits no comments, extra fields, ZIP64 or split disks.
+    directory_bytes = sum(46 + len(name) for name in limits)
+    with bundle.open("rb") as raw:
+        size = raw.seek(0, os.SEEK_END)
+        if not 22 + directory_bytes < size <= MAX_BUNDLE_BYTES:
+            raise ValueError("ARTIFACT_SIZE_INVALID")
+        raw.seek(-22, os.SEEK_END)
+        end = struct.unpack("<4s4H2IH", raw.read(22))
+        if end != (b"PK\x05\x06", 0, 0, 4, 4, directory_bytes, size - 22 - directory_bytes, 0):
+            raise ValueError("ARTIFACT_DIRECTORY_INVALID")
+        # ZipFile also looks for an optional ZIP64 locator before the trailer.
+        raw.seek(-42, os.SEEK_END)
+        if raw.read(4) == b"PK\x06\x07":
+            raise ValueError("ARTIFACT_DIRECTORY_INVALID")
+        with zipfile.ZipFile(raw) as archive:
+            files = archive.infolist()
+            if len(files) != len(limits) or {i.filename for i in files} != set(limits):
+                raise ValueError("ARTIFACT_LAYOUT_INVALID")
+            total = 0
+            for info in files:
+                if (info.orig_filename != info.filename or info.is_dir() or info.extra or
+                        info.comment or info.flag_bits or info.external_attr & 0x10 or
+                        not stat.S_ISREG(info.external_attr >> 16) or
+                        info.compress_type != zipfile.ZIP_STORED or info.compress_size != info.file_size or
+                        not 0 < info.file_size <= limits[info.filename]):
+                    raise ValueError("ARTIFACT_MEMBER_INVALID")
+                total += info.file_size
+            if total > MAX_BUNDLE_BYTES:
+                raise ValueError("ARTIFACT_SIZE_INVALID")
+            values = {}
+            for info in files:
+                with archive.open(info) as member:
+                    data = member.read(info.file_size + 1)
+                    if len(data) != info.file_size or member.read(1):
+                        raise ValueError("ARTIFACT_MEMBER_INVALID")
+                    if info.filename in (prefix + "result.json", prefix + "checkpoint.pt"):
+                        values[info.filename] = data
+    result = json.loads(values[prefix + "result.json"].decode("utf-8"))
+    if (not isinstance(result, dict) or result.get("status") != "succeeded" or
+            result.get("exit_status") != 0 or result.get("steps") != 100):
+        raise ValueError("ARTIFACT_RESULT_INVALID")
+    return values[prefix + "checkpoint.pt"], result
 
 
 def _parameters(parsed: dict) -> dict[str, str]:
@@ -139,20 +193,7 @@ def _evaluate_gpu(request_id: str, parameters: dict, seconds: int) -> dict:
         if (not bundle.is_file() or bundle.stat().st_size > MAX_BUNDLE_BYTES or
                 _sha256(bundle) != parameters["artifact_sha256"]):
             raise RuntimeError("ARTIFACT_INTEGRITY_FAILED")
-        with zipfile.ZipFile(bundle) as archive:
-            names = set(archive.namelist())
-            expected = {
-                "gpu-control-output/checkpoint.pt", "gpu-control-output/result.json",
-                "gpu-control-output/training-config.json", "gpu-control-output/evaluation.json",
-            }
-            if names != expected:
-                raise RuntimeError("ARTIFACT_LAYOUT_INVALID")
-            info = archive.getinfo("gpu-control-output/checkpoint.pt")
-            if info.file_size < 1 or info.file_size > MAX_CHECKPOINT_BYTES:
-                raise RuntimeError("CHECKPOINT_SIZE_INVALID")
-            checkpoint_bytes = archive.read(info)
-            training_result = json.loads(archive.read(
-                "gpu-control-output/result.json").decode("utf-8"))
+        checkpoint_bytes, training_result = _read_training_bundle(bundle)
         if (training_result.get("source_sha") != SOURCE_SHA or
                 hashlib.sha256(checkpoint_bytes).hexdigest() !=
                 training_result.get("checkpoint_sha256")):
