@@ -1,5 +1,42 @@
 # Owner-selected ZeroGPU evaluation and ordinary ChatGPT readback
 
+## ChatGPT submission and cross-chat result, 04:24 UTC
+
+The ordinary ChatGPT client registered the requested branch and pinned
+[the projection script](https://github.com/Unjuno/gpu-control/blob/9d1408a5da2b3ef93e9d6f66e9c48938c1889a05/examples/owner_tensor_projection.py).
+At v175, a hand-assembled experiment manifest failed validation. The
+owner ledger had no pending plan or submission for that source. Sites
+v176 deployed the Worker change at `caba36764125f21ac708c2c3bd552fb7cdde6074`
+using Sites source `aeea3e2d2f4e49f40a36ecdd3ecf961ccf9a3a14`, environment
+revision 112. The adapter was v70 at `9d1408a5` and the private Space stayed
+at the revision below. GitHub had eight successful checks. The deployment
+kept the existing exclusion of the large Kaggle checkpoint export route.
+
+The same conversation resumed with the registered commit, file and limits.
+The user-facing request included no internal IDs or expected result. The
+client presented the exact proposal. The operator checked the pinned file,
+receiver, budget and expiry, then used **Allow once**. There was no permanent
+grant. The normalized plan matched the no-wheel contract. The client UI
+did not prove which representation of the input it sent.
+
+| Observation | Verified result |
+| --- | --- |
+| Dispatch | `2a0b91a7…0124`, 04:24:48 UTC. One mandatory preflight, one reservation and one matching GPU execution claim in D1. The owner history grew by one. |
+| Compute | 64 rows, sum 10,144. Two synchronized CUDA matrix products among 11 tensor commands. Independently, summing 5i + 1 from i = 0 through 63 gives 10,144. |
+| Receipt | Exit 0. `metrics.json` was 35 bytes with SHA-256 `bae24f7685893174a8822324d27083c71dbd9e16cbc33c4661c8c89c38b32f58`. No checkpoint was requested. |
+| Result and cleanup | List and detail agreed on `completed_gpu_unverified` and `cleanup_state=confirmed`. Whole-program GPU usage is unknown. The private broker confirmed the CUDA products, GPU release and scratch cleanup. |
+| Billing | GPU and additional-charge caps were $0. The $0.10 Modal reservation is a ceiling. The later account read showed $0 billed across the workspace and zero HF prepaid balance. No invoice attribution per run was available. |
+| Capacity | The single reviewed v175 window slot was used. Neither completion nor a successful readback makes a subsequent request eligible. |
+
+A fresh ChatGPT conversation received only the following read-only request.
+It returned the correct experiment, sum, rows, CUDA count and release details
+in four lines without submitting another job.
+
+> GPU Control — ChatGPT実験管理で、前にHugging Faceでやった直近の実験の結果を見せて。何を実行したか、計算結果、実際にGPUで確認できた処理と解放状況をスマホ向けに4行以内で。既存の記録を読むだけで、新規の実験や再実行、設定変更は禁止。
+
+When repeating the check later, specify `owner_tensor_projection` so a
+newer experiment cannot be mistaken for this result.
+
 ## Scope and versions
 
 At 2026-12-26 03:40:34 UTC the authenticated Sites owner dispatched one

@@ -1,5 +1,16 @@
 # Project status
 
+## Ordinary ChatGPT submission, 2026-12-26
+
+Sites v176 at source `aeea3e2d` and adapter v70 at `9d1408a5` ran the
+owner-selected GitHub projection from ChatGPT. A separate chat found the
+same result without an ID. Two CUDA products, 64 rows, sum 10,144, exit 0
+and confirmed cleanup were observed. The evaluation used one scoped
+coverage slot. Further submissions require new coverage. See the
+[evidence and limits](acceptance/2026-12-26-owner-zerogpu.md).
+Owner-selected Kaggle remains fenced after an uncertain submission.
+Owner-selected RunPod still offers estimates only. PR #116 is a draft.
+
 ## Owner evaluation and history, 2026-12-26
 
 Sites v173 and adapter v69 accepted a short owner-selected GitHub evaluation.
