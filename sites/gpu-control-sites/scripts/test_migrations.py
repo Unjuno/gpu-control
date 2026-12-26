@@ -102,6 +102,9 @@ except sqlite3.IntegrityError:
 oauth_migration = next(path for path in paths if path.name == "0036_mcp_oauth_clients.sql")
 conn.executescript(oauth_migration.read_text(encoding="utf-8"))
 for path in paths[paths.index(oauth_migration) + 1:]:
+    if path.name == "0083_mcp_oauth_unused_clients.sql":
+        conn.execute("INSERT INTO mcp_oauth_clients VALUES (?,?,?,?,NULL)",
+                     ("legacy-registered", "Legacy", '["https://example.test/callback"]', 123))
     if path.name == "0049_training_registration_lane.sql":
         conn.execute("INSERT INTO training_registrations (id,owner_id,repository,source_sha,created_at) VALUES (?,?,?,?,?)",
                      ("9" * 32, "owner", "unjuno/model-as-a-paper", "d" * 40, shared_created_at))
@@ -129,6 +132,7 @@ oauth_tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master W
 assert oauth_tables == {"mcp_oauth_clients", "mcp_oauth_registration_limits", "mcp_oauth_authorization_requests",
                        "mcp_oauth_authorization_codes", "mcp_oauth_tokens", "mcp_oauth_registration_pacing"}
 assert conn.execute("SELECT scope,next_at FROM mcp_oauth_registration_pacing").fetchall() == [("workspace", 0)]
+assert conn.execute("SELECT created_at, unused_expires_at FROM mcp_oauth_clients WHERE client_id='legacy-registered'").fetchone() == (123, None)
 assert conn.execute("SELECT count(*) FROM registered_hf_execution_claims").fetchone() == (0,)
 assert "requester_ip_hash" in {row[1] for row in conn.execute("PRAGMA table_info(mcp_oauth_authorization_requests)")}
 assert conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='mcp_oauth_authorization_requests_enforce_pending_caps'").fetchone() == (1,)

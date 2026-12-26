@@ -10,6 +10,11 @@ const AUTHORIZATION_TTL_SECONDS = 600;
 const CODE_TTL_SECONDS = 120;
 const ACCESS_TTL_SECONDS = 900;
 const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
+const UNUSED_CLIENT_TTL_SECONDS = 24 * 60 * 60;
+// Authoritative limits are checked inside the same statement as the insert.
+// Reuse them before pacing as well, to avoid allocating per-IP rows at capacity.
+const HAS_CLIENT_CAPACITY = `(SELECT COUNT(*) FROM mcp_oauth_clients) < 1024 AND
+  (SELECT COUNT(*) FROM mcp_oauth_clients WHERE unused_expires_at IS NOT NULL) < 256`;
 
 function randomBase64Url(length = 32) {
   return encodeBase64Url(crypto.getRandomValues(new Uint8Array(length)));
@@ -114,13 +119,21 @@ export async function registerMcpOAuthClient(db, body, remoteAddress, now = Math
       db.prepare("DELETE FROM mcp_oauth_authorization_codes WHERE expires_at<=?").bind(now).run(),
       db.prepare("DELETE FROM mcp_oauth_tokens WHERE expires_at<=?").bind(now).run(),
     ]);
+    await db.prepare(`DELETE FROM mcp_oauth_clients
+      WHERE unused_expires_at <= ? AND revoked_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM mcp_oauth_authorization_requests r
+          WHERE r.client_id=mcp_oauth_clients.client_id AND r.expires_at>?)
+        AND NOT EXISTS (SELECT 1 FROM mcp_oauth_authorization_codes c
+          WHERE c.client_id=mcp_oauth_clients.client_id AND c.expires_at>?)
+        AND NOT EXISTS (SELECT 1 FROM mcp_oauth_tokens t
+          WHERE t.client_id=mcp_oauth_clients.client_id AND t.expires_at>?)`).bind(now,now,now,now).run();
   } catch { throw new Error("MCP_OAUTH_REGISTRATION_STORAGE_UNAVAILABLE"); }
   try {
     // Spend the caller-specific allowance first. Requests beyond this limit
     // never touch the shared global quota.
     limit = await db.prepare(`INSERT INTO mcp_oauth_registration_limits (ip_hash, period_day, registration_count)
       SELECT ?, ?, 1 WHERE EXISTS (SELECT 1 FROM mcp_oauth_registration_pacing
-        WHERE scope='workspace' AND next_at<=?)
+        WHERE scope='workspace' AND next_at<=?) AND ${HAS_CLIENT_CAPACITY}
       ON CONFLICT(ip_hash, period_day) DO UPDATE SET registration_count=registration_count+1
       WHERE registration_count<10 RETURNING registration_count`).bind(ipHash, day, lastAvailable).first();
   } catch { throw new Error("MCP_OAUTH_REGISTRATION_STORAGE_UNAVAILABLE"); }
@@ -143,10 +156,14 @@ export async function registerMcpOAuthClient(db, body, remoteAddress, now = Math
     throw new Error("MCP_OAUTH_REGISTRATION_RATE_LIMITED");
   }
   const clientId = `gpc_client_${randomBase64Url(24)}`;
+  let inserted;
   try {
-    await db.prepare(`INSERT INTO mcp_oauth_clients (client_id, client_name, redirect_uris_json, created_at, revoked_at)
-      VALUES (?, ?, ?, ?, NULL)`).bind(clientId, name, JSON.stringify(redirects), now).run();
+    inserted = await db.prepare(`INSERT INTO mcp_oauth_clients
+      (client_id, client_name, redirect_uris_json, created_at, revoked_at, unused_expires_at)
+      SELECT ?, ?, ?, ?, NULL, ? WHERE ${HAS_CLIENT_CAPACITY} RETURNING client_id`)
+      .bind(clientId, name, JSON.stringify(redirects), now, now + UNUSED_CLIENT_TTL_SECONDS).first();
   } catch { throw new Error("MCP_OAUTH_REGISTRATION_STORAGE_UNAVAILABLE"); }
+  if (inserted?.client_id !== clientId) throw new Error("MCP_OAUTH_REGISTRATION_RATE_LIMITED");
   return { client_id: clientId, client_name: name, redirect_uris: redirects,
     grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" };
 }
@@ -170,7 +187,8 @@ export async function createMcpOAuthConsent(db, params, origin, remoteAddress,
   const scopes = parseScopes(params.scope || READ_SCOPE);
   if (!scopes) throw new Error("MCP_OAUTH_SCOPE_INVALID");
   const client = await db.prepare(`SELECT client_name, redirect_uris_json FROM mcp_oauth_clients
-    WHERE client_id=? AND revoked_at IS NULL`).bind(params.client_id).first();
+    WHERE client_id=? AND revoked_at IS NULL AND (unused_expires_at IS NULL OR unused_expires_at>?)`)
+    .bind(params.client_id, now).first();
   if (!client) throw new Error("MCP_OAUTH_CLIENT_UNKNOWN");
   let registeredRedirects;
   try { registeredRedirects = JSON.parse(client.redirect_uris_json); } catch { registeredRedirects = null; }
@@ -180,15 +198,18 @@ export async function createMcpOAuthConsent(db, params, origin, remoteAddress,
   const csrf = randomBase64Url(32);
   const consentHash = await sha256(csrf);
   const ipHash = await requesterIpHash(remoteAddress);
+  let created;
   try {
     await db.prepare("DELETE FROM mcp_oauth_authorization_requests WHERE consumed_at IS NOT NULL OR expires_at<=?")
       .bind(now).run();
-    await db.prepare(`INSERT INTO mcp_oauth_authorization_requests
+    created = await db.prepare(`INSERT INTO mcp_oauth_authorization_requests
       (consent_hash, client_id, redirect_uri, client_state, code_challenge, scope, resource, created_at, expires_at,
        github_state_hash, consumed_at, requester_ip_hash)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`)
-      .bind(consentHash, params.client_id, params.redirect_uri, params.state, params.code_challenge,
-        scopes.join(" "), params.resource, now, now + AUTHORIZATION_TTL_SECONDS, ipHash).run();
+      SELECT ?, client_id, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ? FROM mcp_oauth_clients
+      WHERE client_id=? AND revoked_at IS NULL AND (unused_expires_at IS NULL OR unused_expires_at>?)
+      RETURNING consent_hash`)
+      .bind(consentHash, params.redirect_uri, params.state, params.code_challenge,
+        scopes.join(" "), params.resource, now, now + AUTHORIZATION_TTL_SECONDS, ipHash, params.client_id, now).first();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes("MCP_OAUTH_AUTHORIZATION_RATE_LIMITED")) {
@@ -196,6 +217,7 @@ export async function createMcpOAuthConsent(db, params, origin, remoteAddress,
     }
     throw new Error("MCP_OAUTH_AUTHORIZATION_STORAGE_UNAVAILABLE");
   }
+  if (created?.consent_hash !== consentHash) throw new Error("MCP_OAUTH_CLIENT_UNKNOWN");
   return { client_name: client.client_name, redirect_uri: params.redirect_uri, scopes, csrf,
     expires_in: AUTHORIZATION_TTL_SECONDS };
 }
