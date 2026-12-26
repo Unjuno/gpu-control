@@ -1,5 +1,6 @@
 import { observeOwnerRunpodPool } from './owner_runpod_offer_reader.js';
 import { inlineTrainingSourceContract, probeTrainingEntrypoint, readTrainingSourceContract } from './training_contract.js';
+import { publicWheelEstimate } from './owner_runpod_estimate.js';
 import { sha256Hex } from './sha256.js';
 import { verifyOwnerRunpodEndpointAccess } from './owner_runpod_status_transport.js';
 
@@ -57,7 +58,7 @@ export async function inspectOwnerRunpodSource(source, args, getSourceToken, fet
       machine_state:basic,next_allowed_actions:[],
       blocking_reason:SOURCE_ERRORS.has(error?.message) ? error.message : 'TRAINING_GITHUB_LOOKUP_FAILED'};
   }
-  const {bytes:_lockBytes,...dependencyLock} = contract.dependency_lock;
+  const {bytes:lockBytes,...dependencyLock} = contract.dependency_lock;
   const missing=contract.source_readiness.missing.filter((key) =>
     !(contract.manifest.task==='evaluate' && key==='checkpoint_output'));
   const sourceReadiness={...contract.source_readiness,missing,ready:missing.length===0,
@@ -76,9 +77,11 @@ export async function inspectOwnerRunpodSource(source, args, getSourceToken, fet
   if (args.execution_spec_id !== undefined && args.execution_spec_id !== specId) return {
     schema_version:2,status:'blocked',human_summary:'指定された実験設定が固定commitと一致しません。',
     machine_state:common,next_allowed_actions:[],blocking_reason:'TRAINING_CONFIGURATION_NOT_FOUND'};
+  const estimate=publicWheelEstimate(lockBytes,contract.manifest.python_version);
   return {schema_version:2,status:'blocked',
     human_summary:'選択したGitHub commitの実験設定を確認しました。計画の保存やGPUの確保は行っていません。',
-    machine_state:{...common,execution_spec_id:specId,provider_quote:'unverified',isolation:'unverified',
+    machine_state:{...common,...(estimate ? {dependency_transfer:{public_metadata:estimate}} : {}),
+      execution_spec_id:specId,provider_quote:'unverified',isolation:'unverified',
       artifact_recovery:'unverified',cleanup:'unverified',provider_charge_hard_capped:false,
       ...(args.runtime_seconds !== undefined ? {requested_runtime_seconds:args.runtime_seconds} : {}),
       ...(args.max_cost_microusd !== undefined ? {requested_max_cost_microusd:args.max_cost_microusd} : {})},

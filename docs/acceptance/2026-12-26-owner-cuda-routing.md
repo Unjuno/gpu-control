@@ -68,3 +68,29 @@ attestations, old receipts, ownership, cleanup and the no-send state when a
 trusted, stopped stager reports an oversized dependency set. The CPU cost
 reservation survives that rejection. Nothing here proves an endpoint has
 the necessary disk, memory, time or spending guarantees.
+
+## Updating the public size estimates
+
+The preview may estimate sizes without contacting PyPI. A local lookup
+matches the normalized package name, exact version and complete SHA-256
+digest. It works across repositories. A different interpreter or missing
+hash cannot produce a complete estimate. The trusted stage still selects
+compatible packages and verifies their bytes. The display fields never
+enter the saved or approved plan.
+
+To refresh the table, put separately reviewed public [release JSON
+files](https://docs.pypi.org/api/json/#get-a-release) in an empty directory.
+Name each file `canonical-name==version.json`. The existing table lists the
+public releases to reproduce. Do not query private lock names. Run these
+commands at the repository root in the provider test environment.
+
+```sh
+review_file="$(mktemp)"
+python scripts/generate_runpod_wheel_sizes.py /path/to/public-metadata > "$review_file"
+diff -u sites/gpu-control-sites/worker/owner_runpod_wheels.generated.js "$review_file"
+```
+
+Inspect the source releases, digests and sizes before replacing the table.
+The offline generator reads only local JSON. Neither CI nor a preview
+fetches packages for this display. A change in available wheels or
+platform can change the actual stage selection.

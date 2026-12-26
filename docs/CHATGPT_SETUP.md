@@ -295,6 +295,17 @@ package bodies. A recorded `RUNPOD_DEPENDENCY_SIZE_EXCEEDED` means the CPU
 stage stopped before GPU submission. Its CPU reservation remains in the
 ledger. A lost stop or cleanup observation remains uncertain.
 
+When available, `dependency_transfer.public_metadata` compares exact
+package versions and SHA-256 pins with a local index of public Linux x86-64
+CPython 3.12 wheels. The lookup sends no package names to an external
+service. Report `estimated_total_bytes` only for a complete match. If it is
+null, `matched_bytes` is a subtotal. Missing metadata means unknown size.
+If `estimated_over_limit` is true, warn the owner before recommending any
+paid step. Do not change dependencies, providers or capacity to make it fit.
+`wheelhouse_bytes` remains unknown until verified separately, except for
+an evaluation with no additional packages. This estimate cannot grant
+permission or increase the approved limits.
+
 Migration 0084 adds separate receipts for a possible 4 GiB transfer. The
 operator must verify the exact worker, including sufficient scratch space and
 the costs of upload and retrieval, before recording both

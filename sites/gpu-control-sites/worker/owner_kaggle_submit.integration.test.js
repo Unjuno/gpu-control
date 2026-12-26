@@ -258,6 +258,36 @@ test('owner list and status agree on a large observation but list never includes
   } finally { f.close(); }
 });
 
+test('RunPod preview and prepare agree on public package estimates and keep them out of signed plans',async()=>{
+  const f=await fixture();
+  try {
+    const {PUBLIC_WHEELS}=await import('./owner_runpod_wheels.generated.js');
+    const stack=['torch==2.10.0','nvidia-cublas-cu12==12.8.4.1','nvidia-cudnn-cu12==9.10.2.21'];
+    Object.assign(f.env,{OWNER_RUNPOD_WORKER_IMAGE:'example/owner@sha256:'+'a'.repeat(64),
+      OWNER_RUNPOD_ENDPOINT_ID:'endpoint-1234',OWNER_RUNPOD_GPU_PROFILE:'T4',
+      OWNER_RUNPOD_MAX_HOURLY_MICROUSD:'500000',
+      OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:String(Math.floor(Date.now()/1000)+500)});
+    const input={provider:'runpod_gpu',registration_id:f.plan.registration_id,idempotency_key:'runpod-public-size',
+      experiment_manifest:{...f.plan.manifest,dependencies_lock:'.gpu-control/generated-requirements.lock'},
+      dependency_lock_text:stack.map(k=>k+' --hash=sha256:'+PUBLIC_WHEELS[k][0]).join('\n')+'\n'};
+    const upstream=globalThis.fetch;
+    globalThis.fetch=async (url,options)=>{
+      assert.equal(new URL(url).hostname,'api.github.com');
+      return upstream(url,options);
+    };
+    const preview=await previewTrainingPlan(f.env,f.owner,input,async()=>null);
+    const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    for(const response of [preview,prepared]) {
+      assert.equal(response.machine_state.dependency_transfer.public_metadata.estimated_over_limit,true);
+      assert.equal(response.machine_state.dependency_transfer.wheelhouse_bytes,null);
+      assert.match(response.human_summary,/上限を超える見込み/);
+      assert.ok(!response.next_allowed_actions.includes('training_submit'));
+    }
+    assert.deepEqual(prepared.machine_state.dependency_transfer,preview.machine_state.dependency_transfer);
+    assert.doesNotMatch(JSON.stringify(prepared.approved_plan),/public_metadata|estimated_total_bytes|dependency_transfer/);
+  } finally { f.close(); }
+});
+
 test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while unverified',async()=>{
   const f=await fixture(),calls=[];
   try {

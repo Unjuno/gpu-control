@@ -12,7 +12,7 @@ import { resolveOwnerEvaluationCheckpoint } from "./owner_evaluation_checkpoint.
 import { buildOwnerKagglePlan } from "./owner_kaggle_plan.js";
 import { inspectOwnerRunpodSource, addOwnerRunpodAccessEvidence } from "./owner_runpod_preview.js";
 import { buildOwnerRunpodDraft } from "./owner_runpod_plan.js";
-import {RUNPOD_ESTIMATE_NOTICE, unverifiedRunpodCost, runpodDependencyTransfer} from './owner_runpod_estimate.js';
+import {RUNPOD_ESTIMATE_NOTICE, unverifiedRunpodCost, runpodDependencyTransfer, describeRunpodTransfer} from './owner_runpod_estimate.js';
 
 /** Resolve an owner source and build the currently supported exact plan. */
 export async function previewTrainingPlan(env, owner, args, getSourceToken = async () => null, {probeRunpodAccess=true}={}) {
@@ -39,10 +39,9 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
         preview.human_summary+=' RunPodに接続済みで、キューは空です。';
       const total=draft.estimated_total_compute_microusd;
       const usd=n=>'$'+(n/1e6).toFixed(6);
-      const transfer=runpodDependencyTransfer(draft);
+      const transfer=runpodDependencyTransfer(draft,preview.machine_state.dependency_transfer?.public_metadata);
       preview.machine_state.dependency_transfer=transfer;
-      if (transfer.size_check==='pending_staging')
-        preview.human_summary+=` 依存パッケージは1個1 GiB、合計${transfer.wheelhouse_limit_bytes/1024**3} GiBまでです。実サイズは未確認です。`;
+      preview.human_summary+=describeRunpodTransfer(transfer);
       preview.machine_state.compute_budget={
         requested_ceiling_microusd:draft.max_cost_microusd,
         estimated_provider_cost_microusd:draft.estimated_provider_cost_microusd,

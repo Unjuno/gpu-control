@@ -14,7 +14,7 @@ import { getOwnedTrainingSource } from "./training_source.js";
 import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from "./owner_kaggle_admission.js";
 import { buildOwnerRunpodDraft, matchesRunpodRelease } from "./owner_runpod_plan.js";
 import {ownerRunpodPipelineConfigured, runpodStorageReady} from "./owner_runpod_admission.js";
-import {RUNPOD_ESTIMATE_NOTICE, unverifiedRunpodCost, runpodDependencyTransfer} from './owner_runpod_estimate.js';
+import {RUNPOD_ESTIMATE_NOTICE, unverifiedRunpodCost, runpodDependencyTransfer, describeRunpodTransfer} from './owner_runpod_estimate.js';
 
 import { trainingControlPlaneSha } from './training_security_configuration.js';
 
@@ -37,6 +37,8 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   if (revision !== undefined && (inputs.provider !== 'huggingface_space' ||
       typeof revision !== 'string' || !/^[a-f0-9]{40}$/.test(revision))) throw new Error('INVALID_ARGUMENTS');
   let preview = await previewTrainingPlan(env, owner, inputs, getSourceToken);
+  // Keep display-only estimates out of the exact plan and its fingerprint.
+  const wheelMetadata=preview.machine_state?.dependency_transfer?.public_metadata;
   const endpointReady = preview.machine_state?.pool_observation?.endpoint_configuration === 'matched' &&
     preview.machine_state?.owner_endpoint_access === 'verified' && preview.machine_state?.owner_endpoint_queue?.state === 'empty';
   const initializationAssumed = preview.machine_state?.pool_observation?.initialization_assumption_only === true;
@@ -154,10 +156,11 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
     (authorized || mcpSubmitAuthorization);
   if (executableNow) actions.unshift("training_submit");
   if (kaggleDraft && preflightLimit) actions.unshift("training_list");
+  const transfer=runpodDraft ? runpodDependencyTransfer(plan,wheelMetadata) : null;
   return { ...preview, approved_plan: plan, next_allowed_actions: actions,
     ...(preflightLimit ? {blocking_reason:preflightLimit.reason,status:'blocked'} : {}),
     human_summary: preflightLimit ? preflightLimit.summary : runpodDraft
-      ? 'RunPodの固定commit・GPU・費用条件を計画として保存しました。' +
+      ? 'RunPodの固定commit・GPU・費用条件を計画として保存しました。' + describeRunpodTransfer(transfer) +
         (initializationAssumed ? '初期化時間は未確認で420秒を仮定しています。' : '') +
         (plan.estimated_staging_cost_microusd === null ? 'ソース準備用CPUの料金は未確認です。'
           : `ソース準備用CPUを含む計算費用の見積もりは$${(plan.estimated_total_compute_microusd/1_000_000).toFixed(6)}です。`) +
@@ -196,7 +199,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       ...(hfDraft ? { ...preflightLimit?.details, submission_preflight_available:executableNow, provider_cost_cap_verified: false, prepaid_credit_spend_possible: true,
         execution_blockers: executableNow ? [] : preflightLimit ? [preflightLimit.reason] : ['source_transport_unverified', 'isolation_unverified',
         'quota_unverified', 'result_recovery_unverified'] } : {}),
-      ...(runpodDraft ? { dependency_transfer:runpodDependencyTransfer(plan), ...(!fundedRunpod ? unverifiedRunpodCost() : {}),provider_cost_cap_verified:fundedRunpod,execution_blockers:executableNow?[]:[...(fundedRunpod?[]:['provider_charge_bound_unverified']),'owner_adapter_unverified',
+      ...(runpodDraft ? { dependency_transfer:transfer, ...(!fundedRunpod ? unverifiedRunpodCost() : {}),provider_cost_cap_verified:fundedRunpod,execution_blockers:executableNow?[]:[...(fundedRunpod?[]:['provider_charge_bound_unverified']),'owner_adapter_unverified',
         'provider_price_unverified','source_transport_unverified','isolation_unverified','cleanup_unverified'] } : {}),
       ...(kaggleDraft ? { ...preflightLimit?.details, submission_preflight_available:executableNow, provider_readiness:'unverified' } : {}),
       executable: kaggleDraft || hfDraft ? false : executableNow, run_id: existing.id,
