@@ -68,9 +68,8 @@ enabled provider.
 Publishing a Site with the `mcp` capability creates its ChatGPT plugin. ChatGPT
 continues to use its trusted Sites owner identity. Other MCP clients are
 intended to use the same endpoint through the owner-bound OAuth flow described
-in [`MCP_CLIENTS.md`](MCP_CLIENTS.md); they do not get a separate run ledger.
-At this repository snapshot that OAuth flow is source-only in open PR #70, so
-it is not yet a verified live connection path.
+in [`MCP_CLIENTS.md`](../sites/gpu-control-sites/MCP_CLIENTS.md). They use the
+same owner ledger. Check a fresh read-only handshake in each client.
 
 1. In ChatGPT, open Plugins and select the personal plugin created by
    **GPU Control — ChatGPT実験管理**.
@@ -93,11 +92,9 @@ Use this prompt after all intended provider credentials have been connected:
 
 ```text
 GPU Controlのexperiment_capabilitiesを呼び出して、Modal、RunPod、Kaggle、
-Hugging Face、Google Colabについて、configured、enabled、blocker、予算・
-quotaの見える範囲、利用可能な登録済みworkloadを表にしてください。
-Google Colabについてはcolab_capabilitiesも呼び出して、接続状態、subscription
-tier、eligible GPU、実行lifecycleのready状態を区別してください。さらに
-owner_selected_trainingのready_to_prepareとblockerを報告してください。
+Hugging Faceについて、configured、enabled、blocker、予算・quotaの見える範囲、
+利用可能な登録済みworkloadを表にしてください。さらにowner_selected_trainingの
+ready_to_prepareとblockerを報告してください。
 ソース実装の有無と現在のMCP release/admission状態を混同しないでください。
 
 まだ実験は開始しないでください。秘密値を表示せず、各ルートの最新応答だけを
@@ -105,17 +102,111 @@ owner_selected_trainingのready_to_prepareとblockerを報告してください�
 推測で追加しないでください。
 ```
 
-Before asking ChatGPT to start a run, require the live
-`experiment_capabilities` response to show that exact provider and workload as
-enabled and unblocked. For owner-selected source training, require
-`owner_selected_training.ready_to_prepare=true` and a successful
-`training_preview` or `training_prepare` for the requested source. A registered
-source with `executable=false`, `pending_review`, closed admission, or a missing
-execution profile cannot be run. Do not substitute a fixed demo workload or a
-different provider. A user request can authorize one exact plan's submit, but
-cannot override authentication, budget, admission, or release gates.
+For a registered workload, use current capabilities for that exact provider
+and workload. For a GitHub source, use the provider-specific response from
+`training_preview` or `training_prepare`; the general
+`owner_selected_training` capability describes the Modal lane and does not
+prove that an owner-selected Kaggle or Hugging Face lane is executable.
+
+For an owner-selected Kaggle plan, `executable=false` means the provider has
+not yet been checked; it does not by itself forbid the submit preflight. When
+the current owner requested the run, `submission_preflight_available=true`,
+`training_submit` is listed, and no blocker is present, submit the exact plan.
+Submit rechecks free quota, account permissions, admission and budget before
+starting work; it may still refuse the run. If the action is absent or a
+blocker is present, do not submit. For other lanes, follow their own live plan
+and action list. Never treat preparation as a completed GPU run, silently
+substitute a fixed workload, or fall back to a paid provider.
 
 ### Quick start from an ordinary ChatGPT conversation
+
+実験結果を別の会話で確認するには、接続済みの **GPU Control — ChatGPT実験管理**
+を選び、次のように依頼します。
+
+> Hugging Faceの「ZeroGPU tensor verification」で結果が保存された実験を見せて。計算結果、GPUで確認できた処理、終了コード、解放状況を短く。新しい実験は開始しないで。
+
+同名の試行が複数ある場合は `training_list` の `result_available` と
+リポジトリ、実行時刻を照合し、対応する `training_status` を読みます。
+実行IDや登録IDをユーザーに入力させる必要はありません。
+
+> Kaggleの未確定の送信について、保存された履歴だけで、入力データの受け付け、Notebookの受け付け、GPU実行と解放のどこまで分かるか教えて。再送しないで。
+
+`KAGGLE_PREVIOUS_SEND_UNCONFIRMED` の場合は `training_list` だけを使います。
+`machine_state.kaggle_recovery` は直近50件より前の対象でも参照できます。
+Datasetのバージョンと送信処理の停止が記録されていても、Notebookの受付、
+GPU実行、解放はそれぞれ未確認です。この記録だけで再認証を求めたり、
+別の実行を作ったりしません。
+
+[実際の確認結果](acceptance/2026-12-26-owner-zerogpu.md)も参照してください。
+
+新しいソースでは、所有者がGitHub Appで許可したリポジトリと目的を指定します。
+
+> GPU Controlで、私の owner/repository のモデルを無料GPUで評価できるか確認して。使える経路と足りない条件だけ教えて。まだ実行しないで。
+
+新しい実験を依頼する場合の例です。実行確認が表示されたら、対象ファイルと金額を確認し、今回だけ許可します。
+
+> GPU Controlで、私の owner/repository にある examples/eval.py をHugging Face ZeroGPUで1回だけ評価して。30秒、追加パッケージなし、出力はmetrics.jsonだけ。GPU料金・追加請求は0ドル、準備と通信はModal付与枠の0.10ドルまで。利用できなければ理由を教えて。結果と解放状況を4行で。
+
+対象はPython 3.12の標準ライブラリと専用の `tensor_client` を使う短い評価です。
+エージェントが `training_register` でコミットを固定し、
+`training_prepare` に `provider=huggingface_space` と `evaluation_entrypoint` を渡します。
+サーバーが評価設定と依存パッケージなしの宣言を補います。一般のPyTorch学習や
+既存checkpointの読み込みにはこの省略形を使えません。付与枠の確認が切れた場合も、
+以前の結果は「GPU Controlで前の owner_tensor_projection の結果を4行で見せて。再実行しないで」で確認できます。
+
+### リポジトリ内のCUDA評価ファイルを指定する
+
+> GPU Controlで、登録済みの Unjuno/gpu-control の examples/owner_cuda_evaluation.py
+> をRunPodで120秒、上限1ドルの条件で見積もって。実行も計画の保存もしないで。
+
+エージェントは該当する登録を探し、`training_preview` に相対パスを
+`evaluation_entrypoint` として渡します。GitHubへの書き込みはありません。
+KaggleはPython 3.13、RunPodはPython 3.12で、標準ライブラリとCUDAドライバだけを
+使う評価向けです。どちらも120〜3000秒の指定が必要です。GPU費用の上限はKaggleで
+0、RunPodで1〜1,000,000マイクロドルです。別途、準備処理の費用確認が必要です。
+追加の依存関係、引数、入力checkpointがある場合は通常のmanifestとlockを使います。
+
+`stage_image_matches=false` のときは管理者が準備環境を照合します。
+Kaggleの送信が未確定なら既存の履歴だけを調べます。RunPodの見積もりからは
+実行できません。対応ワーカー、課金上限の証拠、個別の計画への承認が必要です。
+
+見積もりで `prepare_effect=save_estimate_only` が返ったら、実行の承認は不要です。
+下書きの保存を明示的に希望した場合だけ、エージェントが保存します。
+キューや処理中の件数と、ワーカーの状態は別々に表示します。
+[GPUの空き待ち](https://docs.runpod.io/serverless/troubleshooting)（`throttled`）や
+初期化中のワーカーは、処理中の実験数に加えません。
+
+### RunPodの結果と解放を確認する
+
+> さっきのRunPod実験の結果と、ワーカー停止、一時入力の削除を確認して。再実行はしないで。
+
+エージェントは履歴から同じ実験を選び、`training_status` を使います。
+`RUNPOD_IDLE_RECHECK` の場合は `next_check_at` まで待ち、同じ実験を再照会します。
+ジョブの終了を照合し、キュー、処理中のジョブ、[一覧内の稼働ワーカー数](https://docs.runpod.io/api-reference-v2/serverless/list-serverless-endpoint-workers)
+がすべてゼロの状態を6秒以上、300秒以内の間隔で2回確認してから、
+一時的なソースと依存ファイルだけを削除します。成果物は残ります。
+[RunPodの状態定義](https://docs.runpod.io/serverless/workers/overview#worker-states)に従い、
+`Idle`、`Throttled`、`Initializing` は停止中として扱います。ジョブが終わった後も
+料金が発生する待機時間中は `Running` です。`Unhealthy` は再試行の可能性があるため、
+解放を確定しません。空き待ちや初期化中は新規送信も止めます。
+停止中の `Idle` から新規送信する場合には、現行の設定バージョンとの一致も必要です。
+`RUNPOD_RELEASE_UNVERIFIED` は解放未確認、`RUNPOD_INPUT_CLEANUP_PENDING` は
+計算資源の解放確認後に一時入力の削除確認が残っている状態です。
+[非同期の結果保持期間](https://docs.runpod.io/serverless/endpoints/send-requests)
+が過ぎても、保存した結果と終了記録を元のジョブに照合できれば確認を続けられます。
+該当ジョブの記録がない場合、404や空のキューだけでは解放を確定しません。
+
+`cleanup_state=confirmed` の範囲はRunPodの計算資源と一時入力です。
+実GPUの使用、Modal Volumeの残存、最終料金はそれぞれ別に確認します。
+この確認機能によって実行受付や課金上限は変わりません。
+
+Use `training_register` to pin a new source when registration is requested.
+For a previously registered source, take the matching ID from `training_list`.
+If registration is outside a read-only request, report the missing registration.
+Never choose a different branch or a paid fallback silently. ZeroGPU accepts
+short restricted tensor evaluations and needs current release and quota
+checks. With `estimate_only=true`, do not ask for approval or submit a job.
+An ambiguous Kaggle dispatch stays on its original run.
 
 Attach **GPU Control — ChatGPT実験管理** to the conversation, then ask:
 
@@ -137,11 +228,11 @@ remain server-side. The current candidate still needs its protected release
 gates and live identity-isolation verification before owner-selected training
 can be described as available.
 
-For a real run, name a registered workload or, when the current capabilities
-advertise `owner_selected_training.ready_to_prepare=true`, give ChatGPT the
-GitHub repository to use. The agent should keep registration/run IDs and retry
+For a real run, name a registered workload or give ChatGPT the GitHub
+repository and intended provider. The agent checks the corresponding live
+plan and its allowed actions before submitting. It keeps registration/run IDs and retry
 keys internally. See the client-neutral [conversation prompt and connection
-guide](MCP_CLIENTS.md#use-it-from-a-conversation) for a copyable repository
+guide](../sites/gpu-control-sites/MCP_CLIENTS.md#use-it-from-a-conversation) for a copyable repository
 request that also works in another authenticated compatible MCP client.
 
 When the instruction already requests execution, it covers one complete
@@ -180,10 +271,10 @@ the operator-approved ceiling. Credits are not a guarantee of zero charges.
 The fixed Modal GPU route additionally uses
 `MODAL_GPU_WORKLOAD_ADMISSION_ENABLED` and a short-lived secret
 `MODAL_GPU_ACCOUNT_EVIDENCE_JSON`. The evidence records the actual outer Modal
-Workspace usage limit, current credit/charge totals and pinned T4 price. D1
-independently enforces the stricter project ceiling (`$1.00` monthly and
-`$0.01` per run). Do not substitute the outer Workspace limit for the internal
-project ledger.
+Workspace usage limit, current credit/charge totals and pinned T4 price. The D1 provider policy shares a $30 monthly reservation limit across
+Modal routes with a $1 per-run maximum. Check the current plan for stricter
+workload limits and the account for independent billing restrictions.
+A reservation is not a provider-enforced spending cap.
 
 ### Kaggle and Hugging Face adapter
 
@@ -216,6 +307,52 @@ The Worker also pins the adapter to
 `unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run`.
 Another otherwise valid `*.modal.run` origin is rejected before proxy
 credentials are attached.
+
+### Adapter release checks for owner repositories
+
+After deploying the reviewed adapter commit with `prepare_provider_deploy.py`,
+compare its three reported build values with the existing Sites settings.
+The API and training worker must agree on the image for both
+`OWNER_KAGGLE_STAGE_IMAGE_ID` and `OWNER_RUNPOD_STAGE_IMAGE_ID`.
+`OWNER_HF_ADAPTER_COMMIT` must reference the same release. An update does
+not modify earlier plans, release a reservation, or grant admission. Verify
+both `stage_image_matches` fields in a fresh authenticated capabilities
+response. A missing comparison is unknown. Verify the private Space revision
+separately. Do not edit the image recorded in an existing job.
+
+For a standalone RunPod evaluation, record `standalone_cuda_worker_digest`
+in the reviewed funding evidence only after testing the empty-wheel contract
+on the exact pinned worker. Without that match, the result stays an estimate.
+The existing per-job cost proof and explicit owner approval remain mandatory.
+
+### RunPod dependency transfers
+
+The preview field `dependency_transfer` distinguishes the size of a package
+lock from the size of the wheels it selects. Ordinary plans allow 1 GiB per
+wheel and 2 GiB combined. Resolution checks declared sizes before fetching
+package bodies. A recorded `RUNPOD_DEPENDENCY_SIZE_EXCEEDED` means the CPU
+stage stopped before GPU submission. Its CPU reservation remains in the
+ledger. A lost stop or cleanup observation remains uncertain.
+
+When available, `dependency_transfer.public_metadata` compares exact
+package versions and SHA-256 pins with a local index of public Linux x86-64
+CPython 3.12 wheels. The lookup sends no package names to an external
+service. Report `estimated_total_bytes` only for a complete match. If it is
+null, `matched_bytes` is a subtotal. Missing metadata means unknown size.
+If `estimated_over_limit` is true, warn the owner before recommending any
+paid step. Do not change dependencies, providers or capacity to make it fit.
+`wheelhouse_bytes` remains unknown until verified separately, except for
+an evaluation with no additional packages. This estimate cannot grant
+permission or increase the approved limits.
+
+Migration 0084 adds separate receipts for a possible 4 GiB transfer. The
+operator must verify the exact worker, including sufficient scratch space and
+the costs of upload and retrieval, before recording both
+`large_input_worker_digest` and `wheelhouse_limit_bytes=4294967296` in
+the reviewed cost evidence. The owner must approve the resulting paid plan.
+The new worker and both input ledgers must support the profile. A successful
+migration alone does not grant it. Source, inline payload and result limits
+stay unchanged. Existing plans and partial uploads keep their original limits.
 
 ### RunPod
 
@@ -357,8 +494,8 @@ adapter and are separate from the Sites owner session. If the tool is
 unavailable or reports an authentication error, diagnose that exact MCP
 connection before changing provider credentials.
 
-Register with `training_register` using only
-`{"repository":"unjuno/model-as-a-paper"}`. The server supplies its
+For the legacy Modal MAP route, register with `training_register` using only
+`{"repository":"unjuno/model-as-a-paper"}`. For Kaggle or Hugging Face, pass the explicitly requested `provider` during registration and preparation; registration then pins the current default branch unless the user chose a commit or branch. The server supplies its
 configured, reviewed commit. For this repository, the server defaults to
 dataset `papers`, run name `map44m`, and a maximum of 100,000 steps; optional
 `dataset`, `run_name`, and `steps` values can be supplied at registration.
@@ -479,17 +616,20 @@ release gates pass, the same helper with `--execute` checks the SDK and
 Workspace and deploys that snapshot to the existing `main` adapter. The helper
 does not itself approve or enable an experiment.
 
-At this stage, `training_inspect` validates the manifest and returns structured
-compatibility checks. The current branch contains a gated Modal prototype for
-fixed CPU source staging followed by a network-blocked GPU Sandbox. It is not
-released: admission remains disabled until the runtime image, separate staging
-and GPU quotes, budget reservations, checkpoint and metrics verification, cleanup,
-security review, and exact-head release gates pass. RunPod custom-repository
-execution is not implemented by the fixed RunPod canary. For owner-selected
+The `training_inspect` tool validates the manifest and returns structured
+compatibility checks. Check [dated acceptance](STATUS.md) and live admission
+for every new plan. A fixed RunPod canary cannot authorize owner code. For owner-selected
 training, the Worker keeps an owner-scoped dispatch lease until a terminal
 provider status explicitly confirms cleanup. A lost submit response,
 `uncertain` result, or pending cleanup keeps that lease; the agent must recover
-the same run with `training_status` before another run can start.
+the same run with `training_status`, except for an isolated unobserved
+Kaggle send. In that case read `training_list` only. Old status/result
+calls also return the saved evidence without contacting the adapter.
+An operator needs independent evidence for the exact Notebook, owner and
+version before reviewing a change to the isolation. Never infer this from
+the Dataset version, clear the reservation or replay the submission.
+Only an explicitly isolated unresolved Kaggle lease permits unrelated
+work on another provider under the reviewed policy.
 
 When the route is released, a user who explicitly asks to run may use ordinary
 chat language such as “Run one small GPU experiment from my
@@ -500,3 +640,28 @@ commit, GPU, runtime, and cost ceiling once; there is no per-run Modal login or
 separate browser confirmation. The agent then polls the same run and verifies
 cleanup and artifacts. Until the route reports ready and admission is enabled,
 do not claim that prompt can start compute.
+
+## Credential inventory for the operator
+
+Keep one current credential per role and trust boundary. Never paste values in
+chat, a deployment log or Git. Provider display names can repeat. Identify
+a credential using the provider's management UI, intended scope, creation date,
+deployment record and usage before retiring it.
+
+| Service | Role | Where to check |
+| --- | --- | --- |
+| RunPod | Registered canary, owner repository endpoint, catalog reads | Sites secrets `RUNPOD_API_KEY`, `RUNPOD_OWNER_API_KEY`, `RUNPOD_READ_API_KEY` respectively |
+| Modal | Control service and provider adapter | Sites `MODAL_PROXY_TOKEN_*` and `PROVIDER_ADAPTER_PROXY_TOKEN_*` respectively. Workspace deployment tokens are separate. |
+| Kaggle | Provider adapter and isolated control operations | Modal `KAGGLE_API_TOKEN`. Check named read-only secrets separately. Keep temporary sender credentials out of repository code. |
+| Hugging Face | Private artifact upload, download, registered Space, owner evaluation | Modal `HF_ARTIFACT_WRITE_TOKEN`, `HF_ARTIFACT_READ_TOKEN`, `HF_SPACE_READ_TOKEN` and the dedicated owner evaluation secret's `HF_TOKEN` respectively |
+
+Use the provider dashboard to check expiration before a run. Rotate one role
+at a time. Test the replacement using a read-only operation on the intended
+resource. For RunPod owner experiments use training_preview, check endpoint
+access, owner_endpoint_queue and pool observation separately. An empty
+queue does not prove a previous job was never submitted or that resources
+were released. Reconcile the original run before any retry. Never submit a paid job to test
+authentication. Disable the old key first where reversible. Verify access
+again before permanent removal. Preserve ambiguous duplicates until the
+active reference can be identified. Keep signing, encryption and state keys
+separate from provider API keys.

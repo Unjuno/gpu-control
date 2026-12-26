@@ -3,7 +3,6 @@ import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.
 import { PROVIDER_ROUTES, PROVIDER_ROUTE_IDS } from "./provider_catalog.js";
 import { RUNPOD_WORKLOAD, validRunpodApprovedPlan, validRunpodPrepare } from "./runpod_plan.js";
 import { canonicalJson } from "./canonical_json.js";
-import { validGoogleColabApprovedPlan, validGoogleColabPrepare } from "./google_colab_plan.js";
 import { validTrainingToolArguments } from "./training_input_contract.js";
 import { validRunLabel } from "./experiment_run_context.js";
 
@@ -120,18 +119,17 @@ export function validGatewayApprovedPlan(value) {
 
 
 export function validProviderApprovedPlan(value) {
-  return validGatewayApprovedPlan(value) || validRunpodApprovedPlan(value) || validGoogleColabApprovedPlan(value);
+  return validGatewayApprovedPlan(value) || validRunpodApprovedPlan(value);
 }
 
 export function validToolArguments(name, args, env) {
   if (typeof name === "string" && name.startsWith("training_")) return validTrainingToolArguments(name, args, env);
   if (["github_connection_start", "github_connection_status", "github_connection_disconnect",
-    "github_repositories", "colab_connection_start", "colab_connection_status",
-    "colab_connection_disconnect", "colab_capabilities"].includes(name)) return Object.keys(args).length === 0;
+    "github_repositories"].includes(name)) return Object.keys(args).length === 0;
   if (name === "experiment_prepare") {
     const { run_label: runLabel, ...prepareArgs } = args;
     if (runLabel !== undefined && !validRunLabel(runLabel)) return false;
-    return validGoogleColabPrepare(prepareArgs) || validPlan(prepareArgs, env) ||
+    return validPlan(prepareArgs, env) ||
       validRunpodPrepare(prepareArgs, env) || validGatewayPrepare(prepareArgs, env) ||
       validRegisteredPrepare(prepareArgs) || validRegisteredZeroGpuPrepare(prepareArgs);
   }
@@ -165,7 +163,7 @@ export function validToolArguments(name, args, env) {
     (args.workload === undefined || WORKLOAD_IDS.includes(args.workload)) &&
     (args.provider === undefined || [...PROVIDER_ROUTE_IDS, "retired_local_runner", "unknown"].includes(args.provider)) &&
     (args.state === undefined || ["prepared", "queued", "dispatching", "staging", "running", "cleanup_pending",
-      "cancel_requested", "succeeded", "failed", "cancelled", "expired", "uncertain"].includes(args.state)) &&
+      "cancel_requested", "succeeded", "completed_gpu_unverified", "failed", "cancelled", "expired", "uncertain", "blocked"].includes(args.state)) &&
     (args.limit === undefined || (Number.isSafeInteger(args.limit) && args.limit >= 1 && args.limit <= 50)) &&
     (args.cursor === undefined || (typeof args.cursor === "string" && /^[0-9]{1,12}:[0-9a-f]{32}$/.test(args.cursor)));
   if (["experiment_status", "experiment_result", "experiment_cancel"].includes(name)) return Object.keys(args).join(",") === "run_id" &&

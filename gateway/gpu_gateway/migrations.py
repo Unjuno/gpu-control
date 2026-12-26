@@ -12,7 +12,7 @@ import time
 from sqlalchemy import (JSON, Column, Integer, MetaData, String, Table,
                         UniqueConstraint, delete, inspect, insert, select, update)
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 versions_metadata = MetaData()
 schema_version = Table(
     "gateway_schema_version", versions_metadata,
@@ -377,4 +377,9 @@ def migrate(engine) -> int:
             sites_delegation_authorizations.create(connection, checkfirst=True)
             connection.execute(update(schema_version).where(schema_version.c.id == 1).values(version=17))
             current = 17
+        if current < 18:
+            from .local_oauth import oauth_registration_buckets
+            oauth_registration_buckets.create(connection, checkfirst=True)
+            connection.execute(update(schema_version).where(schema_version.c.id == 1).values(version=18))
+            current = 18
     return current

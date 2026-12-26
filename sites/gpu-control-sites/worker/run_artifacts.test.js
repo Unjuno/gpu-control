@@ -1,12 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { persistRunResultArtifact, readRunResultArtifact, RUN_ARTIFACT_MAX_BYTES } from "./run_artifacts.js";
+import { persistRunResultArtifact, readRunResultArtifact, RUN_ARTIFACT_MAX_BYTES,
+  getKaggleCacheObject, putKaggleCacheObject, deleteKaggleCacheObjects } from "./run_artifacts.js";
 
 const runId = "a".repeat(32);
 const ownerId = "owner";
 const sourceSha = "b".repeat(40);
 const fingerprint = "c".repeat(64);
 const resultJson = JSON.stringify({ run_id: runId, status: "passed" });
+
+test('Kaggle cache R2 boundary rejects non-cache keys and mismatched page metadata', async () => {
+  const {env,objects}=storage();
+  const binding='b'.repeat(64), generation='c'.repeat(32), key=`kaggle-cache/${runId}/${binding}/${generation}/0`;
+  const metadata={binding,generation,page:'0',sha256:'d'.repeat(64)};
+  await putKaggleCacheObject(env,key,Uint8Array.of(1),metadata);
+  assert.ok(await getKaggleCacheObject(env,key));
+  await assert.rejects(putKaggleCacheObject(env,key,Uint8Array.of(1),{...metadata,page:'1'}),/CACHE_INVALID/);
+  await assert.rejects(getKaggleCacheObject(env,'runs/other'),/CACHE_INVALID/);
+  await assert.rejects(deleteKaggleCacheObjects(env,[key,'runs/other']),/CACHE_INVALID/);
+  assert.equal(objects.size,1);
+  await deleteKaggleCacheObjects(env,[key]);
+  assert.equal(objects.size,0);
+});
 
 function storage({ updateChanges = 1, currentRun = null } = {}) {
   const objects = new Map();
@@ -35,7 +50,7 @@ function storage({ updateChanges = 1, currentRun = null } = {}) {
         return object && { size: object.bytes.length, customMetadata: object.metadata,
           async arrayBuffer() { return object.bytes.slice().buffer; } };
       },
-      async delete(key) { objects.delete(key); },
+      async delete(key) { for (const item of Array.isArray(key) ? key : [key]) objects.delete(item); },
     },
   };
   return { env, objects, run };

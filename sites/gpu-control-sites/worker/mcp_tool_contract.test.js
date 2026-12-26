@@ -17,8 +17,8 @@ test("advertises the bounded registered inference contract", async () => {
   assert.deepEqual(prepare.inputSchema.properties.workload.enum,
     ["tiny-stories-inference-v1", "runpod-gpu-canary-v1", "orbitune-kaggle-100-step-v1",
       "orbitune-zero-gpu-eval-v1", "modal-gpu-vector-add-v1"]);
-  assert.equal(prepare.inputSchema.properties.provider.const, "google_colab");
-  assert.match(prepare.inputSchema.properties.provider.description, /any compatible client/);
+  assert.equal(prepare.inputSchema.properties.provider, undefined);
+  assert.equal(prepare.inputSchema.properties.accelerator, undefined);
   assert.equal(prepare.inputSchema.properties.max_cost_usd.pattern, "^(?:0(?:\\.[0-9]{1,6})?|1(?:\\.0{1,6})?)$");
   const modalParameters = prepare.inputSchema.properties.parameters.oneOf[0];
   assert.deepEqual(modalParameters.required, ["max_new_tokens", "prompt", "seed"]);
@@ -36,8 +36,15 @@ test("advertises the bounded registered inference contract", async () => {
   assert.deepEqual(trainingRegister.inputSchema.required, ["repository"]);
   assert.match(trainingRegister.description, /covered by that owner's read-only GitHub App installation/);
   assert.match(trainingRegister.description, /All repositories installation covers current and future repositories/);
-  assert.match(trainingRegister.description, /resolves and pins the current default-branch commit/);
-  assert.match(trainingRegister.description, /supplied commit is verified against GitHub/);
+  assert.match(trainingRegister.description, /current default-branch commit is pinned/);
+  assert.match(trainingRegister.description, /explicit branch to resolve and pin its current commit/);
+  assert.match(trainingRegister.inputSchema.properties.branch.description, /immutable commit/);
+  assert.deepEqual(trainingRegister.inputSchema.properties.provider.enum, ["modal", "kaggle", "huggingface_space", "runpod_gpu"]);
+  assert.equal(validToolArguments("training_register", {repository:"unjuno/model-as-a-paper", provider:"kaggle"}, {}), true);
+  assert.equal(validToolArguments("training_register", {repository:"unjuno/model-as-a-paper", provider:"runpod"}, {}), false);
+  assert.match(trainingRegister.description, /Explicit Kaggle, Hugging Face, or RunPod selection/);
+  assert.match(trainingRegister.description, /RunPod source registration does not make owner-selected RunPod execution available/);
+  assert.match(trainingRegister.description, /reuse a matching legacy source after verifying access/);
   assert.match(trainingRegister.description, /For a run request, continue directly to training_prepare/);
   assert.match(trainingRegister.description, /do not repeat these checks before prepare/);
   assert.match(trainingRegister.description, /Never ask the user to create or remember the internal ID/);
@@ -56,10 +63,15 @@ test("advertises the bounded registered inference contract", async () => {
   assert.match(githubStatus.description, /without asking the user to log in again/);
   const githubRepositories = tools.find((tool) => tool.name === "github_repositories");
   assert.match(githubRepositories.description, /All-repository installations include current and future repositories/);
+  const capabilities = tools.find((tool) => tool.name === "experiment_capabilities");
+  assert.equal(capabilities.annotations.readOnlyHint,true);
+  assert.deepEqual(capabilities.inputSchema.properties,{});
+  assert.equal(validToolArguments("experiment_capabilities", {check_hf_quota:true}, {}), false);
   const trainingPreview = tools.find((tool) => tool.name === "training_preview");
   const trainingPrepare = tools.find((tool) => tool.name === "training_prepare");
   const trainingSubmit = tools.find((tool) => tool.name === "training_submit");
   assert.deepEqual(trainingPreview.inputSchema.required, []);
+  assert.match(trainingPreview.inputSchema.properties.provider.description, /Requested provider/);
   assert.deepEqual(trainingPrepare.inputSchema.required, []);
   assert.match(trainingPreview.description, /passing only registration_id/);
   assert.match(trainingPrepare.description, /generates an idempotency key/);
@@ -82,15 +94,17 @@ test("advertises the bounded registered inference contract", async () => {
 test("keeps MCP guidance and operation annotations client-neutral", () => {
   const tools = listMcpTools("2026-07-28", "2025-03-26");
   const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
+  assert.equal(byName.training_checkpoint_export.annotations.readOnlyHint, false);
+  assert.equal(byName.training_checkpoint_export.annotations.destructiveHint, true);
+  assert.equal(validToolArguments('training_checkpoint_export', {run_id:'a'.repeat(32)}, {}), true);
+  assert.equal(validToolArguments('training_checkpoint_export', {run_id:'a'.repeat(32),repo:'other'}, {}), false);
   const { experiment_prepare: prepare, experiment_submit: submit,
     experiment_provider_health: health, training_submit: trainingSubmit,
     training_artifact: trainingArtifact } = byName;
 
   assert.deepEqual(health.inputSchema.required, ["run_id", "plan_fingerprint"]);
   assert.deepEqual(submit.inputSchema.required, ["plan_fingerprint", "run_id"]);
-  assert.equal(submit.inputSchema.properties.positive_compute_units_attested.type, "boolean");
-  assert.match(submit.inputSchema.properties.positive_compute_units_attested.description,
-    /never infer it from subscription tier alone/);
+  assert.equal(submit.inputSchema.properties.positive_compute_units_attested, undefined);
   assert.match(submit.inputSchema.properties.provider_approved_plan.description,
     /Required when experiment_prepare returns provider_approved_plan/);
   assert.match(submit.inputSchema.properties.provider_approved_plan.description,
@@ -110,6 +124,13 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
   assert.doesNotMatch(trainingSubmit.description, /ChatGPT/);
   assert.match(trainingSubmit.description, /No separate GPU Control browser confirmation or Modal login is needed/);
   assert.match(trainingSubmit.description, /For MAP-44M and owner-selected GitHub sources/);
+  assert.match(byName.training_prepare.description, /submission_preflight_available=true/);
+  assert.match(byName.training_prepare.description, /dataset_limit\.max_source_and_wheel_bytes/);
+  assert.match(byName.training_prepare.description, /up to 4 GiB/);
+  assert.match(byName.training_prepare.description, /use the exact value returned for the plan/);
+  assert.match(byName.training_prepare.description, /only when the separate large-input route is configured/);
+  assert.match(byName.training_prepare.description, /This is not evidence of provider readiness or execution/);
+  assert.match(byName.training_prepare.description, /If the action is absent or a blocker is present, do not submit/);
   assert.doesNotMatch(trainingSubmit.description, /legacy MAP-44M lane, the Site confirmation link/);
   assert.deepEqual(trainingArtifact.inputSchema.required, ["run_id", "artifact_id", "offset", "max_bytes"]);
   assert.equal(trainingArtifact.annotations.readOnlyHint, true);
@@ -122,7 +143,14 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
   assert.deepEqual(submit.annotations,
     { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
-  for (const name of ["experiment_status", "experiment_result"]) {
+  assert.match(byName.training_status.description, /may advance the authorized Dataset verification, upload, or kernel submission/);
+  const cleanupRequest={run_id:'a'.repeat(32),reconcile_hf_cleanup:true};
+  assert.equal(validToolArguments('training_status',cleanupRequest,{}),true);
+  assert.equal(validToolArguments('training_status',{...cleanupRequest,release_proof:'a'.repeat(64)},{}),false);
+  assert.equal(validToolArguments('training_cancel',cleanupRequest,{}),false);
+  assert.equal(validToolArguments('experiment_status',cleanupRequest,{}),false);
+  assert.deepEqual(byName.training_status.inputSchema.properties.reconcile_hf_cleanup.enum,[true]);
+  for (const name of ["experiment_status", "experiment_result", "training_status"]) {
     assert.deepEqual(byName[name].annotations,
       { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }, name);
   }
@@ -132,12 +160,24 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
     { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
 });
 
-test("advertised Colab connection tools pass the common entrypoint validator", () => {
+test("retired connection tools cannot be selected or validated", () => {
   const tools = new Map(listMcpTools("2026-07-28", "2025-03-26").map((tool) => [tool.name, tool]));
   for (const name of ["colab_connection_start", "colab_connection_status", "colab_connection_disconnect", "colab_capabilities"]) {
-    assert.ok(tools.has(name), `${name} is advertised`);
-    assert.equal(validToolArguments(name, {}, {}), true, `${name} accepts its declared empty input`);
+    assert.equal(tools.has(name), false);
+    assert.equal(validToolArguments(name, {}, {}), false, `${name} rejects empty input`);
     assert.equal(validToolArguments(name, { unexpected: true }, {}), false, `${name} rejects undeclared input`);
   }
 });
 
+
+test("owner experiment tools explain inline contracts without relying on repository instructions", () => {
+  const tools = listMcpTools("2026-07-28", "2025-03-26");
+  for (const name of ["training_preview", "training_prepare"]) {
+    const fields = tools.find(tool => tool.name === name).inputSchema.properties;
+    for (const key of ["schema_version", "task", "entrypoint", "python_version", "dependencies_lock", "gpu_profiles", "outputs"]) {
+      assert.ok(fields.experiment_manifest.description.includes(key), key);
+    }
+    assert.match(fields.dependency_lock_text.description, /name==version --hash=sha256/);
+    assert.match(fields.dependency_lock_text.description, /Never invent dependencies/);
+  }
+});

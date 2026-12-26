@@ -30,7 +30,7 @@ export async function attachRunLabels(db, owner, response, requestedRunId = null
     !Array.isArray(response.machine_state);
   const state = hasMachineState ? response.machine_state : response;
   if (!state || typeof state !== "object" || Array.isArray(state)) return response;
-  const groups = ["experiments", "runs"].filter((key) => Array.isArray(state[key]));
+  const groups = ["experiments", "runs", "prepared_plans"].filter((key) => Array.isArray(state[key]));
   const ids = new Set(groups.flatMap((key) => state[key]
     .map((run) => run?.run_id).filter((id) => typeof id === "string" && /^[0-9a-f]{32}$/.test(id))));
   const detailId = requestedRunId || state.run_id;

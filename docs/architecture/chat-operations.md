@@ -100,21 +100,9 @@ repository, the current candidate exposes a separate sequence:
 5. Recover or monitor the same run, retrieve bounded result/artifact data and
    verify provider terminal state and cleanup before declaring completion.
 
-PR #70 also adds Google Colab owner-selected execution through the same
-`experiment_prepare` / `experiment_submit` / status / result / artifact / cancel
-contract. It uses Google's hosted Colab MCP, an owner-scoped Google OAuth
-connection, and a D1 operation journal; it is not a direct local CLI dispatch.
-Colab admission defaults closed, and submit requires an exact-call attestation
-that positive Compute Units are available because the hosted API cannot expose
-their balance or a dollar cap. Colab-managed runtime egress is unrestricted.
-
-The Modal `training_*` route and Colab `experiment_*` route remain separate
-provider implementations behind shared MCP ownership and run history; they do
-not share a misleading generic provider command. Both are source-only in the
-open, unmerged PR #70 and remain unavailable under parked admission until
-release gates pass. Direct `google-colab-cli` jobs are a separate local/CI
-workflow and do not appear in the shared ledger. Fixed RunPod/Kaggle/Hugging
-Face routes remain limited to their registered workloads. See [the
-selected-repository design](chatgpt-selected-repository-experiments.md), [Colab
-provider design](google-colab-provider.md), and [current source
-map](repository-map.md).
+Use `training_list` to recover the exact owner run across chats. For a
+repository, verify the selected service's current preflight and exact plan.
+Do not infer support from a fixed workload or an estimate. After an ambiguous
+submit, recover that same run. Check the result and resource release separately.
+Historical records of retired providers use only D1 and verified R2 reads.
+See the [provider matrix](sites-four-provider-control-plane.md).

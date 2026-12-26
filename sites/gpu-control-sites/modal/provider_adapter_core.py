@@ -7,6 +7,7 @@ persists.  It deliberately has no database or arbitrary execution API.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
 import time
 from dataclasses import dataclass
@@ -14,6 +15,7 @@ from typing import Any, Mapping
 
 from workload_registry import WORKLOADS, KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD
 from canonical_json import canonical_json_bytes
+from provider_runtime.contracts import ProviderObservationUnknown
 
 
 MODAL_GPU_PROVIDER_USAGE_LIMIT_USD = "30.00"
@@ -254,6 +256,20 @@ def _validated_run(owner: str, arguments: object, now: int) -> dict[str, Any]:
     }
 
 
+def dispatch_input(run: dict[str, Any], arguments: dict[str, Any]) -> dict[str, Any]:
+    """Bind one ephemeral Space proof only after validation and journal claim."""
+    if run["plan"]["provider"] != "huggingface_space":
+        return run
+    authorization = arguments["authorization"]
+    expires = authorization["expires_at"]
+    message = "\n".join(("gpu-control/orbitune-claim/v1", run["id"], run["fingerprint"],
+                         str(expires), HF_REVISION)).encode("ascii")
+    proof = hmac.digest(bytes.fromhex(authorization["authorization_id"]), message, "sha256").hex()
+    return {**run, "orbitune_grant": {"expires_at": expires, "proof": proof,
+            "revision": HF_REVISION, "run_id": run["id"], "fingerprint": run["fingerprint"],
+            "runtime_seconds": run["plan"]["runtime_seconds"]}}
+
+
 @dataclass
 class ProviderAdapter:
     kaggle: Any
@@ -338,7 +354,8 @@ class ProviderAdapter:
         )
 
     def submit(self, owner: str, arguments: object) -> dict[str, Any]:
-        return self.submit_validated(self.validate_submission(owner, arguments))
+        run = self.validate_submission(owner, arguments)
+        return self.submit_validated(dispatch_input(run, arguments))
 
     def observe(self, tool: str, arguments: object) -> dict[str, Any]:
         if (not isinstance(arguments, dict) or not isinstance(arguments.get("run_id"), str) or
@@ -362,15 +379,21 @@ class ProviderAdapter:
         if handle.get("run_id") != arguments["run_id"]:
             raise AdapterError("provider_handle_mismatch", 409)
         if tool == "experiment_cancel":
-            if provider == "kaggle":
-                return _envelope(status="blocked", summary="Kaggleは信頼できる取消APIを提供していません。",
-                    state={"run_id": arguments["run_id"], "state": "running", "provider_handle": handle},
+            if provider in {"kaggle", "huggingface_space"}:
+                return _envelope(status="blocked", summary="このプロバイダーには確認済みの実行取消APIがありません。",
+                    state={"run_id": arguments["run_id"], "cancellation_supported": False, "provider_handle": handle},
                     next_actions=["experiment_status"], blocker="CANCELLATION_UNSUPPORTED")
             backend.cancel(handle)
             return _envelope(status="pending", summary="取消を要求しました。",
                 state={"run_id": arguments["run_id"], "state": "running", "provider_handle": handle},
                 next_actions=["experiment_status"])
-        observation = backend.capture(handle)
+        try:
+            observation = backend.capture(handle)
+        except ProviderObservationUnknown:
+            return _envelope(status="pending", summary="実験の現在状態と資源解放を確認できません。新しい実行は作成せず、同じ実験を再確認します。",
+                state={"run_id": arguments["run_id"], "state": "uncertain", "provider": provider,
+                       "provider_handle": handle, "cleanup_state": "unknown"},
+                next_actions=["experiment_status"], blocker="PROVIDER_STATE_UNCERTAIN")
         state = observation.state
         result = observation.result if isinstance(observation.result, dict) else None
         stalled = (state == "running" and result is not None and

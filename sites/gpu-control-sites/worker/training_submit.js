@@ -1,8 +1,15 @@
+import {hfPreflightConfigured,submitOwnerHf} from './owner_hf_submit.js';
+import {RUNPOD_ESTIMATE_NOTICE, unverifiedRunpodCost} from './owner_runpod_estimate.js';
+import {HF_EVALUATOR_DIGEST} from './owner_hf_submit.js';
 import { authorizeTrainingMcpSubmit, getTrainingAuthorization, supportsMcpTrainingSubmit,
   trainingAuthorizationUrl } from "./training_authorization.js";
 import { trainingRuntimeProfileFingerprint } from "./training_contract.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
-import { claimTrainingDispatch } from "./training_dispatch_claim.js";
+import { claimTrainingDispatch, findTrainingLeaseHolder } from "./training_dispatch_claim.js";
+import { submitOwnerKaggleStage } from "./owner_kaggle_submit.js";
+import { submitOwnerRunpodSource } from "./owner_runpod_submit.js";
+import { observeOwnerHfQuota } from "./owner_hf_quota_observation.js";
+import { reserveHfSubmitPreflight } from "./owner_hf_submit_preflight.js";
 import { trainingPlanState } from "./training_plan_state.js";
 import { readModalGpuAccountEvidence } from "./modal_account_evidence.js";
 import { MAP_TRAINING_MAX_MONTHLY_MICROUSD, MAP_TRAINING_WORKSPACE_USAGE_LIMIT_USD,
@@ -16,7 +23,7 @@ import { previewTrainingPlan } from "./training_preview.js";
 /** Revalidate and dispatch one exact owner-bound plan without creating a replacement. */
 export async function submitTrainingPlan(env, owner, args, delegate, isConfigured, getSourceToken = async () => null) {
   const { run_id: runId, plan_fingerprint: fingerprint, approved_plan: approved } = args;
-  const row = await env.DB.prepare(`SELECT plan_json, dispatch_claimed_at, expires_at FROM training_plans
+  const row = await env.DB.prepare(`SELECT plan_json, dispatch_claimed_at, expires_at, cancelled_at FROM training_plans
     WHERE owner_id=? AND id=? AND fingerprint=?`).bind(owner, runId, fingerprint).first();
   if (!row) throw new Error("RUN_NOT_FOUND");
   const plan = JSON.parse(row.plan_json);
@@ -33,6 +40,71 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
       blocking_reason: "TRAINING_AUTHORIZATION_NOT_CONFIGURED" };
   }
   const ownerSelected = plan.execution_kind === "owner_selected_python";
+  if (ownerSelected && plan.provider === 'huggingface_space') {
+    // A funded v2 plan gets one mandatory live check in its bound release.
+    // Optional quota reads and legacy drafts cannot spend that allowance.
+    let quotaState = 'unknown', revisionState = plan.expected_space_revision === undefined ? 'unpinned' : 'unverified';
+    const now = Math.floor(Date.now() / 1000);
+    if (row.cancelled_at === null && Number.isSafeInteger(row.expires_at) && row.expires_at > now &&
+        plan.manifest?.task === 'evaluate' && plan.paid_fallback_allowed === false &&
+        plan.provider_max_cost_microusd === 0) {
+      if (plan.control_reservation_microusd!==undefined &&
+          hfPreflightConfigured(env,plan,HF_EVALUATOR_DIGEST) && isConfigured(env)) {
+        let limit;
+        try { limit=await reserveHfSubmitPreflight(env.DB,owner,runId,fingerprint,row.plan_json,now); }
+        catch { limit={unavailable:true}; }
+        if (limit) return {schema_version:2,status:'blocked',
+          blocking_reason:limit.unavailable?'HF_SUBMIT_PREFLIGHT_UNAVAILABLE':'HF_SUBMIT_PREFLIGHT_LIMIT',
+          human_summary:limit.unavailable?'この評価計画は実行前確認済みか、期限または設定を確認できません。同じ実験の状態を確認してください。':
+            '次に実行前確認できる時刻は '+new Date(limit.retry_at_unix_seconds*1000).toISOString()+' です。今回は送信していません。',
+          machine_state:{run_id:runId,provider:plan.provider,provider_contacted:false,expires_at:row.expires_at,...limit},
+          next_allowed_actions:['training_status']};
+        return submitOwnerHf(env,owner,runId,fingerprint,row.plan_json,controlPlaneSha,null,delegate,getSourceToken,
+          () => trainingPlanState(env,owner,runId,false,isConfigured));
+      }
+      const observation = await observeOwnerHfQuota(env, owner, plan.runtime_seconds, delegate, isConfigured);
+      quotaState = observation.quota_state;
+      if (observation.observation_reason==='HF_LOCAL_OBSERVATION_LIMIT') return {
+        schema_version:2,status:'blocked',blocking_reason:'HF_LOCAL_OBSERVATION_LIMIT',
+        human_summary:'無料枠の照会間隔を空ける必要があります。今回は送信していません。次回照会可能時刻は'+
+          new Date(observation.retry_at_unix_seconds*1000).toISOString()+'です。保存済み計画の有効期限も確認してください。',
+        machine_state:{run_id:runId,provider:'huggingface_space',...observation,expires_at:row.expires_at},
+        next_allowed_actions:['training_status']};
+      // A requested revision is never trusted as a provider observation.
+      if (plan.expected_space_revision !== undefined && observation.space_access === 'verified') {
+        if (plan.expected_space_revision !== observation.space_revision) return {
+          schema_version:2,status:'blocked',blocking_reason:'HF_SPACE_REVISION_CHANGED',
+          human_summary:'評価先Spaceが更新されました。GPUは起動していません。最新の評価先を確認して計画を作り直してください。',
+          machine_state:{run_id:runId,provider:'huggingface_space',space_revision_state:'changed',execution_available:false},
+          next_allowed_actions:['training_preview']};
+        revisionState = 'matched';
+        if (plan.control_reservation_microusd===undefined && hfPreflightConfigured(env,plan,HF_EVALUATOR_DIGEST))
+          return submitOwnerHf(env,owner,runId,fingerprint,row.plan_json,controlPlaneSha,observation,delegate,getSourceToken,
+            () => trainingPlanState(env,owner,runId,false,isConfigured));
+      }
+    }
+    return { schema_version: 2, status: 'blocked',
+      human_summary: 'ZeroGPUの所有者コード評価は、実行環境と秘密情報の隔離を確認できていないため開始していません。利用枠の照会は課金停止の保証ではありません。',
+      machine_state: { run_id: runId, provider: 'huggingface_space', quota_state: quotaState, space_revision_state:revisionState,
+        quota_observation_only: true, provider_cost_cap_verified: false, execution_available: false },
+      next_allowed_actions: ['training_status'], blocking_reason: 'OWNER_SELECTED_PROVIDER_NOT_READY' };
+  }
+  if (ownerSelected && plan.provider === "kaggle") return submitOwnerKaggleStage(env, owner, runId,
+    fingerprint, plan, controlPlaneSha, delegate, isConfigured, getSourceToken);
+  if (ownerSelected && plan.provider === 'runpod_gpu' && plan.provider_charge_hard_capped === false)
+    return {schema_version:2,status:'blocked',blocking_reason:'RUNPOD_COST_BOUND_UNVERIFIED',
+      human_summary:RUNPOD_ESTIMATE_NOTICE+' この呼び出しで準備やGPU実行は開始していません。',
+      machine_state:{run_id:runId,provider:plan.provider,...unverifiedRunpodCost()},
+      next_allowed_actions:['training_status']};
+  if (ownerSelected && plan.provider === 'runpod_gpu' && env.OWNER_RUNPOD_RELEASE_ENABLED === 'true')
+    return submitOwnerRunpodSource(env,owner,runId,fingerprint,plan,row.plan_json,controlPlaneSha,
+      delegate,isConfigured,getSourceToken);
+  // Only Modal plans may enter the Modal budget and dispatch path. A future
+  // provider plan must not silently fall through to another paid provider.
+  if (plan.provider !== 'modal') return { schema_version: 2, status: 'blocked',
+    human_summary: '指定されたプロバイダーの学習実行経路はまだ利用できません。別のプロバイダーへ切り替えていません。',
+    machine_state: { run_id: runId, provider: plan.provider, execution_available: false },
+    next_allowed_actions: ['training_status'], blocking_reason: 'TRAINING_PROVIDER_NOT_READY' };
   const ownerConfig = ownerTrainingExecutionConfig(env);
   const mapConfig = mapTrainingConfiguration(env);
   {
@@ -158,14 +230,15 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
   const monthlyLimit = ownerSelected
     ? ownerConfig.monthly_microusd
     : mapConfig.monthly_microusd;
+  const reservation = {isolatedKaggleFingerprint:env.OWNER_ISOLATED_KAGGLE_FINGERPRINT,
+     source: ownerSelected ? "owner_selected_training" : "map_training",
+      requestedMicrousd: plan.max_cost_microusd, legacyFenceReady,
+      kaggleStoppedFenceReady: env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED === 'true' };
   const claimed = await claimTrainingDispatch(env.DB, owner, runId, fingerprint, now,
     monthlyLimit, authorization, ownerSelected ? OWNER_TRAINING_MAX_MONTHLY_MICROUSD : MAP_TRAINING_MAX_MONTHLY_MICROUSD,
-    { source: ownerSelected ? "owner_selected_training" : "map_training",
-      requestedMicrousd: plan.max_cost_microusd, legacyFenceReady });
+    reservation);
   if (!claimed) {
-    const active = await env.DB.prepare(`SELECT id FROM training_plans WHERE owner_id=? AND id<>?
-      AND dispatch_claimed_at IS NOT NULL AND dispatch_rejection IS NULL AND cleanup_confirmed_at IS NULL
-      ORDER BY dispatch_claimed_at LIMIT 1`).bind(owner, runId).first();
+    const active = await findTrainingLeaseHolder(env.DB, owner, runId, now, reservation);
     return { schema_version: 2, status: "blocked",
       human_summary: active ? "前の実験がcleanup確認待ちです。同じrunのstatusを確認します。"
         : "計画または予算枠を確保できませんでした。",

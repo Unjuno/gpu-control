@@ -198,6 +198,22 @@ def test_image_allowlist_excludes_untracked_secrets_and_covers_imports() -> None
         assert ignore_provider_image_path(Path(unsafe))
 
 
+def test_owner_kaggle_components_and_transitive_imports_are_packaged() -> None:
+    graph = _modal_import_graph(ADAPTER.parent)
+    pending = ["owner_kaggle_readback_runner", "owner_kaggle_readback_entrypoint", "owner_kaggle_operations", "owner_kaggle_assembly",
+               "owner_kaggle_stage_entrypoint", "owner_kaggle_upload_entrypoint", "owner_kaggle_kernel_entrypoint", "owner_hf_source", "owner_hf_input", "owner_runpod_source"]
+    reachable = set()
+    while pending:
+        name = pending.pop()
+        if name in reachable:
+            continue
+        reachable.add(name)
+        pending.extend(graph.get(name, ()))
+    for module in reachable:
+        relative = module.replace(".", "/") + ".py"
+        assert relative in PROVIDER_IMAGE_FILES, f"missing owner Kaggle import: {relative}"
+
+
 def test_provider_source_root_uses_checkout_or_container_fallback(tmp_path: Path) -> None:
     root = tmp_path / "checkout" / "sites" / "gpu-control-sites" / "modal"
     root.mkdir(parents=True)
@@ -215,9 +231,26 @@ def test_provider_adapter_imports_with_no_local_credentials(tmp_path: Path) -> N
     empty_cwd = tmp_path / "empty"
     empty_cwd.mkdir()
     env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "PYTHONPATH": str(snapshot)}
-    subprocess.run([sys.executable, "-c", "import provider_adapter; assert provider_adapter.MODAL_ROOT.is_dir()"],
+    subprocess.run([sys.executable, "-c", "import provider_adapter, owner_kaggle_input, owner_kaggle_output_verify, owner_kaggle_output_readback, "
+                    "owner_kaggle_readback_runner, owner_kaggle_readback_entrypoint, owner_kaggle_operations, owner_kaggle_assembly, "
+                    "owner_kaggle_stage_entrypoint, owner_kaggle_upload_entrypoint, owner_kaggle_kernel_entrypoint, owner_hf_source, owner_hf_input, owner_runpod_source; "
+                    "assert provider_adapter.MODAL_ROOT.is_dir()"],
                    cwd=empty_cwd, env=env, stdin=subprocess.DEVNULL,
                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=True)
+
+
+def test_adapter_loads_dedicated_artifact_read_token_separately(monkeypatch) -> None:
+    import provider_adapter
+    monkeypatch.setenv('HF_ARTIFACT_READ_TOKEN','test-read-only')
+    for name in ('HF_SPACE_READ_TOKEN','KAGGLE_API_TOKEN'):
+        monkeypatch.delenv(name,raising=False)
+    monkeypatch.setenv('HF_ARTIFACT_WRITE_TOKEN','test-write-only')
+    service=provider_adapter._service()
+    assert service.artifact_store.settings.hf_artifact_read_token=='test-read-only'
+    assert service.artifact_store.settings.hf_artifact_write_token=='test-write-only'
+    assert 'test-read-only' not in repr(service.artifact_store.settings)
+    monkeypatch.delenv('HF_ARTIFACT_WRITE_TOKEN')
+    assert provider_adapter._service().artifact_store is None
 
 
 def test_modal_import_cycle_check_reports_the_dependency_path() -> None:

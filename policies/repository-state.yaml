@@ -108,6 +108,56 @@ owner_selected_gpu_training_lane:
     end_to_end_lifecycle_contract_required: true
     live_provider_test_requires_current_exact_plan_authorization: true
     admission_enablement_is_a_separate_reviewed_change: true
+  # Only the fixed Modal runtime inherits the existing live admission.
+  # The following acceptance routes require their own reviewed activation.
+  owner_selected_acceptance:
+    inherits_live_admission: false
+    require_all_parent_release_gates: true
+    require_separate_provider_admission: true
+    authenticated_sites_owner_only: true
+    one_run_per_exact_plan: true
+    ambiguous_submission_replay: false
+    unresolved_owner_lease_blocks_new_dispatch_by_default: true
+    isolated_kaggle_lease:
+      require_owner_selected_fingerprint: true
+      require_stopped_stager_and_both_senders: true
+      require_completed_dataset_and_unobserved_kernel_send: true
+      allowed_independent_providers: [modal, runpod_gpu, huggingface_space]
+      require_distinct_commit_task_or_entrypoint: true
+      allow_checkpoint_dependency: false
+      release_budget_or_confirm_cleanup: false
+      allow_replay: false
+    test_funding:
+      source: existing_provider_balance_or_included_quota
+      require_current_available_balance_or_quota: true
+      reserve_outstanding_commitments: true
+      additional_charges_allowed: false
+      automatic_top_up_allowed: false
+    include_staging_storage_control_and_retries: true
+    unknown_cost_bound_blocks_dispatch: true
+    private_artifacts_only: true
+    independent_gpu_evidence_required: true
+    providers:
+      kaggle:
+        included_quota_only: true
+        private_kernel_required: true
+        internet_enabled: false
+        immutable_dataset_and_kernel_versions_required: true
+      huggingface_space:
+        tasks: [evaluate]
+        maximum_seconds: 60
+        private_zero_gpu_only: true
+        prepaid_credit_extension_allowed: false
+        paid_jobs_allowed: false
+        expected_space_revision_required: true
+        verified_cuda_child_isolation_required: true
+      runpod_gpu:
+        explicit_exact_paid_plan_approval_required: true
+        dedicated_endpoint_only: true
+        pinned_worker_digest_required: true
+        empty_queue_required: true
+        single_use_execution_claim_required: true
+        verified_resource_release_required: true
 
 # Credential provisioning is separated from execution activation. This narrow
 # exception permits one least-privilege key to be stored at the trusted Modal

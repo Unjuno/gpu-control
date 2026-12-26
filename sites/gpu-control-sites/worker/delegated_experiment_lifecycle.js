@@ -6,16 +6,47 @@ import { readDelegatedPlan as delegatedPlan, persistProviderAdapterObservation,
 import { HUMAN_AUTHORIZATION_TTL_SECONDS } from "./human_authorization_policy.js";
 import { prepareModalComputeBudgetReservation, utcMonthKey } from "./provider_budget_policy.js";
 import { WORKLOADS } from "./workload_registry.js";
-import { GOOGLE_COLAB_WORKLOAD } from "./google_colab_plan.js";
-import { googleColabRunTool } from "./google_colab_lifecycle.js";
-import { readGoogleColabArtifact } from "./google_colab_artifacts.js";
+import { GOOGLE_COLAB_WORKLOAD, readRetiredColabRun } from "./retired_colab_history.js";
+import { readRetiredColabArtifact } from "./retired_colab_artifacts.js";
 import { modalGpuWorkloadAdmissionEnabled } from "./modal_gpu_policy.js";
+import { matchesOwnerKaggleArtifact } from "./registered_prepare.js";
 
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
 const ZERO_GPU_WORKLOAD = WORKLOADS.huggingface_evaluation.id;
 const MODAL_GPU_WORKLOAD = WORKLOADS.modal_gpu_canary.id;
 const GPU_CONTROL_REPOSITORY = WORKLOADS.modal_gpu_canary.repository;
 const MODAL_GPU_SOURCE_SHA = WORKLOADS.modal_gpu_canary.source_sha;
+
+// A completed fixed ZeroGPU evaluation is immutable evidence, not proof that
+// the Space is reachable now. Recover it from the owner-scoped ledger when
+// the original adapter or its retained result is no longer reachable.
+function savedZeroGpuResult(plan, approvedPlan) {
+  if (plan.workload !== ZERO_GPU_WORKLOAD || plan.provider_state !== 'succeeded' ||
+      typeof plan.provider_response_json !== 'string' || plan.provider_response_json.length > 65536) return null;
+  let response;
+  try { response = JSON.parse(plan.provider_response_json); } catch { return null; }
+  const machine = response?.machine_state, result = machine?.result || response?.result;
+  if (response?.status !== 'ok' || machine?.state !== 'succeeded' || machine.run_id !== plan.id ||
+      !result || typeof result !== 'object' || Array.isArray(result) || result.run_id !== plan.id ||
+      result.provider !== 'huggingface_space' || result.plan_fingerprint !== plan.fingerprint ||
+      result.source_sha !== approvedPlan.source_sha || result.image_digest !== approvedPlan.image_digest ||
+      result.simulation !== false || result.gpu_used !== true || result.exit_code !== 0 ||
+      typeof result.checksum !== 'string' || !/^[a-f0-9]{64}$/.test(result.checksum) ||
+      typeof result.device !== 'string' || result.device.length < 1 || result.device.length > 256 ||
+      !Number.isFinite(result.metrics?.score)) return null;
+  const cleanup = machine.cleanup_state === 'confirmed' || result.cleanup_state === 'confirmed' ||
+    response.cleanup_confirmed === true ? 'confirmed' : 'unknown';
+  return { schema_version: 2, status: 'ok',
+    human_summary: '保存済みのZeroGPU評価結果です。現在のSpace接続は確認していません。',
+    machine_state: { run_id: plan.id, state: 'succeeded', cleanup_state: cleanup,
+      result_source: 'saved_provider_response', provider_connection_state: 'not_checked',
+      result: { run_id: plan.id, source_sha: result.source_sha, provider: 'huggingface_space',
+        gpu_used: true, simulation: false, device: result.device, exit_code: 0,
+        metrics: { score: result.metrics.score }, checksum: result.checksum,
+        ...(typeof result.known_cost_usd === 'string' && /^0(?:\.0{1,6})?$/.test(result.known_cost_usd)
+          ? { known_cost_usd: result.known_cost_usd } : {}) } },
+    next_allowed_actions: [], blocking_reason: null };
+}
 
 async function authorizeFreeProviderPolicy(env, { runId, provider, fingerprint, now }) {
   const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO provider_free_run_authorizations
@@ -71,7 +102,9 @@ export async function prepareDelegatedExperiment(env, owner, args, services) {
   const fingerprint = state?.plan_fingerprint;
   if (!/^[0-9a-f]{32}$/.test(runId || "") || !/^[0-9a-f]{64}$/.test(fingerprint || "") ||
       !validGatewayApprovedPlan(plan) || plan.workload !== args.workload ||
-      plan.repository !== args.repository || plan.source_sha !== args.commit) {
+      plan.repository !== args.repository || plan.source_sha !== args.commit ||
+      (args.workload === ZERO_GPU_WORKLOAD && (!plan.parameters ||
+        canonical(plan.parameters) !== canonical(args.parameters)))) {
     throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
   }
   const planJson = canonical(plan);
@@ -99,6 +132,7 @@ export async function prepareDelegatedExperiment(env, owner, args, services) {
 export async function submitDelegatedExperiment(env, owner, args, services) {
   const now = Math.floor(Date.now() / 1000);
   const plan = await delegatedPlan(env, owner, args.run_id);
+  if (plan?.workload === GOOGLE_COLAB_WORKLOAD) return readRetiredColabRun(plan, "experiment_submit");
   const approvedPlanJson = canonical(args.provider_approved_plan);
   if (!plan || plan.cancelled_at || plan.fingerprint !== args.plan_fingerprint || plan.approved_plan_json !== approvedPlanJson ||
       plan.expires_at < now || !["prepared", "submitted"].includes(plan.state)) {
@@ -138,6 +172,12 @@ export async function submitDelegatedExperiment(env, owner, args, services) {
         human_summary: "無料provider policyとplanが一致しないため、providerには接続していません。",
         machine_state: { run_id: args.run_id, provider_policy_authorized: false }, next_allowed_actions: [],
         blocking_reason: "FREE_PROVIDER_PLAN_POLICY_MISMATCH" };
+    }
+    if (provider === "huggingface_space" && plan.state === "prepared" &&
+        !await matchesOwnerKaggleArtifact(env, owner, approvedPlan.parameters, plan.source_run_id)) {
+      return {schema_version:2,status:"blocked",blocking_reason:"KAGGLE_ARTIFACT_REFERENCE_UNAVAILABLE",
+        human_summary:"本人のKaggle実験と成果物の一致を確認できないため、評価は開始していません。",
+        machine_state:{run_id:args.run_id,provider_policy_authorized:false},next_allowed_actions:["experiment_list"]};
     }
     try {
       policyAuthorized = await authorizeFreeProviderPolicy(env, {
@@ -284,8 +324,8 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
     .bind(args.run_id, owner).first();
   if (nativeRunpodRun) return null;
   if (plan.workload === GOOGLE_COLAB_WORKLOAD) {
-    if (name === "experiment_artifact") return readGoogleColabArtifact(env, owner, args);
-    return googleColabRunTool(env, owner, name, args.run_id);
+    if (name === "experiment_artifact") return readRetiredColabArtifact(env, owner, args);
+    return readRetiredColabRun(plan, name);
   }
   if (plan.cancelled_at && plan.state === "prepared") {
     return { schema_version: 2, status: "ok", human_summary: "Prepared provider plan was cancelled before submission; no provider resource was created.",
@@ -338,6 +378,10 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
   if (!approvedPlan || typeof approvedPlan !== "object" || Array.isArray(approvedPlan)) {
     throw new Error("GATEWAY_DELEGATION_INVALID_PLAN");
   }
+  if (name === 'experiment_result') {
+    const saved = savedZeroGpuResult(plan, approvedPlan);
+    if (saved) return saved;
+  }
   if (!providerHandle && plan.submit_attempted_at) providerHandle = {
     transport: "modal_spawn_v1", run_id: plan.id, plan_fingerprint: plan.fingerprint,
     provider: approvedPlan.provider,
@@ -384,7 +428,10 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
   // Artifact reads are read-only. Persisting a chunk response would replace
   // the terminal provider result that owns the immutable external reference,
   // break subsequent chunks, and retain private artifact bytes in D1.
-  if (name !== "experiment_artifact") {
+  // An unsupported cancellation has no provider observation. Persisting it
+  // would overwrite the previous terminal result or most recent status.
+  if (name !== "experiment_artifact" && response?.blocking_reason !== "PROVIDER_STATE_UNCERTAIN" &&
+      !(name === "experiment_cancel" && response?.blocking_reason === "CANCELLATION_UNSUPPORTED")) {
     await persistProviderAdapterObservation(env, owner, args.run_id, response);
   }
   if (plan.workload === MODAL_GPU_WORKLOAD &&

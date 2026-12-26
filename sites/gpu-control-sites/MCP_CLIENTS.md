@@ -19,10 +19,10 @@ the native confirmation policy for write-capable tools.
 
 ## Release status
 
-The repository source implements this flow in PR #70. It is not available on a
-deployed Site until migration `0036_mcp_oauth_clients.sql` is applied and the
-OAuth endpoints are deployed. Check the current Site release record before
-trying to connect. Source tests are not proof of a live handshake.
+Client support requires migration `0036_mcp_oauth_clients.sql`, the deployed
+OAuth routes and a successful owner handshake. See [release checks](../../docs/STATUS.md)
+for dated evidence. A successful ChatGPT Sites session alone cannot establish
+that a third-party client completed this handshake.
 
 ## Requirements
 
@@ -31,6 +31,13 @@ code with PKCE S256, protected-resource and authorization-server metadata, and
 Dynamic Client Registration (public clients without a client secret). A client
 that cannot complete this flow is not compatible; do not work around that by
 copying a bearer token into a prompt or using a provider key as a substitute.
+
+New public-client registrations must complete owner authorization within
+24 hours. An in-progress consent can finish within its original deadline.
+If an unused registration expires, repeat dynamic registration from the
+client. No provider credential needs to change. The service retains existing
+registrations and clients that completed consent. It allows up to 256 unused
+registrations and 1,024 clients overall, in addition to rate controls.
 
 ## Connect and verify
 
@@ -79,9 +86,7 @@ quota上の制約を確認してください。実験は開始しないでくだ
 
 These prompts describe the intended client-neutral workflow, not proof that
 every route is deployed. The release status above and live capability response
-take precedence. Google Colab plans can expose quota usage that the provider API
-does not report; the agent must show that limitation and obtain the required
-owner attestation instead of treating a subscription tier as free compute.
+take precedence. Do not select Google Colab for a new GPU Control experiment.
 
 ChatGPT's existing GPU Control Sites connection uses ChatGPT's authenticated
 Sites identity. It does not need the separate OAuth registration described
@@ -109,10 +114,8 @@ If the GitHub account has not been linked, first complete the existing
 `github_connection_start` flow in ChatGPT, then restart the external client's
 connection.
 
-This OAuth implementation is source-only in PR #70 at the current repository
-snapshot. It becomes usable from another client only after the migration and
-OAuth routes are deployed and a fresh no-compute handshake succeeds. The
-release status above takes precedence over this setup procedure.
+Start with a read-only `training_list` call. Check that the returned history
+belongs to the expected owner. Never use a training submission to test login.
 
 ## Scopes
 
@@ -129,23 +132,14 @@ credential store. Disconnect/revoke the client from its MCP account settings;
 the OAuth revocation endpoint revokes that token family, and refresh-token
 reuse also revokes the family.
 
-## What remains a separate integration
+## Retired Colab route
 
-Google's official `google-colab-cli` can run an ephemeral Colab job with
-`colab run`, including from automation, and tears down the runtime when the job
-finishes. CI still needs a Colab identity already available to that runner;
-the CLI's OAuth setup is separate from this GPU Control OAuth grant. A direct
-CLI or standalone Colab MCP run does not create a GPU Control plan, owner-bound
-run record, budget reservation, artifact entry, or cleanup receipt.
-
-For a conversation in ChatGPT or another compatible remote MCP client, use the
-GPU Control MCP. Its Colab provider adapter maps the run into the shared plan
-and ledger. Do not add a second direct-CLI run path to the conversation: that
-would split ownership, recovery, budget checks, and history. If CI-hosted CLI
-execution is later needed *inside* GPU Control, the CI runner must implement
-the same owner-bound job/lease and exact-plan protocol before it is exposed as
-a provider executor. Routine repository CI remains offline and must never
-allocate Colab compute.
+Do not prepare or start new Colab experiments. Historical run records should
+remain available through the owner-scoped list. Stale writes are rejected with
+`PROVIDER_RETIRED`. On earlier deployments the status/reconcile implementation
+can advance an unfinished run. Use list only when old tools are still advertised.
+The current reader checks saved state, owner, cleanup and object integrity.
+Retirement does not revoke any Google connection or delete existing data.
 
 Likewise, this OAuth flow authenticates an MCP client but does not enable a
 provider, create an experiment, or deploy the Site.

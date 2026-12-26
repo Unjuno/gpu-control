@@ -1,0 +1,17 @@
+**
+!workloads/
+!workloads/runpod-owner/
+!workloads/runpod-owner/requirements.txt
+!workloads/runpod-owner/isolated_runner.py
+!workloads/runpod-owner/owner_bootstrap.py
+!workloads/runpod-owner/serverless_handler.py
+!workloads/runpod-owner/claim_protocol.py
+!workloads/runpod-owner/claim_transport.py
+!workloads/runpod-owner/artifact_transport.py
+!workloads/runpod-owner/input_transport.py
+!workloads/runpod-owner/control_transport.py
+!sites/
+!sites/gpu-control-sites/
+!sites/gpu-control-sites/modal/
+!sites/gpu-control-sites/modal/owner_source_bundle.py
+!sites/gpu-control-sites/modal/custom_training_source.py

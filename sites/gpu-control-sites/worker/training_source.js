@@ -1,3 +1,5 @@
+import {pendingKaggleHistory,unresolvedKaggleFields} from './kaggle_pending_history.js';
+import {readProviderObservation, readProviderResult} from './training_stored_record.js';
 import { ownerTrainingExecutionConfig, trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
@@ -51,7 +53,7 @@ async function readGithubJson(response) {
   }
 }
 
-function validGithubBranch(branch) {
+export function validGithubBranch(branch) {
   return typeof branch === "string" && branch.length <= 255 &&
     /^[A-Za-z0-9._/-]+$/.test(branch) && !branch.startsWith("/") &&
     !branch.endsWith("/") && !branch.endsWith(".") && !branch.includes("..") &&
@@ -62,8 +64,9 @@ function validGithubBranch(branch) {
 // Resolve a public repository anonymously or a private repository only with
 // the exact-repository installation token minted by the owner's GitHub App.
 // The ChatGPT GitHub connector's OAuth token is not available to this Worker.
-export async function resolvePublicDefaultBranchCommit(repository, fetchImpl = fetch, installationToken = null) {
+export async function resolvePublicDefaultBranchCommit(repository, fetchImpl = fetch, installationToken = null, selectedBranch = null) {
   const slug = parseTrainingRepository(repository);
+  if (selectedBranch !== null && !validGithubBranch(selectedBranch)) throw new Error('TRAINING_SOURCE_INVALID');
   const headers = { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites", "x-github-api-version": "2022-11-28",
     ...(installationToken ? { authorization: `Bearer ${installationToken}` } : {}) };
   const request = async (url) => {
@@ -82,6 +85,13 @@ export async function resolvePublicDefaultBranchCommit(repository, fetchImpl = f
     throw new Error(metadata?.archived === true ? "TRAINING_GITHUB_REPOSITORY_ARCHIVED"
       : metadata?.private === true ? "TRAINING_GITHUB_PRIVATE_REQUIRES_APP"
         : "TRAINING_GITHUB_RESPONSE_INVALID");
+  }
+  if (selectedBranch !== null) {
+    const branch = await request(`https://api.github.com/repos/${slug}/branches/${encodeURIComponent(selectedBranch)}`);
+    if (branch?.name !== selectedBranch || typeof branch?.commit?.sha !== 'string' ||
+        !/^[a-f0-9]{40}$/.test(branch.commit.sha)) throw new Error('TRAINING_GITHUB_DEFAULT_COMMIT_UNAVAILABLE');
+    return {repository:slug,commit:branch.commit.sha,default_branch:metadata.default_branch,
+      selected_branch:selectedBranch,visibility:metadata.private ? 'private' : 'public'};
   }
   const commitsUrl = new URL(`https://api.github.com/repos/${slug}/commits`);
   commitsUrl.searchParams.set("sha", metadata.default_branch);
@@ -108,7 +118,21 @@ export async function verifyGithubCommit(repository, commit, fetchImpl = fetch, 
   } catch { throw new Error("TRAINING_GITHUB_LOOKUP_FAILED"); }
   const value = await readGithubJson(response);
   if (value?.sha !== source.commit) throw new Error("TRAINING_GITHUB_COMMIT_UNAVAILABLE");
-  return { ...source, visibility: value.repository?.private === true ? "private" : "public" };
+  // Git's commit endpoint does not include repository visibility. Fetch the
+  // repository itself; missing metadata must never turn a private source into
+  // an assumed public one.
+  let metadataResponse;
+  try {
+    metadataResponse = await fetchImpl(`https://api.github.com/repos/${source.repository}`, {
+      method: "GET", redirect: "manual", headers: { accept: "application/vnd.github+json", "user-agent": "gpu-control-sites",
+        "x-github-api-version": "2022-11-28", ...(installationToken ? { authorization: `Bearer ${installationToken}` } : {}) },
+      signal: AbortSignal.timeout(5_000),
+    });
+  } catch { throw new Error("TRAINING_GITHUB_LOOKUP_FAILED"); }
+  const metadata = await readGithubJson(metadataResponse);
+  if (typeof metadata?.private !== "boolean") throw new Error("TRAINING_GITHUB_RESPONSE_INVALID");
+  if (metadata.private && !installationToken) throw new Error("TRAINING_GITHUB_PRIVATE_REQUIRES_APP");
+  return { ...source, visibility: metadata.private ? "private" : "public" };
 }
 
 export async function registerTrainingSource(db, owner, input, { resolveCommit = resolvePublicDefaultBranchCommit,
@@ -154,14 +178,14 @@ export async function registerTrainingSource(db, owner, input, { resolveCommit =
     human_summary: executionSpecId
       ? "MAP-44Mの設定済み固定コミットと学習設定を登録しました。既定ブランチの最新コミットとは限りません。training_listで実行プロファイルを確認できます。"
       : resolved.visibility === "public"
-        ? "GitHub repositoryの既定ブランチからimmutable commitを固定しました。登録だけでは実行できません。次はtraining_previewで実験契約、GPU、runtime、見積もりをまとめて確認します。"
-        : "学習ソースを登録しました。登録だけでは実行できません。次はtraining_previewで実験契約、GPU、runtime、見積もりをまとめて確認します。",
+        ? "GitHubの既定ブランチのコミットを固定しました。実行依頼ならtraining_prepareで検証と計画保存に進みます。確認だけならtraining_previewを使います。"
+        : "学習ソースを登録しました。実行依頼ならtraining_prepareで検証と計画保存に進みます。確認だけならtraining_previewを使います。",
     machine_state: { registration_id: row.id, repository: row.repository, commit: row.source_sha,
       execution_kind: row.execution_kind,
       ...(resolved.visibility === "public" ? { visibility: resolved.visibility, default_branch: resolved.default_branch } : {}),
       ...(executionSpecId ? { execution_spec_id: executionSpecId } : {}),
       state: "registered" },
-    next_allowed_actions: executionSpecId ? ["training_list"] : ["training_preview"], blocking_reason: null };
+    next_allowed_actions: executionSpecId ? ["training_list"] : ["training_prepare","training_preview"], blocking_reason: null };
 }
 
 function hasConfiguredExecutionProfile(row, env) {
@@ -179,28 +203,45 @@ export async function listTrainingSources(db, owner, env = {}) {
   const { results } = await db.prepare(`SELECT id AS registration_id, repository, source_sha AS "commit", created_at, execution_kind
     FROM training_registrations WHERE owner_id = ?
     ORDER BY created_at DESC, id DESC LIMIT 50`).bind(owner).all();
-  const { results: storedRuns } = await db.prepare(`SELECT p.id AS run_id, r.repository, r.source_sha AS "commit",
-      p.dispatch_claimed_at, p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json, p.cancel_requested_at
+  // Never send raw plan JSON or executable inputs to a history client.
+  const columns = `p.id AS run_id, r.repository, r.source_sha AS "commit",
+    CASE WHEN json_valid(p.plan_json) THEN CASE json_extract(p.plan_json,'$.provider')
+      WHEN 'modal' THEN 'modal' WHEN 'huggingface_space' THEN 'huggingface_space'
+      WHEN 'runpod_gpu' THEN 'runpod_gpu' WHEN 'kaggle' THEN 'kaggle' END END AS provider,
+    CASE WHEN json_valid(p.plan_json) THEN CASE json_extract(p.plan_json,'$.manifest.task')
+      WHEN 'evaluate' THEN 'evaluate' WHEN 'train' THEN 'train' END END AS task`;
+  const { results: prepared } = await db.prepare(`SELECT ${columns}, p.created_at,p.expires_at,
+    CASE WHEN json_valid(p.plan_json) THEN json_extract(p.plan_json,'$.provider')='runpod_gpu' AND
+      (json_extract(p.plan_json,'$.price_source')='catalog_estimate' OR
+       json_type(p.plan_json,'$.provider_charge_hard_capped') IS NOT 'true' OR
+       json_type(p.plan_json,'$.release_bound') IS NOT 'true') END AS estimate
+    FROM training_plans p JOIN training_registrations r
+      ON p.registration_id=r.id AND p.owner_id=r.owner_id
+    WHERE p.owner_id=? AND p.dispatch_claimed_at IS NULL AND p.cancelled_at IS NULL
+      AND p.cancel_requested_at IS NULL AND p.dispatch_rejection IS NULL AND p.expires_at>?
+    ORDER BY p.created_at DESC,p.id DESC LIMIT 10`).bind(owner,Math.floor(Date.now()/1000)).all();
+  const prepared_plans=prepared.map(({estimate,...item})=>({...item,state:'prepared',submitted:false,
+    estimate_only:estimate===1,cleanup_state:'not_required'}));
+  const { results: storedRuns } = await db.prepare(`SELECT ${columns},
+      p.dispatch_claimed_at, p.dispatch_rejection, p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json, p.cancel_requested_at
     FROM training_plans p JOIN training_registrations r
       ON p.registration_id=r.id AND p.owner_id=r.owner_id
     WHERE p.owner_id=? AND p.dispatch_claimed_at IS NOT NULL
     ORDER BY p.dispatch_claimed_at DESC, p.id DESC LIMIT 50`).bind(owner).all();
   const runs = storedRuns.map(({ provider_result_json: resultJson, provider_observation_json: observationJson,
-    cleanup_confirmed_at, cancel_requested_at, ...run }) => {
-    let result = null;
-    if (typeof resultJson === "string" && resultJson.length <= 65536) {
-      try { result = JSON.parse(resultJson); } catch { result = null; }
-    }
-    let observation = null;
-    if (typeof observationJson === "string" && observationJson.length <= 4096) {
-      try { observation = JSON.parse(observationJson); } catch { observation = null; }
-    }
-    const observedState = ["staging", "running", "cleanup_pending", "cancel_requested", "cancelled",
-      "succeeded", "failed", "uncertain"].includes(observation?.state) ? observation.state : null;
-    const state = result && ["succeeded", "failed", "cancelled"].includes(result.state)
-      ? result.state : cancel_requested_at != null ? "cancel_requested" : observedState || "dispatching";
+    dispatch_rejection, cleanup_confirmed_at, cancel_requested_at, ...run }) => {
+    const result=readProviderResult(resultJson);
+    const observation=readProviderObservation(observationJson);
+    const observedState=observation?.state;
+    const state = result
+      ? result.state : dispatch_rejection ? 'blocked' : cancel_requested_at != null ? "cancel_requested" : observedState || "dispatching";
     return { ...run, state, result_available: Boolean(result),
-      cleanup_state: cleanup_confirmed_at !== null ? "confirmed" : "unknown",
+      cleanup_state: state==='blocked' ? 'not_required' : cleanup_confirmed_at !== null ? "confirmed" : "unknown",
+      ...(state==='blocked' ? {submitted:false,resubmit_allowed:false} : {}),
+        ...(state==='blocked' && run.provider==='runpod_gpu' && dispatch_rejection==='RUNPOD_DEPENDENCY_SIZE_EXCEEDED' ?
+          {reason:'RUNPOD_DEPENDENCY_SIZE_EXCEEDED',staging_cleanup_state:'confirmed',staging_reservation_retained:true} : {}),
+      ...(observedState === 'cleanup_pending' && ['completed','failed','timed_out','cancelled'].includes(observation?.provider_terminal_state)
+        ? {provider_terminal_state:observation.provider_terminal_state} : {}),
       ...(observation?.observed_at ? { observed_at: observation.observed_at } : {}) };
   });
   const { results: specs } = await db.prepare(`SELECT id AS execution_spec_id, registration_id, spec_json, created_at
@@ -209,21 +250,28 @@ export async function listTrainingSources(db, owner, env = {}) {
   const registrations = results.map((storedRow) => {
     const row = resolveRegistrationLane(storedRow);
     const executionProfileConfigured = hasConfiguredExecutionProfile(row, env);
-    // A custom source has not been read here: GitHub access, manifest and
-    // budget still need preview, even when the shared runtime is configured.
+    // Preserve the legacy prevalidated bit. A history read performs no source
+    // checks. Prepare can run those checks without a separate preview call.
     const customSource = row.execution_kind === "owner_selected_python";
     return { ...row, state: "registered", execution_profile_configured: executionProfileConfigured,
       can_prepare: customSource ? false : executionProfileConfigured,
-      ...(customSource ? { preview_available: true, source_readiness: "unchecked" } : {}) };
+      ...(customSource ? { preview_available: true, source_readiness: "unchecked",
+        validate_for_run_with: "training_prepare" } : {}) };
   });
   // Preview performs the same manifest/lock checks as inspect and adds current
   // runtime, GPU, quote and budget readiness. Keep inspect available as an
   // explicitly requested diagnostic, not a mandatory extra hop.
-  const nextActions = registrations.length ? ["training_preview"] : [];
-  if (runs.length) nextActions.push("training_status");
+  const nextActions = registrations.length ? ["training_prepare","training_preview"] : [];
+  const recovery=await pendingKaggleHistory({...env,DB:db},owner);
+  const protectedRun=recovery?.run_id ? runs.find(run=>run.provider==='kaggle' && run.run_id===recovery.run_id) : null;
+  if (protectedRun && !protectedRun.result_available && protectedRun.cleanup_state==='unknown')
+    Object.assign(protectedRun,unresolvedKaggleFields(recovery.reason));
+  if (runs.some(run=>run!==protectedRun) || prepared_plans.length) nextActions.push("training_status");
   return { schema_version: 2, status: "ok",
-    human_summary: "登録済みソースと学習計画の一覧です。独自ソースのcan_prepareは未確認のためfalseです。preview_available=trueならtraining_previewでアクセス・manifest・条件・費用を確認してください。実行結果はtraining_statusで確認できます。",
-    machine_state: { registrations, runs,
+    human_summary: recovery ? 'Kaggleの未確定送信はkaggle_recoveryの保存記録を参照してください。'+
+      recovery.owner_action+'他の実験は通常どおり確認できます。'
+      : "実行履歴はruns、未送信の計画はprepared_plansです。実験の続きは同じrunのtraining_statusで確認します。独自ソースのuncheckedは未検査です。新たな実行依頼なら指定先を保ってtraining_prepareで検証と計画保存に進み、確認だけならtraining_previewを使います。",
+    machine_state: { registrations, runs, prepared_plans, ...(recovery ? {kaggle_recovery:recovery} : {}),
       execution_specs: specs.map(({ spec_json, ...item }) => ({ ...item, ...JSON.parse(spec_json) })) },
     next_allowed_actions: nextActions, blocking_reason: null };
 }

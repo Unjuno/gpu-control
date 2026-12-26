@@ -1,0 +1,88 @@
+import { describeOwnerRunpodQueue } from './owner_runpod_workers.js';
+import { observeOwnerRunpodPool } from './owner_runpod_offer_reader.js';
+import { inlineTrainingSourceContract, probeTrainingEntrypoint, readTrainingSourceContract } from './training_contract.js';
+import { publicWheelEstimate } from './owner_runpod_estimate.js';
+import { sha256Hex } from './sha256.js';
+import { verifyOwnerRunpodEndpointAccess } from './owner_runpod_status_transport.js';
+
+const SOURCE_ERRORS = new Set(['TRAINING_SOURCE_INVALID', 'TRAINING_GITHUB_RATE_LIMITED',
+  'TRAINING_EXPERIMENT_MANIFEST_NOT_FOUND', 'TRAINING_EXPERIMENT_MANIFEST_TOO_LARGE',
+  'TRAINING_EXPERIMENT_MANIFEST_INVALID', 'TRAINING_GITHUB_RESPONSE_INVALID', 'TRAINING_SOURCE_FILE_INVALID']);
+
+/** Report only connectivity of the configured owner endpoint. A healthy
+ * endpoint does not establish capacity, isolation, pricing, or permission to
+ * submit; never expose the credential or provider response. */
+export async function addOwnerRunpodAccessEvidence(env, preview, verify=verifyOwnerRunpodEndpointAccess) {
+  if (!preview?.machine_state || !env?.OWNER_RUNPOD_ENDPOINT_ID || !env?.RUNPOD_OWNER_API_KEY) return preview;
+  try {
+    const queue=await verify(env,{observeQueue:true,observeWorkers:true});
+    if (queue && typeof queue==='object') {
+      preview.machine_state.owner_endpoint_queue=queue;
+      preview.human_summary=(preview.human_summary||'')+describeOwnerRunpodQueue(queue);
+    }
+    preview.machine_state.owner_endpoint_access='verified';
+  } catch {
+    preview.machine_state.owner_endpoint_access='unverified';
+  }
+  if (preview.machine_state.owner_endpoint_access==='verified' && preview.machine_state.source_readiness?.ready) {
+    const snapshot=await observeOwnerRunpodPool(env);
+    if (snapshot) {
+      preview.machine_state.pool_observation=snapshot;
+      if(snapshot.initialization_assumption_only) preview.human_summary+=' 初期化時間をAPIで確認できないため420秒を仮定した試算です。実行には使えません。';
+      else if(!snapshot.worker_budget_matches) preview.human_summary+=' ワーカー数・起動時間・待機時間の設定を見積条件と照合できないため、計画を保存できません。';
+      const mismatch=({target_mismatch:'GPUまたはイメージ',execution_timeout:'実行時間',
+        storage_or_ports:'ストレージ・ポート・レジストリ',startup_command:'起動コマンド',
+        worker_environment:'ワーカーの環境設定'})[snapshot.endpoint_configuration];
+      if(mismatch) preview.human_summary+=' RunPodの'+mismatch+'が実行条件と一致しないため、送信できません。';
+      if(snapshot.shared_pool) preview.human_summary+=' 共有GPUプールのため、実際の機種と課金上限は保証されません。';
+    }
+  }
+  return preview;
+}
+
+/** Inspect only the selected source. This does not prepare or execute a RunPod job. */
+export async function inspectOwnerRunpodSource(source, args, getSourceToken, fetchImpl = fetch) {
+  const basic = { provider:'runpod_gpu', repository:source.repository, commit:source.commit,
+    registration_id:source.registration_id, execution_available:false, paid_fallback_allowed:false };
+  let contract;
+  try {
+    const token = await getSourceToken(source.repository);
+    contract = args.experiment_manifest !== undefined || args.dependency_lock_text !== undefined
+      ? await inlineTrainingSourceContract(source.repository,source.commit,args.experiment_manifest,args.dependency_lock_text,fetchImpl,token,"runpod_gpu")
+      : await readTrainingSourceContract(source.repository,source.commit,fetchImpl,token);
+    if (!contract.entrypoint_presence) contract.entrypoint_presence = await probeTrainingEntrypoint(
+      source.repository,source.commit,contract.manifest.entrypoint,fetchImpl,token);
+  } catch (error) {
+    return {schema_version:2,status:'blocked',human_summary:'指定commitの実験設定と実行ファイルを確認できません。実験は開始していません。',
+      machine_state:basic,next_allowed_actions:[],
+      blocking_reason:SOURCE_ERRORS.has(error?.message) ? error.message : 'TRAINING_GITHUB_LOOKUP_FAILED'};
+  }
+  const {bytes:lockBytes,...dependencyLock} = contract.dependency_lock;
+  const missing=contract.source_readiness.missing.filter((key) =>
+    !(contract.manifest.task==='evaluate' && key==='checkpoint_output'));
+  const sourceReadiness={...contract.source_readiness,missing,ready:missing.length===0,
+    checkpoint_output_required:contract.manifest.task!=='evaluate'};
+  const common = {...basic,manifest:contract.manifest,manifest_sha256:contract.manifest_sha256,
+    ...(contract.experiment_overlay ? {experiment_overlay:contract.experiment_overlay} : {}),
+    dependency_lock:dependencyLock,source_readiness:sourceReadiness,
+    entrypoint_presence:contract.entrypoint_presence};
+  if (!sourceReadiness.ready) return {schema_version:2,status:'blocked',
+    human_summary:'固定commitのmanifestまたは依存lockに不足があります。実験は開始していません。',
+    machine_state:common,next_allowed_actions:[],blocking_reason:'TRAINING_MANIFEST_OR_LOCK_INVALID'};
+  if (contract.manifest.kaggle_runtime_packages) return {schema_version:2,status:'blocked',
+    human_summary:'Kaggle専用の組み込み依存はRunPodでは使用できません。',machine_state:common,
+    next_allowed_actions:[],blocking_reason:'PROVIDER_RUNTIME_PACKAGES_UNSUPPORTED'};
+  const specId = (await sha256Hex(`${source.registration_id}:${contract.manifest_sha256}:${dependencyLock.sha256}`)).slice(0,32);
+  if (args.execution_spec_id !== undefined && args.execution_spec_id !== specId) return {
+    schema_version:2,status:'blocked',human_summary:'指定された実験設定が固定commitと一致しません。',
+    machine_state:common,next_allowed_actions:[],blocking_reason:'TRAINING_CONFIGURATION_NOT_FOUND'};
+  const estimate=publicWheelEstimate(lockBytes,contract.manifest.python_version);
+  return {schema_version:2,status:'blocked',
+    human_summary:'選択したGitHub commitの実験設定を確認しました。計画の保存やGPUの確保は行っていません。',
+    machine_state:{...common,...(estimate ? {dependency_transfer:{public_metadata:estimate}} : {}),
+      execution_spec_id:specId,provider_quote:'unverified',isolation:'unverified',
+      artifact_recovery:'unverified',cleanup:'unverified',provider_charge_hard_capped:false,
+      ...(args.runtime_seconds !== undefined ? {requested_runtime_seconds:args.runtime_seconds} : {}),
+      ...(args.max_cost_microusd !== undefined ? {requested_max_cost_microusd:args.max_cost_microusd} : {})},
+    next_allowed_actions:[],blocking_reason:'OWNER_RUNPOD_ADAPTER_NOT_READY'};
+}

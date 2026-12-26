@@ -42,3 +42,18 @@ export async function readUrlEncodedFormRequest(request, limit = 4096) {
     tooLargeCode: "FORM_TOO_LARGE", missingBodyCode: "INVALID_FORM",
   }));
 }
+
+// A 32 KiB lock or its exact approved plan needs room for JSON-RPC framing.
+// Called only after principal authentication. Keep unrelated calls at 16 KiB.
+export async function readMcpRequest(request) {
+  const body = await readBoundedRequestText(request, 64 * 1024, {
+    tooLargeCode: "BODY_TOO_LARGE", missingBodyCode: "INVALID_JSON",
+  });
+  const message = JSON.parse(body);
+  if (new TextEncoder().encode(body).byteLength > 16 * 1024 &&
+      !(message?.method === "tools/call" &&
+        ["training_preview", "training_prepare", "training_submit"].includes(message.params?.name))) {
+    throw new Error("BODY_TOO_LARGE");
+  }
+  return message;
+}

@@ -1,18 +1,26 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import worker from "./index.js";
 import { authenticateMcpAccessToken, beginMcpOAuthGitHubLogin, completeMcpOAuthGitHubLogin,
   createMcpOAuthConsent, exchangeMcpOAuthToken, mcpAuthorizationServerMetadata,
-  mcpProtectedResourceMetadata, registerMcpOAuthClient, revokeMcpOAuthToken } from "./mcp_oauth.js";
+  mcpProtectedResourceMetadata, parseMcpScopes, registerMcpOAuthClient, revokeMcpOAuthToken } from "./mcp_oauth.js";
 
 const origin = "https://gpu-control.example";
 const resource = `${origin}/mcp`;
 const callback = "http://127.0.0.1:39281/oauth/callback";
 const now = 1_800_000_000;
 const verifier = "v".repeat(43);
+
+test("delegated execution and private account access are distinct consent scopes", () => {
+  assert.deepEqual(parseMcpScopes('experiments:delegated_execute'),
+    ['experiments:delegated_execute','experiments:execute','experiments:read']);
+  assert.deepEqual(parseMcpScopes('account:private_read'),['account:private_read','experiments:read']);
+  assert.deepEqual(parseMcpScopes('experiments:execute'),['experiments:execute','experiments:read']);
+  assert.ok(mcpAuthorizationServerMetadata(origin).scopes_supported.includes('account:private_read'));
+  assert.ok(mcpProtectedResourceMetadata(origin).scopes_supported.includes('experiments:delegated_execute'));
+});
 
 function b64url(bytes) { return Buffer.from(bytes).toString("base64url"); }
 async function challenge(value) {
@@ -46,6 +54,8 @@ function database({ currentSchema = false } = {}) {
     sqlite.exec(readFileSync(new URL("../drizzle/0043_mcp_oauth_authorization_limits.sql", import.meta.url), "utf8"));
     sqlite.exec(readFileSync(new URL("../drizzle/0044_mcp_oauth_authorization_reservations.sql", import.meta.url), "utf8"));
     sqlite.exec(readFileSync(new URL("../drizzle/0045_mcp_oauth_pending_authorization_caps.sql", import.meta.url), "utf8"));
+    sqlite.exec(readFileSync(new URL("../drizzle/0080_mcp_oauth_registration_pacing.sql", import.meta.url), "utf8"));
+    sqlite.exec(readFileSync(new URL("../drizzle/0083_mcp_oauth_unused_clients.sql", import.meta.url), "utf8"));
   }
   return {
     sqlite,
@@ -73,7 +83,7 @@ function database({ currentSchema = false } = {}) {
 
 async function authorizeClientForLinkedOwner(db, client, at) {
   const auth = { response_type: "code", client_id: client.client_id, redirect_uri: callback,
-    scope: "experiments:read", state: "client-state", code_challenge: await challenge(verifier),
+    scope: "experiments:read account:private_read", state: "client-state", code_challenge: await challenge(verifier),
     code_challenge_method: "S256", resource };
   const consent = await createMcpOAuthConsent(db, auth, origin, "192.0.2.1", at);
   const csrf = consent.csrf;
@@ -134,6 +144,15 @@ test("Sites HTTP exposes OAuth discovery, public-client registration and owner c
     assert.match(consentHtml, /送信先（未確認の登録先）/);
     assert.match(consentHtml, /<code>https:\/\/attacker\.example<\/code>/);
     assert.doesNotMatch(consentHtml, /href="https:\/\/attacker\.example/);
+    authorizationUrl.searchParams.set('scope','experiments:delegated_execute account:private_read');
+    const delegatedConsent = await worker.fetch(new Request(authorizationUrl, {
+      headers: { 'cf-connecting-ip': '192.0.2.11' },
+    }), env);
+    assert.equal(delegatedConsent.status,200);
+    const delegatedHtml=await delegatedConsent.text();
+    assert.match(delegatedHtml,/継続的に委任/);
+    assert.match(delegatedHtml,/非公開GitHubリポジトリ/);
+    assert.match(delegatedHtml,/料金が発生する場合があります/);
 
     for (let index = 1; index < 20; index += 1) {
       const allowed = await worker.fetch(new Request(authorizationUrl, {
@@ -146,7 +165,7 @@ test("Sites HTTP exposes OAuth discovery, public-client registration and owner c
     }), env);
     assert.equal(limited.status, 429);
     assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_requests")
-      .get().count, 20);
+      .get().count, 21);
 
     const tokenWithBearerHeader = await worker.fetch(new Request(`${origin}/oauth/token`, {
       method: "POST", headers: { authorization: "Bearer ignored",
@@ -378,6 +397,79 @@ test("MCP OAuth rejects unregistered redirects, insecure remote redirects, dupli
   } finally { db.sqlite.close(); }
 });
 
+test("DCR expires only unused registrations and preserves pending consent and linked clients", async t => {
+  const db = database({currentSchema:true});
+  t.after(()=>db.sqlite.close());
+  const metadata = {client_name:"Fresh",redirect_uris:[callback]};
+  const register = (at) => registerMcpOAuthClient(db,metadata,"192.0.2.10",at);
+  const expiry = now + 86400;
+  const lookup = id => db.sqlite.prepare("SELECT unused_expires_at FROM mcp_oauth_clients WHERE client_id=?").get(id);
+  const legacy = seedOAuthClient(db,"legacy");
+  const unused = await register(now), pending = await register(now), authorized = await register(now);
+  assert.equal(lookup(unused.client_id).unused_expires_at,expiry);
+  db.sqlite.prepare("INSERT INTO github_owner_identities VALUES (?,?,?)").run("owner-1","1234567",now);
+  await authorizeClientForLinkedOwner(db,authorized,now+1);
+  assert.equal(lookup(authorized.client_id).unused_expires_at,null);
+  await createConsent(db,pending.client_id,"before-expiry","192.0.2.11",expiry-2);
+  await register(expiry);
+  assert.equal(lookup(unused.client_id),undefined);
+  assert.ok(lookup(pending.client_id));
+  await assert.rejects(createConsent(db,pending.client_id,"after-expiry","192.0.2.12",expiry),
+    /MCP_OAUTH_CLIENT_UNKNOWN/);
+  await register(expiry + 601);
+  assert.equal(lookup(pending.client_id),undefined);
+  await register(expiry + 31 * 86400);
+  assert.equal(lookup(legacy).unused_expires_at,null);
+  assert.equal(lookup(authorized.client_id).unused_expires_at,null);
+});
+
+test("DCR collection cannot remove a client with a live code or token family", async t => {
+  const db = database({currentSchema:true});
+  t.after(()=>db.sqlite.close());
+  const metadata = {client_name:"External",redirect_uris:[callback]};
+  const register = at => registerMcpOAuthClient(db,metadata,"192.0.2.10",at);
+  const {client_id:id} = await register(now);
+  db.sqlite.prepare("INSERT INTO github_owner_identities VALUES (?,?,?)").run("owner-1","1234567",now);
+  await authorizeClientForLinkedOwner(db,{client_id:id},now+1);
+  // Simulate a stale marker during a mixed-version rollout. References win.
+  db.sqlite.prepare("UPDATE mcp_oauth_clients SET unused_expires_at=? WHERE client_id=?").run(now+5,id);
+  db.sqlite.exec("DELETE FROM mcp_oauth_authorization_requests");
+  const retained = () => !!db.sqlite.prepare("SELECT 1 FROM mcp_oauth_clients WHERE client_id=?").get(id);
+  await register(now+130);
+  assert.ok(retained());
+  db.sqlite.exec("DELETE FROM mcp_oauth_tokens");
+  db.sqlite.prepare(`INSERT INTO mcp_oauth_authorization_codes
+    (code_hash,client_id,owner_id,redirect_uri,code_challenge,scope,resource,created_at,expires_at)
+    VALUES(?,?,?,?,?,?,?,?,?)`).run("b".repeat(64),id,"owner-1",callback,"c".repeat(43),"experiments:read",resource,now+131,now+180);
+  db.sqlite.prepare("UPDATE mcp_oauth_clients SET unused_expires_at=? WHERE client_id=?").run(now+5,id);
+  await register(now+140);
+  assert.ok(retained());
+  await register(now+180);
+  assert.equal(retained(),false);
+});
+
+for (const [limit,temporary] of [[256,true],[1024,false]]) {
+  test(`DCR atomically enforces the ${limit} client cap for concurrent requests`,async t=>{
+    const db=database({currentSchema:true});
+    t.after(()=>db.sqlite.close());
+    const metadata={client_name:"Limit",redirect_uris:[callback]};
+    const seed=db.sqlite.prepare(`INSERT INTO mcp_oauth_clients
+      (client_id,client_name,redirect_uris_json,created_at,unused_expires_at) VALUES(?,'Bounded','[]',?,?)`);
+    for(let i=1;i<limit;i++) seed.run("client-"+i,now,temporary?now+86400:null);
+    const attempts=await Promise.allSettled(Array.from({length:12},(_,i)=>
+      registerMcpOAuthClient(db,metadata,"192.0.2."+(i+1),now+1)));
+    assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);
+    assert.ok(attempts.filter(x=>x.status==='rejected').every(x=>/REGISTRATION_RATE_LIMITED/.test(x.reason.message)));
+    const count=()=>db.sqlite.prepare("SELECT COUNT(*) n FROM mcp_oauth_clients").get().n;
+    assert.equal(count(),limit);
+    const rows=()=>db.sqlite.prepare("SELECT COUNT(*) n FROM mcp_oauth_registration_limits").get().n;
+    const before=rows();
+    await assert.rejects(registerMcpOAuthClient(db,metadata,"192.0.2.169",now+2),/REGISTRATION_RATE_LIMITED/);
+    assert.equal(rows(),before);
+    assert.equal(count(),limit);
+  });
+}
+
 test("per-IP rejected DCR attempts do not consume the shared registration allowance", async () => {
   const db = database({ currentSchema: true });
   try {
@@ -389,12 +481,27 @@ test("per-IP rejected DCR attempts do not consume the shared registration allowa
       /MCP_OAUTH_REGISTRATION_RATE_LIMITED/);
     await registerMcpOAuthClient(db, metadata, "192.0.2.81", now + 11);
 
-    const globalHash = createHash("sha256")
-      .update("gpu-control-mcp-client-registration:global").digest("hex");
-    const count = db.sqlite.prepare(`SELECT registration_count FROM mcp_oauth_registration_limits
-      WHERE ip_hash=? AND period_day=?`).get(globalHash, new Date(now * 1000).toISOString().slice(0, 10));
-    assert.equal(count.registration_count, 11,
+    const pacing = db.sqlite.prepare("SELECT next_at FROM mcp_oauth_registration_pacing").get();
+    assert.equal(pacing.next_at, now + 11 * 480,
       "only successfully registered clients consume the global allowance");
+  } finally { db.sqlite.close(); }
+});
+
+test("DCR replenishes without a date reset and repeated denials never extend the wait", async () => {
+  const db = database({currentSchema:true});
+  try {
+    const add=(i,t)=>registerMcpOAuthClient(db,{client_name:"Example",redirect_uris:[callback]},`192.0.2.${i}`,t);
+    const start = Math.max(now, Math.floor(Date.now()/1000)) + 1;
+    for(let i=1;i<=20;i++) await add(i,start);
+    const rejected=/MCP_OAUTH_REGISTRATION_RATE_LIMITED/;
+    await assert.rejects(add(21,start+1),rejected);
+    await assert.rejects(add(22,start+479),rejected);
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM mcp_oauth_registration_limits").get().n,20);
+    const freed=await Promise.allSettled([add(21,start+480),add(22,start+480)]);
+    assert.equal(freed.filter(x=>x.status==='fulfilled').length,1);
+    await assert.rejects(add(23,start+959),rejected);
+    await add(23,start+960);
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM mcp_oauth_clients").get().n,22);
   } finally { db.sqlite.close(); }
 });
 

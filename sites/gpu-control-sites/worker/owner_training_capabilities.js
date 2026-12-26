@@ -7,6 +7,14 @@ import { trainingControlPlaneSha } from "./training_security_configuration.js";
 import { OWNER_TRAINING_MAX_COST_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
 import { assessModalTrainingBudget } from "./provider_budget_policy.js";
 
+import { sha256Hex } from './sha256.js';
+
+async function stageMatches(pin, observed) {
+  if (typeof observed !== 'string' || !/^[a-f0-9]{64}$/.test(observed) ||
+      typeof pin !== 'string' || !/^im-[A-Za-z0-9]{8,128}$/.test(pin)) return null;
+  return await sha256Hex(pin) === observed;
+}
+
 export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
   const providerBudgets = budgetPolicy.provider_budgets;
   const runtimeConfig = ownerTrainingExecutionConfig(env);
@@ -102,15 +110,24 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
       : !budgetAvailable ? "OWNER_TRAINING_BUDGET_POLICY_UNAVAILABLE"
       : !capability.adapter_profile_matches ? "OWNER_TRAINING_ADAPTER_PROFILE_MISMATCH" : null;
     const { profile_fingerprint: _profileFingerprint, ...safeAdapterCapability } = adapterCapability || {};
+    const {owner_hf_coverage: hfCoverage, owner_stage_sha256: stageHash, ...delegatedState} = delegated?.machine_state || {};
+    const coverageState = delegated?.status === 'ok' && typeof env.OWNER_HF_ADAPTER_COMMIT === 'string' &&
+      /^[a-f0-9]{40}$/.test(env.OWNER_HF_ADAPTER_COMMIT) && hfCoverage?.build === env.OWNER_HF_ADAPTER_COMMIT &&
+      ['review_required','exhausted','hour_ending','live_checks_required','window_checked_at_submit']
+        .includes(hfCoverage.state) ? hfCoverage.state : 'unknown';
     const safeDelegated = { ...delegated,
       provider_budget_policy_state: budgetPolicy.state,
       provider_budgets: providerBudgets,
-      machine_state: { ...delegated.machine_state,
+      machine_state: { ...delegatedState,
         owner_selected_training: adapterCapability ? safeAdapterCapability : adapterCapability } };
     if (capability.ready_to_prepare) {
       capability.next_actions = ["github_repositories", "training_register", "training_preview", "training_prepare", "training_list"];
     }
-    return { capability, adapter_configured: true, adapter_available: true,
+    return { capability, adapter_configured: true, adapter_available: true, hf_coverage: coverageState,
+      stage_matches: delegated?.status === 'ok' ? {
+        kaggle: await stageMatches(env.OWNER_KAGGLE_STAGE_IMAGE_ID,stageHash),
+        runpod_gpu: await stageMatches(env.OWNER_RUNPOD_STAGE_IMAGE_ID,stageHash),
+      } : {},
       adapter_capabilities: safeDelegated,
       adapter_providers: Array.isArray(delegated?.machine_state?.providers)
         ? delegated.machine_state.providers : [] };

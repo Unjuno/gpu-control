@@ -1,3 +1,4 @@
+import { NO_WHEELS, standaloneCudaManifest } from "./standalone_evaluation.js";
 import { trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
 export { trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
 import { parseTrainingSource } from "./training_source.js";
@@ -8,10 +9,30 @@ export const TRAINING_MANIFEST_PATH = ".gpu-control/experiment.json";
 const MANIFEST_PATH = TRAINING_MANIFEST_PATH;
 const MAX_MANIFEST_BYTES = 8 * 1024;
 
-function validRelativePythonPath(value) {
+export function validRelativePythonPath(value) {
   return typeof value === "string" && value.length <= 240 && value.endsWith(".py") &&
     !value.startsWith("/") && value.split("/").every((part) =>
       part && part !== "." && part !== ".." && /^[A-Za-z0-9_.-]+$/.test(part));
+}
+
+/** Check existence at the immutable commit; staging still verifies file type. */
+export async function probeTrainingEntrypoint(repository, commit, path, fetchImpl = fetch, installationToken = null) {
+  const source = parseTrainingSource(repository, commit);
+  if (!validRelativePythonPath(path)) throw new Error('TRAINING_SOURCE_FILE_INVALID');
+  const encoded = path.split('/').map(encodeURIComponent).join('/');
+  const url = new URL(`https://api.github.com/repos/${source.repository}/contents/${encoded}`);
+  url.searchParams.set('ref', source.commit);
+  let response;
+  try {
+    response = await fetchImpl(url.toString(), { method:'HEAD', redirect:'manual',
+      headers:{accept:'application/vnd.github+json','user-agent':'gpu-control-sites',
+        'x-github-api-version':'2022-11-28', ...(installationToken ? {authorization:`Bearer ${installationToken}`} : {})},
+      signal:AbortSignal.timeout(5000) });
+  } catch { throw new Error('TRAINING_GITHUB_LOOKUP_FAILED'); }
+  if (response.status === 404) throw new Error('TRAINING_SOURCE_FILE_INVALID');
+  if (response.status === 403 || response.status === 429) throw new Error('TRAINING_GITHUB_RATE_LIMITED');
+  if (response.status !== 200) throw new Error('TRAINING_GITHUB_LOOKUP_FAILED');
+  return 'present_not_type_verified';
 }
 
 function validOutputPath(value) {
@@ -24,11 +45,32 @@ function validOutputPath(value) {
 
 function validManifest(value) {
   const keys = ["dependencies_lock", "entrypoint", "gpu_profiles", "outputs", "python_version", "schema_version", "task"];
+  const hasKagglePackages = value && Object.hasOwn(value, 'kaggle_runtime_packages');
+  const hasArguments = value && Object.hasOwn(value, 'arguments');
+  const hasPythonpath = value && Object.hasOwn(value, 'pythonpath');
+  const hasModule = value && Object.hasOwn(value, 'entrypoint_module');
+  const packages = hasKagglePackages ? value.kaggle_runtime_packages : null;
   if (!value || typeof value !== "object" || Array.isArray(value) ||
-      Object.keys(value).sort().join(",") !== keys.join(",") || value.schema_version !== 1 ||
+      Object.keys(value).sort().join(",") !== [...keys, ...(hasKagglePackages ? ['kaggle_runtime_packages'] : []),
+        ...(hasArguments ? ['arguments'] : []), ...(hasPythonpath ? ['pythonpath'] : []),
+        ...(hasModule ? ['entrypoint_module'] : [])].sort().join(',') ||
+      (hasModule && (typeof value.entrypoint_module !== 'string' || value.entrypoint_module.length > 240 ||
+        !/^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(value.entrypoint_module))) ||
+      (hasArguments && (!Array.isArray(value.arguments) || value.arguments.length > 16 ||
+        value.arguments.some(arg => typeof arg !== 'string' || !arg || new TextEncoder().encode(arg).length > 256 ||
+          /[\u0000-\u001f\u007f]/.test(arg)))) ||
+      (hasPythonpath && (!Array.isArray(value.pythonpath) || value.pythonpath.length < 1 || value.pythonpath.length > 4 ||
+        new Set(value.pythonpath).size !== value.pythonpath.length || value.pythonpath.some(path =>
+          typeof path !== 'string' || path.length > 240 || (path !== '.' && path.split('/').some(part =>
+            !part || part === '.' || part === '..' || !/^[A-Za-z0-9_.-]+$/.test(part)))))) ||
+      (hasKagglePackages && (!packages || typeof packages !== 'object' || Array.isArray(packages) ||
+        Object.keys(packages).length < 1 || Object.keys(packages).length > 32 ||
+        Object.entries(packages).some(([name, version]) => !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) ||
+          name.length > 128 || typeof version !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9.!+_-]{0,127}$/.test(version)))) ||
+      value.schema_version !== 1 ||
       !["train", "evaluate"].includes(value.task) ||
       !validRelativePythonPath(value.entrypoint) ||
-      !["3.11", "3.12"].includes(value.python_version) ||
+      !["3.11", "3.12", "3.13"].includes(value.python_version) ||
       typeof value.dependencies_lock !== "string" || value.dependencies_lock.length > 240 ||
       value.dependencies_lock.startsWith("/") ||
       !value.dependencies_lock.split("/").every((part) =>
@@ -41,10 +83,15 @@ function validManifest(value) {
       new Set(value.outputs).size !== value.outputs.length || value.outputs.some((path) => !validOutputPath(path))) {
     return false;
   }
+  if (hasModule) {
+    const relative = value.entrypoint_module.replaceAll('.', '/') + '.py';
+    const roots = ['.', ...(value.pythonpath || [])];
+    if (!roots.some((root) => (root === '.' ? relative : `${root}/${relative}`) === value.entrypoint)) return false;
+  }
   return true;
 }
 
-function validateDependencyLock(bytes) {
+export function validateDependencyLock(bytes, runtimePackages = null) {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 || bytes.byteLength > 64 * 1024) return false;
   let text;
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
@@ -57,11 +104,36 @@ function validateDependencyLock(bytes) {
     const match = /^([A-Za-z0-9][A-Za-z0-9_.-]{0,127})==([A-Za-z0-9][A-Za-z0-9.!+_-]{0,127})$/.exec(requirement || "");
     if (!match || hashes.length < 1 || hashes.some((value) => !/^--hash=sha256:[0-9a-f]{64}$/.test(value))) return false;
     const normalized = match[1].replace(/[-_.]+/g, "-").toLowerCase();
-    if (packages.has(normalized)) return false;
+    if (packages.has(normalized) ||
+        Object.hasOwn(runtimePackages ?? {}, normalized) && runtimePackages[normalized] !== match[2]) return false;
     packages.add(normalized);
     if (packages.size > 128) return false;
   }
-  return packages.size > 0;
+  return packages.size > 0 || Boolean(runtimePackages);
+}
+
+/** Build explicit owner-provided experiment data without modifying the Git commit. */
+export async function inlineTrainingSourceContract(repository, commit, manifest, lockText, fetchImpl = fetch, installationToken = null, provider = null) {
+  const source=parseTrainingSource(repository,commit);
+  if (!validManifest(manifest) || manifest.dependencies_lock !== '.gpu-control/generated-requirements.lock' ||
+      typeof lockText !== 'string') throw new Error('TRAINING_EXPERIMENT_MANIFEST_INVALID');
+  if (lockText.split(/\r?\n/).some(line => line.trim().startsWith('#') && line.trim() !== '# no additional wheels'))
+    throw new Error('TRAINING_EXPERIMENT_MANIFEST_INVALID');
+  const manifestJson=JSON.stringify(manifest), manifestBytes=new TextEncoder().encode(manifestJson),
+    lockBytes=new TextEncoder().encode(lockText);
+  if (manifestBytes.length > MAX_MANIFEST_BYTES || lockBytes.length < 1 || lockBytes.length > 32768 ||
+      new TextEncoder().encode(JSON.stringify({manifest_json:manifestJson,lock_text:lockText})).length > 49152 ||
+      !verifiedLock(manifest,lockBytes,provider,true))
+    throw new Error('TRAINING_EXPERIMENT_MANIFEST_INVALID');
+  // The explicit plan overlay changes only the private staged snapshot, so
+  // existing repository metadata does not prevent provider-specific plans.
+  // HEAD proves existence, not file type; trusted staging verifies the latter.
+  await probeTrainingEntrypoint(source.repository, source.commit, manifest.entrypoint, fetchImpl, installationToken);
+  return {repository:source.repository,commit:source.commit,manifest_path:'plan://experiment',manifest,
+    manifest_sha256:await sha256Hex(manifestBytes),
+    dependency_lock:{path:manifest.dependencies_lock,size_bytes:lockBytes.length,sha256:await sha256Hex(lockBytes),bytes:lockBytes},
+    experiment_overlay:{manifest_json:manifestJson,lock_text:lockText},entrypoint_presence:'present_not_type_verified',
+    source_readiness:sourceManifestReadiness(manifest,lockBytes,provider,true)};
 }
 
 
@@ -78,14 +150,26 @@ export function trainingControlPlaneConfigured(controlPlaneSha) {
   return typeof controlPlaneSha === "string" && /^[0-9a-f]{40}$/.test(controlPlaneSha);
 }
 
-function sourceManifestReadiness(manifest, lockfile) {
+function verifiedLock(manifest,lockfile,provider,inline=false) {
+  if (inline && lockfile instanceof Uint8Array && lockfile.length===NO_WHEELS.length &&
+      standaloneCudaManifest(provider,manifest) &&
+      new TextDecoder('utf-8',{ignoreBOM:true}).decode(lockfile) === NO_WHEELS) return true;
+  if (provider==='huggingface_space' && manifest.task==='evaluate' && !manifest.kaggle_runtime_packages &&
+      lockfile instanceof Uint8Array && lockfile.length<=23) {
+    const value = new TextDecoder('utf-8',{ignoreBOM:true}).decode(lockfile);
+    if (value==='# no additional wheels' || value==='# no additional wheels\n') return true;
+  }
+  return validateDependencyLock(lockfile,manifest.kaggle_runtime_packages);
+}
+
+function sourceManifestReadiness(manifest, lockfile, provider = null, inline = false) {
   const checks = {
     immutable_source: true,
     entrypoint: validRelativePythonPath(manifest.entrypoint),
-    supported_python: ["3.11", "3.12"].includes(manifest.python_version),
+    supported_python: ["3.11", "3.12", "3.13"].includes(manifest.python_version),
     dependency_lock_path: typeof manifest.dependencies_lock === "string" && manifest.dependencies_lock.endsWith(".lock"),
     dependency_lock_present_at_commit: Boolean(lockfile),
-    dependency_lock_has_exact_versions_and_hashes: validateDependencyLock(lockfile),
+    dependency_lock_has_exact_versions_and_hashes: verifiedLock(manifest,lockfile,provider,inline),
     supported_gpu_profile: manifest.gpu_profiles.some((profile) => ["T4", "L4"].includes(profile)),
     checkpoint_output: manifest.outputs.some((output) => /(^|\/)(checkpoint|checkpoints)(\/|$)/i.test(output)),
     metrics_output: manifest.outputs.includes("metrics.json"),
@@ -98,6 +182,9 @@ function manifestReadiness(manifest, lockfile, executionConfig) {
   const source = sourceManifestReadiness(manifest, lockfile);
   const checks = source.checks;
   const missing = [...source.missing];
+  if (manifest.kaggle_runtime_packages) missing.push('provider_runtime_packages_unsupported');
+  if (Object.hasOwn(manifest,'arguments') || Object.hasOwn(manifest,'pythonpath') ||
+      Object.hasOwn(manifest,'entrypoint_module')) missing.push('provider_arguments_unsupported');
   const runtimeConfigured = trainingRuntimeProfileConfigured(executionConfig);
   if (!runtimeConfigured) missing.push("reviewed_runtime_image_and_provider_quote");
   else if (manifest.python_version !== executionConfig.python_version) missing.push("runtime_python_version_mismatch");
@@ -150,7 +237,7 @@ export function validateTrainingManifest(value) {
   return validManifest(value);
 }
 
-export async function readTrainingSourceContract(repository, commit, fetchImpl = fetch, installationToken = null) {
+export async function readTrainingSourceContract(repository, commit, fetchImpl = fetch, installationToken = null, provider = null) {
   const source = parseTrainingSource(repository, commit);
   const url = new URL(`https://api.github.com/repos/${source.repository}/contents/${MANIFEST_PATH}`);
   url.searchParams.set("ref", source.commit);
@@ -193,7 +280,7 @@ export async function readTrainingSourceContract(repository, commit, fetchImpl =
     lockBytes = null;
   }
   const lockSha256 = lockBytes ? await sha256Hex(lockBytes) : null;
-  const sourceReadiness = sourceManifestReadiness(manifest, lockBytes);
+  const sourceReadiness = sourceManifestReadiness(manifest, lockBytes, provider);
   return { repository: source.repository, commit: source.commit, manifest_path: MANIFEST_PATH,
     manifest, manifest_sha256: await sha256Hex(manifestBytes),
     dependency_lock: lockBytes ? { path: manifest.dependencies_lock, size_bytes: lockBytes.byteLength,

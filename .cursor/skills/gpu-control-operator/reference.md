@@ -1,5 +1,24 @@
 # GPU Control operator reference
 
+## Choosing an owner evaluation script
+
+Use the current schema for `training_preview` or `training_prepare`. With
+`evaluation_entrypoint`, omit the manifest, lock, execution spec, arguments
+and input checkpoint. The server checks the path at the registered commit
+and generates a private overlay without writing to the source repository.
+
+| Selected route | Evaluator | Bounds |
+| --- | --- | --- |
+| Hugging Face ZeroGPU | Python 3.12, restricted standard library and `tensor_client` | 1–60 seconds, default 30, respect any shorter active window |
+| Kaggle | Python 3.13, standard library and CUDA driver | Explicit 120–3000 seconds and zero GPU cost |
+| RunPod | Python 3.12, standard library and CUDA driver | Explicit 120–3000 seconds and a positive ceiling up to $1. A quote never authorizes a paid run. |
+
+On Kaggle and RunPod, write metrics to `GPU_CONTROL_CHECKPOINT_DIR/metrics.json`
+using the directory from the environment. The owner code cannot attest its
+own GPU usage. Check the trusted observer and report cleanup separately.
+A missing or stale stage image requires operator attention. A pending
+Kaggle send stays on its existing run. Never retry by changing providers.
+
 ## Logical tool sequence
 
 ```text
@@ -18,10 +37,10 @@ Supporting tools:
 - `experiment_cancel`: request cancellation, then continue status/cleanup checks.
 - `experiment_provider_health`: optional Modal diagnostic only when the returned
   plan and server allow it; normal submit performs its own readiness check.
-- `experiment_reconcile`: an explicit owner-authenticated MCP call that
-  advances one eligible Colab run, one delegated-provider run, and one RunPod
-  run. It does not grant execution authority and is not an automatic
-  background schedule. Use `experiment_status` for a specific run.
+- `experiment_reconcile` is a separate owner request. It can advance eligible
+  delegated and RunPod runs, and bounded cache cleanup. It never resends an
+  experiment. Use `experiment_status` for a specific active run. On servers
+  still advertising the old Colab tools, use only the list for Colab history.
 
 Always use the tool's current schema. Never copy an old plan, run ID, source
 SHA, artifact revision, price, authorization, or provider state from examples.

@@ -1,5 +1,55 @@
 # Project status
 
+## Security follow-up for PR #116, 2026-12-26
+
+The High-effort Daybreak review of `72d1b8e5` covered the Sites Worker,
+adapter and owner evaluation code. It reported one medium issue in the
+registered evaluator and one low issue in anonymous registration retention.
+The two fixes are in `e5b9d0ba` and `022e3b9b`. All eight checks passed on
+`e5b9d0ba`. This was a source review. There has been no post-fix GPU replay.
+
+The private registered Orbitune Space now runs revision `8dcf9859`.
+The source retrieved from the Space matched the tested file byte for byte.
+The registry update pins that revision. The separate owner-selected Space
+is unchanged. See [verification details](acceptance/2026-12-26-owner-zerogpu.md).
+Check the draft PR for the subsequent Sites deployment and its runtime checks.
+
+## Ordinary ChatGPT submission, 2026-12-26
+
+Sites v176 at source `aeea3e2d` and adapter v70 at `9d1408a5` ran the
+owner-selected GitHub projection from ChatGPT. A separate chat found the
+same result without an ID. Two CUDA products, 64 rows, sum 10,144, exit 0
+and confirmed cleanup were observed. The evaluation used one scoped
+coverage slot. Further submissions require new coverage. See the
+[evidence and limits](acceptance/2026-12-26-owner-zerogpu.md).
+Owner-selected Kaggle remains fenced after an uncertain submission.
+Owner-selected RunPod still offers estimates only. PR #116 is a draft.
+
+## Owner evaluation and history, 2026-12-26
+
+Sites v173 and adapter v69 accepted a short owner-selected GitHub evaluation.
+The private ZeroGPU receiver confirmed one synchronized CUDA matrix product
+and release. A separate ordinary ChatGPT conversation retrieved its saved
+result without an internal ID. See [the evidence, scope and prompt](acceptance/2026-12-26-owner-zerogpu.md).
+Sites v174 deployed the history and RunPod estimate changes from `ee3756bf`
+with the same provider configuration. The uncertain Kaggle job remains
+reserved. RunPod custom source estimates do not authorize a paid job.
+
+## Owner-selected provider checks, 2026-12-26
+
+PR #116 uses the authenticated Sites MCP with D1/R2. The read-only
+ChatGPT history check and the connected owner MCP returned the same outstanding
+Kaggle submission and previously completed Modal training. The proposed
+retirement of the obsolete Colab route removes its live code and keeps its
+existing migrations and private history. No Google revocation is part of it.
+
+Sites v170 and Modal adapter v67 reflect the provider work at `5c140770`.
+The matching private evaluation host reported a verified Sites pairing,
+a matching ZeroGPU profile and a passed CPU isolation fixture. This check
+does not start a GPU or establish completion. Preserve the uncertain Kaggle
+lease. A quoted RunPod estimate alone cannot authorize a paid submission.
+See [the operator flow](../.cursor/skills/gpu-control-operator/SKILL.md).
+
 ## Live owner GPU acceptance — 2026-12-10
 
 This newer evidence supersedes the 2026-11-29 source/release checkpoint below.
@@ -34,7 +84,7 @@ was built from `9035ebdd38b9a5de194805440196dec94ab3f3bd`. The account-wide
 Modal billing summary observed after both runs was $0.57999714 metered and $0
 billed after credits and adjustments; it is not a per-run invoice and may lag.
 
-## Source/release checkpoint — 2026-11-29
+## Historical source/release checkpoint — 2026-11-29
 
 - **User's security requirement:** keep the Site publicly viewable, but only
   the owner's authenticated ChatGPT/MCP identity may use the owner's connected

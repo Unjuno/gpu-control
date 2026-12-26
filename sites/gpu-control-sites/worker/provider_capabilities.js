@@ -1,3 +1,9 @@
+import {ownerRunpodPipelineConfigured, runpodStorageReadiness} from "./owner_runpod_admission.js";
+import {unverifiedRunpodCost} from "./owner_runpod_estimate.js";
+import { hfReceiverConfigured } from './owner_hf_submit.js';
+import { ownerKaggleDatasetLimit } from "./training_policy.js";
+import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
+import {pendingKaggleSend} from './kaggle_isolation.js';
 import { readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { runpodConfigured } from "./runpod_provider.js";
 import { RUNPOD_WORKLOAD } from "./runpod_plan.js";
@@ -6,9 +12,6 @@ import { PROVIDERS, PROVIDER_ROUTES } from "./provider_catalog.js";
 import { MODAL_MAX_RUNTIME_SECONDS, MODAL_PRICING_CHECKED_AT, MODAL_PRICING_SOURCE,
   MODAL_SANDBOX_COST_CEILING_USD, MODAL_SANDBOX_RESOURCES, estimateModalSandboxCostUsd } from "./modal_cpu_policy.js";
 import { getOwnerTrainingCapability } from "./owner_training_capabilities.js";
-import { googleColabConnectionConfigured, googleColabConnectionStatus } from "./google_colab_connection.js";
-import { googleColabLifecycleConfigured } from "./google_colab_tools.js";
-import { googleColabAdmissionEnabled } from "./google_colab_policy.js";
 import { runpodAdmissionBlocker } from "./runpod_admission.js";
 import { readRunpodConfiguration } from "./runpod_configuration.js";
 import { modalCpuAdmissionEnabled } from "./modal_cpu_policy.js";
@@ -92,10 +95,6 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
   const providerBudgetPolicyReady = budgetPolicy.state === "ready";
   const authorizationStoreReady = await humanAuthorizationStoreReady(env);
   const providerConfigured = modalConfigured(env);
-  const colabOAuthConfigured = googleColabConnectionConfigured(env);
-  const colabConnected = colabOAuthConfigured && (await googleColabConnectionStatus(env.DB, owner)).connected;
-  const colabLifecycleReady = colabConnected && await googleColabLifecycleConfigured(env);
-  const colabAdmissionEnabled = googleColabAdmissionEnabled(env);
   const runpodProviderConfigured = runpodConfigured(env);
   const runpodBlocker = runpodAdmissionBlocker(env);
   const runpodCompletionTransportVerified = runpodBlocker !== "RUNPOD_LIVE_COMPLETION_TRANSPORT_UNVERIFIED";
@@ -123,21 +122,51 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
       !runpodProviderConfigured ? "RUNPOD_PROVIDER_NOT_CONFIGURED" :
       runpodBlocker ?? "RUNPOD_WORKLOAD_ADMISSION_DISABLED"),
   });
-  Object.assign(providerByRoute.get(PROVIDER_ROUTES.google_colab.id), {
-    configured: colabOAuthConfigured && await googleColabLifecycleConfigured(env),
-    connected: colabConnected,
-    admission_enabled: colabAdmissionEnabled,
-    enabled: colabLifecycleReady && colabAdmissionEnabled,
-    exact_run_cost_available: false,
-    compute_unit_balance_available_via_api: false,
-    paid_fallback_allowed: false,
-    blocker: colabLifecycleReady && colabAdmissionEnabled ? null : (!colabOAuthConfigured ? "GOOGLE_COLAB_OAUTH_NOT_CONFIGURED"
-      : !colabConnected ? "GOOGLE_COLAB_CONNECTION_REQUIRED" : !colabLifecycleReady ? "COLAB_RUN_STORAGE_NOT_CONFIGURED"
-        : "GOOGLE_COLAB_WORKLOAD_ADMISSION_DISABLED"),
-  });
   for (const routeId of [PROVIDER_ROUTES.kaggle.id, PROVIDER_ROUTES.huggingface_space.id]) {
     Object.assign(providerByRoute.get(routeId), { blocker: "PROVIDER_ADAPTER_NOT_CONFIGURED" });
   }
+  // Never infer a repository execution grant from the registered canary.
+  const catalogDraft = env.OWNER_RUNPOD_CATALOG_DRAFT_ENABLED === 'true';
+  const pipelineConfigured=ownerRunpodPipelineConfigured(env);
+  const storage=(catalogDraft || pipelineConfigured) ? await runpodStorageReadiness(env.DB) : null;
+  const runpodPreflight = !catalogDraft && pipelineConfigured && storage?.standard===true;
+  providerByRoute.get(PROVIDER_ROUTES.runpod_gpu.id).owner_selected_repository = {
+    execution_available: runpodPreflight ? null : false,
+    submission_preflight_configured: runpodPreflight,
+    catalog_draft_only: catalogDraft,
+    ...(storage ? {input_ledger_ready:storage.standard,large_input_ledger_ready:storage.large} : {}),
+    ...(catalogDraft ? unverifiedRunpodCost() : {}),
+    blocking_reason: runpodPreflight ? null : catalogDraft ? 'OWNER_RUNPOD_CATALOG_DRAFT_ONLY' :
+      pipelineConfigured ? 'OWNER_RUNPOD_SCHEMA_NOT_READY' : 'OWNER_RUNPOD_ADAPTER_NOT_READY',
+    exact_paid_plan_approval_required: true, provider_charge_hard_capped: false,
+    paid_fallback_allowed: false, staging_may_incur_charges: true,
+    next_actions: ['training_preview'],
+  };
+  providerByRoute.get(PROVIDER_ROUTES.kaggle.id).owner_selected_repository = {
+    // Configuration permits preflight, but does not prove quota, source,
+    // adapter readiness, cost, or that a specific plan can execute.
+    execution_available: ownerKaggleAdmissionConfigured(env) ? null : false,
+    submission_preflight_configured: ownerKaggleAdmissionConfigured(env),
+    dataset_limit: ownerKaggleDatasetLimit(), staging_may_incur_charges: true,
+  };
+  const pending = await pendingKaggleSend(env,owner);
+  if (pending) Object.assign(providerByRoute.get(PROVIDER_ROUTES.kaggle.id).owner_selected_repository,
+    {execution_available:false,blocking_reason:pending.reason,owner_action:pending.summary,
+      ...pending.details, next_actions:['training_list']});
+  // The registered Orbitune evaluator and an arbitrary owner repository are
+  // different execution contracts. Provider enabled must not imply the latter.
+  const hfPreflight=hfReceiverConfigured(env);
+  providerByRoute.get(PROVIDER_ROUTES.huggingface_space.id).owner_selected_repository = {
+    execution_available: hfPreflight?null:false, allowed_task: 'evaluate', max_runtime_seconds: 60,
+    submission_preflight_configured:hfPreflight, runtime:'restricted_tensor_client',
+    ...(env.OWNER_HF_ADAPTER_COMMIT ? {current_included_credit_evidence_required:true,
+      operator_window:{task:'evaluate',extra_wheels:false,outputs:['metrics.json'],max_validity_seconds:3600,
+        remaining_capacity:'checked_at_submit',owner_confirmation_required:true}} : {}),
+    checkpoint_input_supported:false, next_actions:['training_preview'],
+    isolation_verified: false, source_transport_verified: false, quota_verified: false,
+    result_recovery_verified: false, paid_fallback_allowed: false,
+    blocking_reason: hfPreflight?null:'OWNER_SELECTED_PROVIDER_NOT_READY',
+  };
   const enabledByWorkloadId = new Map([
     [WORKLOAD, available],
     [RUNPOD_WORKLOAD, runpodEnabled],
@@ -161,6 +190,40 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
   };
   const ownerTraining = await getOwnerTrainingCapability(env, owner, budgetPolicy);
   result.machine_state.owner_selected_training = ownerTraining.capability;
+  for (const id of [PROVIDER_ROUTES.kaggle.id, PROVIDER_ROUTES.runpod_gpu.id]) {
+    const source = providerByRoute.get(id).owner_selected_repository;
+    source.stage_image_matches = ownerTraining.stage_matches?.[id] ?? null;
+    source.evaluation_entrypoint = 'relative_python_file';
+    if (source.stage_image_matches === false) {
+      source.execution_available = false;
+      source.submission_preflight_configured = false;
+      // Prior uncertain sends and unpaid drafts take precedence over build drift.
+      if (!source.blocking_reason) Object.assign(source, {
+        blocking_reason:'OWNER_STAGE_IMAGE_MISMATCH',next_actions:['training_list'],
+        owner_action:'準備環境のバージョンが一致しません。管理者による更新が必要です。新しい計画や再送は不要です。',
+      });
+    }
+  }
+  const hfSource = providerByRoute.get(PROVIDER_ROUTES.huggingface_space.id).owner_selected_repository;
+  if (hfPreflight && hfSource.operator_window) {
+    // A hint for a new request only. It cannot release a job, spend an
+    // approval or invalidate earlier receipts or explicit per-run evidence.
+    const state = ownerTraining.hf_coverage ?? 'unknown';
+    const needsReview = ['review_required','exhausted','hour_ending'].includes(state);
+    hfSource.operator_window.remaining_capacity = state;
+    hfSource.evaluation_entrypoint = 'relative_python_file';
+    hfSource.next_actions = needsReview ? ['training_list'] : ['training_prepare'];
+    if (state === 'live_checks_required') hfSource.operator_window.max_runtime_seconds = 30;
+    if (needsReview) {
+      hfSource.execution_available = false;
+      hfSource.blocking_reason = state === 'exhausted' ? 'HF_COVERAGE_EXHAUSTED' :
+        state === 'hour_ending' ? 'HF_COVERAGE_HOUR_ENDING' : 'HF_COVERAGE_REVIEW_REQUIRED';
+      hfSource.owner_action = state === 'exhausted' ?
+        '新規評価用の準備・通信枠を使用済みです。別の計画を作り直さず、利用枠の再確認を待ってください。' :
+        state === 'hour_ending' ? '現在の確認時間が終了します。次のUTC正時以降に利用条件を確認してください。' :
+        '新規評価には運用側で付与枠と自動課金設定の確認が必要です。キーの再発行や再送は不要です。';
+    }
+  }
   if (!ownerTraining.adapter_configured) {
     result.provider_adapter = { configured: false, available: false, blocker: "PROVIDER_ADAPTER_NOT_CONFIGURED" };
     return result;

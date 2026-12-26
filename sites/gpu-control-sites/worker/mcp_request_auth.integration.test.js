@@ -74,12 +74,19 @@ test("MCP bearer authentication binds audience and separates read and execute sc
   const send = (authToken, name) => worker.fetch(request(name, `Bearer ${authToken}`), env);
 
   const readOnly = await send(token, "experiment_list");
-  assert.equal(readOnly.status, 200);
+  assert.equal(readOnly.status, 403);
+  assert.match(readOnly.headers.get("www-authenticate"), /account:private_read/);
+  grantedScope = "experiments:read account:private_read";
+  assert.equal((await send(token, "experiment_list")).status, 200);
   const deniedWrite = await send(token, "experiment_prepare");
   assert.equal(deniedWrite.status, 403);
   assert.match(deniedWrite.headers.get("www-authenticate"), /scope="experiments:execute"/);
 
   grantedScope = "experiments:read experiments:execute";
+  const legacyDenied = await send(token, "experiment_prepare");
+  assert.equal(legacyDenied.status, 403);
+  assert.match(legacyDenied.headers.get("www-authenticate"), /experiments:delegated_execute/);
+  grantedScope = "experiments:read experiments:execute experiments:delegated_execute";
   const allowedWrite = await send(token, "experiment_prepare");
   assert.equal(allowedWrite.status, 200);
   assert.equal((await allowedWrite.json()).result.isError, true);
@@ -109,7 +116,7 @@ test("ChatGPT and external OAuth clients share the MCP tools and owner run ledge
     DB: { prepare(sql) {
       return { bind(...values) {
         const tokenRow = sql.includes("FROM mcp_oauth_tokens") && values[0] === tokenHash
-          ? { owner_id: "shared-owner", client_id: "external-client", scope: "experiments:read",
+          ? { owner_id: "shared-owner", client_id: "external-client", scope: "experiments:read account:private_read",
             resource: `${siteOrigin}/mcp`, expires_at: 1_900_000_000 }
           : null;
         if (sql.includes("FROM runs r")) ownerIdsReadFromLedger.push(values[0]);

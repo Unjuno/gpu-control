@@ -58,8 +58,24 @@ ChatGPT, MCP results, Kaggle, or workload code. It forbids paid fallback,
 Hugging Face Jobs, ZeroGPU credit extension, ambiguous-submit retries, and
 public artifacts/Spaces. Configuration alone is not execution authorization.
 The MAP exception does not permit other commits, commands, images, providers,
-generic external containers, or unattended retries. The RunPod canary remains
-the only RunPod execution exception.
+generic external containers, or unattended retries. The existing RunPod canary remains the only pre-existing RunPod exception.
+
+For owner-selected acceptance only, the three additional providers in
+`owner_selected_gpu_training_lane.owner_selected_acceptance` may be tested
+through authenticated Sites after all parent controls, separate provider
+admission review and current exact-plan authorization. These routes never
+inherit Modal admission. Use only verified included quota or the existing balance of
+the selected provider. Reserve outstanding commitments and include preparation,
+storage, control and retries. Preserve provider-specific ceilings and monthly
+reservations. Stop before additional charges, automatic top-up or an unbounded
+cost. An unresolved submission retains the owner lease by default.
+The owner may isolate one exact unresolved Kaggle fingerprint for independent
+Modal, RunPod or ZeroGPU work. Require the source and both senders stopped,
+a completed dataset and an ambiguous kernel send with no provider observation.
+The new plan must change commit, task or entrypoint and cannot consume the
+unresolved checkpoint. Never resend, mark cleanup, refund the earlier cost
+reservation or bypass any other active lease. This does not enable generic workflows,
+CLI invocation, paid fallback, automatic retries, or unattended execution.
 
 Leaving parked mode requires an explicit human request plus a reviewed repository change. Changing the mode is not itself spend authorization; all independent GitHub, provider, pricing, workload, prompt/context security, completion-evidence, and cleanup gates still apply.
 

@@ -97,23 +97,11 @@ const modalGpuAdmissionSources = modulesReadingBindingsOutside(modalGpuPolicyBou
 assert.deepEqual(modalGpuAdmissionSources, [],
   "Modal GPU admission may only be interpreted by modal_gpu_policy.js");
 
-const googleColabOAuthBoundary = join(workerRoot, "google_colab_connection.js");
-const googleColabOAuthSources = modulesReadingBindingsOutside(googleColabOAuthBoundary,
-  ["GOOGLE_COLAB_OAUTH_CALLBACK_URL"]);
-assert.deepEqual(googleColabOAuthSources, [],
-  "Google Colab OAuth callback configuration may only be interpreted by google_colab_connection.js");
-
-// Colab runtime and artifact bounds cross the plan, generated-code, retrieval,
-// and receipt-validation boundaries. Keep the numeric source in one module so
-// the remote runner and the control plane cannot silently drift apart.
-const googleColabExecutionLimitsBoundary = join(workerRoot, "google_colab_execution_limits.js");
-const colabExecutionLimitLiterals = /(?:360|50\s*\*\s*1024\s*\*\s*1024|100\s*\*\s*1024\s*\*\s*1024)/;
-const colabExecutionLimitConsumers = ["google_colab_plan.js", "google_colab_execution_code.js",
-  "google_colab_result.js", "google_colab_runtime_files.js"].map((name) => join(workerRoot, name));
-const duplicateGoogleColabExecutionLimits = colabExecutionLimitConsumers.filter((file) =>
-  file !== googleColabExecutionLimitsBoundary && colabExecutionLimitLiterals.test(readFileSync(file, "utf8")));
-assert.deepEqual(duplicateGoogleColabExecutionLimits, [],
-  "Colab execution and artifact limits must be imported from google_colab_execution_limits.js");
+// Only the owner-scoped historical reader remains. Do not add a runner or
+// a Google credential binding to the active Worker graph.
+assert.deepEqual(workerFiles.filter((file) => /\/google_colab_/.test(file) ||
+  /\bGOOGLE_COLAB_(?:OAUTH|ADMISSION|TOKEN|CLIENT)_/.test(readFileSync(file, "utf8"))), [],
+  "Historical Colab reads must never require Google execution or credentials");
 
 const artifactTransferPolicy = join(workerRoot, "artifact_transfer_policy.js");
 const artifactChunkLiterals = /(?:24\s*\*\s*1024|24576)/;

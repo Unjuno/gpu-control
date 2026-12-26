@@ -87,8 +87,10 @@ provide model compute. Compute remains an explicitly configured provider.
 - Public Starter pricing does not reveal this Workspace's account balance,
   usage, or limits. Treat Modal as paid and usage-billed; credits may offset
   eligible usage. The `$0.01` Sandbox ceiling does not include control-function
-  calls. The user authorized up to `$1` total project testing usage; check the
-  live Workspace limit before a provider call and do not add a payment method.
+  calls. For owner-selected tests, check each provider's available prepaid
+  balance or included quota after pending commitments, including control and
+  storage costs. Stop if coverage is unknown or a payment could be triggered.
+  Preserve per-run and monthly limits. Never enable automatic top-up.
 - The fixed Modal provider adapter is deployed to `unjuno/main`. Its current
   one-hour deployment token must be revoked or allowed to expire before final
   acceptance. Any additional Function call still requires a fresh exact
