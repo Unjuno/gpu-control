@@ -128,6 +128,15 @@ substitute a fixed workload, or fall back to a paid provider.
 同名の試行が複数ある場合は `training_list` の `result_available` と
 リポジトリ、実行時刻を照合し、対応する `training_status` を読みます。
 実行IDや登録IDをユーザーに入力させる必要はありません。
+
+> Kaggleの未確定の送信について、保存された履歴だけで、入力データの受け付け、Notebookの受け付け、GPU実行と解放のどこまで分かるか教えて。再送しないで。
+
+`KAGGLE_PREVIOUS_SEND_UNCONFIRMED` の場合は `training_list` だけを使います。
+`machine_state.kaggle_recovery` は直近50件より前の対象でも参照できます。
+Datasetのバージョンと送信処理の停止が記録されていても、Notebookの受付、
+GPU実行、解放はそれぞれ未確認です。この記録だけで再認証を求めたり、
+別の実行を作ったりしません。
+
 [実際の確認結果](acceptance/2026-12-26-owner-zerogpu.md)も参照してください。
 
 新しいソースでは、所有者がGitHub Appで許可したリポジトリと目的を指定します。
@@ -583,9 +592,14 @@ for every new plan. A fixed RunPod canary cannot authorize owner code. For owner
 training, the Worker keeps an owner-scoped dispatch lease until a terminal
 provider status explicitly confirms cleanup. A lost submit response,
 `uncertain` result, or pending cleanup keeps that lease; the agent must recover
-the same run with `training_status`. Only an explicitly isolated unresolved
-Kaggle lease permits unrelated work on another provider under the reviewed
-policy. Keep its reservation and never replay the submission.
+the same run with `training_status`, except for an isolated unobserved
+Kaggle send. In that case read `training_list` only. Old status/result
+calls also return the saved evidence without contacting the adapter.
+An operator needs independent evidence for the exact Notebook, owner and
+version before reviewing a change to the isolation. Never infer this from
+the Dataset version, clear the reservation or replay the submission.
+Only an explicitly isolated unresolved Kaggle lease permits unrelated
+work on another provider under the reviewed policy.
 
 When the route is released, a user who explicitly asks to run may use ordinary
 chat language such as “Run one small GPU experiment from my

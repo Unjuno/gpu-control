@@ -1,3 +1,4 @@
+import {isolatedKaggleReply} from './kaggle_pending_history.js';
 import { prepareTrainingPlan } from "./training_prepare.js";
 import { observeOwnerHfQuota } from "./owner_hf_quota_observation.js";
 import { previewTrainingPlan } from "./training_preview.js";
@@ -195,6 +196,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
   if (name === "training_status" || name === "training_cancel") {
     if (name === "training_cancel") {
       const existing = await trainingPlanState(env, owner, args.run_id, false, isConfigured);
+      const isolated=await isolatedKaggleReply(env,owner,existing);
+      if (isolated) return {...isolated,blocking_reason:'PROVIDER_CANCEL_UNSUPPORTED',
+        human_summary:'この経路ではKaggleの中止操作はできません。'+isolated.human_summary};
       if (existing.machine_state.cleanup_state !== 'not_required') {
         const plan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id, existing.machine_state.plan_fingerprint);
         if (plan.provider === 'kaggle' && plan.execution_kind === 'owner_selected_python') return {
@@ -210,6 +214,12 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       }
     }
     const local = await trainingPlanState(env, owner, args.run_id, name === "training_cancel", isConfigured);
+    // Do this before any adapter, checkpoint export, credential or budget
+    // operation. Old clients may ignore an updated training_list hint.
+    if (name==='training_status') {
+      const recovery=await isolatedKaggleReply(env,owner,local);
+      if (recovery) return recovery;
+    }
     if (name==='training_status' && args.reconcile_hf_cleanup===true)
       return reconcileHfCleanup(env,owner,local,delegate,isConfigured,trainingPlanState);
     if (name === 'training_status' && env.OWNER_KAGGLE_EXPORT_RELEASE_ENABLED === 'true' && isConfigured(env)) {

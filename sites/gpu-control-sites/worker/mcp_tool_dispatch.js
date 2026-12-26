@@ -130,6 +130,9 @@ async function dispatchMcpToolCore(name, args, request, env, context, principal,
         delegate: services.trainingDelegate || callProviderAdapterTool,
         isConfigured: services.trainingAdapterConfigured || providerAdapterConfigured,
         getSourceToken: async (repository) => (await createOwnedRepositoryReadToken(env, env.DB, owner, repository)).token });
+      // Preserve the no-poll boundary instead of suggesting another
+      // experiment_status call from a generic RESULT_NOT_READY response.
+      if (status.machine_state?.kaggle_recovery?.saved_evidence_only===true) return status;
       if (name === "experiment_result" && status.machine_state?.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT') {
         return { ...status, status:'pending', human_summary:'metricsは取得済みです。checkpointの完全性、GPU使用、cleanupは未確認です。',
           next_allowed_actions:['experiment_status'], blocking_reason:'CHECKPOINT_VERIFICATION_PENDING' };

@@ -15,6 +15,7 @@ import { handleTrainingTool } from './training_tools.js';
 import { sha256Hex } from './sha256.js';
 import { canonicalJson } from './canonical_json.js';
 import { validTrainingToolArguments } from './training_input_contract.js';
+import { dispatchMcpTool } from './mcp_tool_dispatch.js';
 import { pendingKaggleSend } from './kaggle_isolation.js';
 
 async function fixture({ task = 'train' } = {}) {
@@ -95,6 +96,136 @@ async function fixture({ task = 'train' } = {}) {
   return {sql,db,env,owner,runId,fingerprint,plan,readiness,close(){globalThis.fetch=oldFetch;sql.close();}};
 }
 const args=(f)=>({run_id:f.runId,plan_fingerprint:f.fingerprint,approved_plan:f.plan});
+
+async function isolatedFixture() {
+  const f=await fixture();
+  f.env.OWNER_ISOLATED_KAGGLE_FINGERPRINT=f.fingerprint;
+  f.sql.exec(`ALTER TABLE owner_provider_operation_claims ADD COLUMN provider_version INTEGER;
+    ALTER TABLE owner_provider_operation_claims ADD COLUMN dataset_id TEXT;
+    ALTER TABLE owner_provider_operation_claims ADD COLUMN dataset_version INTEGER;
+    ALTER TABLE owner_provider_operation_claims ADD COLUMN binding_sha256 TEXT;
+    CREATE TABLE owner_kaggle_sandboxes(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,
+      sandbox_id TEXT,stopped_at INTEGER,not_created_at INTEGER,sender_stage TEXT,sender_http_status INTEGER);
+    CREATE TABLE owner_kaggle_kernel_observations(plan_id TEXT);`);
+  f.sql.prepare('UPDATE training_plans SET registration_id=?,dispatch_claimed_at=100 WHERE id=?')
+    .run(f.plan.registration_id,f.runId);
+  for(const op of ['kaggle_dataset_create','kaggle_kernel_push']) {
+    const kernel=op==='kaggle_kernel_push';
+    const binding=(kernel?'1':'2').repeat(64);
+    f.sql.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?,?,?,?)').run(
+      f.runId,f.owner,f.fingerprint,op,kernel?'sending':'completed',kernel?null:1,'owner/gc-source-'+f.runId,
+      kernel?1:null,binding);
+    f.sql.prepare('INSERT INTO owner_kaggle_sandboxes VALUES(?,?,?,?,?,?,?,?,?,?)').run(
+      f.runId,f.owner,f.fingerprint,op,binding,'sb-private'+op,kernel?102:101,null,
+      kernel?'sending':null,kernel?403:null);
+  }
+  f.calls=[];
+  f.request=(name,owner=f.owner)=>dispatchMcpTool(name,name==='training_list'?{}:{run_id:f.runId},
+    new Request('https://site.invalid/mcp'),f.env,{}, {owner_id:owner},{
+      trainingAdapterConfigured:()=>true,trainingDelegate:async()=>{f.calls.push('adapter');throw new Error('no dispatch');},
+    });
+  return f;
+}
+
+test('isolated Kaggle history and stale status/result requests use only stored evidence, with no spending or replay',async()=>{
+  const f=await isolatedFixture();
+  try {
+    const mutations=()=>f.sql.prepare('SELECT total_changes() AS n').get().n;
+    const before=mutations();
+    const list=await f.request('training_list'), history=list.machine_state.kaggle_recovery;
+    assert.equal(history.run_id,f.runId);
+    assert.equal(history.dataset_receipt_version,1);
+    assert.equal(history.kernel_receipt_version,null);
+    assert.equal(history.control_senders,'stopped');
+    assert.deepEqual(history.sender_diagnostic,{sender_stage:'sending',http_status:403});
+    assert.equal(history.cleanup_state,'unknown');
+    assert.equal(list.machine_state.runs[0].state,'uncertain');
+    assert.equal(list.machine_state.runs[0].automatic_retry_allowed,false);
+    assert.deepEqual(list.machine_state.runs[0].next_allowed_actions,[]);
+    assert.ok(!list.next_allowed_actions.includes('training_status'));
+    assert.ok(!(await f.request('training_list','unrelated-owner')).machine_state.kaggle_recovery);
+    for(const name of ['training_status','experiment_status','experiment_result']) {
+      const reply=await f.request(name);
+      assert.equal(reply.blocking_reason,'KAGGLE_PREVIOUS_SEND_UNCONFIRMED');
+      assert.equal(reply.status,'blocked');
+      assert.deepEqual(reply.machine_state.kaggle_recovery,history);
+      assert.match(reply.human_summary,/GPU実行と解放は未確認/);
+      assert.match(reply.human_summary,/認証エラーとは判断できません/);
+      assert.deepEqual(reply.next_allowed_actions,['training_list']);
+      assert.equal(reply.machine_state.result_available,false);
+      assert.doesNotMatch(JSON.stringify(reply),/sb-private|binding_sha256|plan_fingerprint|gc-source-|approved_plan/);
+    }
+    assert.deepEqual(f.calls,[]);
+    assert.equal(mutations(),before);
+    assert.equal(f.sql.prepare('SELECT count(*) AS n FROM owner_kaggle_status_limits').get().n,0);
+  } finally {f.close();}
+});
+
+test('filtered experiment history and unsupported cancellation preserve the same uncertain Kaggle record',async()=>{
+  const f=await isolatedFixture();
+  try {
+    f.sql.exec(`CREATE TABLE runs(id TEXT,owner_id TEXT,plan_id TEXT,state TEXT,created_at INTEGER,updated_at INTEGER,
+      completed_at INTEGER,cleanup_state TEXT,result_json TEXT,result_artifact_id TEXT,lease_id TEXT,cleanup_receipt_json TEXT);
+      CREATE TABLE plans(id TEXT,workload TEXT,repository TEXT,source_sha TEXT,image_digest TEXT,provider TEXT);
+      CREATE TABLE gateway_delegated_plans(id TEXT, owner_id TEXT, state TEXT, cancelled_at INTEGER,
+        submit_attempted_at INTEGER,provider_state TEXT,provider_response_json TEXT,terminal_at INTEGER,
+        created_at INTEGER,updated_at INTEGER,workload TEXT,source_run_id TEXT,approved_plan_json TEXT,expires_at INTEGER);
+      UPDATE training_plans SET created_at=97;`);
+    const query=(state,owner=f.owner,provider='kaggle')=>dispatchMcpTool('experiment_list',
+      {provider,state,limit:1},new Request('https://site.invalid/mcp'),f.env,{}, {owner_id:owner},{});
+    const matched=(await query('uncertain')).experiments;
+    assert.equal(matched.length,1);
+    assert.equal(matched[0].run_id,f.runId);
+    assert.equal(matched[0].cleanup_state,'unknown');
+    assert.equal(matched[0].result_available,false);
+    assert.equal(matched[0].blocking_reason,'KAGGLE_PREVIOUS_SEND_UNCONFIRMED');
+    assert.deepEqual(matched[0].next_allowed_actions,[]);
+    assert.equal((await query('uncertain','other')).experiments.length,0);
+    assert.equal((await query('uncertain',f.owner,'runpod_gpu')).experiments.length,0);
+    assert.equal((await query('running')).experiments.length,0);
+    for(const name of ['training_cancel','experiment_cancel']) {
+      const response=await f.request(name);
+      assert.equal(response.blocking_reason,'PROVIDER_CANCEL_UNSUPPORTED');
+      assert.deepEqual(response.next_allowed_actions,['training_list']);
+    }
+    assert.equal(f.sql.prepare('SELECT cancel_requested_at FROM training_plans').get().cancel_requested_at,null);
+    assert.deepEqual(f.calls,[]);
+  } finally {f.close();}
+});
+
+test('isolated Kaggle records reject ambiguous, cross-owner or incomplete proofs and survive pagination',async()=>{
+  const f=await isolatedFixture();
+  try {
+    const history=async()=>(await f.request('training_list')).machine_state.kaggle_recovery;
+    f.sql.exec("UPDATE owner_kaggle_sandboxes SET sender_stage='private text',sender_http_status=503");
+    assert.equal((await history()).sender_diagnostic,null);
+    for(const change of ["owner_id='other'","binding_sha256='other'","stopped_at=NULL","stopped_at=1","not_created_at=12"]) {
+      f.sql.exec("SAVEPOINT wrong; UPDATE owner_kaggle_sandboxes SET "+change+" WHERE operation='kaggle_kernel_push'");
+      const facts=await history();
+      assert.equal(facts.control_senders,'unknown');
+      assert.equal(facts.resubmit_allowed,false);
+      assert.equal(facts.dataset_receipt_version,null);
+      f.sql.exec("ROLLBACK TO wrong; RELEASE wrong");
+    }
+    for (let i=0;i<51;i++) f.sql.prepare(`INSERT INTO training_plans(
+      id,owner_id,registration_id,fingerprint,plan_json,dispatch_claimed_at) VALUES(?,?,?,?,?,?)`)
+      .run(i.toString(16).padStart(32,'0'),f.owner,f.plan.registration_id,String(i).padStart(64,'0'),
+        JSON.stringify({...f.plan,provider:'huggingface_space'}),200+i);
+    const list=await f.request('training_list');
+    assert.equal(list.machine_state.runs.length,50);
+    assert.ok(!list.machine_state.runs.some(r=>r.run_id===f.runId));
+    assert.ok(list.next_allowed_actions.includes('training_status'));
+    assert.equal(list.machine_state.kaggle_recovery.run_id,f.runId);
+    f.sql.exec("DROP TABLE owner_kaggle_sandboxes");
+    assert.equal((await history()).control_senders,'unknown');
+    assert.equal((await f.request('experiment_result')).blocking_reason,'KAGGLE_PREVIOUS_SEND_UNCONFIRMED');
+    f.sql.prepare("INSERT INTO owner_kaggle_kernel_observations VALUES(?)").run(f.runId);
+    assert.equal(await history(),undefined);
+    f.sql.exec('DROP TABLE owner_kaggle_kernel_observations');
+    assert.equal((await f.request('training_status')).blocking_reason,'KAGGLE_PREVIOUS_SEND_LOOKUP_UNAVAILABLE');
+    assert.deepEqual(f.calls,[]);
+  } finally {f.close();}
+});
 
 test('an unobserved Kaggle send suppresses approval and duplicate provider calls for this owner only',async()=>{
   const f=await fixture(), previous='1'.repeat(32), fp='2'.repeat(64);

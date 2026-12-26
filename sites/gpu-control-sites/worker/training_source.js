@@ -1,3 +1,4 @@
+import {pendingKaggleHistory,unresolvedKaggleFields} from './kaggle_pending_history.js';
 import {readProviderObservation, readProviderResult} from './training_stored_record.js';
 import { ownerTrainingExecutionConfig, trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
@@ -261,10 +262,16 @@ export async function listTrainingSources(db, owner, env = {}) {
   // runtime, GPU, quote and budget readiness. Keep inspect available as an
   // explicitly requested diagnostic, not a mandatory extra hop.
   const nextActions = registrations.length ? ["training_prepare","training_preview"] : [];
-  if (runs.length || prepared_plans.length) nextActions.push("training_status");
+  const recovery=await pendingKaggleHistory({...env,DB:db},owner);
+  const protectedRun=recovery?.run_id ? runs.find(run=>run.provider==='kaggle' && run.run_id===recovery.run_id) : null;
+  if (protectedRun && !protectedRun.result_available && protectedRun.cleanup_state==='unknown')
+    Object.assign(protectedRun,unresolvedKaggleFields(recovery.reason));
+  if (runs.some(run=>run!==protectedRun) || prepared_plans.length) nextActions.push("training_status");
   return { schema_version: 2, status: "ok",
-    human_summary: "実行履歴はruns、未送信の計画はprepared_plansです。実験の続きは同じrunのtraining_statusで確認します。独自ソースのuncheckedは未検査です。新たな実行依頼なら指定先を保ってtraining_prepareで検証と計画保存に進み、確認だけならtraining_previewを使います。",
-    machine_state: { registrations, runs, prepared_plans,
+    human_summary: recovery ? 'Kaggleの未確定送信はkaggle_recoveryの保存記録を参照してください。'+
+      recovery.owner_action+'他の実験は通常どおり確認できます。'
+      : "実行履歴はruns、未送信の計画はprepared_plansです。実験の続きは同じrunのtraining_statusで確認します。独自ソースのuncheckedは未検査です。新たな実行依頼なら指定先を保ってtraining_prepareで検証と計画保存に進み、確認だけならtraining_previewを使います。",
+    machine_state: { registrations, runs, prepared_plans, ...(recovery ? {kaggle_recovery:recovery} : {}),
       execution_specs: specs.map(({ spec_json, ...item }) => ({ ...item, ...JSON.parse(spec_json) })) },
     next_allowed_actions: nextActions, blocking_reason: null };
 }
