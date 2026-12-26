@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
@@ -55,6 +54,7 @@ function database({ currentSchema = false } = {}) {
     sqlite.exec(readFileSync(new URL("../drizzle/0043_mcp_oauth_authorization_limits.sql", import.meta.url), "utf8"));
     sqlite.exec(readFileSync(new URL("../drizzle/0044_mcp_oauth_authorization_reservations.sql", import.meta.url), "utf8"));
     sqlite.exec(readFileSync(new URL("../drizzle/0045_mcp_oauth_pending_authorization_caps.sql", import.meta.url), "utf8"));
+    sqlite.exec(readFileSync(new URL("../drizzle/0080_mcp_oauth_registration_pacing.sql", import.meta.url), "utf8"));
   }
   return {
     sqlite,
@@ -407,12 +407,27 @@ test("per-IP rejected DCR attempts do not consume the shared registration allowa
       /MCP_OAUTH_REGISTRATION_RATE_LIMITED/);
     await registerMcpOAuthClient(db, metadata, "192.0.2.81", now + 11);
 
-    const globalHash = createHash("sha256")
-      .update("gpu-control-mcp-client-registration:global").digest("hex");
-    const count = db.sqlite.prepare(`SELECT registration_count FROM mcp_oauth_registration_limits
-      WHERE ip_hash=? AND period_day=?`).get(globalHash, new Date(now * 1000).toISOString().slice(0, 10));
-    assert.equal(count.registration_count, 11,
+    const pacing = db.sqlite.prepare("SELECT next_at FROM mcp_oauth_registration_pacing").get();
+    assert.equal(pacing.next_at, now + 11 * 480,
       "only successfully registered clients consume the global allowance");
+  } finally { db.sqlite.close(); }
+});
+
+test("DCR replenishes without a date reset and repeated denials never extend the wait", async () => {
+  const db = database({currentSchema:true});
+  try {
+    const add=(i,t)=>registerMcpOAuthClient(db,{client_name:"Example",redirect_uris:[callback]},`192.0.2.${i}`,t);
+    const start = Math.max(now, Math.floor(Date.now()/1000)) + 1;
+    for(let i=1;i<=20;i++) await add(i,start);
+    const rejected=/MCP_OAUTH_REGISTRATION_RATE_LIMITED/;
+    await assert.rejects(add(21,start+1),rejected);
+    await assert.rejects(add(22,start+479),rejected);
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM mcp_oauth_registration_limits").get().n,20);
+    const freed=await Promise.allSettled([add(21,start+480),add(22,start+480)]);
+    assert.equal(freed.filter(x=>x.status==='fulfilled').length,1);
+    await assert.rejects(add(23,start+959),rejected);
+    await add(23,start+960);
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM mcp_oauth_clients").get().n,22);
   } finally { db.sqlite.close(); }
 });
 

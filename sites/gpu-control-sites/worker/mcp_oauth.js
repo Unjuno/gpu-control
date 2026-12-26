@@ -101,7 +101,10 @@ export async function registerMcpOAuthClient(db, body, remoteAddress, now = Math
   }
   const ipHash = await sha256(`gpu-control-mcp-client-registration:${remoteAddress}`);
   const day = new Date(now * 1000).toISOString().slice(0, 10);
-  const globalHash = await sha256("gpu-control-mcp-client-registration:global");
+  // Burst of 20, then one client every 480 s. At most 200 registrations
+  // in 24 h, without a shared lockout until the UTC date changes.
+  const interval = 480;
+  const lastAvailable = now + 19 * interval;
   const retentionDay = new Date((now - 30 * 24 * 60 * 60) * 1000).toISOString().slice(0, 10);
   let limit;
   try {
@@ -116,15 +119,19 @@ export async function registerMcpOAuthClient(db, body, remoteAddress, now = Math
     // Spend the caller-specific allowance first. Requests beyond this limit
     // never touch the shared global quota.
     limit = await db.prepare(`INSERT INTO mcp_oauth_registration_limits (ip_hash, period_day, registration_count)
-      VALUES (?, ?, 1) ON CONFLICT(ip_hash, period_day) DO UPDATE SET registration_count=registration_count+1
-      WHERE registration_count<10 RETURNING registration_count`).bind(ipHash, day).first();
+      SELECT ?, ?, 1 WHERE EXISTS (SELECT 1 FROM mcp_oauth_registration_pacing
+        WHERE scope='workspace' AND next_at<=?)
+      ON CONFLICT(ip_hash, period_day) DO UPDATE SET registration_count=registration_count+1
+      WHERE registration_count<10 RETURNING registration_count`).bind(ipHash, day, lastAvailable).first();
   } catch { throw new Error("MCP_OAUTH_REGISTRATION_STORAGE_UNAVAILABLE"); }
   if (!limit) throw new Error("MCP_OAUTH_REGISTRATION_RATE_LIMITED");
   let globalLimit;
   try {
-    globalLimit = await db.prepare(`INSERT INTO mcp_oauth_registration_limits (ip_hash, period_day, registration_count)
-      VALUES (?, ?, 1) ON CONFLICT(ip_hash, period_day) DO UPDATE SET registration_count=registration_count+1
-      WHERE registration_count<200 RETURNING registration_count`).bind(globalHash, day).first();
+    // The conditional update is the atomic admission point. In particular,
+    // concurrent requests cannot spend the same slot or extend a denial.
+    globalLimit = await db.prepare(`UPDATE mcp_oauth_registration_pacing
+      SET next_at=max(next_at,?)+? WHERE scope='workspace' AND next_at<=?
+      RETURNING next_at`).bind(now, interval, lastAvailable).first();
   } catch {
     await db.prepare(`UPDATE mcp_oauth_registration_limits SET registration_count=registration_count-1
       WHERE ip_hash=? AND period_day=? AND registration_count>1`).bind(ipHash, day).run();
