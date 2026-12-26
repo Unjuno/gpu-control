@@ -8,16 +8,13 @@ runs, artifacts, and cleanup records; see [MCP_CLIENTS.md](MCP_CLIENTS.md).
 That path requires the OAuth migration and deployment and is not live just
 because it is present in this repository.
 
-## Source and release status — 2026-11-28
+## Source and release status
 
-This file's older hosted-state notes below are historical snapshots and must
-not be used as the current Site or provider status. The current source candidate
-is PR #70 branch `codex/owner-training-workloads`; it is open and
-blocked on required review. That candidate has an owner-selected GitHub source
-to Modal GPU implementation, while `policies/repository-state.yaml` keeps
-admission disabled and the repository parked. It has not been established here
-that the candidate is merged, deployed, migrated in hosted D1, or accepted by a
-fresh ChatGPT run.
+See [project status](../../docs/STATUS.md) for the deployed versions and
+[owner-selected ZeroGPU evaluation](../../docs/acceptance/2026-12-26-owner-zerogpu.md)
+for the scope of the authenticated test. Older hosted-state notes below
+describe their recorded versions. Inspect current provider gates before
+each experiment, including those that previously succeeded.
 
 Read [the repository architecture map](../../docs/architecture/repository-map.md)
 for source ownership and state authority, and

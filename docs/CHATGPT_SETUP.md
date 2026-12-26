@@ -68,9 +68,8 @@ enabled provider.
 Publishing a Site with the `mcp` capability creates its ChatGPT plugin. ChatGPT
 continues to use its trusted Sites owner identity. Other MCP clients are
 intended to use the same endpoint through the owner-bound OAuth flow described
-in [`MCP_CLIENTS.md`](MCP_CLIENTS.md); they do not get a separate run ledger.
-At this repository snapshot that OAuth flow is source-only in open PR #70, so
-it is not yet a verified live connection path.
+in [`MCP_CLIENTS.md`](../sites/gpu-control-sites/MCP_CLIENTS.md). They use the
+same owner ledger. Check a fresh read-only handshake in each client.
 
 1. In ChatGPT, open Plugins and select the personal plugin created by
    **GPU Control — ChatGPT実験管理**.
@@ -120,6 +119,28 @@ and action list. Never treat preparation as a completed GPU run, silently
 substitute a fixed workload, or fall back to a paid provider.
 
 ### Quick start from an ordinary ChatGPT conversation
+
+実験結果を別の会話で確認するには、接続済みの **GPU Control — ChatGPT実験管理**
+を選び、次のように依頼します。
+
+> Hugging Faceの「ZeroGPU tensor verification」で結果が保存された実験を見せて。計算結果、GPUで確認できた処理、終了コード、解放状況を短く。新しい実験は開始しないで。
+
+同名の試行が複数ある場合は `training_list` の `result_available` と
+リポジトリ、実行時刻を照合し、対応する `training_status` を読みます。
+実行IDや登録IDをユーザーに入力させる必要はありません。
+[実際の確認結果](acceptance/2026-12-26-owner-zerogpu.md)も参照してください。
+
+新しいソースでは、所有者がGitHub Appで許可したリポジトリと目的を指定します。
+
+> GPU Controlで、私の owner/repository のモデルを無料GPUで評価できるか確認して。使える経路と足りない条件だけ教えて。まだ実行しないで。
+
+Use `training_register` to pin a new source when registration is requested.
+For a previously registered source, take the matching ID from `training_list`.
+If registration is outside a read-only request, report the missing registration.
+Never choose a different branch or a paid fallback silently. ZeroGPU accepts
+short restricted tensor evaluations and needs current release and quota
+checks. With `estimate_only=true`, do not ask for approval or submit a job.
+An ambiguous Kaggle dispatch stays on its original run.
 
 Attach **GPU Control — ChatGPT実験管理** to the conversation, then ask:
 
@@ -483,17 +504,15 @@ release gates pass, the same helper with `--execute` checks the SDK and
 Workspace and deploys that snapshot to the existing `main` adapter. The helper
 does not itself approve or enable an experiment.
 
-At this stage, `training_inspect` validates the manifest and returns structured
-compatibility checks. The current branch contains a gated Modal prototype for
-fixed CPU source staging followed by a network-blocked GPU Sandbox. It is not
-released: admission remains disabled until the runtime image, separate staging
-and GPU quotes, budget reservations, checkpoint and metrics verification, cleanup,
-security review, and exact-head release gates pass. RunPod custom-repository
-execution is not implemented by the fixed RunPod canary. For owner-selected
+The `training_inspect` tool validates the manifest and returns structured
+compatibility checks. Check [dated acceptance](STATUS.md) and live admission
+for every new plan. A fixed RunPod canary cannot authorize owner code. For owner-selected
 training, the Worker keeps an owner-scoped dispatch lease until a terminal
 provider status explicitly confirms cleanup. A lost submit response,
 `uncertain` result, or pending cleanup keeps that lease; the agent must recover
-the same run with `training_status` before another run can start.
+the same run with `training_status`. Only an explicitly isolated unresolved
+Kaggle lease permits unrelated work on another provider under the reviewed
+policy. Keep its reservation and never replay the submission.
 
 When the route is released, a user who explicitly asks to run may use ordinary
 chat language such as “Run one small GPU experiment from my

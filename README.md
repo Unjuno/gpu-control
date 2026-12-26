@@ -19,13 +19,14 @@ objective
 
 ## Current status
 
-**Current source and hosted release status must be read separately.** This
-checkout is on the PR #70 candidate branch, which is open and blocked on
-required review. The owner-selected GitHub repository to
-Modal GPU lane is implemented in this source candidate, but its admission is
-off under `policies/repository-state.yaml` and it is not accepted as a live
-ChatGPT capability. Historical fixed-workload GPU acceptances below apply to
-their recorded source/deployment revisions only. See the
+For an experiment from your own GitHub repository, see the
+[ordinary chat quick start](docs/CHATGPT_SETUP.md#quick-start-from-an-ordinary-chatgpt-conversation)
+and [dated release checks](docs/STATUS.md). The owner has run a synthetic
+Modal training job from ChatGPT. A separate [ZeroGPU evaluation](docs/acceptance/2026-12-26-owner-zerogpu.md)
+ran through the authenticated MCP and was retrieved in a new chat. That route
+supports short evaluations through the restricted tensor client. The open
+Kaggle submission and the RunPod cost gate still limit owner-selected runs.
+Historical fixed-workload results apply only to the recorded versions. See the
 [architecture map](docs/architecture/repository-map.md) and
 [refactoring backlog](docs/architecture/refactoring-backlog.md).
 

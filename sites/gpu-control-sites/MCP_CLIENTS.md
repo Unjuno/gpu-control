@@ -19,10 +19,10 @@ the native confirmation policy for write-capable tools.
 
 ## Release status
 
-The repository source implements this flow in PR #70. It is not available on a
-deployed Site until migration `0036_mcp_oauth_clients.sql` is applied and the
-OAuth endpoints are deployed. Check the current Site release record before
-trying to connect. Source tests are not proof of a live handshake.
+Client support requires migration `0036_mcp_oauth_clients.sql`, the deployed
+OAuth routes and a successful owner handshake. See [release checks](../../docs/STATUS.md)
+for dated evidence. A successful ChatGPT Sites session alone cannot establish
+that a third-party client completed this handshake.
 
 ## Requirements
 
@@ -107,10 +107,8 @@ If the GitHub account has not been linked, first complete the existing
 `github_connection_start` flow in ChatGPT, then restart the external client's
 connection.
 
-This OAuth implementation is source-only in PR #70 at the current repository
-snapshot. It becomes usable from another client only after the migration and
-OAuth routes are deployed and a fresh no-compute handshake succeeds. The
-release status above takes precedence over this setup procedure.
+Start with a read-only `training_list` call. Check that the returned history
+belongs to the expected owner. Never use a training submission to test login.
 
 ## Scopes
 

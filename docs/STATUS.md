@@ -1,5 +1,15 @@
 # Project status
 
+## Owner evaluation and history, 2026-12-26
+
+Sites v173 and adapter v69 accepted a short owner-selected GitHub evaluation.
+The private ZeroGPU receiver confirmed one synchronized CUDA matrix product
+and release. A separate ordinary ChatGPT conversation retrieved its saved
+result without an internal ID. See [the evidence, scope and prompt](acceptance/2026-12-26-owner-zerogpu.md).
+Sites v174 deployed the history and RunPod estimate changes from `ee3756bf`
+with the same provider configuration. The uncertain Kaggle job remains
+reserved. RunPod custom source estimates do not authorize a paid job.
+
 ## Owner-selected provider checks, 2026-12-26
 
 PR #116 uses the authenticated Sites MCP with D1/R2. The read-only
