@@ -6,6 +6,7 @@ import {loadOwnerHfExecutionContext,recordUnsentHfEvaluation} from './owner_hf_e
 import {sha256Hex} from './sha256.js';
 import {confirmHfCleanup} from './owner_hf_cleanup.js';
 import {hfControlCovered,hfControlMatches} from './owner_hf_funding.js';
+import {parseHfObservation} from './owner_hf_submit_preflight.js';
 
 export function hfReceiverConfigured(env) {
   try {
@@ -38,13 +39,24 @@ export async function submitOwnerHf(env,owner,run,fp,json,control,observation,de
   const stop=(reason,summary)=>({schema_version:2,status:'blocked',blocking_reason:reason,
     human_summary:summary,machine_state:{run_id:run,provider:plan.provider,execution_available:false},
     next_allowed_actions:['training_status']});
-  if (control!==plan.control_plane_sha || await sha256Hex(JSON.stringify([owner,json]))!==fp ||
-      observation?.space_access!=='verified' || observation.space_revision!==plan.expected_space_revision ||
-      observation.space_stage!=='RUNNING' || observation.zero_gpu_configured!==true ||
-      observation.configured_account_match!==true || observation.quota_state!=='sufficient')
-    return stop('HF_PREFLIGHT_UNAVAILABLE','同じ非公開Spaceの稼働と無料利用枠を確認できません。');
-  if (observation.receipt_channel!==(plan.control_reservation_microusd===undefined?'verified_empty_lookup':'receiver_verified'))
-    return stop('HF_RECEIPT_CHANNEL_UNAVAILABLE','評価結果の照会経路を確認できないため、GPUを起動していません。');
+  if (control!==plan.control_plane_sha || await sha256Hex(JSON.stringify([owner,json]))!==fp)
+    return stop('HF_PREFLIGHT_UNAVAILABLE','保存済みの計画と現在の実行環境が一致しません。');
+  function checkObservation(value) {
+    if (value?.space_access==='verified' && value.space_revision!==plan.expected_space_revision)
+      return stop('HF_SPACE_REVISION_CHANGED','評価先Spaceが更新されたため、GPUは起動していません。');
+    if (value?.quota_state==='insufficient' || value?.quota_state==='unsafe')
+      return stop('HF_FREE_QUOTA_UNAVAILABLE','無料枠が不足しているか、超過利用が記録されています。有償実行には切り替えていません。');
+    if (value?.space_access!=='verified' || value.space_stage!=='RUNNING' || value.zero_gpu_configured!==true ||
+        value.configured_account_match!==true || value.quota_state!=='sufficient')
+      return stop('HF_PREFLIGHT_UNAVAILABLE','同じ非公開Spaceの稼働と無料利用枠を確認できません。');
+    if (value.receipt_channel!==(plan.control_reservation_microusd===undefined?'verified_empty_lookup':'receiver_verified'))
+      return stop('HF_RECEIPT_CHANNEL_UNAVAILABLE','評価結果の照会経路を確認できないため、GPUを起動していません。');
+    return null;
+  }
+  if (plan.control_reservation_microusd===undefined) {
+    const blocked=checkObservation(observation);
+    if (blocked) return blocked;
+  }
   const reservation={source:'owner_selected_training',kind:'owner_hf_evaluation',
     controlReservationMicrousd:plan.control_reservation_microusd,isolatedKaggleFingerprint:env.OWNER_ISOLATED_KAGGLE_FINGERPRINT,
     ...await cpuStageLeaseEvidence(env,owner,delegate)};
@@ -63,6 +75,10 @@ export async function submitOwnerHf(env,owner,run,fp,json,control,observation,de
         evidence.isolation_verified!==true || evidence.recovery_verified!==true ||
         evidence.cleanup_supported!==true || evidence.source_transport_verified!==true)
       return stop('HF_RELEASE_UNVERIFIED','評価環境の隔離、費用上限、結果回収と解放を確認できません。');
+    if (plan.control_reservation_microusd!==undefined) {
+      const blocked=checkObservation(parseHfObservation(reply,plan.expected_space_revision));
+      if (blocked) return blocked;
+    }
     token=await getSourceToken(plan.repository);
   } catch { return stop('HF_RELEASE_UNAVAILABLE','評価環境または固定ソースを確認できません。'); }
   const now=Math.floor(Date.now()/1000);

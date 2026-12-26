@@ -1,5 +1,6 @@
 import {HF_EVALUATOR_DIGEST,hfPreflightConfigured} from './owner_hf_submit.js';
 import {hfControlTerms} from './owner_hf_funding.js';
+import {hfPreflightBlocker} from './owner_hf_submit_preflight.js';
 import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizationUrl } from "./training_authorization.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { MAP_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD, ownerKaggleDatasetLimit } from "./training_policy.js";
@@ -144,11 +145,14 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       requireRemaining:true,requireGpuAdmission:false}).ready);
   const gpuBudgetReady = hfDraft ? hfBudgetReady : runpodDraft ? runpodBudgetReady : assessModalTrainingBudget(currentBudgetPolicy, { maxCostMicrousd: plan.max_cost_microusd,
     monthlyLimitMicrousd: planMonthlyBudget, requireRemaining:true, requireGpuAdmission: !kaggleDraft }).ready;
-  const executableNow = state === "prepared" && (!largeKaggleDraft || ownerKaggleLargeInputConfigured(env)) && admission && gpuBudgetReady && providerConfigured &&
+  const hfLimit=hfDraft && state==='prepared' && admission && plan.control_reservation_microusd!==undefined
+    ? await hfPreflightBlocker(env.DB,existing.id,now,existing.expires_at) : null;
+  const executableNow = state === "prepared" && !hfLimit && (!largeKaggleDraft || ownerKaggleLargeInputConfigured(env)) && admission && gpuBudgetReady && providerConfigured &&
     (authorized || mcpSubmitAuthorization);
   if (executableNow) actions.unshift("training_submit");
   return { ...preview, approved_plan: plan, next_allowed_actions: actions,
-    human_summary: runpodDraft
+    ...(hfLimit ? {blocking_reason:hfLimit.reason,status:'blocked'} : {}),
+    human_summary: hfLimit ? hfLimit.summary : runpodDraft
       ? 'RunPodの固定commit・GPU・費用条件を計画として保存しました。' +
         (initializationAssumed ? '初期化時間は未確認で420秒を仮定しています。' : '') +
         (plan.estimated_staging_cost_microusd === null ? 'ソース準備用CPUの料金は未確認です。'
@@ -184,8 +188,8 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
           readback_timeout_seconds:plan.dataset_verification_runtime_seconds} : ownerKaggleDatasetLimit(),
       result_collection_reserve_seconds: Math.min(60, Math.floor(plan.runtime_seconds / 3)),
       setup_and_execution_max_seconds: plan.runtime_seconds - Math.min(60, Math.floor(plan.runtime_seconds / 3)) } : {}),
-      ...(hfDraft ? { submission_preflight_available:executableNow, provider_cost_cap_verified: false, prepaid_credit_spend_possible: true,
-        execution_blockers: executableNow ? [] : ['source_transport_unverified', 'isolation_unverified',
+      ...(hfDraft ? { ...hfLimit?.details, submission_preflight_available:executableNow, provider_cost_cap_verified: false, prepaid_credit_spend_possible: true,
+        execution_blockers: executableNow ? [] : hfLimit ? [hfLimit.reason] : ['source_transport_unverified', 'isolation_unverified',
         'quota_unverified', 'result_recovery_unverified'] } : {}),
       ...(runpodDraft ? { provider_cost_cap_verified:fundedRunpod,execution_blockers:executableNow?[]:[...(fundedRunpod?[]:['provider_charge_bound_unverified']),'owner_adapter_unverified',
         'provider_price_unverified','source_transport_unverified','isolation_unverified','cleanup_unverified'] } : {}),

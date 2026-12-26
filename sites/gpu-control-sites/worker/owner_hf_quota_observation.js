@@ -1,3 +1,4 @@
+import {parseHfObservation} from './owner_hf_submit_preflight.js';
 import {HF_EVALUATOR_DIGEST} from './owner_hf_submit.js';
 // Keep HF quota reads from consuming Kaggle's status/cleanup budget. The
 // limiter controls request volume only; it is not a provider-side cost cap.
@@ -43,25 +44,6 @@ export async function observeOwnerHfQuota(env, owner, runtimeSeconds, delegate, 
     const response = await delegate(env, owner, 'experiment_capabilities',
       {owner_hf_readiness:{runtime_seconds:runtimeSeconds,...(pinned?{expected_space_revision:pin}:{}),
         ...(pinned && env.OWNER_HF_ADAPTER_COMMIT?{receiver_digest:HF_EVALUATOR_DIGEST}:{})}});
-    const value = response?.machine_state?.owner_hf_readiness;
-    if (value?.quota_observation_only !== true || value?.execution_available !== false ||
-        value?.provider_cost_cap_verified !== false || value?.isolation_verified !== false ||
-        !['sufficient','insufficient','unsafe','unknown'].includes(value.quota_state) ||
-        typeof value.configured_account_match !== 'boolean' ||
-        (value.configured_account_match !== true && value.quota_state !== 'unknown')) return unknown;
-    const result={...unknown,quota_state:value.quota_state,configured_account_match:value.configured_account_match};
-    if (value.configured_account_match && value.space_access === 'verified' &&
-        /^[a-f0-9]{40}$/.test(value.space_revision) && typeof value.space_revision === 'string' &&
-        ['RUNNING','SLEEPING','PAUSED','BUILDING','RUNTIME_ERROR','BUILD_ERROR','UNKNOWN'].includes(value.space_stage) &&
-        typeof value.zero_gpu_configured === 'boolean') {
-      const channel=pinned && value.space_revision===pin && value.space_stage==='RUNNING' &&
-        value.zero_gpu_configured && value.quota_state==='sufficient' &&
-        ['not_configured','access_denied','route_unavailable','unavailable','unverified_reply',
-          'timeout','verified_empty_lookup','receiver_verified','receiver_unverified'].includes(value.receipt_channel)
-          ? value.receipt_channel : 'not_checked';
-      return {...result,...(pinned?{receipt_channel:channel}:{}),space_access:'verified',space_revision:value.space_revision,
-        space_stage:value.space_stage,zero_gpu_configured:value.zero_gpu_configured};
-    }
-    return result;
+    return parseHfObservation(response,pin,pinned,unknown);
   } catch { return unknown; }
 }

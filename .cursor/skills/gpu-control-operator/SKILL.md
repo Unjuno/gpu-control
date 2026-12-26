@@ -144,7 +144,15 @@ owner-scoped GitHub App connection before registering it:
    This is not evidence that the provider is ready or that a job has started.
    When the action is absent or a blocker is present, do not submit. On
    `HF_LOCAL_OBSERVATION_LIMIT`, report the next check time, preserve the plan
-   and check its status and expiry before continuing. This is a
+   and check its status and expiry before continuing. A funded ZeroGPU submit
+   performs its own live free-quota check inside the verified release. Do not
+   preview just to make that check. On `HF_SUBMIT_PREFLIGHT_LIMIT`, give the
+   retry time and check expiry first. On `HF_SUBMIT_PREFLIGHT_UNAVAILABLE`,
+   inspect the same plan once. Never create plans to work around limits.
+   `HF_SOURCE_PREPARATION_FAILED` and `HF_EXPIRED_BEFORE_SEND` mean the
+   adapter sealed the transfer slot before upload and Sites saw no GPU grant.
+   Report that no GPU job started, keep any control reservation, and never
+   resubmit the same plan. A missing receipt alone cannot prove this. This is a
    destructive MCP write: the connected host's native confirmation is the one
    per-run user checkpoint. Do not add a second browser confirmation or ask
    the user to repeat the execution request. The Worker binds that confirmation

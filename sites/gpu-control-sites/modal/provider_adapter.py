@@ -1745,6 +1745,16 @@ async def invoke(tool: str, request: Request):
                           'human_summary':'ZeroGPU評価条件を確認しました。' if evidence else '評価条件は未確認です。',
                           'machine_state':{'owner_hf_release':evidence}, 'next_allowed_actions':[],
                           'blocking_reason':None if evidence else 'HF_RELEASE_UNVERIFIED'}
+                if evidence and 'included_control' in evidence:
+                    # Mandatory live quota check for this funded, owner-bound
+                    # plan. The caller cannot supply the runtime or identity
+                    # independently of the plan verified by release().
+                    bound = json.loads(arguments['owner_hf_release']['saved_plan_json'])
+                    check = await asyncio.to_thread(_dispatch_owner_hf_readiness, {'owner_hf_readiness': {
+                        'runtime_seconds': bound['runtime_seconds'],
+                        'expected_space_revision': evidence['space_revision'],
+                        'receiver_digest': evidence['image_digest']}})
+                    result['machine_state']['owner_hf_readiness'] = check['machine_state']['owner_hf_readiness']
             elif "owner_hf_readiness" in arguments:
                 result = await asyncio.to_thread(_dispatch_owner_hf_readiness, arguments)
             else:

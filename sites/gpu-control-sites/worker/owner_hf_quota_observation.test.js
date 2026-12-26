@@ -3,6 +3,37 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { observeOwnerHfQuota } from './owner_hf_quota_observation.js';
+import { reserveHfSubmitPreflight, hfPreflightLimit } from './owner_hf_submit_preflight.js';
+import { sha256Hex } from './sha256.js';
+
+test('mandatory preflight is owner-bound, paced, counted at upgrade and consumed only once', async()=>{
+  const {env:{DB:db},sql}=fixture();
+  try {
+    const now=1800000000, json=JSON.stringify({provider:'huggingface_space',execution_kind:'owner_selected_python',
+      manifest:{task:'evaluate'},control_reservation_microusd:100000});
+    const fp=await sha256Hex(JSON.stringify(['owner',json]));
+    sql.exec(`CREATE TABLE training_plans(id TEXT PRIMARY KEY,owner_id,fingerprint,plan_json,expires_at,
+        dispatch_claimed_at,dispatch_rejection,cancelled_at,cancel_requested_at);
+      CREATE TABLE training_authorizations(plan_id,owner_id,fingerprint,provider,authorized_at);`);
+    const seed=sql.prepare('INSERT INTO training_plans VALUES(?,?,?,?,?,NULL,NULL,NULL,NULL)');
+    for (let i=0;i<7;i++) seed.run(String(i),'owner',fp,json,now+90000);
+    sql.prepare("INSERT INTO training_authorizations VALUES('0','owner',?,'huggingface_space',?)").run(fp,now-100);
+    sql.exec(readFileSync(new URL('../drizzle/0082_owner_hf_submit_preflight.sql',import.meta.url),'utf8'));
+    const reserve=(key,clock=now)=>reserveHfSubmitPreflight(db,'owner',String(key),fp,json,clock);
+    await assert.rejects(reserveHfSubmitPreflight(db,'other','1',fp,json,now),/INVALID_ARGUMENTS/);
+    assert.deepEqual(await reserve(0),{unavailable:true});
+    const attempts=await Promise.all([reserve(1),reserve(1)]);
+    assert.equal(attempts.filter(x=>x===null).length,1);
+    assert.deepEqual(attempts.filter(Boolean),[{unavailable:true}]);
+    assert.equal((await reserve(2,now+59)).retry_at_unix_seconds,now+60);
+    for (let i=2;i<=4;i++) assert.equal(await reserve(i,now+60*(i-1)),null);
+    assert.equal((await reserve(5,now+240)).retry_at_unix_seconds,now-100+86400);
+    assert.equal(await hfPreflightLimit(db,'5',now-100+86400),null);
+    assert.equal(await reserve(5,now-100+86400),null);
+    assert.deepEqual(await reserve(1,now+86399),{unavailable:true});
+    assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM owner_hf_quota_limits').get().n,0);
+  } finally {sql.close();}
+});
 
 function fixture() {
   const sql = new DatabaseSync(':memory:');

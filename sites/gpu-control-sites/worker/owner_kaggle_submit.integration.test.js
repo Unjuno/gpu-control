@@ -1329,13 +1329,17 @@ test('HF legacy client and explicit server pin share a plan without allowing tar
   } finally {f.close();}
 });
 
-for (const fault of ['cost','isolation','channel','lost','none','credit','overage','expired-credit','wrong-job',
+for (const fault of ['cost','isolation','channel','lost','none','credit','overage','expired-credit','wrong-job','no-check','no-quota',
     'unsent','recovered','race','mismatch','live','missing-reservation']) test('owner ZeroGPU MCP preflight and single dispatch: '+fault,async()=>{
   const f=await fixture({task:'evaluate'});
   try {
     const revision='1'.repeat(40);
     const rejected=['unsent','recovered','race','mismatch','live','missing-reservation'].includes(fault);
-    const covered=rejected||['credit','overage','expired-credit','wrong-job'].includes(fault);
+    const covered=rejected||['credit','overage','expired-credit','wrong-job','no-check','no-quota'].includes(fault);
+    if(covered) {
+      f.sql.exec(readFileSync(new URL('../drizzle/0082_owner_hf_submit_preflight.sql',import.meta.url),'utf8'));
+      f.sql.exec("INSERT INTO owner_hf_quota_limits VALUES('workspace',unixepoch(),unixepoch(),5)");
+    }
     if(rejected) f.sql.exec(readFileSync(new URL('../drizzle/0078_owner_hf_execution_claims.sql',import.meta.url),'utf8'));
     if (covered) f.env.OWNER_HF_ADAPTER_COMMIT='d'.repeat(40);
     Object.assign(f.env,{OWNER_HF_RELEASE_ENABLED:'true',OWNER_HF_EXPECTED_SPACE_REVISION:revision,
@@ -1355,12 +1359,15 @@ for (const fault of ['cost','isolation','channel','lost','none','credit','overag
     let sends=0;
     const delegate=async (_env,owner,tool,args)=>{
       assert.equal(owner,f.owner);
-      if(args.owner_hf_readiness) return {machine_state:{owner_hf_readiness:{
+      if (covered) assert.equal(args.owner_hf_readiness,undefined);
+      const readiness={
         receipt_channel:fault==='channel'?'unverified_reply':covered?'receiver_verified':'verified_empty_lookup',
-        quota_state:'sufficient',quota_observation_only:true,execution_available:false,
+        quota_state:fault==='no-quota'?'insufficient':'sufficient',quota_observation_only:true,execution_available:false,
         provider_cost_cap_verified:false,configured_account_match:true,isolation_verified:false,
-        space_access:'verified',space_revision:revision,space_stage:'RUNNING',zero_gpu_configured:true}}};
-      if(args.owner_hf_release) return {status:'ok',machine_state:{owner_hf_release:{
+        space_access:'verified',space_revision:revision,space_stage:'RUNNING',zero_gpu_configured:true};
+      if(args.owner_hf_readiness) return {machine_state:{owner_hf_readiness:readiness}};
+      if(args.owner_hf_release) return {status:'ok',machine_state:{
+        ...(covered&&fault!=='no-check'?{owner_hf_readiness:readiness}:{}),owner_hf_release:{
         run_id:input.run_id,plan_fingerprint:input.plan_fingerprint,space_revision:revision,
         control_plane_sha:plan.control_plane_sha,image_digest:plan.image_digest,provider_cost_cap_microusd:0,
         staging_and_control_cap_microusd:covered?100000:fault==='cost'?1:0,prepaid_extension_disabled:true,
@@ -1381,6 +1388,17 @@ for (const fault of ['cost','isolation','channel','lost','none','credit','overag
     };
     const submit=()=>submitTrainingPlan(f.env,f.owner,input,delegate,()=>true);
     const result=await submit();
+    if (covered) {
+      assert.equal(f.sql.prepare("SELECT call_count FROM owner_hf_quota_limits WHERE scope='workspace'").get().call_count,5);
+      assert.equal(f.sql.prepare("SELECT count(*) n FROM owner_hf_submit_preflights").get().n,1);
+    }
+    if (fault==='no-check'||fault==='no-quota') {
+      assert.equal(result.blocking_reason,fault==='no-check'?'HF_PREFLIGHT_UNAVAILABLE':'HF_FREE_QUOTA_UNAVAILABLE');
+      assert.equal((await submit()).blocking_reason,'HF_SUBMIT_PREFLIGHT_UNAVAILABLE');
+      assert.equal(sends,0);
+      assert.equal(await getTrainingAuthorization(f.db,f.owner,input.run_id,input.plan_fingerprint),null);
+      return;
+    }
     if (rejected) {
       const run=input.run_id,fp=input.plan_fingerprint,now=Math.floor(Date.now()/1000);
       if (fault==='race') assert.equal(await claimOwnerHfExecution(f.db,f.owner,run,fp,revision,now),true);

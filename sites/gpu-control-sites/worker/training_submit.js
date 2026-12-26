@@ -8,6 +8,7 @@ import { claimTrainingDispatch, findTrainingLeaseHolder } from "./training_dispa
 import { submitOwnerKaggleStage } from "./owner_kaggle_submit.js";
 import { submitOwnerRunpodSource } from "./owner_runpod_submit.js";
 import { observeOwnerHfQuota } from "./owner_hf_quota_observation.js";
+import { reserveHfSubmitPreflight } from "./owner_hf_submit_preflight.js";
 import { trainingPlanState } from "./training_plan_state.js";
 import { readModalGpuAccountEvidence } from "./modal_account_evidence.js";
 import { MAP_TRAINING_MAX_MONTHLY_MICROUSD, MAP_TRAINING_WORKSPACE_USAGE_LIMIT_USD,
@@ -39,13 +40,27 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
   }
   const ownerSelected = plan.execution_kind === "owner_selected_python";
   if (ownerSelected && plan.provider === 'huggingface_space') {
-    // Read-only, optional observation for the exact, unexpired owner plan. It
-    // shares the bounded provider-call budget and never grants execution.
+    // A funded v2 plan gets one mandatory live check in its bound release.
+    // Optional quota reads and legacy drafts cannot spend that allowance.
     let quotaState = 'unknown', revisionState = plan.expected_space_revision === undefined ? 'unpinned' : 'unverified';
     const now = Math.floor(Date.now() / 1000);
     if (row.cancelled_at === null && Number.isSafeInteger(row.expires_at) && row.expires_at > now &&
         plan.manifest?.task === 'evaluate' && plan.paid_fallback_allowed === false &&
         plan.provider_max_cost_microusd === 0) {
+      if (plan.control_reservation_microusd!==undefined &&
+          hfPreflightConfigured(env,plan,HF_EVALUATOR_DIGEST) && isConfigured(env)) {
+        let limit;
+        try { limit=await reserveHfSubmitPreflight(env.DB,owner,runId,fingerprint,row.plan_json,now); }
+        catch { limit={unavailable:true}; }
+        if (limit) return {schema_version:2,status:'blocked',
+          blocking_reason:limit.unavailable?'HF_SUBMIT_PREFLIGHT_UNAVAILABLE':'HF_SUBMIT_PREFLIGHT_LIMIT',
+          human_summary:limit.unavailable?'この評価計画は実行前確認済みか、期限または設定を確認できません。同じ実験の状態を確認してください。':
+            '次に実行前確認できる時刻は '+new Date(limit.retry_at_unix_seconds*1000).toISOString()+' です。今回は送信していません。',
+          machine_state:{run_id:runId,provider:plan.provider,provider_contacted:false,expires_at:row.expires_at,...limit},
+          next_allowed_actions:['training_status']};
+        return submitOwnerHf(env,owner,runId,fingerprint,row.plan_json,controlPlaneSha,null,delegate,getSourceToken,
+          () => trainingPlanState(env,owner,runId,false,isConfigured));
+      }
       const observation = await observeOwnerHfQuota(env, owner, plan.runtime_seconds, delegate, isConfigured);
       quotaState = observation.quota_state;
       if (observation.observation_reason==='HF_LOCAL_OBSERVATION_LIMIT') return {
@@ -62,7 +77,7 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
           machine_state:{run_id:runId,provider:'huggingface_space',space_revision_state:'changed',execution_available:false},
           next_allowed_actions:['training_preview']};
         revisionState = 'matched';
-        if (hfPreflightConfigured(env,plan,HF_EVALUATOR_DIGEST))
+        if (plan.control_reservation_microusd===undefined && hfPreflightConfigured(env,plan,HF_EVALUATOR_DIGEST))
           return submitOwnerHf(env,owner,runId,fingerprint,row.plan_json,controlPlaneSha,observation,delegate,getSourceToken,
             () => trainingPlanState(env,owner,runId,false,isConfigured));
       }

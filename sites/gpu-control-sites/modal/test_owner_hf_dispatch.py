@@ -54,7 +54,7 @@ def test_included_credit_is_per_run_and_distinct_from_zero_gpu_charges(monkeypat
 
 
 @pytest.mark.parametrize('fault',['none','expired','cost','owner','revision','checkpoint','missing','isolated',
-                                  'released','scratch_unknown'])
+                                  'released','scratch_unknown','included'])
 def test_signed_adapter_routes_only_reviewed_owner_space(tmp_path,monkeypatch,fault):
     repo,wheels,plan,binding=fixture(tmp_path)
     plan.update(repository='Unjuno/example',expected_space_revision='e'*40,control_plane_sha='c'*40,
@@ -62,6 +62,9 @@ def test_signed_adapter_routes_only_reviewed_owner_space(tmp_path,monkeypatch,fa
                 gpu_count=1,accelerator='ZeroGPU',max_cost_microusd=0)
     if fault=='checkpoint':
         plan['checkpoint_source']={'run_id':'0'*32}
+    if fault=='included':
+        plan.update(adapter_commit='2'*40,control_reservation_microusd=100000,
+                    staging_and_control_cost='included_modal_credit',additional_charge_cap_microusd=0)
     saved=json.dumps({k:v for k,v in plan.items() if k!='run_id'},separators=(',',':'))
     fp=hashlib.sha256(json.dumps(['owner',saved],separators=(',',':')).encode()).hexdigest()
     request=dict(run_id=plan['run_id'],plan_fingerprint=fp,saved_plan_json=saved)
@@ -77,6 +80,20 @@ def test_signed_adapter_routes_only_reviewed_owner_space(tmp_path,monkeypatch,fa
         'isolated':{'isolation_verified':False}}.get(fault,{}))
     if fault!='missing':
         store['hf-release-v1:'+plan['expected_space_revision']]=record
+    checked=[]
+    if fault=='included':
+        monkeypatch.setenv('GPU_CONTROL_BUILD_COMMIT',plan['adapter_commit'])
+        monkeypatch.setattr(lane,'_current_receiver',lambda _:True)
+        credit=dict(run_id=plan['run_id'],plan_fingerprint=fp,adapter_commit=plan['adapter_commit'],workspace='unjuno',
+            source='modal_included_credit',available_after_reservations_microusd=100000,no_automatic_top_up=True,
+            additional_charge_cap_microusd=0,observed_at=now-10,expires_at=now+600,covered_until=now+1200,
+            evidence_sha256='e'*64)
+        store['hf-release-v2:'+plan['run_id']+':'+fp]={**record,'included_control':credit,
+                                                       'staging_and_control_cap_microusd':100000}
+    def observe(arguments):
+        checked.append(arguments)
+        return {'machine_state':{'owner_hf_readiness':{'quota_state':'sufficient'}}}
+    monkeypatch.setattr(adapter, '_dispatch_owner_hf_readiness', observe)
     for k,v in dict(OWNER_HF_SEPARATE_SECRET_ENABLED='true',OWNER_HF_RECOVERY_ENABLED='true',
                     OWNER_HF_EXPECTED_ACCOUNT='Unjuno',MAP_TRAINING_CONTROL_PLANE_SHA=plan['control_plane_sha'],
                     HF_TOKEN='hf_fixture',OWNER_HF_TRANSPORT_KEY='a'*64).items():
@@ -117,8 +134,14 @@ def test_signed_adapter_routes_only_reviewed_owner_space(tmp_path,monkeypatch,fa
                      'headers':[(b'x-gpu-control-sites-signature',signature)]},receive)
         return asyncio.run(adapter.invoke(tool,req))
     observed=invoke('experiment_capabilities',{'owner_hf_release':request},1)
-    assert observed['status']==('ok' if fault in ('none','released','scratch_unknown') else 'blocked')
+    assert observed['status']==('ok' if fault in ('none','released','scratch_unknown','included') else 'blocked')
     assert not calls
+    if fault=='included':
+        assert checked==[{'owner_hf_readiness':{'runtime_seconds':plan['runtime_seconds'],
+            'expected_space_revision':plan['expected_space_revision'],'receiver_digest':plan['image_digest']}}]
+        assert observed['machine_state']['owner_hf_readiness']['quota_state']=='sufficient'
+        return
+    assert not checked
     if fault=='scratch_unknown':
         monkeypatch.setattr(lane,'_stage_removed',lambda root:False)
     submission=dict(request,approved_plan=plan,owner_hf_evaluation_request={},source_token='x'*32)
