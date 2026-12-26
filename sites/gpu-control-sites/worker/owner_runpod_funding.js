@@ -1,4 +1,5 @@
 import {canonicalJson} from './canonical_json.js';
+import {NO_WHEELS,standaloneCudaManifest} from './standalone_evaluation.js';
 import {ownerRunpodTtlSeconds, RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS} from './runpod_execution_policy.js';
 
 // Operator-reviewed evidence of an externally enforced, per-job limit. No
@@ -20,6 +21,11 @@ export function ownerRunpodFunding(env, plan, now) {
       plan.estimated_staging_cost_microusd!==Math.ceil(plan.staging_hourly_microusd * plan.staging_max_seconds/3240)) return null;
   let record;
   try { record = JSON.parse(data); } catch { return null; }
+  // The previous worker cannot handle an empty wheelhouse. Evidence for
+  // ordinary jobs cannot promote a standalone estimate on that image.
+  if (plan.experiment_overlay?.lock_text === NO_WHEELS &&
+      (!standaloneCudaManifest('runpod_gpu',plan.manifest) ||
+       record?.standalone_cuda_worker_digest !== plan.image_digest)) return null;
   if (record?.scope !== 'provider_enforced_per_job_v1' ||
       typeof record.evidence_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(record.evidence_sha256) ||
       record.endpoint_id !== env.OWNER_RUNPOD_ENDPOINT_ID || record.endpoint_id !== plan.provider_resource_id ||

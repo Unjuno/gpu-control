@@ -46,7 +46,7 @@ def assemble_owner_runpod_inputs(*, objects, wheelhouse, plan, stage_binding, te
             plan.get('gpu_profile') not in {'T4','L4'} or plan['gpu_profile'] not in manifest['gpu_profiles']):
         raise ValueError('invalid_runpod_plan')
     validate_output_paths(manifest.get('outputs'),require_checkpoint=manifest['task']=='train')
-    if (not CustomTrainingBackend._valid_stage_binding(stage_binding,plan) or
+    if (not CustomTrainingBackend.valid_runpod_stage_binding(stage_binding,plan) or
             stage_binding['wheelhouse_bytes']>MAX_WHEELS):
         raise ValueError('training_source_binding_mismatch')
     bundle=build_owner_source_bundle(objects,plan['commit'],
@@ -67,7 +67,8 @@ def assemble_owner_runpod_inputs(*, objects, wheelhouse, plan, stage_binding, te
     stream=None
     try:
         names=sorted(os.listdir(wheel_fd))
-        if (not 1<=len(names)<=MAX_PACKAGES or any(re.fullmatch(r'[A-Za-z0-9_.+-]{1,251}\.whl',name) is None for name in names)):
+        if (len(names) != stage_binding['wheelhouse_packages'] or len(names) > MAX_PACKAGES or
+                any(re.fullmatch(r'[A-Za-z0-9_.+-]{1,251}\.whl',name) is None for name in names)):
             raise ValueError('invalid_wheelhouse')
         stream=tempfile.TemporaryFile(mode='w+b',dir=temporary_parent)
         hashes,total=[],0

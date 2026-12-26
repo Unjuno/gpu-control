@@ -21,7 +21,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
-from owner_bootstrap import validate_profile
+from owner_bootstrap import GENERATED_LOCK, NO_WHEELS, validate_profile
 
 _BWRAP = "/usr/bin/bwrap"
 _PYTHON = "/usr/bin/python3"
@@ -137,7 +137,10 @@ def build_sandbox_command(source_dir: str | os.PathLike, output_dir: str | os.Pa
         raise ValueError("invalid_dependency_lock") from exc
     try:
         entries = list(itertools.islice(wheels.iterdir(), 129))
-        if (not 1 <= len(entries) <= 128 or any(item.is_symlink() or not item.is_file() or
+        standalone = lock.read_bytes() == NO_WHEELS
+        if standalone and (lock_path != GENERATED_LOCK or args or profile or entries):
+            raise ValueError("invalid_wheelhouse")
+        if ((not standalone and not entries) or len(entries) > 128 or any(item.is_symlink() or not item.is_file() or
                 not item.name.endswith(".whl") or len(item.name) > 255 or
                 re.fullmatch(r"[A-Za-z0-9_.+-]+", item.name) is None or item.stat().st_size < 1
                 for item in entries) or sum(item.stat().st_size for item in entries) > 4 * 1024**3):

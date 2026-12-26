@@ -8,7 +8,7 @@ import re
 import stat
 
 from custom_training_sandbox import create_training_sandbox, create_training_stage_sandbox
-from custom_training_dependencies import MAX_WHEELHOUSE_BYTES
+from custom_training_dependencies import MAX_WHEELHOUSE_BYTES, standalone_plan
 from custom_training_plan import RECOVERABLE_CHECKPOINT_FAILURES
 
 
@@ -82,6 +82,12 @@ class CustomTrainingBackend:
                 ((allow_empty is True and staged["wheelhouse_packages"] == 0 and staged["wheelhouse_bytes"] == 0 and
                   staged["wheelhouse_sha256"] == hashlib.sha256(b'').hexdigest()) or
                  (staged["wheelhouse_packages"] > 0 and staged["wheelhouse_bytes"] > 0)))
+
+    @staticmethod
+    def valid_runpod_stage_binding(staged, plan):
+        empty = standalone_plan(plan, 'runpod_gpu')
+        return (CustomTrainingBackend._valid_stage_binding(staged, plan, allow_empty=empty) and
+                (staged['wheelhouse_packages'] == 0) == empty)
 
     @staticmethod
     def _valid_metrics(value):

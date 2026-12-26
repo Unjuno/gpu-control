@@ -25,7 +25,7 @@ def dispatch_owner_runpod_upload(store,backend,owner,tool,args,*,admission_enabl
     ticket=args.get('runpod_upload_ticket')
     if (run!=plan['run_id'] or plan.get('provider')!='runpod_gpu' or plan.get('execution_kind')!='owner_selected_python' or
             not isinstance(ticket,dict) or set(ticket)!={'stage_binding','worker_plan','worker_fingerprint'} or
-            not CustomTrainingBackend._valid_stage_binding(ticket['stage_binding'],plan) or
+            not CustomTrainingBackend.valid_runpod_stage_binding(ticket['stage_binding'],plan) or
             not isinstance(ticket['worker_plan'],dict) or not isinstance(ticket['worker_fingerprint'],str) or
             re.fullmatch(r'[a-f0-9]{64}',ticket['worker_fingerprint']) is None or
             hashlib.sha256(canonical_json_bytes(ticket['worker_plan'])).hexdigest()!=ticket['worker_fingerprint'] or

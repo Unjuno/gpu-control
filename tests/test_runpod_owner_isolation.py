@@ -244,3 +244,23 @@ def test_cancellation_stops_child_before_propagating(workload, tmp_path, monkeyp
     asyncio.run(exercise())
     time.sleep(1)
     assert not marker.exists()
+
+
+def test_standalone_input_keeps_the_fixed_launcher_and_fails_on_extra_wheels(workload):
+    source, output, wheels = workload
+    lock = source / bootstrap.GENERATED_LOCK
+    lock.parent.mkdir()
+    lock.write_bytes(bootstrap.NO_WHEELS)
+    sha = hashlib.sha256(lock.read_bytes()).hexdigest()
+    empty = source.parent / "empty"
+    empty.mkdir(mode=0o700)
+    def command(packages, args):
+        return runner.build_sandbox_command(source, output, packages, "train.py", args, bootstrap.GENERATED_LOCK, sha)
+    assert "--unshare-all" in command(empty, [])
+    assert "--clearenv" in command(empty, [])
+    with pytest.raises(ValueError, match="invalid_wheelhouse"):
+        command(wheels, [])
+    with pytest.raises(ValueError, match="invalid_wheelhouse"):
+        command(empty, ["--train"])
+    with pytest.raises(ValueError, match="invalid_wheelhouse"):
+        runner.build_sandbox_command(source, output, empty, "train.py", [], LOCK, LOCK_SHA)

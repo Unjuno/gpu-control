@@ -145,6 +145,22 @@ substitute a fixed workload, or fall back to a paid provider.
 既存checkpointの読み込みにはこの省略形を使えません。付与枠の確認が切れた場合も、
 以前の結果は「GPU Controlで前の owner_tensor_projection の結果を4行で見せて。再実行しないで」で確認できます。
 
+### リポジトリ内のCUDA評価ファイルを指定する
+
+> GPU Controlで、登録済みの Unjuno/gpu-control の examples/owner_cuda_evaluation.py
+> をRunPodで120秒、上限1ドルの条件で見積もって。実行も計画の保存もしないで。
+
+エージェントは該当する登録を探し、`training_preview` に相対パスを
+`evaluation_entrypoint` として渡します。GitHubへの書き込みはありません。
+KaggleはPython 3.13、RunPodはPython 3.12で、標準ライブラリとCUDAドライバだけを
+使う評価向けです。どちらも120〜3000秒の指定が必要です。GPU費用の上限はKaggleで
+0、RunPodで1〜1,000,000マイクロドルです。別途、準備処理の費用確認が必要です。
+追加の依存関係、引数、入力checkpointがある場合は通常のmanifestとlockを使います。
+
+`stage_image_matches=false` のときは管理者が準備環境を照合します。
+Kaggleの送信が未確定なら既存の履歴だけを調べます。RunPodの見積もりからは
+実行できません。対応ワーカー、課金上限の証拠、個別の計画への承認が必要です。
+
 Use `training_register` to pin a new source when registration is requested.
 For a previously registered source, take the matching ID from `training_list`.
 If registration is outside a read-only request, report the missing registration.
@@ -252,6 +268,23 @@ The Worker also pins the adapter to
 `unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run`.
 Another otherwise valid `*.modal.run` origin is rejected before proxy
 credentials are attached.
+
+### Adapter release checks for owner repositories
+
+After deploying the reviewed adapter commit with `prepare_provider_deploy.py`,
+compare its three reported build values with the existing Sites settings.
+The API and training worker must agree on the image for both
+`OWNER_KAGGLE_STAGE_IMAGE_ID` and `OWNER_RUNPOD_STAGE_IMAGE_ID`.
+`OWNER_HF_ADAPTER_COMMIT` must reference the same release. An update does
+not modify earlier plans, release a reservation, or grant admission. Verify
+both `stage_image_matches` fields in a fresh authenticated capabilities
+response. A missing comparison is unknown. Verify the private Space revision
+separately. Do not edit the image recorded in an existing job.
+
+For a standalone RunPod evaluation, record `standalone_cuda_worker_digest`
+in the reviewed funding evidence only after testing the empty-wheel contract
+on the exact pinned worker. Without that match, the result stays an estimate.
+The existing per-job cost proof and explicit owner approval remain mandatory.
 
 ### RunPod
 

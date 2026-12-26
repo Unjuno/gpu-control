@@ -186,6 +186,20 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
   };
   const ownerTraining = await getOwnerTrainingCapability(env, owner, budgetPolicy);
   result.machine_state.owner_selected_training = ownerTraining.capability;
+  for (const id of [PROVIDER_ROUTES.kaggle.id, PROVIDER_ROUTES.runpod_gpu.id]) {
+    const source = providerByRoute.get(id).owner_selected_repository;
+    source.stage_image_matches = ownerTraining.stage_matches?.[id] ?? null;
+    source.evaluation_entrypoint = 'relative_python_file';
+    if (source.stage_image_matches === false) {
+      source.execution_available = false;
+      source.submission_preflight_configured = false;
+      // Prior uncertain sends and unpaid drafts take precedence over build drift.
+      if (!source.blocking_reason) Object.assign(source, {
+        blocking_reason:'OWNER_STAGE_IMAGE_MISMATCH',next_actions:['training_list'],
+        owner_action:'準備環境のバージョンが一致しません。管理者による更新が必要です。新しい計画や再送は不要です。',
+      });
+    }
+  }
   const hfSource = providerByRoute.get(PROVIDER_ROUTES.huggingface_space.id).owner_selected_repository;
   if (hfPreflight && hfSource.operator_window) {
     // A hint for a new request only. It cannot release a job, spend an

@@ -1,5 +1,24 @@
 # GPU Control operator reference
 
+## Choosing an owner evaluation script
+
+Use the current schema for `training_preview` or `training_prepare`. With
+`evaluation_entrypoint`, omit the manifest, lock, execution spec, arguments
+and input checkpoint. The server checks the path at the registered commit
+and generates a private overlay without writing to the source repository.
+
+| Selected route | Evaluator | Bounds |
+| --- | --- | --- |
+| Hugging Face ZeroGPU | Python 3.12, restricted standard library and `tensor_client` | 1–60 seconds, default 30, respect any shorter active window |
+| Kaggle | Python 3.13, standard library and CUDA driver | Explicit 120–3000 seconds and zero GPU cost |
+| RunPod | Python 3.12, standard library and CUDA driver | Explicit 120–3000 seconds and a positive ceiling up to $1. A quote never authorizes a paid run. |
+
+On Kaggle and RunPod, write metrics to `GPU_CONTROL_CHECKPOINT_DIR/metrics.json`
+using the directory from the environment. The owner code cannot attest its
+own GPU usage. Check the trusted observer and report cleanup separately.
+A missing or stale stage image requires operator attention. A pending
+Kaggle send stays on its existing run. Never retry by changing providers.
+
 ## Logical tool sequence
 
 ```text

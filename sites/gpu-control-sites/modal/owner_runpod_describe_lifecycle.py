@@ -25,7 +25,7 @@ def dispatch_owner_runpod_describe(store,backend,owner,tool,args,*,admission_ena
             not isinstance(ticket,dict) or set(ticket)!={'stage_binding','source_sandbox_id'} or
             not isinstance(ticket['source_sandbox_id'],str) or
             re.fullmatch(r'sb-[A-Za-z0-9]{8,128}',ticket['source_sandbox_id']) is None or
-            not CustomTrainingBackend._valid_stage_binding(ticket['stage_binding'],plan)):
+            not CustomTrainingBackend.valid_runpod_stage_binding(ticket['stage_binding'],plan)):
         raise ValueError('invalid_runpod_describe_identity')
     request={'mode':'describe','owner':owner,'plan_fingerprint':fingerprint,'saved_plan_json':saved,
              'plan':plan,'stage_binding':ticket['stage_binding']}

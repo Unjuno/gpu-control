@@ -1,3 +1,4 @@
+import { runpodWheelBinding } from './standalone_evaluation.js';
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
 import { getTrainingAuthorization } from './training_authorization.js';
@@ -26,9 +27,7 @@ export async function progressOwnerRunpodDescription(env,{owner,runId,planFinger
   if (plan?.provider!=='runpod_gpu' || plan.execution_kind!=='owner_selected_python' || row.source_commit!==plan.commit ||
       !exact(binding,['commit','manifest_sha256','lock_sha256','dependencies_lock','entrypoint','wheelhouse_sha256','wheelhouse_packages','wheelhouse_bytes']) ||
       binding.commit!==plan.commit || binding.manifest_sha256!==plan.manifest_sha256 || binding.lock_sha256!==plan.lock_sha256 ||
-      binding.dependencies_lock!==plan.dependencies_lock || binding.entrypoint!==plan.command?.[1] || !hash(binding.wheelhouse_sha256) ||
-      !Number.isSafeInteger(binding.wheelhouse_packages) || binding.wheelhouse_packages<1 || binding.wheelhouse_packages>128 ||
-      !Number.isSafeInteger(binding.wheelhouse_bytes) || binding.wheelhouse_bytes<1 || binding.wheelhouse_bytes>2*1024**3)
+      binding.dependencies_lock!==plan.dependencies_lock || binding.entrypoint!==plan.command?.[1] || !await runpodWheelBinding(plan,binding))
     throw new Error('OWNER_RUNPOD_DESCRIBE_INVALID');
   const ticket={stage_binding:binding,source_sandbox_id:row.sandbox_id};
   const existing=await env.DB.prepare(`SELECT state,source_sandbox_id,stage_binding_json,metadata_json

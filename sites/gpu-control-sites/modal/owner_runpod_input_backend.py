@@ -112,7 +112,7 @@ class OwnerRunpodInputBackend:
                     result['state'] != 'source_ready' or not isinstance(binding, dict) or
                     set(binding) != {'commit', 'manifest_sha256', 'lock_sha256', 'dependencies_lock',
                                      'entrypoint', 'wheelhouse_sha256', 'wheelhouse_packages', 'wheelhouse_bytes'} or
-                    not CustomTrainingBackend._valid_stage_binding(binding, plan)):
+                    not CustomTrainingBackend.valid_runpod_stage_binding(binding, plan)):
                 return {'state': 'uncertain', 'cleanup': 'unknown'}
             return {**result, 'cleanup': 'unknown',
                     'stage_stop':{'sandbox_id':sandbox_id,'commit':plan['commit'],'exit_code':code}}

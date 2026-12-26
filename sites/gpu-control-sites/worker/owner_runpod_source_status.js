@@ -1,3 +1,4 @@
+import { runpodWheelBinding } from './standalone_evaluation.js';
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
 import { reserveOwnerKaggleStatus } from './owner_kaggle_receipt.js';
@@ -48,9 +49,7 @@ export async function observeOwnerRunpodSource(env,{owner,runId,planFingerprint,
       !exact(b,['commit','manifest_sha256','lock_sha256','dependencies_lock','entrypoint','wheelhouse_sha256',
         'wheelhouse_packages','wheelhouse_bytes']) || b.commit!==plan.commit || b.manifest_sha256!==plan.manifest_sha256 ||
       b.lock_sha256!==plan.lock_sha256 || b.dependencies_lock!==plan.dependencies_lock || b.entrypoint!==plan.command?.[1] ||
-      !h64(b.wheelhouse_sha256) || !Number.isSafeInteger(b.wheelhouse_packages) || b.wheelhouse_packages<1 ||
-      b.wheelhouse_packages>128 || !Number.isSafeInteger(b.wheelhouse_bytes) || b.wheelhouse_bytes<1 ||
-      b.wheelhouse_bytes>2*1024**3) throw new Error('OWNER_RUNPOD_SOURCE_STATUS_INVALID');
+      !await runpodWheelBinding(plan,b)) throw new Error('OWNER_RUNPOD_SOURCE_STATUS_INVALID');
   const binding=canonicalJson(b);
   const inserted=await env.DB.prepare(`INSERT INTO owner_runpod_source_stages
     (plan_id,owner_id,fingerprint,source_commit,sandbox_id,binding_json,observed_at)

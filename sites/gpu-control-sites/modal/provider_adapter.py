@@ -1871,6 +1871,10 @@ async def invoke(tool: str, request: Request):
             result = _service().invoke(owner, verified_tool, arguments)
             if verified_tool == 'experiment_capabilities' and result.get('status') == 'ok':
                 result['machine_state']['owner_hf_coverage'] = await asyncio.to_thread(_owner_hf_coverage_status,owner)
+                # The signed request terminates here. Sites only publishes a comparison.
+                stage_image = os.environ.get('MODAL_IMAGE_ID', '')
+                if re.fullmatch(r'im-[A-Za-z0-9]{8,128}', stage_image):
+                    result['machine_state']['owner_stage_sha256'] = hashlib.sha256(stage_image.encode()).hexdigest()
         response_limit = MAX_BODY_BYTES
         if (verified_tool in {'training_checkpoint', 'training_artifact'} and
                 isinstance(arguments, dict) and arguments.get('kaggle_page') is True and

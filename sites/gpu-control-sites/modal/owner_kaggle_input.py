@@ -17,6 +17,7 @@ from pathlib import Path
 from owner_source_bundle import MAX_ARCHIVE_BYTES, extract_owner_source_bundle, check_deadline
 from owner_source_runner import run_owner_source
 from custom_training_dependencies import (MAX_PACKAGES, MAX_WHEELHOUSE_BYTES, validate_hashed_lock,
+                                          NO_WHEELS, standalone_evaluation,
                                           split_kaggle_runtime_lock, resolve_kaggle_runtime_packages)
 from custom_training_job import (artifacts_manifest, checkpoint_manifest,
                                  install_locked_dependencies, metrics_manifest)
@@ -309,7 +310,10 @@ def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manif
         runtime_packages = manifest.get('kaggle_runtime_packages')
         if runtime_packages is not None or kaggle_runtime_selection is not None:
             runtime_packages = resolve_kaggle_runtime_packages(lock, runtime_packages, kaggle_runtime_selection)
-        validate_hashed_lock(lock, allow_empty=runtime_packages is not None)
+        standalone = (allow_evaluation_without_checkpoint and input_checkpoint is None and
+                      runtime_packages is None and standalone_evaluation(manifest, 'kaggle') and
+                      lock.read_bytes() == NO_WHEELS)
+        validate_hashed_lock(lock, allow_empty=runtime_packages is not None or standalone)
         if runtime_packages:
             split_kaggle_runtime_lock(lock, runtime_packages)
         wheels = root / 'wheels'
@@ -319,6 +323,7 @@ def run_mounted_owner_source(dataset_root, expected_sha256, entrypoint, *, manif
             raise TimeoutError('owner_kaggle_runtime_expired')
         python = install_locked_dependencies(source, lock_path, wheels, root / 'runtime',
                                              drop_privileges=False, timeout_seconds=min(remaining, 300),
+                                             **({'standalone': True} if standalone else {}),
                                              **({'kaggle_runtime_packages': runtime_packages} if runtime_packages is not None else {}))
         remaining = int(deadline - time.monotonic())
         if remaining < 1:

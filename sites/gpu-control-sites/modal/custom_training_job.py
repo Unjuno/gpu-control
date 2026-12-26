@@ -156,7 +156,7 @@ def probe_gpu(gpu_profile, *, python=None, drop_privileges=True, timeout_seconds
 
 
 def install_locked_dependencies(source, lock_relative_path, wheelhouse, runtime_dir, *, drop_privileges=True,
-                                timeout_seconds=135, kaggle_runtime_packages=None):
+                                timeout_seconds=135, kaggle_runtime_packages=None, standalone=False):
     """Install a complete hashed wheel lock offline in an isolated venv."""
     source = Path(source).resolve(strict=True)
     lock = source / lock_relative_path
@@ -173,7 +173,11 @@ def install_locked_dependencies(source, lock_relative_path, wheelhouse, runtime_
         runtime_packages = validate_kaggle_runtime_packages(kaggle_runtime_packages)
         filtered_lock = split_kaggle_runtime_lock(lock, runtime_packages)
     wheels = list(wheelhouse.iterdir())
-    if ((not wheels and runtime_packages is None) or
+    if standalone:
+        from custom_training_dependencies import NO_WHEELS
+        if standalone is not True or runtime_packages is not None or wheels or lock.read_bytes() != NO_WHEELS:
+            raise ValueError('invalid_wheelhouse')
+    if ((not wheels and runtime_packages is None and not standalone) or
             any(item.is_symlink() or not item.is_file() or item.suffix != ".whl" for item in wheels)):
         raise ValueError("invalid_wheelhouse")
     deadline = time.monotonic() + timeout_seconds
@@ -191,7 +195,7 @@ def install_locked_dependencies(source, lock_relative_path, wheelhouse, runtime_
     # common provider-Torch path does not need ensurepip at all.
     external_pip = bool(runtime_packages) and 'pip' not in runtime_packages
     venv_options = (["--system-site-packages", *(["--without-pip"] if external_pip else [])]
-                    if runtime_packages else [])
+                    if runtime_packages else ["--without-pip"] if standalone else [])
     subprocess.run([sys.executable, "-m", "venv", *venv_options, str(runtime_dir)], stdin=subprocess.DEVNULL,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=remaining(45), check=True)
     if drop_privileges:

@@ -101,6 +101,31 @@ def preserved_environment(bindings):
     return result
 
 
+def sites_build_pins(commit, api_image, training_image):
+    # An old pin causes every owner stage to fail before its first sandbox.
+    # Never print environment or credential bindings, or silently enable a lane.
+    if not (isinstance(commit, str) and re.fullmatch('[a-f0-9]{40}', commit) and
+            isinstance(api_image, str) and re.fullmatch(r'im-[A-Za-z0-9]{8,128}', api_image) and
+            api_image == training_image):
+        raise ValueError('deployed_stage_images_not_aligned')
+    return {'OWNER_KAGGLE_STAGE_IMAGE_ID': training_image,
+            'OWNER_RUNPOD_STAGE_IMAGE_ID': training_image,
+            'OWNER_HF_ADAPTER_COMMIT': commit}
+
+
+async def deployed_build_pins(commit):
+    from modal.client import _Client
+    from modal_proto import api_pb2 as p
+    client = await _Client.from_env()
+    images = []
+    for tag in ('provider_adapter_api', 'custom_training_worker'):
+        response = await client._stub.FunctionGet(p.FunctionGetRequest(
+            app_name='gpu-control-provider-adapter', object_tag=tag, environment_name='main'))
+        ranked, = response.function.ranked_functions
+        images.append(ranked.function.image_id)
+    return sites_build_pins(commit, *images)
+
+
 async def read_bindings():
     # Internal metadata API, pinned by the deploy SDK version check.
     from modal.client import _Client
@@ -185,6 +210,15 @@ def main():
         env['GPU_CONTROL_BUILD_COMMIT'] = args.commit
         subprocess.run([sys.executable, '-m', 'modal', 'deploy', '--env', 'main',
                         str(source / 'provider_adapter.py')], env=env, check=True)
+        from modal._utils.async_utils import synchronize_api
+
+        async def bounded_pins():
+            return await asyncio.wait_for(deployed_build_pins(args.commit), 60)
+
+        pins = synchronize_api(bounded_pins)()
+        print('Compare existing Sites build pins before publishing. Admission stays unchanged.')
+        for name, value in pins.items():
+            print(f'{name}={value}', flush=True)
 
 
 if __name__ == '__main__':

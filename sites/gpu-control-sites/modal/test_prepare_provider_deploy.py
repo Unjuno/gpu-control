@@ -120,3 +120,17 @@ def test_worker_does_not_upgrade_catalog_draft(monkeypatch,bound,source,admit):
     assert adapter._dispatch_custom_training('owner','training_submit',{'plan':plan},holder_id=None) is admit
     monkeypatch.delenv(deploy.RUNPOD_FLAG)
     assert adapter._dispatch_custom_training('owner','training_submit',{'plan':plan},holder_id=None) is False
+
+
+def test_deployed_build_pins_require_matching_api_and_training_images():
+    image = 'im-verifiedstage123'
+    assert deploy.sites_build_pins('a'*40, image, image) == {
+        'OWNER_RUNPOD_STAGE_IMAGE_ID': image, 'OWNER_KAGGLE_STAGE_IMAGE_ID': image,
+        'OWNER_HF_ADAPTER_COMMIT': 'a'*40}
+    for wrong in [None, '', image+'\nBAD_PIN=1', image+'different']:
+        with pytest.raises(ValueError, match='not_aligned'):
+            deploy.sites_build_pins('a'*40, image, wrong)
+        with pytest.raises(ValueError, match='not_aligned'):
+            deploy.sites_build_pins('a'*40, wrong, image)
+    with pytest.raises(ValueError, match='not_aligned'):
+        deploy.sites_build_pins('HEAD', image, image)

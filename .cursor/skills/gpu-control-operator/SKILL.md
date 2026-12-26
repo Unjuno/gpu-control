@@ -71,6 +71,10 @@ The adapter control call may itself consume included credit. A
 exact request and fresh checks at submission. Never shorten a requested
 experiment silently. An existing result always remains readable.
 
+If the selected repository route says `stage_image_matches=false`, report
+a deployment mismatch and avoid new submissions. Keep any earlier blocker
+and its recovery action. A match is a version check only, never admission.
+
 On `KAGGLE_PREVIOUS_SEND_UNCONFIRMED`, use `training_list` only. Match
 the prior attempt by `possible_previous_run_id`. Do not advance that
 submission via status, issue a replacement, or ask the user to reauthenticate
@@ -153,8 +157,13 @@ owner-scoped GitHub App connection before registering it:
    Omit the manifest and lock fields with this shorthand. For a checkpoint
    input or an older client, use the explicit evaluation manifest with
    `# no additional wheels\n` as the full lock text if no wheels are needed.
-   Retain hash-locked wheels if the code needs
-   dependencies. Never change the task or provider to bypass a blocker.
+   For an explicitly selected Kaggle or RunPod CUDA evaluation with no
+   additional wheels, arguments or checkpoint input, the same shorthand
+   accepts a relative script and requires explicit 120–3000 seconds plus
+   a ceiling in microusd (Kaggle 0, RunPod 1–1,000,000). Do not infer
+   consent or that amount from the runtime. See the reference for runtime
+   differences. Retain hash-locked wheels if the code needs dependencies.
+   Never change the task or provider to bypass a blocker.
 4. When the same current user request asks to run the plan and preparation
    lists `training_submit` without a blocker, call `training_submit` with the
    exact returned plan. For RunPod, first get explicit user approval of that

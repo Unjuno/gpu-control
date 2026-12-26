@@ -1,4 +1,6 @@
-import { bindFixture } from '../prototypes/runpod_funding_fixture.js';
+import { bindFixture, reviewedBound } from '../prototypes/runpod_funding_fixture.js';
+import { ownerRunpodFunding } from '../worker/owner_runpod_funding.js';
+import { NO_WHEELS, evaluationManifest } from '../worker/standalone_evaluation.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -41,7 +43,7 @@ async function fixture({externalStaging=false}={}) {
     wheelhouse_digest:'e'.repeat(64),source:{sha256:await sha256Hex(source),size_bytes:source.length,body:source},
     wheelhouse:{sha256:await sha256Hex(wheelhouse),size_bytes:wheelhouse.length,body:wheelhouse}};
   const envelope=await prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFingerprint,staged,now,externalStaging});
-  return {sqlite,env,staged,input:{owner,runId,planFingerprint,endpointId,envelope,now,clock:()=>now*1000}};
+  return {sqlite,env,staged,plan,input:{owner,runId,planFingerprint,endpointId,envelope,now,clock:()=>now*1000}};
 }
 
 test('external staging cannot submit until both immutable inputs are ready',async()=>{
@@ -207,4 +209,20 @@ test('the final fence checks the saved plan against the live cap before any prov
     assert.deepEqual(await submitOwnerRunpodOnce(f.env,{...f.input,clock:()=>201000,send}),{state:'not_sent'});
     assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM owner_runpod_submissions').get().n,0);
   } finally {f.sqlite.close();}
+});
+
+test('a standalone estimate requires verified support on the precise RunPod worker image',async()=>{
+  const {plan,input:{now}}=await fixture();
+  const env=bindFixture(plan,now);
+  assert.ok(ownerRunpodFunding(env,plan,now));
+  const standalone={...plan,manifest:evaluationManifest('runpod_gpu','experiment.py'),
+    experiment_overlay:{lock_text:NO_WHEELS}};
+  assert.equal(ownerRunpodFunding(env,standalone,now),null);
+  for (const digest of ['sha256:'+'b'.repeat(64),plan.image_digest]) {
+    env.OWNER_RUNPOD_COST_EVIDENCE=reviewedBound(plan,now,{standalone_cuda_worker_digest:digest});
+    assert.equal(Boolean(ownerRunpodFunding(env,standalone,now)),digest===plan.image_digest);
+  }
+  env.OWNER_RUNPOD_COST_EVIDENCE=reviewedBound(plan,now,{
+    standalone_cuda_worker_digest:plan.image_digest,automatic_retries:1});
+  assert.equal(ownerRunpodFunding(env,standalone,now),null);
 });

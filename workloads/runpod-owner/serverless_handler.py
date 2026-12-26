@@ -33,7 +33,7 @@ from claim_transport import OwnerClaimTransport
 from artifact_transport import OwnerArtifactTransport
 from input_transport import OwnerInputTransport
 from control_transport import OwnerControlTransport
-from owner_bootstrap import validate_profile
+from owner_bootstrap import GENERATED_LOCK, NO_WHEELS, validate_profile
 
 _MAX_INPUT = 7 * 1024 * 1024
 _MAX_WHEEL_BYTES = 1024**3
@@ -118,7 +118,7 @@ def _plan(value, fingerprint, expected_image, now):
     return value
 
 
-def _unpack_wheels(data, expected, destination, *, deadline=None):
+def _unpack_wheels(data, expected, destination, *, deadline=None, standalone=False):
     """Extract a verified wheelhouse without holding individual wheels in RAM.
 
     ``data`` may be an already bounded byte string or a trusted, seekable
@@ -140,6 +140,12 @@ def _unpack_wheels(data, expected, destination, *, deadline=None):
         source = data
     else:
         raise ValueError("invalid_wheelhouse")
+    if standalone:
+        # Only the 22-byte empty archive produced by the trusted stager.
+        if (standalone is not True or expected != hashlib.sha256(b'').hexdigest() or
+                source.read(23) != b'PK\x05\x06' + bytes(18)):
+            raise ValueError("invalid_wheelhouse")
+        return
     with zipfile.ZipFile(source) as archive:
         entries = archive.infolist()
         if not 1 <= len(entries) <= 128:
@@ -207,6 +213,11 @@ def _verify_manifest(source, plan):
             raise ValueError("invalid_manifest")
     except OSError as exc:
         raise ValueError("invalid_manifest") from exc
+    if plan["lock_sha256"] == hashlib.sha256(NO_WHEELS).hexdigest():
+        if (set(manifest) != keys or manifest['task'] != 'evaluate' or
+                manifest['dependencies_lock'] != GENERATED_LOCK or manifest['gpu_profiles'] != ['T4', 'L4'] or
+                manifest['outputs'] != ['metrics.json'] or plan['wheelhouse_sha256'] != hashlib.sha256(b'').hexdigest()):
+            raise ValueError('invalid_manifest')
     profile = {key:manifest[key] for key in ('pythonpath','entrypoint_module') if key in manifest}
     validate_profile(plan['entrypoint'], profile)
     return profile
@@ -431,15 +442,18 @@ class OwnerWorker:
                             raise ValueError('wheelhouse_transport_failed')
                         source_file.seek(0)
                         extract_owner_source_bundle(source_file.read(68*1024*1024+1),plan['source_sha256'],source,deadline=deadline)
-                        _unpack_wheels(wheel_file,plan['wheelhouse_sha256'],wheels,deadline=deadline)
+                        profile = _verify_manifest(source, plan)
+                        _unpack_wheels(wheel_file, plan['wheelhouse_sha256'], wheels, deadline=deadline,
+                                       standalone=plan['lock_sha256'] == hashlib.sha256(NO_WHEELS).hexdigest())
                 else:
                     source_bytes, wheel_bytes = _decode(body["source_base64"]), _decode(body["wheelhouse_base64"])
                     if len(source_bytes) + len(wheel_bytes) > _MAX_INPUT:
                         raise ValueError("invalid_bundle")
                     extract_owner_source_bundle(source_bytes, plan["source_sha256"], source,deadline=deadline)
-                    _unpack_wheels(wheel_bytes, plan["wheelhouse_sha256"], wheels,deadline=deadline)
+                    profile = _verify_manifest(source, plan)
+                    _unpack_wheels(wheel_bytes, plan["wheelhouse_sha256"], wheels, deadline=deadline,
+                                   standalone=plan['lock_sha256'] == hashlib.sha256(NO_WHEELS).hexdigest())
                 output.mkdir(mode=0o700)
-                profile = _verify_manifest(source, plan)
                 # False, ambiguous or failed claim results never trigger a GPU
                 # process; recovery must reconcile this same run identity.
                 if 'staged_inputs' not in body:

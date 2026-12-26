@@ -1,3 +1,7 @@
+import { inspectOwnerFreePlan } from './free_owner_training_plan.js';
+import { inspectOwnerRunpodSource } from './owner_runpod_preview.js';
+import { runpodWheelBinding } from './standalone_evaluation.js';
+import { sha256Hex } from './sha256.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { listMcpTools } from './mcp_tool_contract.js';
@@ -54,3 +58,72 @@ for (const name of ['training_preview','training_prepare']) {
     }
   });
 }
+
+const source = {registration_id:input.registration_id, repository:'owner/model', commit:'b'.repeat(40)};
+const file = 'src/evaluate.py';
+for (const provider of ['kaggle','runpod_gpu']) {
+  const paid = provider === 'runpod_gpu';
+  const request = {registration_id:source.registration_id,provider,evaluation_entrypoint:file,
+    runtime_seconds:180,max_cost_microusd:paid ? 450000 : 0};
+  for (const name of ['training_preview','training_prepare']) {
+    test(name+' pins an explicit standalone file, duration and ceiling for '+provider, async()=>{
+      const tool=listMcpTools('2026-07-28','2025-03-26').find(t=>t.name===name);
+      assert.match(tool.inputSchema.properties.evaluation_entrypoint.description,/kaggle.*runpod_gpu/i);
+      const args=normalizeTrainingArguments(name,request,{});
+      assert.equal(validToolArguments(name,args,{}),true);
+      const manifest={...legacy,entrypoint:file,python_version:paid?'3.12':'3.13',gpu_profiles:paid?['T4','L4']:['T4']};
+      assert.deepEqual(args.experiment_manifest,manifest);
+      assert.equal(args.runtime_seconds,request.runtime_seconds);
+      assert.equal(args.max_cost_microusd,request.max_cost_microusd);
+      assert.equal(args.dependency_lock_text,'# no additional wheels\n');
+      const inspect=paid ? inspectOwnerRunpodSource : inspectOwnerFreePlan;
+      let calls=0;
+      const head=async(url,init)=>{
+        calls++;
+        assert.equal(init.method,'HEAD');
+        assert.equal(String(url),'https://api.github.com/repos/owner/model/contents/'+file+'?ref='+source.commit);
+        return new Response(null,{status:200});
+      };
+      const result=await inspect(source,args,async()=>null,head);
+      assert.equal(calls,1);
+      assert.equal(result.machine_state.execution_available,false);
+      assert.equal(result.machine_state.source_readiness.ready,true);
+      assert.equal(result.machine_state.provider,provider);
+      assert.deepEqual(result.machine_state.manifest,manifest);
+      assert.equal(result.machine_state.dependency_lock.sha256,await sha256Hex(args.dependency_lock_text));
+      assert.deepEqual((result.machine_state.candidate_plan||result.machine_state).experiment_overlay,
+        {manifest_json:JSON.stringify(manifest),lock_text:args.dependency_lock_text});
+      for (const change of [{task:'train'},{arguments:['train']},{outputs:['metrics.json','checkpoint']},
+          {python_version:paid?'3.13':'3.12'},{entrypoint_module:'wrong.module'}]) {
+        await assert.rejects(inlineTrainingSourceContract(source.repository,source.commit,{...manifest,...change},
+          args.dependency_lock_text,head,null,provider),/MANIFEST_INVALID/);
+      }
+      assert.equal(calls,1);
+    });
+
+    test(name+' cannot infer paid consent or weaken package validation for '+provider,()=>{
+      for (const change of [{runtime_seconds:undefined},{runtime_seconds:119},{runtime_seconds:3001},
+          {max_cost_microusd:undefined},{max_cost_microusd:paid?0:1},{max_cost_microusd:1000001},
+          {evaluation_entrypoint:'../x.py'},{source_run_id:'e'.repeat(32)},{kaggle_runtime_package_names:['torch']},
+          {experiment_manifest:legacy},{dependency_lock_text:''},{execution_spec_id:'f'.repeat(32)},{provider:'modal'}]) {
+        const args=normalizeTrainingArguments(name,{...request,...change},{});
+        assert.equal(validToolArguments(name,args,{}),false,JSON.stringify(change));
+      }
+    });
+  }
+}
+
+test('an empty RunPod stage requires the exact approved generated lock and empty digest',async()=>{
+  const args=normalizeTrainingArguments('training_preview',{registration_id:input.registration_id,
+    provider:'runpod_gpu',runtime_seconds:120,max_cost_microusd:500000,evaluation_entrypoint:file},{});
+  const plan={provider:args.provider,experiment_overlay:{lock_text:args.dependency_lock_text},
+    manifest:args.experiment_manifest,lock_sha256:await sha256Hex(args.dependency_lock_text)};
+  const empty={wheelhouse_packages:0,wheelhouse_bytes:0,wheelhouse_sha256:await sha256Hex('')};
+  assert.equal(await runpodWheelBinding(plan,empty),true);
+  for (const change of [{wheelhouse_packages:1},{wheelhouse_bytes:1},{wheelhouse_sha256:'a'.repeat(64)},
+                        {wheelhouse_packages:1,wheelhouse_bytes:1}])
+    assert.equal(await runpodWheelBinding(plan,{...empty,...change}),false);
+  for (const change of [{manifest:{...plan.manifest,task:'train'}},{lock_sha256:'0'.repeat(64)},
+                        {experiment_overlay:null},{provider:'kaggle'}])
+    assert.equal(await runpodWheelBinding({...plan,...change},empty),false);
+});

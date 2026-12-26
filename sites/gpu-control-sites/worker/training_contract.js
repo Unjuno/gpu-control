@@ -1,3 +1,4 @@
+import { NO_WHEELS, standaloneCudaManifest } from "./standalone_evaluation.js";
 import { trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
 export { trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
 import { parseTrainingSource } from "./training_source.js";
@@ -122,7 +123,7 @@ export async function inlineTrainingSourceContract(repository, commit, manifest,
     lockBytes=new TextEncoder().encode(lockText);
   if (manifestBytes.length > MAX_MANIFEST_BYTES || lockBytes.length < 1 || lockBytes.length > 32768 ||
       new TextEncoder().encode(JSON.stringify({manifest_json:manifestJson,lock_text:lockText})).length > 49152 ||
-      !verifiedLock(manifest,lockBytes,provider))
+      !verifiedLock(manifest,lockBytes,provider,true))
     throw new Error('TRAINING_EXPERIMENT_MANIFEST_INVALID');
   // The explicit plan overlay changes only the private staged snapshot, so
   // existing repository metadata does not prevent provider-specific plans.
@@ -132,7 +133,7 @@ export async function inlineTrainingSourceContract(repository, commit, manifest,
     manifest_sha256:await sha256Hex(manifestBytes),
     dependency_lock:{path:manifest.dependencies_lock,size_bytes:lockBytes.length,sha256:await sha256Hex(lockBytes),bytes:lockBytes},
     experiment_overlay:{manifest_json:manifestJson,lock_text:lockText},entrypoint_presence:'present_not_type_verified',
-    source_readiness:sourceManifestReadiness(manifest,lockBytes,provider)};
+    source_readiness:sourceManifestReadiness(manifest,lockBytes,provider,true)};
 }
 
 
@@ -149,7 +150,10 @@ export function trainingControlPlaneConfigured(controlPlaneSha) {
   return typeof controlPlaneSha === "string" && /^[0-9a-f]{40}$/.test(controlPlaneSha);
 }
 
-function verifiedLock(manifest,lockfile,provider) {
+function verifiedLock(manifest,lockfile,provider,inline=false) {
+  if (inline && lockfile instanceof Uint8Array && lockfile.length===NO_WHEELS.length &&
+      standaloneCudaManifest(provider,manifest) &&
+      new TextDecoder('utf-8',{ignoreBOM:true}).decode(lockfile) === NO_WHEELS) return true;
   if (provider==='huggingface_space' && manifest.task==='evaluate' && !manifest.kaggle_runtime_packages &&
       lockfile instanceof Uint8Array && lockfile.length<=23) {
     const value = new TextDecoder('utf-8',{ignoreBOM:true}).decode(lockfile);
@@ -158,14 +162,14 @@ function verifiedLock(manifest,lockfile,provider) {
   return validateDependencyLock(lockfile,manifest.kaggle_runtime_packages);
 }
 
-function sourceManifestReadiness(manifest, lockfile, provider = null) {
+function sourceManifestReadiness(manifest, lockfile, provider = null, inline = false) {
   const checks = {
     immutable_source: true,
     entrypoint: validRelativePythonPath(manifest.entrypoint),
     supported_python: ["3.11", "3.12", "3.13"].includes(manifest.python_version),
     dependency_lock_path: typeof manifest.dependencies_lock === "string" && manifest.dependencies_lock.endsWith(".lock"),
     dependency_lock_present_at_commit: Boolean(lockfile),
-    dependency_lock_has_exact_versions_and_hashes: verifiedLock(manifest,lockfile,provider),
+    dependency_lock_has_exact_versions_and_hashes: verifiedLock(manifest,lockfile,provider,inline),
     supported_gpu_profile: manifest.gpu_profiles.some((profile) => ["T4", "L4"].includes(profile)),
     checkpoint_output: manifest.outputs.some((output) => /(^|\/)(checkpoint|checkpoints)(\/|$)/i.test(output)),
     metrics_output: manifest.outputs.includes("metrics.json"),

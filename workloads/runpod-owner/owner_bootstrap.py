@@ -13,6 +13,8 @@ from pathlib import Path
 
 _NAME_VERSION = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.-]{0,127})==([A-Za-z0-9][A-Za-z0-9.!+_-]{0,127})\Z")
 _HASH = re.compile(r"--hash=sha256:[0-9a-f]{64}\Z")
+NO_WHEELS = b'# no additional wheels\n'
+GENERATED_LOCK = '.gpu-control/generated-requirements.lock'
 _PART = re.compile(r"[A-Za-z0-9_.-]+\Z")
 
 
@@ -121,14 +123,23 @@ def main(argv=None):
     if (lock.is_symlink() or entrypoint.is_symlink() or not lock.is_file() or not entrypoint.is_file() or
             not 1 <= lock.stat().st_size <= 65536):
         raise ValueError("invalid_bootstrap_source")
-    lock_text = lock.read_text(encoding="utf-8")
-    if not valid_lock(lock_text):
+    raw = lock.read_bytes()
+    standalone = raw == NO_WHEELS
+    if standalone:
+        if args[0] != GENERATED_LOCK or profile or resolved_args or any(Path('/wheelhouse').iterdir()):
+            raise ValueError('invalid_dependency_lock')
+    elif not valid_lock(raw.decode('utf-8')):
         raise ValueError("invalid_dependency_lock")
     roots, module = resolve_profile(Path('/workspace'), args[1], profile)
     env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp", "LANG": "C.UTF-8",
            "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1", "PYTHONUNBUFFERED": "1",
            "GPU_CONTROL_CHECKPOINT_DIR": "/output", "CUDA_VISIBLE_DEVICES": "0",
            "PIP_CONFIG_FILE": "/dev/null", "PIP_DISABLE_PIP_VERSION_CHECK": "1", "PIP_NO_CACHE_DIR": "1"}
+    if standalone:
+        # No site-packages, pip, package index or unverified installation.
+        env["PYTHONPATH"] = "/workspace"
+        os.execve(sys.executable, [sys.executable, "-S", str(entrypoint)], env)
+        return
     subprocess.run([sys.executable, "-m", "pip", "install", "--no-index", "--no-deps", "--require-hashes",
                     "--only-binary=:all:", "--find-links=/wheelhouse", "--target=/tmp/dependencies", "-r", str(lock)],
                    env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

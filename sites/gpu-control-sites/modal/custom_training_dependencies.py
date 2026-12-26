@@ -24,6 +24,37 @@ PACKAGE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]{0,127})==([A-Za-z0-9][A-Za-z0
 HASH = re.compile(r"^--hash=sha256:([0-9a-f]{64})$")
 
 
+NO_WHEELS = b'# no additional wheels\n'
+
+
+def standalone_evaluation(manifest, provider):
+    """Only the generated evaluation profile may have zero installed packages."""
+    return (provider in ('kaggle', 'runpod_gpu') and isinstance(manifest, dict) and
+            type(manifest.get('schema_version')) is int and
+            isinstance(manifest.get('entrypoint'), str) and manifest == {
+                'schema_version': 1, 'task': 'evaluate', 'entrypoint': manifest['entrypoint'],
+                'python_version': '3.13' if provider == 'kaggle' else '3.12',
+                'dependencies_lock': '.gpu-control/generated-requirements.lock',
+                'gpu_profiles': ['T4'] if provider == 'kaggle' else ['T4', 'L4'],
+                'outputs': ['metrics.json']})
+
+
+def standalone_plan(plan, provider):
+    overlay = plan.get('experiment_overlay')
+    return (isinstance(overlay, dict) and overlay.get('lock_text') == NO_WHEELS.decode('ascii') and
+            plan.get('lock_sha256') == hashlib.sha256(NO_WHEELS).hexdigest() and
+            standalone_evaluation(plan.get('manifest'), provider) and
+            'kaggle_runtime_packages' not in plan and 'kaggle_runtime_package_names' not in plan)
+
+
+def stage_without_wheels(lock, destination, **kwargs):
+    # Validate the actual bytes after snapshot materialization as well as
+    # the approved plan. Never fall back here on a wheel resolution failure.
+    if lock.read_bytes() != NO_WHEELS:
+        raise ValueError('training_lock_mismatch')
+    return download_locked_wheels(lock, destination, allow_empty=True, **kwargs)
+
+
 def validate_kaggle_runtime_packages(value):
     """Exact provider-package versions, not hashes or a pinned runtime image."""
     if (not isinstance(value, dict) or not 1 <= len(value) <= 32 or any(

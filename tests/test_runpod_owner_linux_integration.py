@@ -81,3 +81,23 @@ def test_namespace_hides_host_data_and_clears_ambient_credentials(tmp_path, monk
     assert rejected["state"] == "failed"
     assert "OWNER_WORKLOAD_BOOTSTRAP_FAILED" in rejected["output"]
     assert not (output / "marker.json").exists()
+
+
+def test_standalone_evaluation_starts_without_pip_in_the_same_network_namespace_policy(tmp_path, monkeypatch):
+    source, output, wheels = [(tmp_path / name).resolve() for name in ("source", "output", "wheelhouse")]
+    for path in (source, output, wheels):
+        path.mkdir(mode=0o700)
+    lock = source / runner.GENERATED_LOCK
+    lock.parent.mkdir()
+    lock.write_bytes(runner.NO_WHEELS)
+    (source / "metrics.py").write_text(
+        "import importlib.util, json, os, socket, sys\n"
+        "assert sys.flags.no_site and importlib.util.find_spec('pip') is None\n"
+        "assert os.getuid() == 10001 and 'RUNPOD_API_KEY' not in os.environ\n"
+        "assert set(name for _, name in socket.if_nameindex()) == {'lo'}\n"
+        "with open('/output/metrics.json', 'w') as f: json.dump({'score':sum(range(10))}, f)\n")
+    monkeypatch.setenv("RUNPOD_API_KEY", "host-only-test-sentinel")
+    result = runner.run_isolated(source, output, wheels, "metrics.py", [],
+                                 runner.GENERATED_LOCK, hashlib.sha256(lock.read_bytes()).hexdigest(), 15)
+    assert result["state"] == "succeeded" and result["gpu_used"] is None, result
+    assert (output / "metrics.json").read_text() == '{"score": 45}'

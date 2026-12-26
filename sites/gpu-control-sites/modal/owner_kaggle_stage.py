@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 
+from custom_training_dependencies import standalone_plan, stage_without_wheels
 from custom_training_stage import remove_created_stage_tree, stage_to_mounts
 from owner_kaggle_assembly import assemble_owner_kaggle_inputs
 from owner_kaggle_stage_contract import validate_stage_inputs
@@ -29,6 +30,7 @@ def stage_owner_kaggle_to_mounts(plan, *, account, accelerator, source_token=Non
                         checkpoint_root=str(checkpoint_root), source_token=source_token,
                         max_dataset_bytes=plan.get('dataset_source_wheel_bytes_limit', OWNER_KAGGLE_RECOVERY_MAX_BYTES),
                         allow_kaggle_runtime_packages=True,
+                        **({'download': stage_without_wheels} if standalone_plan(plan, 'kaggle') else {}),
                         **({'experiment_overlay':plan['experiment_overlay']} if 'experiment_overlay' in plan else {}),
                         **({'kaggle_runtime_selection': {'names':plan['kaggle_runtime_package_names'],
                             'packages':plan['kaggle_runtime_packages']}}

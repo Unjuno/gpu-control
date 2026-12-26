@@ -454,6 +454,41 @@ test("capabilities exposes all provider routes and enables only configured route
   }
 });
 
+test('a mismatched stage stops preflight, never hides an existing blocker or exposes the pin',async()=>{
+  const image='im-registeredstage123', digest=createHash('sha256').update(image).digest('hex');
+  const env=Object.assign(environment(),{
+    PROVIDER_ADAPTER_URL:'https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run',
+    PROVIDER_ADAPTER_KEY_ID:'sites-v1',PROVIDER_ADAPTER_HMAC_KEY_B64:Buffer.alloc(32,7).toString('base64'),
+    PROVIDER_ADAPTER_PROXY_TOKEN_ID:'wk-adaptertest123',PROVIDER_ADAPTER_PROXY_TOKEN_SECRET:'ws-adaptertestsecret123',
+    OWNER_KAGGLE_STAGE_IMAGE_ID:image,OWNER_RUNPOD_STAGE_IMAGE_ID:'im-earlierstage123',
+    OWNER_KAGGLE_RELEASE_ENABLED:'true',OWNER_KAGGLE_ADMISSION_ENABLED:'true',
+    OWNER_KAGGLE_DATASET_ADMISSION_ENABLED:'true',OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED:'true',
+    OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true',OWNER_RUNPOD_CATALOG_DRAFT_ENABLED:'true'
+  });
+  const original=globalThis.fetch;
+  try {
+    for (const [observed,matches] of [[digest,true],['a'.repeat(64),false],[undefined,null],['invalid',null]]) {
+      let total=0;
+      globalThis.fetch=async()=>{total++;return new Response(JSON.stringify({
+        schema_version:2,status:'ok',human_summary:'Configured.',next_allowed_actions:[],blocking_reason:null,
+        machine_state:{providers:[],owner_stage_sha256:observed}}),{headers:{'content-type':'application/json'}})};
+      const reply=await capabilities(env);
+      const kaggle=reply.providers.find(x=>x.id==='kaggle').owner_selected_repository;
+      const runpod=reply.providers.find(x=>x.id==='runpod_gpu').owner_selected_repository;
+      assert.equal(total,1);
+      assert.equal(kaggle.stage_image_matches,matches);
+      assert.equal(kaggle.submission_preflight_configured,matches!==false);
+      assert.equal(kaggle.execution_available,matches===false?false:null);
+      if (matches===false) assert.equal(kaggle.blocking_reason,'OWNER_STAGE_IMAGE_MISMATCH');
+      assert.equal(runpod.stage_image_matches,matches===null?null:false);
+      assert.equal(runpod.blocking_reason,'OWNER_RUNPOD_CATALOG_DRAFT_ONLY');
+      assert.equal(runpod.execution_available,false);
+      for (const privateValue of [image,digest,'owner_stage_sha256'])
+        assert.ok(!JSON.stringify(reply).includes(privateValue));
+    }
+  } finally {globalThis.fetch=original;}
+});
+
 test("owner coverage hints are scoped to the adapter build and never authorize a launch",async()=>{
   const env=Object.assign(environment(),{
     PROVIDER_ADAPTER_URL:'https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run',
