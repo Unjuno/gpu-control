@@ -25,7 +25,8 @@ class Journal(dict):
         return True
 
 
-@pytest.mark.parametrize('fault',['none','expired','cost','owner','revision','checkpoint','missing','isolated'])
+@pytest.mark.parametrize('fault',['none','expired','cost','owner','revision','checkpoint','missing','isolated',
+                                  'released','scratch_unknown'])
 def test_signed_adapter_routes_only_reviewed_owner_space(tmp_path,monkeypatch,fault):
     repo,wheels,plan,binding=fixture(tmp_path)
     plan.update(repository='Unjuno/example',expected_space_revision='e'*40,control_plane_sha='c'*40,
@@ -71,6 +72,10 @@ def test_signed_adapter_routes_only_reviewed_owner_space(tmp_path,monkeypatch,fa
         assert bound['approved_plan']==plan and 'source_token' not in bound
         assert len(stream.read())==descriptor['input_size_bytes']
         calls.append('send')
+        if fault in ('released','scratch_unknown'):
+            kwargs['release_proofs'].append('e'*64)
+            return {'run_id':plan['run_id'],'tensor_observation':{'commands':6},
+                    'result':{'state':'completed_gpu_unverified'}}
         raise TimeoutError()
     monkeypatch.setattr(lane,'_stage',stage)
     monkeypatch.setattr(lane,'send_once',send)
@@ -84,13 +89,20 @@ def test_signed_adapter_routes_only_reviewed_owner_space(tmp_path,monkeypatch,fa
                      'headers':[(b'x-gpu-control-sites-signature',signature)]},receive)
         return asyncio.run(adapter.invoke(tool,req))
     observed=invoke('experiment_capabilities',{'owner_hf_release':request},1)
-    assert observed['status']==('ok' if fault=='none' else 'blocked')
+    assert observed['status']==('ok' if fault in ('none','released','scratch_unknown') else 'blocked')
     assert not calls
+    if fault=='scratch_unknown':
+        monkeypatch.setattr(lane,'_stage_removed',lambda root:False)
     submission=dict(request,approved_plan=plan,owner_hf_evaluation_request={},source_token='x'*32)
     first=invoke('training_submit',submission,2)
     retry=invoke('training_submit',submission,3)
     if fault=='none':
         assert first.status_code==503 and retry=={'state':'uncertain'}
+        assert calls==['stage','send']
+    elif fault in ('released','scratch_unknown'):
+        assert first['state']=='received'
+        assert first.get('release_proof')==('e'*64 if fault=='released' else None)
+        assert retry=={'state':'uncertain'}
         assert calls==['stage','send']
     else:
         assert first==retry=={'state':'blocked','reason':'HF_RELEASE_UNVERIFIED'}

@@ -1,9 +1,10 @@
 // Regenerate with python3 workloads/hf-owner/runtime_identity.py.
-export const HF_EVALUATOR_DIGEST = 'hf-python-sha256:a1d2ad9bee1613e4f0bf622a93d8e1f66e6c8acd141ae848a609817324fb5159';
+export const HF_EVALUATOR_DIGEST = 'hf-python-sha256:15b467bf81d6f36219244494a34967be6fdd59f5110a3916c84b0bb7f2ed400f';
 import {authorizeTrainingMcpSubmit,getTrainingAuthorization} from './training_authorization.js';
 import {claimTrainingDispatch} from './training_dispatch_claim.js';
 import {loadOwnerHfExecutionContext} from './owner_hf_execution_context.js';
 import {sha256Hex} from './sha256.js';
+import {confirmHfCleanup} from './owner_hf_cleanup.js';
 
 export function hfPreflightConfigured(env, plan, digest) {
   try {
@@ -67,7 +68,13 @@ export async function submitOwnerHf(env,owner,run,fp,json,control,observation,de
     const {owner:boundOwner,...bound}=await loadOwnerHfExecutionContext(env.DB,owner,run,fp);
     const receipt=await delegate(env,boundOwner,'training_submit',{...bound,owner_hf_evaluation_request:{},
       ...(token ? {source_token:token} : {})});
-    if (receipt?.run_id===run && receipt.plan_fingerprint===fp && receipt.state==='received') state='submitted';
+    if (receipt?.run_id===run && receipt.plan_fingerprint===fp && receipt.state==='received') {
+      state='submitted';
+      if (await confirmHfCleanup(env,owner,run,fp,receipt.release_proof,Math.floor(Date.now()/1000)))
+        return {schema_version:2,status:'ok',blocking_reason:null,next_allowed_actions:['training_status'],
+          machine_state:{run_id:run,provider:plan.provider,state:'completed_gpu_unverified',cleanup_state:'confirmed'},
+          human_summary:'評価結果を保存し、ZeroGPUの解放を確認しました。同じ実験の結果を取得してください。'};
+    }
   } catch { /* Never replay an ambiguous submission. */ }
   return {schema_version:2,status:'pending',blocking_reason:null,next_allowed_actions:['training_status'],
     machine_state:{run_id:run,provider:plan.provider,state,cleanup_state:'unknown'},

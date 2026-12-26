@@ -9,6 +9,7 @@ import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from "./owner_kaggle_admission.js";
 import { sha256Hex } from "./sha256.js";
 import { validateOwnerHfResult } from "./owner_hf_result.js";
+import {hfObservationSummary} from './owner_hf_cleanup.js';
 import { readOwnerRunpodSubmissionState } from "./owner_runpod_submission_state.js";
 import { ownerRunpodPipelineConfigured } from "./owner_runpod_admission.js";
 
@@ -132,6 +133,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ? "Modal計算ルート共通の予算ポリシーを確認できません。"
       : readinessBlocker === "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED"
       ? "保存済み計画は確認できましたが、実行アダプターが設定されていません。"
+      : hfDraft && state === 'completed_gpu_unverified' ? hfObservationSummary({...providerResult,
+          cleanup_state:row.cleanup_confirmed_at!==null?'confirmed':'unknown'})
       : state === "completed_gpu_unverified"
       ? "処理は終了しましたが、実GPUの使用は確認できていません。"
       : "保存済みの学習計画の状態です。",
@@ -364,7 +367,7 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
       AND (provider_result_json IS NULL OR provider_result_json=?)
       ${gpuUnverified ? `AND json_valid(plan_json) AND json_extract(plan_json, '$.provider')='${allowHfEvaluation === true ? "huggingface_space" : "kaggle"}' AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'` : ""}
       ${allowHfEvaluation === true ? `AND plan_json=? AND json_valid(plan_json)
-        AND dispatch_rejection IS NULL AND cleanup_confirmed_at IS NULL
+        AND dispatch_rejection IS NULL AND (cleanup_confirmed_at IS NULL OR provider_result_json IS NOT NULL)
         AND json_extract(plan_json, '$.provider')='huggingface_space'
         AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'
         AND json_extract(plan_json, '$.manifest.task')='evaluate'

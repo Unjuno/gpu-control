@@ -192,8 +192,10 @@ def test_tensor_runtime_matches_sites_and_rejects_runtime_drift(tmp_path,monkeyp
     assert not args['output_dir'].exists()
 
 
-@pytest.mark.parametrize('interrupted',[True,False])
-def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypatch,interrupted):
+@pytest.mark.parametrize('interrupted,release_codes,retain_scratch',[
+    (True,[200],True),(True,[200],False),(False,[],False),(False,[200],False),(False,[200],True),
+    (False,[204],False),(False,[404],False),(False,[200,200],False)])
+def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypatch,interrupted,release_codes,retain_scratch):
     args=stage(tmp_path)
     plan=args['plan']
     request=dict(approved_plan=plan,saved_plan_json=args['saved_plan_json'],plan_fingerprint=args['plan_fingerprint'],
@@ -239,12 +241,22 @@ def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypa
         return {'commands':6,'synchronized_cuda_matmuls':1}
     monkeypatch.setattr(adapter,'evaluate',fake_gpu)
     import types
+    class Provider:
+        def release(self,code):
+            return code
+    with pytest.raises(RuntimeError):
+        stage_transport.observe_provider_release(Provider, 'unknown')
+    stage_transport.observe_provider_release(Provider, '0.52.1')
+    stage_transport.observe_provider_release(Provider, '0.52.1')
+    assert Provider().release(200)==200  # outside a request
     def gpu(*, duration):
         def decorate(fn):
             def invoke(*inputs):
                 assert duration(*inputs)==plan['runtime_seconds']
                 calls.append(1)
                 result=fn(*inputs)
+                for code in release_codes:
+                    assert Provider().release(code)==code
                 if interrupted:
                     raise TimeoutError()
                 return result
@@ -289,11 +301,13 @@ def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypa
         sends=[]
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from contextlib import contextmanager
+        from contextlib import contextmanager, nullcontext
+        import tempfile
         @contextmanager
         def host():
-            yield dict(transport_key=transport_key,claim_key=key,store=store,
-                       observed_revision=args['space_revision'],work_root=tmp_path,deadline=deadline)
+            with (nullcontext(tmp_path) if retain_scratch else tempfile.TemporaryDirectory(dir=tmp_path)) as root:
+                yield dict(transport_key=transport_key,claim_key=key,store=store,
+                           observed_revision=args['space_revision'],work_root=Path(root),deadline=deadline)
         app=FastAPI()
         stage_transport.install_private_route(app,host_context=host)
         client=TestClient(app)
@@ -313,6 +327,8 @@ def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypa
                 return self
             def read(self,n):
                 return self.response.content[:n]
+            def getheader(self,name):
+                return self.response.headers.get(name)
             def close(self):
                 pass
         def connect(host,timeout):
@@ -320,9 +336,10 @@ def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypa
                 return ClaimConnection(host,timeout)
             return SpaceConnection(host,timeout)
         monkeypatch.setattr(http.client,'HTTPSConnection',connect)
+        proofs=[]
         def deliver():
             return stage_transport.send_once(journal,'owner',request,args['descriptor'],args['stream'],
-                transport_key=transport_key,hf_token='hf_fixture',deadline=deadline)
+                transport_key=transport_key,hf_token='hf_fixture',deadline=deadline,release_proofs=proofs)
         if interrupted:
             with pytest.raises(ValueError,match='hf_delivery_uncertain'):
                 deliver()
@@ -333,12 +350,21 @@ def test_receive_exact_evaluation_or_recover_without_replaying(tmp_path,monkeypa
             fresh=tmp_path/'fresh'
             fresh.mkdir()
             assert receive(root=fresh)=={'state':'unknown','reason':'HF_RESULT_NOT_OBSERVED'}
-            assert len(grants)==2 and grants[0]==grants[1]
+            # A retained output blocks the first duplicate locally. A wiped
+            # directory still cannot consume the same D1 grant a second time.
+            assert grants==[plan['run_id']]*(2 if retain_scratch else 3)
+            assert len(calls)==1
         else:
             saved=deliver()
             assert saved['result']['metrics']['values']=={'score':23}
             assert receive()==saved and len(grants)==1
             assert deliver()==saved
+        if release_codes==[200] and not retain_scratch and not interrupted:
+            fields=['gpu-control/hf-released/v1','owner',plan['run_id'],args['plan_fingerprint'],
+                    args['space_revision'],saved['report_sha256'],'6','1']
+            assert proofs==[hmac.digest(key,'\n'.join(fields).encode('ascii'),'sha256').hex()]
+        else:
+            assert not proofs
         # A lost adapter response leaves the send marker but no local receipt.
         from owner_hf_recovery import install_receipt_route, recover_receipt
         lookup_app=FastAPI()

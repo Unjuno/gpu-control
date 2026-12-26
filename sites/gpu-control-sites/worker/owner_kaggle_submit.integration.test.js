@@ -18,7 +18,8 @@ import { validTrainingToolArguments } from './training_input_contract.js';
 
 async function fixture({ task = 'train' } = {}) {
   const sql = new DatabaseSync(':memory:');
-  sql.exec(`CREATE TABLE training_registrations(id TEXT PRIMARY KEY,owner_id TEXT,repository TEXT,source_sha TEXT,execution_kind TEXT);
+  sql.exec(`CREATE TABLE training_registrations(id TEXT PRIMARY KEY,owner_id TEXT,repository TEXT,source_sha TEXT,execution_kind TEXT, created_at INTEGER DEFAULT 0);
+    CREATE TABLE training_execution_specs(id TEXT PRIMARY KEY,owner_id TEXT,registration_id TEXT,spec_json TEXT,created_at INTEGER);
     CREATE TABLE training_plans(id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,plan_json TEXT,expires_at INTEGER,
       registration_id TEXT,idempotency_key TEXT,created_at INTEGER,
       cancelled_at INTEGER,dispatch_claimed_at INTEGER,dispatch_rejection TEXT,cleanup_confirmed_at INTEGER,
@@ -73,7 +74,7 @@ async function fixture({ task = 'train' } = {}) {
     dataset_upload_runtime_seconds:60,kernel_push_runtime_seconds:60,estimated_total_sandbox_cost_microusd:Math.ceil(360000*720/3240),
     monthly_budget_microusd:30000000,quote_expires_at:expires};
   const text=JSON.stringify(plan), fingerprint=await sha256Hex(JSON.stringify([owner,text]));
-  sql.prepare('INSERT INTO training_registrations VALUES(?,?,?,?,?)').run(registration,owner,plan.repository,commit,plan.execution_kind);
+  sql.prepare('INSERT INTO training_registrations(id,owner_id,repository,source_sha,execution_kind) VALUES(?,?,?,?,?)').run(registration,owner,plan.repository,commit,plan.execution_kind);
   sql.prepare('INSERT INTO training_plans(id,owner_id,fingerprint,plan_json,expires_at) VALUES(?,?,?,?,?)').run(runId,owner,fingerprint,text,expires);
   const env={DB:db,OWNER_KAGGLE_RELEASE_ENABLED:'true',OWNER_KAGGLE_ADMISSION_ENABLED:'true',OWNER_KAGGLE_DATASET_ADMISSION_ENABLED:'true',
     OWNER_KAGGLE_KERNEL_ADMISSION_ENABLED:'true',OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true',OWNER_KAGGLE_STAGE_IMAGE_ID:stageImage,
@@ -220,8 +221,6 @@ test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while
     assert.equal(result.approved_plan.provider,'runpod_gpu');assert.equal(result.approved_plan.commit,f.plan.commit);
     assert.equal(result.approved_plan.provider_charge_hard_capped,false);
     assert.ok(!result.next_allowed_actions.includes('training_submit'));
-    f.sql.exec(`ALTER TABLE training_registrations ADD COLUMN created_at INTEGER;
-      CREATE TABLE training_execution_specs(id TEXT,owner_id TEXT,registration_id TEXT,spec_json TEXT,created_at INTEGER);`);
     const list=async owner=>(await handleTrainingTool('training_list',{},{
       env:f.env,owner,delegate:async()=>assert.fail('history must be local'),isConfigured:()=>true})).machine_state;
     const history=await list(f.owner);
@@ -525,6 +524,40 @@ for(const push of [false,true]) test('a bound HF result is saved once without in
     assert.equal(replay.machine_state.cleanup_state,'unknown');
     assert.equal(f.sql.prepare('SELECT provider_result_json FROM training_plans WHERE id=?').get(run).provider_result_json,
       stored.provider_result_json);
+    const releaseFields=['gpu-control/hf-released/v1',f.owner,run,fp,revision,receipt.report_sha256,6,2];
+    const releaseMac=fields=>createHmac('sha256',key).update(fields.join('\n')).digest('hex');
+    const reconcile=proof=>handleTrainingTool('training_status',{run_id:run,reconcile_hf_cleanup:true},
+      {env:settings,owner:f.owner,isConfigured:()=>true,delegate:async(_env,who,name,args)=>{
+        assert.equal(who,f.owner);
+        assert.equal(name,'training_status');
+        assert.deepEqual(args.owner_hf_result_request,{});
+        assert.equal(args.run_id,run);
+        return {...receipt,release_proof:proof};
+      }});
+    for (let i=0;i<releaseFields.length;i++) {
+      const altered=[...releaseFields];
+      altered[i]=String(altered[i])+'0';
+      const invalid=await reconcile(releaseMac(altered));
+      assert.equal(invalid.blocking_reason,'HF_RELEASE_UNCONFIRMED');
+      assert.equal(invalid.machine_state.cleanup_state,'unknown');
+      assert.deepEqual(invalid.machine_state.metrics, replay.machine_state.metrics);
+    }
+    const proof=releaseMac(releaseFields);
+    f.sql.prepare('UPDATE owner_hf_execution_claims SET space_revision=? WHERE plan_id=?').run('9'.repeat(40),run);
+    assert.equal((await reconcile(proof)).machine_state.cleanup_state,'unknown');
+    f.sql.prepare('UPDATE owner_hf_execution_claims SET space_revision=? WHERE plan_id=?').run(revision,run);
+    const confirmed=await reconcile(proof);
+    assert.equal(confirmed.machine_state.cleanup_state,'confirmed');
+    assert.match(confirmed.human_summary,/解放と一時ファイル/);
+    assert.equal(confirmed.machine_state.gpu_used,null);
+    assert.equal(JSON.stringify(confirmed).includes(proof),false);
+    assert.equal(f.sql.prepare('SELECT provider_result_json FROM training_plans WHERE id=?').get(run).provider_result_json,
+      stored.provider_result_json);
+    const replayCleanup=await handleTrainingTool('training_status',{run_id:run,reconcile_hf_cleanup:true},
+      {env:settings,owner:f.owner,isConfigured:()=>true,delegate:async()=>assert.fail('already confirmed')});
+    assert.equal(replayCleanup.machine_state.cleanup_state,'confirmed');
+    const history=await handleTrainingTool('training_list',{}, {env:settings,owner:f.owner,isConfigured:()=>true});
+    assert.equal(history.machine_state.runs.find(x=>x.run_id===run)?.cleanup_state,'confirmed');
     const cancelled=await handleTrainingTool('training_cancel',{run_id:run},
       {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async()=>assert.fail('must not invoke provider')});
     assert.equal(cancelled.blocking_reason,'PROVIDER_CANCEL_UNSUPPORTED');

@@ -1748,7 +1748,9 @@ async def invoke(tool: str, request: Request):
                 if verified_tool != 'training_status':
                     raise ValueError('invalid_hf_receipt_request')
                 from owner_hf_recovery import recover_receipt
+                from owner_hf_dispatch import cleanup_evidence
                 result = await asyncio.to_thread(recover_receipt, submission_store, owner, arguments)
+                result = {**result, **await asyncio.to_thread(cleanup_evidence, submission_store, result)}
             elif (verified_tool == 'training_status' and 'kaggle_sandbox_receipt' in arguments):
                 result = await asyncio.to_thread(_dispatch_owner_kaggle_sandbox_status, owner, arguments)
             elif (verified_tool == 'training_status' and 'kaggle_export_inspect' in arguments):

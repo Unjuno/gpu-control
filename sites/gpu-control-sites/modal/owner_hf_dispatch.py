@@ -103,6 +103,7 @@ def dispatch(store, owner, arguments):
         raise ValueError('invalid_hf_dispatch')
     receipt_request = dict(request, approved_plan=plan, owner_hf_result_request={})
     result = read_owner_hf_receipt(store,owner,receipt_request)
+    proofs = []
     if 'result' not in result:
         if not release(store,owner,request):
             return {'state':'blocked','reason':'HF_RELEASE_UNVERIFIED'}
@@ -120,6 +121,35 @@ def dispatch(store, owner, arguments):
                     return {'state':'blocked','reason':'HF_RELEASE_EXPIRED'}
                 result = send_once(store,owner,receipt_request,descriptor,stream,
                     transport_key=bytes.fromhex(os.environ['OWNER_HF_TRANSPORT_KEY']),
-                    hf_token=os.environ['HF_TOKEN'],deadline=deadline)
+                    hf_token=os.environ['HF_TOKEN'],deadline=deadline,release_proofs=proofs)
+        if len(proofs)==1 and 'result' in result and _stage_removed(root):
+            # The unsigned model report cannot create this marker. The Space
+            # signs the owner, plan, report, revision and CUDA counts. Preserve
+            # the ordinary receipt even when the cleanup journal is unavailable.
+            try:
+                store.put('hf-cleanup-v1:'+plan['run_id'], proofs[0], skip_if_exists=True)
+            except Exception:
+                pass
     return {'state':'received' if 'result' in result else 'uncertain','run_id':plan['run_id'],
-            'plan_fingerprint':request['plan_fingerprint']}
+            'plan_fingerprint':request['plan_fingerprint'],
+            **cleanup_evidence(store, result)}
+
+
+def _stage_removed(root):
+    try:
+        root.lstat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
+def cleanup_evidence(store, receipt):
+    if not receipt.get('tensor_observation') or receipt.get('result',{}).get('state')!='completed_gpu_unverified':
+        return {}
+    try:
+        proof=store.get('hf-cleanup-v1:'+receipt['run_id'])
+    except Exception:
+        return {}
+    return {'release_proof':proof} if isinstance(proof,str) and re.fullmatch('[0-9a-f]{64}',proof) else {}

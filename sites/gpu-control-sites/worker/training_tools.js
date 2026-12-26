@@ -22,6 +22,7 @@ import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
 import { progressKaggleDatasetVerification } from "./owner_kaggle_verify_dispatch.js";
 import { loadOwnerHfExecutionContext } from "./owner_hf_execution_context.js";
 import { validateOwnerHfResult } from "./owner_hf_result.js";
+import {confirmHfCleanup,hfObservationSummary,reconcileHfCleanup} from './owner_hf_cleanup.js';
 import { canonicalJson } from "./canonical_json.js";
 import { readOwnerRunpodArtifact, readOwnerRunpodCheckpoint } from './owner_runpod_artifact_read.js';
 import { observeOwnerRunpodSubmission, cancelOwnerRunpodSubmission } from './owner_runpod_observe.js';
@@ -209,6 +210,8 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       }
     }
     const local = await trainingPlanState(env, owner, args.run_id, name === "training_cancel", isConfigured);
+    if (name==='training_status' && args.reconcile_hf_cleanup===true)
+      return reconcileHfCleanup(env,owner,local,delegate,isConfigured,trainingPlanState);
     if (name === 'training_status' && env.OWNER_KAGGLE_EXPORT_RELEASE_ENABLED === 'true' && isConfigured(env)) {
       const exported = await progressOwnerKaggleCheckpointExport(env,owner,args.run_id,
         checkpointExportAdapter(env,owner,delegate),{allowStart:false});
@@ -398,7 +401,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       }
       if (context && env.OWNER_HF_RESULT_READ_ENABLED === 'true') {
         try {
-          const receipt=await delegate(env,owner,'training_status',{run_id:args.run_id,
+          const {release_proof,...receipt}=await delegate(env,owner,'training_status',{run_id:args.run_id,
             plan_fingerprint:context.plan_fingerprint,approved_plan:context.approved_plan,
             saved_plan_json:context.saved_plan_json,owner_hf_result_request:{}});
           if (receipt?.state==='unknown' && receipt.reason==='HF_RESULT_NOT_OBSERVED' &&
@@ -410,6 +413,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           if (!await persistTrainingTerminalResult(env.DB,owner,args.run_id,context.plan_fingerprint,result,
               Math.floor(Date.now()/1000),{allowHfEvaluation:true,expectedPlanJson:context.saved_plan_json}))
             throw new Error('HF_RESULT_PERSIST_FAILED');
+          await confirmHfCleanup(env,owner,args.run_id,context.plan_fingerprint,release_proof,Math.floor(Date.now()/1000));
           const saved=await trainingPlanState(env,owner,args.run_id,false,isConfigured);
           return {...saved, next_allowed_actions:[],
             human_summary:'評価結果を保存しました。'+hfObservationSummary(saved.machine_state)};
@@ -947,7 +951,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       const source = await findOwnedTrainingSource(env.DB, owner, { repository, commit: result.machine_state.commit });
       return { schema_version: 2, status: "ok",
         human_summary: "既存の固定コミット登録を使用します。選択したプロバイダーで実験契約を確認してください。",
-        machine_state: { ...source, state: "registered" }, next_allowed_actions: ["training_preview"], blocking_reason: null };
+        machine_state: { ...source, state: "registered" }, next_allowed_actions: ["training_prepare","training_preview"], blocking_reason: null };
     };
     if (args.branch !== undefined) {
       const token = await getSourceToken(repository);
@@ -1006,11 +1010,4 @@ export function kaggleReadDenied(local, account, runId, observation=null) {
         tool:'training_status', arguments:{run_id:runId}, result_destination:'requesting_chat'} : null,
       automatic_retry_allowed:false, resubmit_allowed:false},
     next_allowed_actions:[], blocking_reason:'KAGGLE_KERNEL_READ_FORBIDDEN' };
-}
-
-
-function hfObservationSummary(state) {
-  const n=state.hf_tensor_observation?.synchronized_cuda_matmuls;
-  if (!Number.isSafeInteger(n) || n<1) return 'GPU使用とcleanupは未確認で、cleanup確認はこの経路では未対応です。';
-  return `評価用プロセスがCUDA行列積を${n}回同期しました。モデル全体のGPU使用と資源解放は未確認です。`;
 }

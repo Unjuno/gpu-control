@@ -77,6 +77,13 @@ def register(*,duration):
         return forbidden
     return decorate
 sys.modules['spaces']=types.SimpleNamespace(GPU=register)
+import importlib.metadata
+original_version=importlib.metadata.version
+importlib.metadata.version=lambda name:'0.52.1' if name=='spaces' else original_version(name)
+class Client:
+    def release(self):
+        raise AssertionError('unrequested SDK call')
+sys.modules['spaces.zero.api']=types.SimpleNamespace(APIClient=Client)
 entry=runpy.run_path('app.py',run_name='__main__')
 assert entry['demo'] is not None
 assert registered==[('space_parent','_compute')]

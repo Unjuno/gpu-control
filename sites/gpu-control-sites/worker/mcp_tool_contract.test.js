@@ -146,6 +146,12 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
   assert.deepEqual(submit.annotations,
     { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
   assert.match(byName.training_status.description, /may advance the authorized Dataset verification, upload, or kernel submission/);
+  const cleanupRequest={run_id:'a'.repeat(32),reconcile_hf_cleanup:true};
+  assert.equal(validToolArguments('training_status',cleanupRequest,{}),true);
+  assert.equal(validToolArguments('training_status',{...cleanupRequest,release_proof:'a'.repeat(64)},{}),false);
+  assert.equal(validToolArguments('training_cancel',cleanupRequest,{}),false);
+  assert.equal(validToolArguments('experiment_status',cleanupRequest,{}),false);
+  assert.deepEqual(byName.training_status.inputSchema.properties.reconcile_hf_cleanup.enum,[true]);
   for (const name of ["experiment_status", "experiment_result", "training_status"]) {
     assert.deepEqual(byName[name].annotations,
       { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }, name);

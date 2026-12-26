@@ -7,6 +7,7 @@ grant. The transport key is separate from the Sites claim key.
 import hashlib
 import hmac
 import json
+import re
 import time
 
 from owner_hf_plan_binding import validate_owner_hf_plan_binding
@@ -83,7 +84,8 @@ _HOST = 'unjuno-gpu-control-owner-eval.hf.space'
 _PATH = '/internal/owner-evaluation/v1'
 
 
-def send_once(store, owner, request, descriptor, stream, *, transport_key, hf_token, deadline):
+def send_once(store, owner, request, descriptor, stream, *, transport_key, hf_token, deadline,
+              release_proofs=None):
     """Trusted adapter after live preflight. Never retry, follow redirects or poll by POST."""
     import http.client
     from owner_hf_plan_binding import read_owner_hf_receipt, save_verified_hf_receipt
@@ -111,6 +113,7 @@ def send_once(store, owner, request, descriptor, stream, *, transport_key, hf_to
         if response.status != 200:
             raise ValueError('hf_receipt_unavailable')
         packet = response.read(32 + 65536 + 1)
+        proof = response.getheader('X-GPU-Control-Release') if release_proofs is not None else None
     except (OSError, http.client.HTTPException):
         raise ValueError('hf_delivery_uncertain') from None
     finally:
@@ -121,4 +124,9 @@ def send_once(store, owner, request, descriptor, stream, *, transport_key, hf_to
         raise ValueError('invalid_space_response')
     receipt = json.loads(data)
     save_verified_hf_receipt(store, owner, request, receipt)
+    if (release_proofs is not None and isinstance(proof, str) and re.fullmatch('[0-9a-f]{64}', proof)
+            and receipt.get('tensor_observation') and receipt['result']['state']=='completed_gpu_unverified'):
+        # Only Sites can verify the claim-key signature. The adapter forwards
+        # it after its own temporary stage directory is gone.
+        release_proofs.append(proof)
     return read_owner_hf_receipt(store, owner, request)

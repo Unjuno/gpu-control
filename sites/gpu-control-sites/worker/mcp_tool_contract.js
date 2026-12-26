@@ -205,7 +205,10 @@ schemas.training_artifact = {
     max_bytes: schemas.experiment_artifact.properties.max_bytes,
   }, required: ["run_id", "artifact_id", "offset", "max_bytes"], additionalProperties: false,
 };
-schemas.training_status = schemas.experiment_status;
+schemas.training_status = {...schemas.experiment_status,properties:{
+  ...schemas.experiment_status.properties,
+  reconcile_hf_cleanup:{type:'boolean',enum:[true],description:'Only when asked to verify cleanup for a saved ZeroGPU result with a tensor observation and unknown release. Fetch the existing adapter journal once. Control fees may apply. Never use for a new run or another provider.'},
+}};
 schemas.training_cancel = schemas.experiment_cancel;
 
 export const toolDescriptions = {

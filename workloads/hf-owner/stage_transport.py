@@ -9,12 +9,64 @@ import hmac
 import json
 import tempfile
 import time
+from contextvars import ContextVar
+from functools import wraps
 
 from owner_hf_plan_binding import validate_owner_hf_plan_binding
 from owner_source_bundle import check_deadline
 
 from owner_hf_sender import (_MAX_HEADER, _MAX_BODY, _mac, _read, _size, _body, _PATH, _RECEIPT,
                              stage_upload, send_once)
+
+_RELEASES = ContextVar('owner_space_release_codes', default=None)
+
+
+def observe_provider_release(client_type, version):
+    """Observe the pinned SDK's actual release response, without logging requests.
+
+    A successful decorated return alone is ambiguous. The SDK accepts an
+    unused allocation (204) and a missing allocation (404) with a warning.
+    Keep all arguments, responses and exceptions on their original path.
+    """
+    if version != '0.52.1':
+        raise RuntimeError('unsupported_release_observer')
+    original = client_type.release
+    if getattr(original, '_owner_observer', False):
+        return
+
+    @wraps(original)
+    def observed(*args, **kwargs):
+        response = original(*args, **kwargs)
+        events = _RELEASES.get()
+        if events is not None:
+            events.append(response)
+        return response
+
+    observed._owner_observer = True
+    client_type.release = observed
+
+
+def _after_release(packet, events, context):
+    """Called after the Space scratch context exits. No claim from the child."""
+    if events != [200]:
+        return {}
+    try:
+        context['work_root'].lstat()
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return {}
+    else:
+        return {}
+    receipt = json.loads(packet[32:])
+    observation = receipt.get('tensor_observation')
+    if not observation or receipt['result']['state'] != 'completed_gpu_unverified':
+        return {}
+    message = '\n'.join(('gpu-control/hf-released/v1', receipt['owner'], receipt['run_id'],
+        receipt['plan_fingerprint'], observation['space_revision'], receipt['report_sha256'],
+        str(observation['commands']), str(observation['synchronized_cuda_matmuls']))).encode('ascii')
+    signature = hmac.digest(context['claim_key'], message, 'sha256').hex()
+    return {'X-GPU-Control-Release': signature}
 
 
 def _fresh(issued):
@@ -122,6 +174,8 @@ def install_private_route(app, *, host_context):
         if busy.locked():
             return Response(status_code=429, headers=headers)
         async with busy:
+            events = []
+            token = _RELEASES.set(events)
             try:
                 with host_context() as context:
                     with tempfile.TemporaryFile(dir=context['work_root']) as body:
@@ -144,7 +198,10 @@ def install_private_route(app, *, host_context):
                         except asyncio.CancelledError:
                             await task
                             raise
+                headers.update(_after_release(packet, events, context))
                 return Response(packet, media_type='application/octet-stream', headers=headers)
             except Exception:
                 # Never return provider text, request bytes, credentials or paths.
                 return Response(status_code=503, headers=headers)
+            finally:
+                _RELEASES.reset(token)

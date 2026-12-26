@@ -176,14 +176,14 @@ export async function registerTrainingSource(db, owner, input, { resolveCommit =
     human_summary: executionSpecId
       ? "MAP-44Mの設定済み固定コミットと学習設定を登録しました。既定ブランチの最新コミットとは限りません。training_listで実行プロファイルを確認できます。"
       : resolved.visibility === "public"
-        ? "GitHub repositoryの既定ブランチからimmutable commitを固定しました。登録だけでは実行できません。次はtraining_previewで実験契約、GPU、runtime、見積もりをまとめて確認します。"
-        : "学習ソースを登録しました。登録だけでは実行できません。次はtraining_previewで実験契約、GPU、runtime、見積もりをまとめて確認します。",
+        ? "GitHubの既定ブランチのコミットを固定しました。実行依頼ならtraining_prepareで検証と計画保存に進みます。確認だけならtraining_previewを使います。"
+        : "学習ソースを登録しました。実行依頼ならtraining_prepareで検証と計画保存に進みます。確認だけならtraining_previewを使います。",
     machine_state: { registration_id: row.id, repository: row.repository, commit: row.source_sha,
       execution_kind: row.execution_kind,
       ...(resolved.visibility === "public" ? { visibility: resolved.visibility, default_branch: resolved.default_branch } : {}),
       ...(executionSpecId ? { execution_spec_id: executionSpecId } : {}),
       state: "registered" },
-    next_allowed_actions: executionSpecId ? ["training_list"] : ["training_preview"], blocking_reason: null };
+    next_allowed_actions: executionSpecId ? ["training_list"] : ["training_prepare","training_preview"], blocking_reason: null };
 }
 
 function hasConfiguredExecutionProfile(row, env) {
@@ -249,20 +249,21 @@ export async function listTrainingSources(db, owner, env = {}) {
   const registrations = results.map((storedRow) => {
     const row = resolveRegistrationLane(storedRow);
     const executionProfileConfigured = hasConfiguredExecutionProfile(row, env);
-    // A custom source has not been read here: GitHub access, manifest and
-    // budget still need preview, even when the shared runtime is configured.
+    // Preserve the legacy prevalidated bit. A history read performs no source
+    // checks. Prepare can run those checks without a separate preview call.
     const customSource = row.execution_kind === "owner_selected_python";
     return { ...row, state: "registered", execution_profile_configured: executionProfileConfigured,
       can_prepare: customSource ? false : executionProfileConfigured,
-      ...(customSource ? { preview_available: true, source_readiness: "unchecked" } : {}) };
+      ...(customSource ? { preview_available: true, source_readiness: "unchecked",
+        validate_for_run_with: "training_prepare" } : {}) };
   });
   // Preview performs the same manifest/lock checks as inspect and adds current
   // runtime, GPU, quote and budget readiness. Keep inspect available as an
   // explicitly requested diagnostic, not a mandatory extra hop.
-  const nextActions = registrations.length ? ["training_preview"] : [];
+  const nextActions = registrations.length ? ["training_prepare","training_preview"] : [];
   if (runs.length || prepared_plans.length) nextActions.push("training_status");
   return { schema_version: 2, status: "ok",
-    human_summary: "実行履歴はruns、未送信の計画はprepared_plansです。見積もりは実行結果に含まれません。独自ソースのcan_prepareは未確認のためfalseです。preview_available=trueならtraining_previewでアクセス・manifest・条件・費用を確認してください。実行結果はtraining_statusで確認できます。",
+    human_summary: "実行履歴はruns、未送信の計画はprepared_plansです。実験の続きは同じrunのtraining_statusで確認します。独自ソースのuncheckedは未検査です。新たな実行依頼なら指定先を保ってtraining_prepareで検証と計画保存に進み、確認だけならtraining_previewを使います。",
     machine_state: { registrations, runs, prepared_plans,
       execution_specs: specs.map(({ spec_json, ...item }) => ({ ...item, ...JSON.parse(spec_json) })) },
     next_allowed_actions: nextActions, blocking_reason: null };

@@ -90,6 +90,10 @@ def private_api():
     from space_probe import probe_child_policy
     if probe_child_policy()['state'] != 'fixture_passed':
         raise RuntimeError('isolation_unavailable')
+    from importlib.metadata import version
+    from spaces.zero.api import APIClient
+    from stage_transport import observe_provider_release
+    observe_provider_release(APIClient, version('spaces'))
     @contextmanager
     def host_context():
         with tempfile.TemporaryDirectory(prefix='owner-hf-') as scratch:

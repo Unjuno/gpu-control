@@ -267,8 +267,8 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       assert.equal(selectedRepo.machine_state.repository, "sample-owner/sample-model");
       assert.equal(selectedRepo.machine_state.commit, "d".repeat(40));
       assert.equal(selectedRepo.machine_state.state, "registered");
-      assert.deepEqual(selectedRepo.next_allowed_actions, ["training_preview"]);
-      assert.match(selectedRepo.human_summary, /training_previewで実験契約、GPU、runtime、見積もりをまとめて確認/);
+      assert.deepEqual(selectedRepo.next_allowed_actions, ["training_prepare","training_preview"]);
+      assert.match(selectedRepo.human_summary, /実行依頼ならtraining_prepare.*確認だけならtraining_preview/);
       assert.equal(JSON.stringify(selectedRepo).includes("single-repo-token"), false);
       assert.equal(requests.filter((entry) => entry.url.pathname.endsWith("/access_tokens")).length, 2);
       assert.ok(requests.some((entry) => entry.url.pathname === "/repos/sample-owner/sample-model" &&
@@ -423,6 +423,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       assert.equal(configuredCustom.execution_profile_configured, true);
       assert.equal(configuredCustom.can_prepare, false);
       assert.equal(configuredCustom.preview_available, true);
+      assert.equal(configuredCustom.validate_for_run_with, "training_prepare");
       assert.equal(configuredCustom.source_readiness, "unchecked");
       const currentQuoteExpiry = env.OWNER_TRAINING_QUOTE_EXPIRES_AT;
       env.OWNER_TRAINING_QUOTE_EXPIRES_AT = "1";
@@ -852,7 +853,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     assert.ok(history.machine_state.runs.some(run => run.run_id === submission.run_id));
     assert.equal(history.machine_state.runs.find(run => run.run_id === submission.run_id).state, "dispatching");
     assert.ok(history.machine_state.runs.every(run => Number.isInteger(run.dispatch_claimed_at)));
-    assert.deepEqual(history.next_allowed_actions, ["training_preview", "training_status"]);
+    assert.deepEqual(history.next_allowed_actions, ["training_prepare", "training_preview", "training_status"]);
     assert.equal((await call("other-owner", "training_list", {})).error, "SITE_USER_NOT_AUTHORIZED");
     assert.equal(await persistTrainingTerminalResult(env.DB, "test-owner", submission.run_id,
       submission.plan_fingerprint, { state: "succeeded", cleanup: "confirmed", gpu_used: true,

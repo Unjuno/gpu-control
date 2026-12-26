@@ -133,5 +133,22 @@ identical delivery is allowed. Conflicting receipts are rejected.
 
 If the Space loses its connection to Sites, the signed adapter response and
 read-only recovery path remain available. If all copies are lost, state stays
-unknown. A receipt cannot confirm cleanup or attribute all model operations
-to the GPU. No persistent Space volume is provisioned by this path.
+unknown. A receipt alone cannot confirm cleanup or attribute all model
+operations to the GPU. No persistent Space volume is provisioned by this path.
+
+### ZeroGPU release evidence
+
+The private host observes the return status of the pinned Spaces 0.52.1
+SDK release call in the evaluation's own request context. The observer
+forwards the original SDK call unchanged and records no arguments. Only a
+single HTTP 200 followed by removal of the Space scratch directory permits
+a separate signed release proof. Missing responses, 204, 404, repeated
+releases, uncertain deletion and an SDK version change all fail closed.
+
+The adapter forwards that proof only after its staging directory has also
+been removed. Sites verifies the owner, run, fingerprint, revision, report
+digest and synchronized operation counts against the existing one-use claim
+and saved result. A matching proof sets the cleanup timestamp without changing
+the metrics or claiming model-wide GPU use. Normal reads of saved results stay
+local. If the adapter reply was lost, a single explicit cleanup reconciliation
+can read the existing journal. The provider is never submitted again.
