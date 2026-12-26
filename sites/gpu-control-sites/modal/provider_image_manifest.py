@@ -6,6 +6,7 @@ reviewed manifest change and the import-closure test must keep passing.
 from pathlib import Path, PurePosixPath
 
 ROOT_MODULES = (
+    'owner_hf_channel.py',
     'canonical_json.py', 'custom_training_backend.py', 'custom_training_dependencies.py',
     'custom_training_fetch.py', 'custom_training_job.py', 'custom_training_lifecycle.py', 'custom_training_plan.py',
     'custom_training_process.py',

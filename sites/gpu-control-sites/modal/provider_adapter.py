@@ -1668,7 +1668,10 @@ def _dispatch_owner_hf_readiness(arguments):
     import math
     if (not isinstance(arguments, dict) or set(arguments) != {'owner_hf_readiness'} or
             not isinstance(arguments['owner_hf_readiness'], dict) or
-            set(arguments['owner_hf_readiness']) != {'runtime_seconds'} or
+            set(arguments['owner_hf_readiness']) not in ({'runtime_seconds'}, {'runtime_seconds','expected_space_revision'}) or
+            ('expected_space_revision' in arguments['owner_hf_readiness'] and
+             (not isinstance(arguments['owner_hf_readiness']['expected_space_revision'], str) or
+              not re.fullmatch('[a-f0-9]{40}', arguments['owner_hf_readiness']['expected_space_revision']))) or
             type(arguments['owner_hf_readiness']['runtime_seconds']) is not int or
             not 1 <= arguments['owner_hf_readiness']['runtime_seconds'] <= 60):
         raise ValueError('invalid_hf_readiness')
@@ -1699,6 +1702,10 @@ def _dispatch_owner_hf_readiness(arguments):
                     math.isfinite(used) and used >= 0):
                 state = ('unsafe' if used != 0 else 'sufficient' if
                     remaining >= arguments['owner_hf_readiness']['runtime_seconds'] else 'insufficient')
+            revision = arguments['owner_hf_readiness'].get('expected_space_revision')
+            if account_match and revision and state == 'sufficient':
+                from owner_hf_channel import observe_receipt_channel
+                space['receipt_channel'] = observe_receipt_channel(expected, revision, space)
         except Exception:
             pass  # No provider exception or credential is returned to the client.
     return {'schema_version': 2, 'status': 'ok', 'human_summary': 'ZeroGPU利用枠の読み取り結果です。',

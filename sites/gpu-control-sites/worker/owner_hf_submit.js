@@ -34,6 +34,8 @@ export async function submitOwnerHf(env,owner,run,fp,json,control,observation,de
       observation.space_stage!=='RUNNING' || observation.zero_gpu_configured!==true ||
       observation.configured_account_match!==true || observation.quota_state!=='sufficient')
     return stop('HF_PREFLIGHT_UNAVAILABLE','同じ非公開Spaceの稼働と無料利用枠を確認できません。');
+  if (observation.receipt_channel!=='verified_empty_lookup')
+    return stop('HF_RECEIPT_CHANNEL_UNAVAILABLE','評価結果の照会経路を確認できないため、GPUを起動していません。');
   let evidence,token;
   try {
     const reply=await delegate(env,owner,'experiment_capabilities',{owner_hf_release:{

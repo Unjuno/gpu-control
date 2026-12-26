@@ -38,6 +38,34 @@ test('HF observations have independent bounded workspace quota', async()=>{
   } finally {f.sql.close();}
 });
 
+test('only an exact pinned running private Space can prove a signed empty lookup',async()=>{
+  for(const [pin,stage,channel,expected] of [
+    ['a','RUNNING','verified_empty_lookup','verified_empty_lookup'],
+    ['a','RUNNING','access_denied','access_denied'],
+    ['a','RUNNING','untrusted response','not_checked'],
+    ['a','SLEEPING','verified_empty_lookup','not_checked'],
+    ['b','RUNNING','verified_empty_lookup','not_checked']]){
+    const f=fixture();
+    try {
+      f.env.OWNER_HF_EXPECTED_SPACE_REVISION=pin.repeat(40);
+      let got;
+      const delegate=async (_env,_owner,_name,args)=>{
+        got=args.owner_hf_readiness;
+        return {machine_state:{owner_hf_readiness:{
+          quota_state:'sufficient',quota_observation_only:true,execution_available:false,
+          provider_cost_cap_verified:false,isolation_verified:false,configured_account_match:true,
+          space_access:'verified',space_stage:stage,space_revision:'a'.repeat(40),zero_gpu_configured:true,
+          receipt_channel:channel}}};
+      };
+      const value=await observeOwnerHfQuota(f.env,'owner',30,delegate,()=>true);
+      assert.deepEqual(got,{runtime_seconds:30,expected_space_revision:pin.repeat(40)});
+      assert.equal(value.receipt_channel,expected);
+      assert.equal(value.execution_available,false);
+      assert.equal(value.isolation_verified,false);
+    } finally {f.sql.close();}
+  }
+});
+
 test('missing quota table fails closed before contacting the provider', async()=>{
   const f=fixture();
   try {

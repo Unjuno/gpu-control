@@ -1329,7 +1329,7 @@ test('HF legacy client and explicit server pin share a plan without allowing tar
   } finally {f.close();}
 });
 
-for (const fault of ['cost','isolation','lost','none']) test('owner ZeroGPU MCP preflight and single dispatch: '+fault,async()=>{
+for (const fault of ['cost','isolation','channel','lost','none']) test('owner ZeroGPU MCP preflight and single dispatch: '+fault,async()=>{
   const f=await fixture({task:'evaluate'});
   try {
     const revision='1'.repeat(40);
@@ -1351,6 +1351,7 @@ for (const fault of ['cost','isolation','lost','none']) test('owner ZeroGPU MCP 
     const delegate=async (_env,owner,tool,args)=>{
       assert.equal(owner,f.owner);
       if(args.owner_hf_readiness) return {machine_state:{owner_hf_readiness:{
+        receipt_channel:fault==='channel'?'unverified_reply':'verified_empty_lookup',
         quota_state:'sufficient',quota_observation_only:true,execution_available:false,
         provider_cost_cap_verified:false,configured_account_match:true,isolation_verified:false,
         space_access:'verified',space_revision:revision,space_stage:'RUNNING',zero_gpu_configured:true}}};
@@ -1368,8 +1369,8 @@ for (const fault of ['cost','isolation','lost','none']) test('owner ZeroGPU MCP 
     };
     const submit=()=>submitTrainingPlan(f.env,f.owner,input,delegate,()=>true);
     const result=await submit();
-    if(['cost','isolation'].includes(fault)){
-      assert.equal(result.blocking_reason,'HF_RELEASE_UNVERIFIED');
+    if(['cost','isolation','channel'].includes(fault)){
+      assert.equal(result.blocking_reason,fault==='channel'?'HF_RECEIPT_CHANNEL_UNAVAILABLE':'HF_RELEASE_UNVERIFIED');
       assert.equal(sends,0);
       assert.equal(await getTrainingAuthorization(f.db,f.owner,input.run_id,input.plan_fingerprint),null);
     } else {

@@ -37,8 +37,10 @@ export async function observeOwnerHfQuota(env, owner, runtimeSeconds, delegate, 
     const retry=await reserveOwnerHfQuota(env.DB, Math.floor(Date.now() / 1000));
     if (retry!==null) return {...unknown,observation_reason:'HF_LOCAL_OBSERVATION_LIMIT',
       retry_at_unix_seconds:retry,provider_contacted:false};
+    const pin=env.OWNER_HF_EXPECTED_SPACE_REVISION;
+    const pinned=typeof pin==='string' && /^[0-9a-f]{40}$/.test(pin);
     const response = await delegate(env, owner, 'experiment_capabilities',
-      {owner_hf_readiness:{runtime_seconds:runtimeSeconds}});
+      {owner_hf_readiness:{runtime_seconds:runtimeSeconds,...(pinned?{expected_space_revision:pin}:{})}});
     const value = response?.machine_state?.owner_hf_readiness;
     if (value?.quota_observation_only !== true || value?.execution_available !== false ||
         value?.provider_cost_cap_verified !== false || value?.isolation_verified !== false ||
@@ -50,7 +52,11 @@ export async function observeOwnerHfQuota(env, owner, runtimeSeconds, delegate, 
         /^[a-f0-9]{40}$/.test(value.space_revision) && typeof value.space_revision === 'string' &&
         ['RUNNING','SLEEPING','PAUSED','BUILDING','RUNTIME_ERROR','BUILD_ERROR','UNKNOWN'].includes(value.space_stage) &&
         typeof value.zero_gpu_configured === 'boolean') {
-      return {...result,space_access:'verified',space_revision:value.space_revision,
+      const channel=pinned && value.space_revision===pin && value.space_stage==='RUNNING' &&
+        value.zero_gpu_configured && value.quota_state==='sufficient' &&
+        ['not_configured','access_denied','route_unavailable','unavailable','unverified_reply',
+          'timeout','verified_empty_lookup'].includes(value.receipt_channel) ? value.receipt_channel : 'not_checked';
+      return {...result,...(pinned?{receipt_channel:channel}:{}),space_access:'verified',space_revision:value.space_revision,
         space_stage:value.space_stage,zero_gpu_configured:value.zero_gpu_configured};
     }
     return result;
