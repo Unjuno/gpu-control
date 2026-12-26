@@ -1,5 +1,5 @@
+import { isRetiredProviderCall } from "./retired_provider_policy.js";
 import { handleGithubTool, isGithubTool } from "./github_tools.js";
-import { handleGoogleColabTool, isGoogleColabTool } from "./google_colab_tools.js";
 import { handleTrainingTool, isTrainingTool } from "./training_tools.js";
 import { trainingPlanState } from "./training_plan_state.js";
 import { createOwnedRepositoryReadToken } from "./github_app_connection.js";
@@ -23,8 +23,6 @@ import { callProviderAdapterTool, providerAdapterConfigured } from "./provider_a
 import { readRunResultArtifact } from "./run_artifacts.js";
 import { validGatewayPrepare, validToolArguments } from "./experiment_input_contract.js";
 import { modalGpuWorkloadAdmissionEnabled, readModalGpuProviderEvidence } from "./modal_gpu_policy.js";
-import { prepareGoogleColabExperiment } from "./google_colab_plan.js";
-import { submitGoogleColabExperiment } from "./google_colab_lifecycle.js";
 import { attachRunLabels, persistRunLabel } from "./experiment_run_context.js";
 import { sweepExpiredKaggleCache } from "./kaggle_cache_lifecycle.js";
 
@@ -68,7 +66,7 @@ async function dispatchMcpToolCore(name, args, request, env, context, principal,
   const owner = principal?.owner_id;
   if (!owner) throw new Error(principal?.denied === "forbidden" ? "SITE_USER_NOT_AUTHORIZED" : "AUTHENTICATED_SITE_USER_REQUIRED");
   if (!env.DB) return { schema_version: 2, status: "blocked", human_summary: "D1 database is not configured.", machine_state: {}, next_allowed_actions: [], blocking_reason: "D1_NOT_CONFIGURED" };
-  if (isGoogleColabTool(name)) return handleGoogleColabTool(name, env, owner);
+  if (isRetiredProviderCall(name, args)) throw new Error("PROVIDER_RETIRED");
   if (isGithubTool(name)) return handleGithubTool(name, env, owner);
   if (isTrainingTool(name)) return handleTrainingTool(name, args, { env, owner,
     delegate: callProviderAdapterTool, isConfigured: providerAdapterConfigured,
@@ -76,9 +74,6 @@ async function dispatchMcpToolCore(name, args, request, env, context, principal,
   if (name === "experiment_provider_health") return providerHealthDiagnostic(env, owner, args.run_id, args.plan_fingerprint);
   if (name === "experiment_capabilities") return getExperimentCapabilities(env, owner, { modalConfigured });
   if (name === "experiment_prepare") {
-    if (args.provider === "google_colab") return prepareGoogleColabExperiment(env, owner, args, {
-      getSourceToken: async (repository) => (await createOwnedRepositoryReadToken(env, env.DB, owner, repository)).token,
-    });
     let prepareArgs = args;
     if (args.workload_id === ZERO_GPU_WORKLOAD) {
       prepareArgs = await resolveZeroGpuPrepare(env, owner, args);
@@ -100,9 +95,6 @@ async function dispatchMcpToolCore(name, args, request, env, context, principal,
   }
   if (name === "experiment_submit") {
     if (!validToolArguments(name, args, env)) throw new Error("INVALID_ARGUMENTS");
-    if (args.provider_approved_plan?.provider === "google_colab") {
-      return submitGoogleColabExperiment(env, owner, args);
-    }
     if (args.provider_approved_plan?.provider === "runpod_gpu") {
       return submitRunpodExperiment(env, owner, args, {
         reserveBudget: (input) => reserveProviderBudget(env, input),

@@ -1,6 +1,5 @@
 import { sha256Hex } from "./sha256.js";
-import { GOOGLE_COLAB_MAX_ARTIFACT_BYTES } from "./google_colab_execution_limits.js";
-import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
+import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES, MAX_RUN_ARTIFACT_BYTES } from "./artifact_transfer_policy.js";
 import { KAGGLE_ARTIFACT_PAGE_BYTES } from './kaggle_cache_protocol.js';
 
 const RUN_ARTIFACT_ID = "result-json-v1";
@@ -107,31 +106,16 @@ export function runArtifactBytes(resultJson) {
   return new TextEncoder().encode(resultJson);
 }
 
-/** Shared immutable R2 write boundary for provider-owned run artifacts. */
-export async function putVerifiedRunArtifactObject(env, { key, bytes, metadata }) {
-  if (!env?.BUCKET || typeof env.BUCKET.put !== "function" || !(bytes instanceof Uint8Array) ||
-      bytes.byteLength < 1 || bytes.byteLength > GOOGLE_COLAB_MAX_ARTIFACT_BYTES ||
-      typeof key !== "string" || !/^colab\/runs\/[0-9a-f]{32}\/[0-9a-f]{64}\/artifact-[0-9]{2}$/.test(key) ||
-      !metadata || typeof metadata !== "object" || Array.isArray(metadata) ||
-      !/^[0-9a-f]{32}$/.test(metadata.run_id || "") || typeof metadata.owner_id !== "string" ||
-      !/^[0-9a-f]{64}$/.test(metadata.plan_fingerprint || "") ||
-      !/^artifact-[0-9]{2}$/.test(metadata.artifact_id || "") ||
-      !/^[0-9a-f]{64}$/.test(metadata.sha256 || "") || await sha256Hex(bytes) !== metadata.sha256) {
-    throw new Error("RUN_ARTIFACT_OBJECT_INVALID");
-  }
-  await env.BUCKET.put(key, bytes, { customMetadata: { run_id: metadata.run_id, owner_id: metadata.owner_id,
-    plan_fingerprint: metadata.plan_fingerprint, artifact_id: metadata.artifact_id, sha256: metadata.sha256 } });
-}
-
 /** Bounded chunk read with owner/plan metadata binding and a full-object checksum check. */
-export async function readVerifiedRunArtifactObjectChunk(env, { key, expected, offset, maxBytes }) {
+export async function readVerifiedColabHistoryArtifactChunk(env, { key, expected, offset, maxBytes }) {
   if (!env?.BUCKET || typeof env.BUCKET.get !== "function" ||
       typeof key !== "string" || !/^colab\/runs\/[0-9a-f]{32}\/[0-9a-f]{64}\/artifact-[0-9]{2}$/.test(key) ||
       !expected || typeof expected !== "object" || Array.isArray(expected) ||
       !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 ||
       maxBytes > MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES ||
+      key !== ['colab', 'runs', expected.run_id, expected.plan_fingerprint, expected.artifact_id].join('/') ||
       !Number.isSafeInteger(expected.size_bytes) || expected.size_bytes < 1 ||
-      expected.size_bytes > GOOGLE_COLAB_MAX_ARTIFACT_BYTES || !/^[0-9a-f]{64}$/.test(expected.sha256 || "")) {
+      expected.size_bytes > MAX_RUN_ARTIFACT_BYTES || !/^[0-9a-f]{64}$/.test(expected.sha256 || "")) {
     throw new Error("RUN_ARTIFACT_OBJECT_INVALID");
   }
   const object = await env.BUCKET.get(key);

@@ -6,9 +6,8 @@ import { readDelegatedPlan as delegatedPlan, persistProviderAdapterObservation,
 import { HUMAN_AUTHORIZATION_TTL_SECONDS } from "./human_authorization_policy.js";
 import { prepareModalComputeBudgetReservation, utcMonthKey } from "./provider_budget_policy.js";
 import { WORKLOADS } from "./workload_registry.js";
-import { GOOGLE_COLAB_WORKLOAD } from "./google_colab_plan.js";
-import { googleColabRunTool } from "./google_colab_lifecycle.js";
-import { readGoogleColabArtifact } from "./google_colab_artifacts.js";
+import { GOOGLE_COLAB_WORKLOAD, readRetiredColabRun } from "./retired_colab_history.js";
+import { readRetiredColabArtifact } from "./retired_colab_artifacts.js";
 import { modalGpuWorkloadAdmissionEnabled } from "./modal_gpu_policy.js";
 
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
@@ -130,6 +129,7 @@ export async function prepareDelegatedExperiment(env, owner, args, services) {
 export async function submitDelegatedExperiment(env, owner, args, services) {
   const now = Math.floor(Date.now() / 1000);
   const plan = await delegatedPlan(env, owner, args.run_id);
+  if (plan?.workload === GOOGLE_COLAB_WORKLOAD) return readRetiredColabRun(plan, "experiment_submit");
   const approvedPlanJson = canonical(args.provider_approved_plan);
   if (!plan || plan.cancelled_at || plan.fingerprint !== args.plan_fingerprint || plan.approved_plan_json !== approvedPlanJson ||
       plan.expires_at < now || !["prepared", "submitted"].includes(plan.state)) {
@@ -315,8 +315,8 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
     .bind(args.run_id, owner).first();
   if (nativeRunpodRun) return null;
   if (plan.workload === GOOGLE_COLAB_WORKLOAD) {
-    if (name === "experiment_artifact") return readGoogleColabArtifact(env, owner, args);
-    return googleColabRunTool(env, owner, name, args.run_id);
+    if (name === "experiment_artifact") return readRetiredColabArtifact(env, owner, args);
+    return readRetiredColabRun(plan, name);
   }
   if (plan.cancelled_at && plan.state === "prepared") {
     return { schema_version: 2, status: "ok", human_summary: "Prepared provider plan was cancelled before submission; no provider resource was created.",

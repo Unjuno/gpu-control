@@ -3,7 +3,6 @@ import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.
 import { PROVIDER_ROUTES, PROVIDER_ROUTE_IDS } from "./provider_catalog.js";
 import { RUNPOD_WORKLOAD, validRunpodApprovedPlan, validRunpodPrepare } from "./runpod_plan.js";
 import { canonicalJson } from "./canonical_json.js";
-import { validGoogleColabApprovedPlan, validGoogleColabPrepare } from "./google_colab_plan.js";
 import { validTrainingToolArguments } from "./training_input_contract.js";
 import { validRunLabel } from "./experiment_run_context.js";
 
@@ -120,18 +119,17 @@ export function validGatewayApprovedPlan(value) {
 
 
 export function validProviderApprovedPlan(value) {
-  return validGatewayApprovedPlan(value) || validRunpodApprovedPlan(value) || validGoogleColabApprovedPlan(value);
+  return validGatewayApprovedPlan(value) || validRunpodApprovedPlan(value);
 }
 
 export function validToolArguments(name, args, env) {
   if (typeof name === "string" && name.startsWith("training_")) return validTrainingToolArguments(name, args, env);
   if (["github_connection_start", "github_connection_status", "github_connection_disconnect",
-    "github_repositories", "colab_connection_start", "colab_connection_status",
-    "colab_connection_disconnect", "colab_capabilities"].includes(name)) return Object.keys(args).length === 0;
+    "github_repositories"].includes(name)) return Object.keys(args).length === 0;
   if (name === "experiment_prepare") {
     const { run_label: runLabel, ...prepareArgs } = args;
     if (runLabel !== undefined && !validRunLabel(runLabel)) return false;
-    return validGoogleColabPrepare(prepareArgs) || validPlan(prepareArgs, env) ||
+    return validPlan(prepareArgs, env) ||
       validRunpodPrepare(prepareArgs, env) || validGatewayPrepare(prepareArgs, env) ||
       validRegisteredPrepare(prepareArgs) || validRegisteredZeroGpuPrepare(prepareArgs);
   }

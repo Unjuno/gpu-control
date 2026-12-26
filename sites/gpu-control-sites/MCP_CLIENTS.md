@@ -130,10 +130,11 @@ reuse also revokes the family.
 ## Retired Colab route
 
 Do not prepare or start new Colab experiments. Historical run records should
-remain available through the owner-scoped list. The older status/reconcile
-implementation can advance an unfinished run, so do not invoke it for a
-historical Colab run until a read-only compatibility route is deployed. This
-policy does not revoke any Google connection or delete existing data.
+remain available through the owner-scoped list. Stale writes are rejected with
+`PROVIDER_RETIRED`. On earlier deployments the status/reconcile implementation
+can advance an unfinished run. Use list only when old tools are still advertised.
+The current reader checks saved state, owner, cleanup and object integrity.
+Retirement does not revoke any Google connection or delete existing data.
 
 Likewise, this OAuth flow authenticates an MCP client but does not enable a
 provider, create an experiment, or deploy the Site.

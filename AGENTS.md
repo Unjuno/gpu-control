@@ -64,9 +64,11 @@ For owner-selected acceptance only, the three additional providers in
 `owner_selected_gpu_training_lane.owner_selected_acceptance` may be tested
 through authenticated Sites after all parent controls, separate provider
 admission review and current exact-plan authorization. These routes never
-inherit Modal admission. Keep the combined test budget across providers and
-attempts, including preparation, storage, control and retry costs. Block if
-the remaining amount or upper bound is unknown. An unresolved submission retains the owner lease by default.
+inherit Modal admission. Use only verified included quota or the existing balance of
+the selected provider. Reserve outstanding commitments and include preparation,
+storage, control and retries. Preserve provider-specific ceilings and monthly
+reservations. Stop before additional charges, automatic top-up or an unbounded
+cost. An unresolved submission retains the owner lease by default.
 The owner may isolate one exact unresolved Kaggle fingerprint for independent
 Modal, RunPod or ZeroGPU work. Require the source and both senders stopped,
 a completed dataset and an ambiguous kernel send with no provider observation.

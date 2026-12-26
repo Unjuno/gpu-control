@@ -18,12 +18,10 @@ Supporting tools:
 - `experiment_cancel`: request cancellation, then continue status/cleanup checks.
 - `experiment_provider_health`: optional Modal diagnostic only when the returned
   plan and server allow it; normal submit performs its own readiness check.
-- `experiment_reconcile`: an explicit owner-authenticated MCP call that
-  advances one eligible Colab run, one delegated-provider run, and one RunPod
-  run. It does not grant execution authority and is not an automatic
-  background schedule. Because it can advance a legacy Colab run, do not use
-  it until the retired Colab path has a read-only compatibility release. Use
-  `experiment_status` for a specific non-Colab run.
+- `experiment_reconcile` is a separate owner request. It can advance eligible
+  delegated and RunPod runs, and bounded cache cleanup. It never resends an
+  experiment. Use `experiment_status` for a specific active run. On servers
+  still advertising the old Colab tools, use only the list for Colab history.
 
 Always use the tool's current schema. Never copy an old plan, run ID, source
 SHA, artifact revision, price, authorization, or provider state from examples.

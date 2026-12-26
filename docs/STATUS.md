@@ -1,5 +1,20 @@
 # Project status
 
+## Owner-selected provider checks, 2026-12-26
+
+PR #116 uses the authenticated Sites MCP with D1/R2. The read-only
+ChatGPT history check and the connected owner MCP returned the same outstanding
+Kaggle submission and previously completed Modal training. The proposed
+retirement of the obsolete Colab route removes its live code and keeps its
+existing migrations and private history. No Google revocation is part of it.
+
+Sites v170 and Modal adapter v67 reflect the provider work at `5c140770`.
+The matching private evaluation host reported a verified Sites pairing,
+a matching ZeroGPU profile and a passed CPU isolation fixture. This check
+does not start a GPU or establish completion. Preserve the uncertain Kaggle
+lease. A quoted RunPod estimate alone cannot authorize a paid submission.
+See [the operator flow](../.cursor/skills/gpu-control-operator/SKILL.md).
+
 ## Live owner GPU acceptance — 2026-12-10
 
 This newer evidence supersedes the 2026-11-29 source/release checkpoint below.
@@ -34,7 +49,7 @@ was built from `9035ebdd38b9a5de194805440196dec94ab3f3bd`. The account-wide
 Modal billing summary observed after both runs was $0.57999714 metered and $0
 billed after credits and adjustments; it is not a per-run invoice and may lag.
 
-## Source/release checkpoint — 2026-11-29
+## Historical source/release checkpoint — 2026-11-29
 
 - **User's security requirement:** keep the Site publicly viewable, but only
   the owner's authenticated ChatGPT/MCP identity may use the owner's connected

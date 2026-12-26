@@ -53,7 +53,7 @@ test("external OAuth requires explicit delegation and private-account consent", 
     assert.match(response.headers.get('www-authenticate'),/experiments:delegated_execute/);
   }
   for (const name of ['github_repositories','training_list','training_preview','training_inspect',
-    'training_artifact','training_checkpoint','experiment_list','experiment_artifact','colab_capabilities']) {
+    'training_artifact','training_checkpoint','experiment_list','experiment_artifact']) {
     const response=(await call(name,legacy)).response;
     assert.equal(response.status,403);
     assert.match(response.headers.get('www-authenticate'),/account:private_read/);

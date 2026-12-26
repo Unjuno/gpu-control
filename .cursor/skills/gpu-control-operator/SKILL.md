@@ -43,10 +43,10 @@ conflict and unknown cleanup. Do not automatically poll or submit a replacement;
 use `training_status` to inspect that same run when the user asks.
 
 Do not select Google Colab for new GPU Control runs. Use `experiment_list` to
-inspect historical records. Until a read-only compatibility route is deployed,
-do not call status or reconcile on an unfinished Colab run: existing code may
-advance it. Do not disconnect a Google account. Never silently substitute
-another provider.
+find old records. A current server that omits the retired tools serves saved
+status and confirmed results from the owner ledger. On older servers that
+advertise Colab, do not call status or reconcile on an unfinished Colab run.
+Never disconnect a Google account or silently substitute another provider.
 
 Capabilities describes fixed workload routes; it does not by itself make an
 owner-selected repository executable. For a repository request, use the

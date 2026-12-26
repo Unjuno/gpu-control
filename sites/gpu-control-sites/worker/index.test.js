@@ -196,12 +196,12 @@ test("GitHub App connection tools are owner-scoped and fail closed until configu
     assert.ok(byName.has("github_connection_start"));
     assert.equal(byName.get("github_repositories").annotations.readOnlyHint, true);
     assert.equal(byName.get("github_connection_disconnect").annotations.destructiveHint, true);
-    assert.match(byName.get("experiment_capabilities").description, /do not propose Colab as a new execution route/);
-    assert.match(byName.get("experiment_reconcile").description, /never advances legacy Colab runs/);
+    assert.doesNotMatch(JSON.stringify([...byName.values()]), /colab|compute_units_attested/i);
+    assert.match(byName.get("experiment_reconcile").description, /never advances retired providers/);
   } finally { db.close(); }
 });
 
-test("Google Colab connection tools are reachable through authenticated MCP and fail closed until configured", async () => {
+test("stale MCP calls and OAuth callbacks cannot start Colab or revoke a prior connection", async () => {
   const db = new DatabaseSync(":memory:");
   try {
     db.exec(readFileSync(new URL("../drizzle/0034_google_colab_account_connection.sql", import.meta.url), "utf8"));
@@ -222,22 +222,22 @@ test("Google Colab connection tools are reachable through authenticated MCP and 
       return { ...JSON.parse(body.result.content[0].text), isError: body.result.isError };
     };
     assert.equal((await call("unauthorized", "colab_connection_status")).httpStatus, 403);
-    assert.deepEqual((await call("test-owner", "colab_connection_status")).machine_state,
-      { configured: false, connected: false });
-    assert.equal((await call("test-owner", "colab_capabilities")).blocking_reason,
-      "GOOGLE_COLAB_OAUTH_NOT_CONFIGURED");
-    assert.equal((await call("test-owner", "colab_connection_start")).blocking_reason,
-      "GOOGLE_COLAB_OAUTH_NOT_CONFIGURED");
-    assert.equal((await call("test-owner", "colab_connection_disconnect")).machine_state.disconnected, false);
-    assert.deepEqual(await call("test-owner", "colab_connection_status", { extra: true }),
-      { error: "INVALID_ARGUMENTS", isError: true });
+    for (const name of ["colab_connection_status", "colab_connection_disconnect", "colab_connection_start", "colab_capabilities"])
+      assert.deepEqual(await call("test-owner", name), {error:"PROVIDER_RETIRED", isError:true});
+    for (const [name, args] of [["experiment_prepare", {provider:"google_colab"}],
+      ["experiment_submit", {provider_approved_plan: {provider:"google_colab"}}]])
+      assert.deepEqual(await call("test-owner", name, args), {error:"PROVIDER_RETIRED", isError:true});
+    for (const path of ["/google/setup", "/google/oauth/callback"]) {
+      const response = await worker.fetch(new Request("https://site.invalid" + path), env);
+      assert.equal(response.status, 410);
+    }
 
     const listed = await worker.fetch(new Request("https://site.invalid/mcp", { method: "POST",
       headers: { "content-type": "application/json", "oai-authenticated-user-id": "test-owner" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }) }), env);
     const tools = new Map((await listed.json()).result.tools.map((tool) => [tool.name, tool]));
     for (const name of ["colab_connection_start", "colab_connection_status", "colab_connection_disconnect", "colab_capabilities"])
-      assert.ok(tools.has(name), `${name} is advertised`);
+      assert.equal(tools.has(name), false);
   } finally { db.close(); }
 });
 
@@ -334,7 +334,7 @@ test("read-only capabilities do not call Modal", async () => {
       blocker: "GITHUB_APP_NOT_CONFIGURED",
     });
     assert.deepEqual(result.providers.map((provider) => provider.id),
-      ["modal_cpu", "modal_gpu", "runpod_gpu", "kaggle", "huggingface_space", "google_colab"]);
+      ["modal_cpu", "modal_gpu", "runpod_gpu", "kaggle", "huggingface_space"]);
     assert.equal(result.providers.find((provider) => provider.id === "kaggle").execution_interface,
       "registered_workload_only");
     assert.equal(result.providers.find((provider) => provider.id === "huggingface_space").execution_interface,
@@ -397,7 +397,7 @@ test("capabilities exposes all provider routes and enables only configured route
     }), { status: 200, headers: { "content-type": "application/json" } });
     const result = await capabilities(env);
     assert.deepEqual(result.providers.map((provider) => provider.id),
-      ["modal_cpu", "modal_gpu", "runpod_gpu", "kaggle", "huggingface_space", "google_colab"]);
+      ["modal_cpu", "modal_gpu", "runpod_gpu", "kaggle", "huggingface_space"]);
     assert.equal(result.providers[1].configured, true);
     assert.equal(result.providers[1].enabled, false);
     assert.equal(result.providers[1].blocker, "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED");

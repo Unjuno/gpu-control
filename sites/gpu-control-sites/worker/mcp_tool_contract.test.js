@@ -17,8 +17,8 @@ test("advertises the bounded registered inference contract", async () => {
   assert.deepEqual(prepare.inputSchema.properties.workload.enum,
     ["tiny-stories-inference-v1", "runpod-gpu-canary-v1", "orbitune-kaggle-100-step-v1",
       "orbitune-zero-gpu-eval-v1", "modal-gpu-vector-add-v1"]);
-  assert.equal(prepare.inputSchema.properties.provider.const, "google_colab");
-  assert.match(prepare.inputSchema.properties.provider.description, /any compatible client/);
+  assert.equal(prepare.inputSchema.properties.provider, undefined);
+  assert.equal(prepare.inputSchema.properties.accelerator, undefined);
   assert.equal(prepare.inputSchema.properties.max_cost_usd.pattern, "^(?:0(?:\\.[0-9]{1,6})?|1(?:\\.0{1,6})?)$");
   const modalParameters = prepare.inputSchema.properties.parameters.oneOf[0];
   assert.deepEqual(modalParameters.required, ["max_new_tokens", "prompt", "seed"]);
@@ -104,9 +104,7 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
 
   assert.deepEqual(health.inputSchema.required, ["run_id", "plan_fingerprint"]);
   assert.deepEqual(submit.inputSchema.required, ["plan_fingerprint", "run_id"]);
-  assert.equal(submit.inputSchema.properties.positive_compute_units_attested.type, "boolean");
-  assert.match(submit.inputSchema.properties.positive_compute_units_attested.description,
-    /never infer it from subscription tier alone/);
+  assert.equal(submit.inputSchema.properties.positive_compute_units_attested, undefined);
   assert.match(submit.inputSchema.properties.provider_approved_plan.description,
     /Required when experiment_prepare returns provider_approved_plan/);
   assert.match(submit.inputSchema.properties.provider_approved_plan.description,
@@ -162,11 +160,11 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
     { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
 });
 
-test("advertised Colab connection tools pass the common entrypoint validator", () => {
+test("retired connection tools cannot be selected or validated", () => {
   const tools = new Map(listMcpTools("2026-07-28", "2025-03-26").map((tool) => [tool.name, tool]));
   for (const name of ["colab_connection_start", "colab_connection_status", "colab_connection_disconnect", "colab_capabilities"]) {
-    assert.ok(tools.has(name), `${name} is advertised`);
-    assert.equal(validToolArguments(name, {}, {}), true, `${name} accepts its declared empty input`);
+    assert.equal(tools.has(name), false);
+    assert.equal(validToolArguments(name, {}, {}), false, `${name} rejects empty input`);
     assert.equal(validToolArguments(name, { unexpected: true }, {}), false, `${name} rejects undeclared input`);
   }
 });

@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { reconcileProviderRuns } from './run_reconciliation.js';
-import { GOOGLE_COLAB_WORKLOAD } from './google_colab_plan.js';
+import { GOOGLE_COLAB_WORKLOAD } from './retired_colab_history.js';
 
 test('reconciliation does not select or advance a retired Colab run', async () => {
   const calls=[];
   const env={DB:{prepare(sql){return {bind(...args){calls.push({sql,args});return {async first(){return null;}};}};}}};
   const result=await reconcileProviderRuns(env,'owner',{
-    googleColabRunTool:async()=>assert.fail('retired Colab must not be called'),
     maybeDelegateRunTool:async()=>assert.fail('no matching delegated run'),
     synchronizeRunpod:async()=>assert.fail('no matching RunPod run'),
   });

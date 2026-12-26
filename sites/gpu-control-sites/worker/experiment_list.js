@@ -1,5 +1,5 @@
 import { safeJson, validGatewayApprovedPlan } from "./experiment_input_contract.js";
-import { validGoogleColabApprovedPlan } from "./google_colab_plan.js";
+import { GOOGLE_COLAB_WORKLOAD, retiredColabSnapshot, validGoogleColabApprovedPlan } from "./retired_colab_history.js";
 import { providerAdapterConfigured } from "./provider_adapter_client.js";
 import { executionOrigin } from "./execution_origin.js";
 
@@ -115,11 +115,13 @@ export async function listExperiments(env, owner, args) {
       .bind(now, ...delegatedBindings, args.state ?? null, args.state ?? null, limit + 1).all();
     delegatedExperiments = delegatedRows.flatMap((row) => {
       const plan = safeJson(row.approved_plan_json);
-      if (!validGatewayApprovedPlan(plan) && !validGoogleColabApprovedPlan(plan)) return [];
+      const retired = row.workload === GOOGLE_COLAB_WORKLOAD;
+      if (retired ? !validGoogleColabApprovedPlan(plan) : !validGatewayApprovedPlan(plan)) return [];
       const response = safeJson(row.provider_response_json);
       const result = response?.result || response?.machine_state?.result || null;
       const state = row.projected_state;
-      const cleanup = response?.machine_state?.cleanup_state || result?.cleanup_state ||
+      const history = retired ? retiredColabSnapshot(row.run_id, state, response, row.submit_attempted_at) : null;
+      const cleanup = history?.cleanup_state || response?.machine_state?.cleanup_state || result?.cleanup_state ||
         (response?.cleanup_confirmed === true || (state === "cancelled" && !row.submit_attempted_at)
           ? "confirmed" : "unknown");
       const finishedAt = row.terminal_at || (state === "cancelled" ? row.cancelled_at : null) ||
@@ -127,7 +129,7 @@ export async function listExperiments(env, owner, args) {
       return [{ run_id: row.run_id, state, created_at: row.created_at, updated_at: row.updated_at,
         finished_at: finishedAt, workload: row.workload, repository: plan.repository,
         source_sha: plan.source_sha, image_digest: plan.image_digest, provider: plan.provider,
-        execution_origin: plan.provider, result_available: Boolean(result), cleanup_state: cleanup,
+        execution_origin: plan.provider, result_available: history?.result_available ?? Boolean(result), cleanup_state: cleanup,
         ...(row.source_run_id ? { source_run_id: row.source_run_id } : {}) }];
     });
   } catch (error) {
