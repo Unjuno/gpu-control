@@ -16,7 +16,7 @@ from pathlib import Path
 from custom_training_dependencies import validate_hashed_lock
 from custom_training_plan import validate_output_paths
 from owner_hf_evaluation import validate_owner_hf_evaluation
-from owner_hf_input import verified_owner_hf_input
+from owner_hf_input import no_additional_wheels, verified_owner_hf_input
 from owner_hf_output_verify import encode_owner_hf_report, verify_owner_hf_output
 from owner_hf_plan_binding import validate_owner_hf_plan_binding
 from owner_kaggle_input import collect_owner_outputs
@@ -69,7 +69,7 @@ def _bind_files(source, verified, plan, deadline):
                 part in ('.','..') or not re.fullmatch('[A-Za-z0-9_.-]+',part) for part in lock_name.split('/'))):
         raise ValueError('invalid_lock_path')
     lock = source / lock_name
-    packages = validate_hashed_lock(lock)
+    packages = validate_hashed_lock(lock, allow_empty=no_additional_wheels(plan))
     if hashlib.sha256(lock.read_bytes()).hexdigest() != plan['lock_sha256']:
         raise ValueError('lock_mismatch')
     # Never run a package installer in the parent. Only the restricted

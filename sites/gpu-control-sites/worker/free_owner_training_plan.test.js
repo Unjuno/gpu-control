@@ -87,6 +87,27 @@ test('missing or inaccessible committed entrypoint blocks before a free-provider
   }
 });
 
+test('only explicit dependency-free ZeroGPU evaluations can omit external wheels', async () => {
+  const evaluate={...manifest,task:'evaluate',outputs:['metrics.json']};
+  const overlay={...evaluate,dependencies_lock:'.gpu-control/generated-requirements.lock'};
+  for (const sentinel of ['# no additional wheels','# no additional wheels\n']) {
+    const fetcher=async(url,options)=>options.method==='HEAD'?new Response(null,{status:200}):
+      new URL(url).pathname.endsWith('requirements.lock')?file('requirements.lock',Buffer.from(sentinel)):
+        file('.gpu-control/experiment.json',Buffer.from(JSON.stringify(evaluate)));
+    for (const settings of [{},{experiment_manifest:overlay,dependency_lock_text:sentinel}]) {
+      const inspect=async(provider,extra={})=>inspectOwnerKagglePlan(source,{provider,...settings,...extra},async()=>null,fetcher);
+      const result=await inspect('huggingface_space');
+      assert.equal(result.machine_state.candidate_plan.task,'evaluate');
+      assert.equal(result.machine_state.execution_available,false);
+      assert.equal((await inspect('kaggle')).machine_state.candidate_plan,undefined);
+      for (const lock of ['','# comment\n','\n','\ufeff# no additional wheels','# no additional wheels\ntorch\n']) {
+        const blocked=await inspect('huggingface_space',{experiment_manifest:overlay,dependency_lock_text:lock});
+        assert.equal(blocked.machine_state.candidate_plan,undefined);
+      }
+    }
+  }
+});
+
 test('Kaggle can declare exact provider-managed packages without downloading a wheel', async () => {
   const runtimeManifest = { ...manifest, python_version: '3.13', kaggle_runtime_packages: { torch: '2.11.0+cu130' } };
   const fetcher = async (url) => new URL(url).pathname.endsWith('requirements.lock')

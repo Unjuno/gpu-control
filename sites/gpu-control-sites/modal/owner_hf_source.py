@@ -19,6 +19,7 @@ import time
 import zipfile
 
 from custom_training_backend import CustomTrainingBackend
+from owner_hf_input import no_additional_wheels
 from custom_training_dependencies import MAX_PACKAGES, MAX_WHEELHOUSE_BYTES
 from custom_training_plan import validate_custom_command, validate_output_paths
 from owner_source_bundle import MAX_ARCHIVE_BYTES, build_owner_source_bundle, check_deadline
@@ -197,7 +198,8 @@ def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding, checkp
             'kaggle_runtime_packages' in manifest):
         raise ValueError('invalid_hf_evaluation_plan')
     validate_output_paths(manifest.get('outputs'), require_checkpoint=False)
-    if not CustomTrainingBackend._valid_stage_binding(stage_binding, plan):
+    empty = no_additional_wheels(plan)
+    if not CustomTrainingBackend._valid_stage_binding(stage_binding, plan, allow_empty=empty):
         raise ValueError('training_source_binding_mismatch')
     if (checkpoint_stream is None) != (checkpoint_descriptor is None):
         raise ValueError('invalid_hf_checkpoint_descriptor')
@@ -229,7 +231,7 @@ def assemble_owner_hf_inputs(*, objects, wheelhouse, plan, stage_binding, checkp
     stream = None
     try:
         names = sorted(os.listdir(wheel_fd))
-        if not 1 <= len(names) <= MAX_PACKAGES or any(
+        if (not names) != empty or len(names) > MAX_PACKAGES or any(
                 re.fullmatch(r'[A-Za-z0-9_.+-]{1,251}\.whl', name) is None for name in names):
             raise ValueError('invalid_wheelhouse')
         # TemporaryFile is private and unlinked; no shared output path can be

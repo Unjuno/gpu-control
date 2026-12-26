@@ -22,6 +22,24 @@ import pathlib,sys,os,types
 sys.path.insert(0,str(pathlib.Path.cwd()))
 import app,verified_evaluation
 from runtime_identity import runtime_identity
+import hmac,json
+class Pairing:
+    def __init__(self,host,timeout):
+        assert host=='gpu-control-sites.unjuno.chatgpt.site' and timeout==5
+    def request(self,method,path,body,headers):
+        assert method=='POST' and path=='/internal/hf/pairing'
+        assert headers=={'Content-Type':'application/json'}
+        p=json.loads(body)
+        assert len(body)<512 and set(p)=={'digest','nonce','issued_at','signature'}
+        assert p['digest']==runtime_identity() and len(p['nonce'])==32
+        signed='\n'.join(('gpu-control/hf-pair/v1',p['digest'],p['nonce'],str(p['issued_at']))).encode('ascii')
+        assert hmac.compare_digest(hmac.digest(b'x'*32,signed,'sha256').hex(),p['signature'])
+    def getresponse(self):
+        return types.SimpleNamespace(status=response_code)
+    def close(self):
+        pass
+for response_code in (204,200,302,403,503):
+    assert app.check_sites_pairing(b'x'*32,connect=Pairing) is (response_code==204)
 import platform
 os.environ.update(HF_SPACE_ID='Unjuno/gpu-control-owner-eval',HF_SPACE_HOST=app.HOST)
 # The real import path previously raised NameError even though the standalone

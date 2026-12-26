@@ -97,6 +97,42 @@ def test_signed_adapter_routes_only_reviewed_owner_space(tmp_path,monkeypatch,fa
         assert not calls
 
 
+@pytest.mark.parametrize("lock",[b"# no additional wheels",b"# no additional wheels\n"])
+def test_no_wheels_evaluation_binds_exact_lock_and_empty_bundle(tmp_path, lock):
+    from custom_training_stage import stage_to_mounts
+    from owner_hf_stage import prepare
+    from owner_hf_input import verified_owner_hf_input
+    from owner_hf_source import assemble_owner_hf_inputs
+    repo, _, plan, _ = fixture(tmp_path)
+    plan['repository']='Unjuno/example'
+    manifest={**plan['manifest'],'dependencies_lock':'.gpu-control/generated-requirements.lock'}
+    raw=json.dumps(manifest,separators=(',',':'))
+    plan.update(manifest=manifest,dependencies_lock=manifest['dependencies_lock'],
+                manifest_sha256=hashlib.sha256(raw.encode()).hexdigest(),lock_sha256=hashlib.sha256(lock).hexdigest(),
+                experiment_overlay={'manifest_json':raw,'lock_text':lock.decode()})
+    root=tmp_path/'scratch'
+    root.mkdir()
+    def fetch(repository,commit,destination,*,source_token=None):
+        shutil.copytree(repo,destination)
+    def stage(*args,**kwargs):
+        return stage_to_mounts(*args,**kwargs,fetch=fetch)
+    binding=prepare(root,plan,None,stage=stage)
+    assert binding['wheelhouse_packages']==binding['wheelhouse_bytes']==0
+    wheels=root/'sources'/plan['run_id']/'wheelhouse'
+    stream,data=assemble_owner_hf_inputs(objects=repo,wheelhouse=wheels,plan=plan,stage_binding=binding)
+    with stream:
+        with verified_owner_hf_input(stream,data) as verified:
+            assert (verified/'source.zip').is_file()
+            assert not list(verified.glob('*.whl'))
+    with pytest.raises(ValueError):
+        assemble_owner_hf_inputs(objects=repo,wheelhouse=wheels,plan={**plan,'lock_sha256':'b'*64},
+                                 stage_binding={**binding,'lock_sha256':'b'*64})
+    wheels.chmod(0o700)
+    (wheels/'extra-1-py3-none-any.whl').write_bytes(b'not in lock')
+    with pytest.raises(ValueError):
+        assemble_owner_hf_inputs(objects=repo,wheelhouse=wheels,plan=plan,stage_binding=binding)
+
+
 def test_fixed_stager_assembles_commit_and_lock(tmp_path):
     from custom_training_stage import stage_to_mounts
     from owner_hf_stage import prepare

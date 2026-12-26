@@ -112,7 +112,7 @@ export function validateDependencyLock(bytes, runtimePackages = null) {
 }
 
 /** Build explicit owner-provided experiment data without modifying the Git commit. */
-export async function inlineTrainingSourceContract(repository, commit, manifest, lockText, fetchImpl = fetch, installationToken = null) {
+export async function inlineTrainingSourceContract(repository, commit, manifest, lockText, fetchImpl = fetch, installationToken = null, provider = null) {
   const source=parseTrainingSource(repository,commit);
   if (!validManifest(manifest) || manifest.dependencies_lock !== '.gpu-control/generated-requirements.lock' ||
       typeof lockText !== 'string') throw new Error('TRAINING_EXPERIMENT_MANIFEST_INVALID');
@@ -122,7 +122,7 @@ export async function inlineTrainingSourceContract(repository, commit, manifest,
     lockBytes=new TextEncoder().encode(lockText);
   if (manifestBytes.length > MAX_MANIFEST_BYTES || lockBytes.length < 1 || lockBytes.length > 32768 ||
       new TextEncoder().encode(JSON.stringify({manifest_json:manifestJson,lock_text:lockText})).length > 49152 ||
-      !validateDependencyLock(lockBytes,manifest.kaggle_runtime_packages))
+      !verifiedLock(manifest,lockBytes,provider))
     throw new Error('TRAINING_EXPERIMENT_MANIFEST_INVALID');
   // The explicit plan overlay changes only the private staged snapshot, so
   // existing repository metadata does not prevent provider-specific plans.
@@ -132,7 +132,7 @@ export async function inlineTrainingSourceContract(repository, commit, manifest,
     manifest_sha256:await sha256Hex(manifestBytes),
     dependency_lock:{path:manifest.dependencies_lock,size_bytes:lockBytes.length,sha256:await sha256Hex(lockBytes),bytes:lockBytes},
     experiment_overlay:{manifest_json:manifestJson,lock_text:lockText},entrypoint_presence:'present_not_type_verified',
-    source_readiness:sourceManifestReadiness(manifest,lockBytes)};
+    source_readiness:sourceManifestReadiness(manifest,lockBytes,provider)};
 }
 
 
@@ -149,14 +149,23 @@ export function trainingControlPlaneConfigured(controlPlaneSha) {
   return typeof controlPlaneSha === "string" && /^[0-9a-f]{40}$/.test(controlPlaneSha);
 }
 
-function sourceManifestReadiness(manifest, lockfile) {
+function verifiedLock(manifest,lockfile,provider) {
+  if (provider==='huggingface_space' && manifest.task==='evaluate' && !manifest.kaggle_runtime_packages &&
+      lockfile instanceof Uint8Array && lockfile.length<=23) {
+    const value = new TextDecoder('utf-8',{ignoreBOM:true}).decode(lockfile);
+    if (value==='# no additional wheels' || value==='# no additional wheels\n') return true;
+  }
+  return validateDependencyLock(lockfile,manifest.kaggle_runtime_packages);
+}
+
+function sourceManifestReadiness(manifest, lockfile, provider = null) {
   const checks = {
     immutable_source: true,
     entrypoint: validRelativePythonPath(manifest.entrypoint),
     supported_python: ["3.11", "3.12", "3.13"].includes(manifest.python_version),
     dependency_lock_path: typeof manifest.dependencies_lock === "string" && manifest.dependencies_lock.endsWith(".lock"),
     dependency_lock_present_at_commit: Boolean(lockfile),
-    dependency_lock_has_exact_versions_and_hashes: validateDependencyLock(lockfile, manifest.kaggle_runtime_packages),
+    dependency_lock_has_exact_versions_and_hashes: verifiedLock(manifest,lockfile,provider),
     supported_gpu_profile: manifest.gpu_profiles.some((profile) => ["T4", "L4"].includes(profile)),
     checkpoint_output: manifest.outputs.some((output) => /(^|\/)(checkpoint|checkpoints)(\/|$)/i.test(output)),
     metrics_output: manifest.outputs.includes("metrics.json"),
@@ -224,7 +233,7 @@ export function validateTrainingManifest(value) {
   return validManifest(value);
 }
 
-export async function readTrainingSourceContract(repository, commit, fetchImpl = fetch, installationToken = null) {
+export async function readTrainingSourceContract(repository, commit, fetchImpl = fetch, installationToken = null, provider = null) {
   const source = parseTrainingSource(repository, commit);
   const url = new URL(`https://api.github.com/repos/${source.repository}/contents/${MANIFEST_PATH}`);
   url.searchParams.set("ref", source.commit);
@@ -267,7 +276,7 @@ export async function readTrainingSourceContract(repository, commit, fetchImpl =
     lockBytes = null;
   }
   const lockSha256 = lockBytes ? await sha256Hex(lockBytes) : null;
-  const sourceReadiness = sourceManifestReadiness(manifest, lockBytes);
+  const sourceReadiness = sourceManifestReadiness(manifest, lockBytes, provider);
   return { repository: source.repository, commit: source.commit, manifest_path: MANIFEST_PATH,
     manifest, manifest_sha256: await sha256Hex(manifestBytes),
     dependency_lock: lockBytes ? { path: manifest.dependencies_lock, size_bytes: lockBytes.byteLength,

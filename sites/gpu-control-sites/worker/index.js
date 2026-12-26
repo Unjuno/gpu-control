@@ -14,6 +14,7 @@ import { mcpToolErrorResponse, mcpToolSuccessResponse } from "./mcp_tool_result.
 import { readMcpRequest } from "./http_request_body.js";
 import { createTrainingAuthorizationRoutes } from "./training_authorization_routes.js";
 import { handleOwnerHfClaim } from './owner_hf_claim_routes.js';
+import { checkHfPairing } from './owner_hf_pairing.js';
 import { handleOwnerRunpodClaim } from "./owner_runpod_claim_routes.js";
 import { handleOwnerRunpodArtifact } from "./owner_runpod_artifact_routes.js";
 import { handleOwnerRunpodInput } from "./owner_runpod_input_routes.js";
@@ -112,6 +113,7 @@ export { modalGpuProviderEvidence };
 export default {
   async fetch(request, env, context) {
     const url = new URL(request.url);
+    if (url.pathname === "/internal/hf/pairing") return checkHfPairing(request,env);
     if (url.pathname === "/internal/hf/evaluation-receipt") return handleOwnerHfReceipt(request, env);
     if (url.pathname === "/internal/hf/evaluation-claim") return handleOwnerHfClaim(request, env);
     if (url.pathname === "/internal/runpod/owner-claim") return handleOwnerRunpodClaim(request, env);

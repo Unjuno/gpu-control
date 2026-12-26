@@ -1,6 +1,9 @@
 """Private owner Space. No public prediction, file upload or credential inputs."""
 from contextlib import contextmanager
 import hmac
+import http.client
+import json
+import secrets
 import os
 from pathlib import Path
 import re
@@ -11,6 +14,25 @@ import time
 from owner_hf_recovery import install_receipt_route, HOST
 from stage_transport import install_private_route
 from runtime_identity import runtime_identity
+
+
+def check_sites_pairing(claim, *, connect=None):
+    """Prove the configured claim key and evaluator without authorizing a run."""
+    digest, nonce, now = runtime_identity(), secrets.token_hex(16), int(time.time())
+    message = '\n'.join(('gpu-control/hf-pair/v1', digest, nonce, str(now))).encode('ascii')
+    payload = json.dumps({'digest': digest, 'nonce': nonce, 'issued_at': now,
+                          'signature': hmac.digest(claim, message, 'sha256').hex()},
+                         separators=(',', ':')).encode('ascii')
+    connection = None
+    try:
+        connection = (connect or http.client.HTTPSConnection)('gpu-control-sites.unjuno.chatgpt.site', timeout=5)
+        connection.request('POST', '/internal/hf/pairing', payload, {'Content-Type': 'application/json'})
+        return connection.getresponse().status == 204
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        if connection is not None:
+            connection.close()
 
 
 class ReceiptCache:
@@ -86,6 +108,13 @@ def build_page(api):
             gr.Markdown('Execution disabled · No GPU requested')
             gr.Markdown('CPU isolation fixture: ' + api.state.bootstrap_probe)
             gr.Markdown('Evaluator: ' + runtime_identity())
+        elif hasattr(api.state, 'pairing'):
+            gr.Markdown('Sites pairing · ' + ('verified' if api.state.pairing else 'unverified'))
+            gr.Markdown('ZeroGPU profile · ' + ('matched' if os.environ.get('HF_SPACE_FLAVOR') == 'zero-a10g' else 'unverified'))
+            gr.Markdown('CPU isolation fixture · ' + api.state.isolation)
+            if os.environ.get('OWNER_HF_EXECUTION_ENABLED') != 'true':
+                gr.Markdown('Receipt recovery only · No GPU requested')
+            gr.Markdown('Evaluator: ' + runtime_identity())
     return page
 
 
@@ -102,5 +131,9 @@ if __name__ == '__main__':
     # Register the same guarded function once. Give Gradio no event handler.
     import space_parent
     api = private_api()
+    if not hasattr(api.state, 'bootstrap_probe') and os.environ.get('SPACES_ZERO_GPU', '').lower() in ('1','true'):
+        from space_probe import probe_child_policy
+        api.state.isolation = probe_child_policy()['state']
+        api.state.pairing = check_sites_pairing(bytes.fromhex(os.environ['OWNER_HF_CLAIM_KEY']))
     demo = build_page(api)
     launch(demo, api)

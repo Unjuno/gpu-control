@@ -36,8 +36,8 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
   try {
     token = await getSourceToken(source.repository);
     contract = args.experiment_manifest !== undefined || args.dependency_lock_text !== undefined
-      ? await inlineTrainingSourceContract(source.repository,source.commit,args.experiment_manifest,args.dependency_lock_text,fetchImpl,token)
-      : await readTrainingSourceContract(source.repository, source.commit, fetchImpl, token);
+      ? await inlineTrainingSourceContract(source.repository,source.commit,args.experiment_manifest,args.dependency_lock_text,fetchImpl,token,provider)
+      : await readTrainingSourceContract(source.repository, source.commit, fetchImpl, token,provider);
     if (!contract.entrypoint_presence) contract.entrypoint_presence = await probeTrainingEntrypoint(
       source.repository, source.commit, contract.manifest.entrypoint, fetchImpl, token);
   } catch (error) {

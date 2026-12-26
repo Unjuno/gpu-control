@@ -1,5 +1,5 @@
 // Regenerate with python3 workloads/hf-owner/runtime_identity.py.
-export const HF_EVALUATOR_DIGEST = 'hf-python-sha256:3521a679d502d6bd35b9cd54e7a671c3c3770e67c44fff19298aad26f5f6ebb8';
+export const HF_EVALUATOR_DIGEST = 'hf-python-sha256:a1d2ad9bee1613e4f0bf622a93d8e1f66e6c8acd141ae848a609817324fb5159';
 import {authorizeTrainingMcpSubmit,getTrainingAuthorization} from './training_authorization.js';
 import {claimTrainingDispatch} from './training_dispatch_claim.js';
 import {loadOwnerHfExecutionContext} from './owner_hf_execution_context.js';

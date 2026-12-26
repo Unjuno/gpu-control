@@ -16,6 +16,14 @@ from custom_training_dependencies import MAX_PACKAGES, MAX_WHEELHOUSE_BYTES
 from owner_source_bundle import MAX_ARCHIVE_BYTES, check_deadline
 
 
+def no_additional_wheels(plan):
+    """Only the two canonical byte encodings of the explicit empty lock."""
+    return (plan.get('provider') == 'huggingface_space' and
+            plan.get('manifest', {}).get('task') == 'evaluate' and
+            plan.get('lock_sha256') in tuple(hashlib.sha256(raw).hexdigest()
+                                            for raw in (b'# no additional wheels', b'# no additional wheels\n')))
+
+
 @contextmanager
 def verified_owner_hf_input(stream, descriptor, *, temporary_parent=None, deadline=None):
     """Yield verified bytes privately; caller supplies quota and isolation.
@@ -38,9 +46,11 @@ def verified_owner_hf_input(stream, descriptor, *, temporary_parent=None, deadli
             type(descriptor.get('source_size_bytes')) is not int or
             not 1 <= descriptor['source_size_bytes'] <= MAX_ARCHIVE_BYTES or
             type(descriptor.get('wheelhouse_bytes')) is not int or
-            not 1 <= descriptor['wheelhouse_bytes'] <= MAX_WHEELHOUSE_BYTES or
+            not 0 <= descriptor['wheelhouse_bytes'] <= MAX_WHEELHOUSE_BYTES or
             type(descriptor.get('wheelhouse_packages')) is not int or
-            not 1 <= descriptor['wheelhouse_packages'] <= MAX_PACKAGES or
+            not 0 <= descriptor['wheelhouse_packages'] <= MAX_PACKAGES or
+            (descriptor['wheelhouse_packages'] == 0) != (descriptor['wheelhouse_bytes'] == 0) or
+            (descriptor['wheelhouse_packages'] == 0 and descriptor['wheelhouse_sha256'] != hashlib.sha256(b'').hexdigest()) or
             type(descriptor.get('input_size_bytes')) is not int or descriptor['input_size_bytes'] < 1 or
             descriptor['input_size_bytes'] > MAX_ARCHIVE_BYTES + MAX_WHEELHOUSE_BYTES + checkpoint_size + 1024 * 1024):
         raise ValueError('invalid_hf_input_descriptor')
