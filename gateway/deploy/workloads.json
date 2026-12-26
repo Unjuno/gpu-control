@@ -26,9 +26,9 @@
   },
   "orbitune-zero-gpu-eval-v1": {
     "provider": "huggingface_space",
-    "image_digest": "sha256:7d3b9fb31fad789ad7073c41c4c927c40f0e248042ce180f036f3fe137d42f72",
+    "image_digest": "sha256:c4f8770ca9cfdcd4e187c9454803a41a517d52c2a49bed3a35b7c4022de2098b",
     "execution_profile": "general",
-    "source_revision": "97a9e6af6e53f732cff3f17a4b045f3e761b8348",
+    "source_revision": "8dcf9859299d12569dcba1180ab0ff56ff07a64d",
     "source_repository": "Unjuno/orbitune",
     "source_sha": "44a1b806160ab5bc721a370d034a6dfcb28f27a8",
     "provider_resource_id": "Unjuno/gpu-control-orbitune-zero-gpu",

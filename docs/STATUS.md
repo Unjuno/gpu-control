@@ -1,5 +1,19 @@
 # Project status
 
+## Security follow-up for PR #116, 2026-12-26
+
+The High-effort Daybreak review of `72d1b8e5` covered the Sites Worker,
+adapter and owner evaluation code. It reported one medium issue in the
+registered evaluator and one low issue in anonymous registration retention.
+The two fixes are in `e5b9d0ba` and `022e3b9b`. All eight checks passed on
+`e5b9d0ba`. This was a source review. There has been no post-fix GPU replay.
+
+The private registered Orbitune Space now runs revision `8dcf9859`.
+The source retrieved from the Space matched the tested file byte for byte.
+The registry update pins that revision. The separate owner-selected Space
+is unchanged. See [verification details](acceptance/2026-12-26-owner-zerogpu.md).
+Check the draft PR for the subsequent Sites deployment and its runtime checks.
+
 ## Ordinary ChatGPT submission, 2026-12-26
 
 Sites v176 at source `aeea3e2d` and adapter v70 at `9d1408a5` ran the

@@ -1,5 +1,30 @@
 # Owner-selected ZeroGPU evaluation and ordinary ChatGPT readback
 
+## Registered evaluator and OAuth follow-up
+
+The registered Orbitune evaluator consumes a private Kaggle archive. This is
+a different Space from the owner-selected tensor client. Before changing
+the registered evaluator, all nine of its existing entries were terminal
+with confirmed cleanup. The updated private Space reported Running on Zero
+at `8dcf9859299d12569dcba1180ab0ff56ff07a64d`. The displayed `app.py`
+matched the local 11,946-byte file with SHA-256
+`c08474177a61ac13470c118a9bccfdd82ed2bf798f2db12df497c6ea03d362de`.
+This observation establishes deployment only.
+
+The source lookup binds each exact archive to a successful, cleanup-confirmed
+Kaggle result for the same owner. Raw references must pass that same check.
+The checks run before preparation, before a new dispatch and at the execution
+claim. The Space allows four uncompressed regular files with the publisher's
+names and size bounds. Local tests exercise valid archives, invalid metadata,
+duplicates, oversized members and mismatched source evidence without a GPU.
+
+Migration 0083 adds an expiry marker for new anonymous OAuth client registrations.
+Existing records remain unchanged. Owner-approved clients are retained.
+Registration attempts reclaim expired unused rows, preserving clients with
+live consent, code or token references. Concurrency tests check both quotas
+with one slot left. The historical migrations and stored experiment data are
+unchanged.
+
 ## ChatGPT submission and cross-chat result, 04:24 UTC
 
 The ordinary ChatGPT client registered the requested branch and pinned

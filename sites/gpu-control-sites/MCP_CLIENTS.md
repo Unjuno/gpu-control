@@ -32,6 +32,13 @@ Dynamic Client Registration (public clients without a client secret). A client
 that cannot complete this flow is not compatible; do not work around that by
 copying a bearer token into a prompt or using a provider key as a substitute.
 
+New public-client registrations must complete owner authorization within
+24 hours. An in-progress consent can finish within its original deadline.
+If an unused registration expires, repeat dynamic registration from the
+client. No provider credential needs to change. The service retains existing
+registrations and clients that completed consent. It allows up to 256 unused
+registrations and 1,024 clients overall, in addition to rate controls.
+
 ## Connect and verify
 
 1. Add the remote MCP endpoint shown below to the client's MCP settings. Choose
