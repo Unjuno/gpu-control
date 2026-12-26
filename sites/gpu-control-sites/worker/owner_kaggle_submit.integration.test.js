@@ -334,6 +334,10 @@ test('optional ZeroGPU quota preflight is bounded and never enables dispatch', a
     assert.deepEqual(calls,[{owner:f.owner,tool:'experiment_capabilities',args:{owner_hf_readiness:{runtime_seconds:60}}}]);
     const retry=await submitTrainingPlan(f.env,f.owner,input,delegate,()=>true);
     assert.equal(retry.machine_state.quota_state,'unknown');
+    assert.equal(retry.blocking_reason,'HF_LOCAL_OBSERVATION_LIMIT');
+    assert.equal(retry.machine_state.provider_contacted,false);
+    assert.ok(Number.isSafeInteger(retry.machine_state.retry_at_unix_seconds));
+    assert.deepEqual(retry.next_allowed_actions,['training_status']);
     assert.equal(calls.length,1); // HF cooldown fences repeated billable calls
     assert.equal(f.sql.prepare("SELECT call_count FROM owner_kaggle_status_limits WHERE scope='workspace'").get().call_count,60);
     assert.equal(f.sql.prepare("SELECT call_count FROM owner_hf_quota_limits WHERE scope='workspace'").get().call_count,1);
@@ -1303,6 +1307,7 @@ for (const fault of ['cost','isolation','lost','none']) test('owner ZeroGPU MCP 
       registration_id:f.plan.registration_id,idempotency_key:'hf-preflight-'+fault},async()=>null,()=>true);
     assert.ok(prepared.next_allowed_actions.includes('training_submit'));
     assert.equal(prepared.machine_state.executable,false);
+    assert.deepEqual(prepared.machine_state.execution_blockers,[]);
     const status=await trainingPlanState(f.env,f.owner,prepared.machine_state.run_id,false,()=>true);
     assert.ok(status.next_allowed_actions.includes('training_submit'));
     assert.equal(status.machine_state.submission_preflight_available,true);

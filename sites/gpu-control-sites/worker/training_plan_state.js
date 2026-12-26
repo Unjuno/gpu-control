@@ -143,7 +143,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ...(providerResult || providerObservation || {}),
       state,
       ...(hfDraft && state === "prepared" ? { submission_preflight_available:submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization), provider_cost_cap_verified: false, prepaid_credit_spend_possible: true } : {}),
-      ...(runpodDraft && state === "prepared" ? {provider_cost_cap_verified:false,provider_readiness:'unverified'} : {}),
+      ...(runpodDraft && state === "prepared" ? {provider_cost_cap_verified:matchesRunpodRelease(env,plan,now),provider_readiness:'unverified'} : {}),
       ...(runpodSubmission ? {provider_submission_state:runpodSubmission} : {}),
       ...(kaggleDraft ? { provider_dataset_version: 'unverified',
         input_integrity: 'runner_checks_before_execution_not_independently_verified',

@@ -48,6 +48,12 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
         plan.provider_max_cost_microusd === 0) {
       const observation = await observeOwnerHfQuota(env, owner, plan.runtime_seconds, delegate, isConfigured);
       quotaState = observation.quota_state;
+      if (observation.observation_reason==='HF_LOCAL_OBSERVATION_LIMIT') return {
+        schema_version:2,status:'blocked',blocking_reason:'HF_LOCAL_OBSERVATION_LIMIT',
+        human_summary:'無料枠の照会間隔を空ける必要があります。今回は送信していません。次回照会可能時刻は'+
+          new Date(observation.retry_at_unix_seconds*1000).toISOString()+'です。保存済み計画の有効期限も確認してください。',
+        machine_state:{run_id:runId,provider:'huggingface_space',...observation,expires_at:row.expires_at},
+        next_allowed_actions:['training_status']};
       // A requested revision is never trusted as a provider observation.
       if (plan.expected_space_revision !== undefined && observation.space_access === 'verified') {
         if (plan.expected_space_revision !== observation.space_revision) return {

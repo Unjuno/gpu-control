@@ -130,13 +130,21 @@ owner-scoped GitHub App connection before registering it:
    those would repeat checks that prepare already performs. Use them only for a
    detailed diagnostic or when the user asks to inspect or plan without
    running. The server generates the run ID and idempotency key.
+   For a ZeroGPU evaluation using only the standard library and the supplied
+   `tensor_client`, use `# no additional wheels\n` as the full lock text and
+   `metrics.json` as the output. Retain hash-locked wheels if the code needs
+   dependencies. Never change the task or provider to bypass a blocker.
 4. When the same current user request asks to run the plan and preparation
    lists `training_submit` without a blocker, call `training_submit` with the
-   exact returned plan. For owner-selected Kaggle, `executable: false` means
+   exact returned plan. For RunPod, first get explicit user approval of that
+   exact paid plan and its cost ceiling. A catalog estimate cannot be sent.
+   For owner-selected Kaggle and ZeroGPU, `executable: false` means
    provider readiness is not yet verified; `submission_preflight_available=true`
    and the listed action mean submit can perform the required preflight.
    This is not evidence that the provider is ready or that a job has started.
-   When the action is absent or a blocker is present, do not submit. This is a
+   When the action is absent or a blocker is present, do not submit. On
+   `HF_LOCAL_OBSERVATION_LIMIT`, report the next check time, preserve the plan
+   and check its status and expiry before continuing. This is a
    destructive MCP write: the connected host's native confirmation is the one
    per-run user checkpoint. Do not add a second browser confirmation or ask
    the user to repeat the execution request. The Worker binds that confirmation
