@@ -1,3 +1,4 @@
+import { validRunpodProfiles } from './owner_runpod_profiles.js';
 import {PREPAID_SCOPE} from './owner_runpod_prepaid.js';
 import { readOwnerRunpodDraftConfiguration } from './runpod_configuration.js';
 import { ownerRunpodTtlSeconds,RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS } from './runpod_execution_policy.js';
@@ -35,7 +36,7 @@ export function buildOwnerRunpodDraft(env,preview,now=Math.floor(Date.now()/1000
       !/^[a-f0-9]{32}$/.test(s.execution_spec_id||'') || !/^[a-f0-9]{40}$/.test(s.commit||'') ||
       !/^[a-f0-9]{64}$/.test(s.manifest_sha256||'') || !/^[a-f0-9]{64}$/.test(s.dependency_lock?.sha256||'') ||
       typeof s.repository!=='string' || !m || m.schema_version!==1 || m.python_version!=='3.12' ||
-      !['train','evaluate'].includes(m.task) || !Array.isArray(m.gpu_profiles) || !m.gpu_profiles.includes(config.gpuProfile) ||
+      !['train','evaluate'].includes(m.task) || !validRunpodProfiles(m.gpu_profiles) || !m.gpu_profiles.includes(config.gpuProfile) ||
       m.arguments!==undefined && (!Array.isArray(m.arguments) || m.arguments.some(x=>typeof x!=='string')) ||
       typeof m.entrypoint!=='string' || m.dependencies_lock!==s.dependency_lock.path ||
       !Number.isSafeInteger(runtime) || runtime<120 || runtime>3000 ||

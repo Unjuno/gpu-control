@@ -171,8 +171,14 @@ permission to spend. The operator command `review_interactive_hf.py` checks
 the private input described by `owner_hf_review.py` on stdin. Run it first
 without options. Only `--publish` installs a decision. It must be at most
 five minutes old when published. It cannot extend beyond the current UTC
-billing month, apply to another build, or be overwritten. Use
-`--stop ADAPTER_COMMIT` before changing settings or revoking the decision.
+billing month, apply to another build, or be overwritten. At month end,
+wait for the new UTC billing summary, repeat the account and safety checks
+and explicitly publish a fresh review. The adapter build can remain pinned.
+A missing decision keeps the lane closed. Earlier reviews and counters remain
+intact, including legacy per-build records. No paid quota extension or new
+user token is required for this step. Use `--stop ADAPTER_COMMIT` before
+changing settings or revoking the decision. A stop applies to all months
+for that build.
 This prevents further grants and source sends without deleting history.
 It does not terminate a job already sent.
 

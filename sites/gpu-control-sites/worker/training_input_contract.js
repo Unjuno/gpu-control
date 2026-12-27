@@ -35,7 +35,7 @@ export function normalizeTrainingArguments(name, input, env) {
       ((args.provider === "kaggle" && cost === 0) ||
        (args.provider === "runpod_gpu" && Number.isSafeInteger(cost) && cost > 0 && cost <= 1_000_000));
     if (hf || cuda) {
-      args.experiment_manifest = evaluationManifest(args.provider,args.evaluation_entrypoint);
+      args.experiment_manifest = evaluationManifest(args.provider,args.evaluation_entrypoint,env?.OWNER_RUNPOD_GPU_PROFILE);
       args.dependency_lock_text = NO_WHEELS;
       args.runtime_seconds ??= 30;
       delete args.evaluation_entrypoint;

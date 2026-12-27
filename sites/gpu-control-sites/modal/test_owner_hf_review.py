@@ -82,7 +82,7 @@ def test_review_does_not_renew_or_reactivate(interactive):
     assert not lane.release(interactive,'owner',request(1),allow_capacity=True)
     assert lane.release(interactive,'owner',request(1),allow_capacity=True,observe=lambda _:60)
     assert lane.release(interactive,'owner',request(1))
-    stop(interactive,BUILD)
+    stop(interactive,BUILD,NOW)
     assert not lane.release(interactive,'owner',request(1))
     assert coverage_status(interactive,'owner',BUILD,NOW)=='review_required'
     with pytest.raises(ValueError): record_once(interactive,policy(),workspace(),NOW)
@@ -199,3 +199,49 @@ def test_mandatory_read_is_shared_and_status_cannot_trigger_it(interactive,monke
     assert r['machine_state']['owner_hf_readiness']['quota_state']=='sufficient'
     assert 'owner_approval_sha256' not in json.dumps(r)
     assert lane.release(interactive,'owner',request(77)) and len(calls)==1
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_fresh_cycle_needs_new_review_and_preserves_history(journal, legacy):
+    del journal[KEY]
+    old_key = review.review_key(BUILD) if legacy else review.cycle_review_key(BUILD,NOW)
+    journal[old_key] = policy()
+    assert review.current_review(journal, 'owner', BUILD, NOW) == policy()
+    with pytest.raises(ValueError, match='decision_unavailable'):
+        record_once(journal,policy(),workspace(),NOW)
+
+    january = int(END.timestamp()) + 60
+    feb = datetime(2027,2,1,tzinfo=timezone.utc)
+    assert not review.current_review(journal, 'owner', BUILD, january)
+    assert coverage_status(journal, 'owner', BUILD, january) == 'review_required'
+    new = policy(cycle_start=int(END.timestamp()), cycle_end=int(feb.timestamp()),
+                 until=int(feb.timestamp()), reviewed_at=january)
+    ws = workspace()
+    with pytest.raises(ValueError):
+        record_once(journal,new,ws,january)  # The bill is still from December.
+    live = ws.billing.summary()
+    live.start,live.end = END,feb
+    ws.billing.summary = lambda: live
+    record_once(journal,new,ws,january)
+    assert review.current_review(journal, 'owner', BUILD, january) == new
+    assert journal[old_key] == policy()
+    with pytest.raises(ValueError, match='decision_unavailable'):
+        record_once(journal,new,ws,january)
+    stop(journal,BUILD,january)
+    assert not review.current_review(journal, 'owner', BUILD, january)
+    assert not review.current_review(journal, 'owner', BUILD, NOW)
+
+
+def test_legacy_stop_or_damaged_record_cannot_be_replaced(journal):
+    del journal[KEY]
+    key = review.review_key(BUILD)
+    for invalid in [policy(until=NOW-1), {}, {'cycle_end':1}, policy(cycle_end=0)]:
+        journal[key] = invalid
+        with pytest.raises(ValueError, match='decision_unavailable'):
+            record_once(journal,policy(),workspace(),NOW)
+    journal[key] = policy()
+    stop(journal,BUILD,NOW)
+    del journal[key]
+    with pytest.raises(ValueError, match='decision_unavailable'):
+        record_once(journal,policy(),workspace(),NOW)
+    assert not review.current_review(journal, 'owner', BUILD, NOW)

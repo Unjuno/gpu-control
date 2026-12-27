@@ -92,3 +92,20 @@ test('explicit null inherits the same initialization allowance as 420s at dispat
   delete input.endpoint.workers.initTimeout;
   assert.throws(()=>verifyOwnerRunpodOffer(input));
 });
+
+for (const [profile,id] of [['RTX 3090','NVIDIA GeForce RTX 3090'], ['RTX A5000','NVIDIA RTX A5000']]) {
+  test('only the approved '+profile+' may be eligible even within a shared 24 GB price pool',()=>{
+    const x=fixture();
+    x.gpuId=x.catalog.gpus[0].id=id;
+    x.gpuPoolId=x.catalog.gpus[0].pool=x.endpoint.gpu.pools[0]='AMPERE_24';
+    x.plan.gpu_profile=profile;
+    assert.equal(verifyOwnerRunpodOffer(x).gpu_profile,profile);
+    for (const other of [id+' Ti',id+' ',id+'\n','NVIDIA L4','NVIDIA A5000','NVIDIA RTX 4090']) {
+      x.gpuId=x.catalog.gpus[0].id=other;
+      assert.throws(()=>verifyOwnerRunpodOffer(x),/OFFER_UNVERIFIED/);
+    }
+    x.gpuId=x.catalog.gpus[0].id=id;
+    x.catalog.gpus.push({...x.catalog.gpus[0],id:'NVIDIA L4'});
+    assert.throws(()=>verifyOwnerRunpodOffer(x),/OFFER_UNVERIFIED/);
+  });
+}

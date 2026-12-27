@@ -140,3 +140,24 @@ test('only RunPod prepare can opt in to the full verified prepaid balance',()=>{
   const {idempotency_key:_,...preview}=base;
   assert.equal(validToolArguments('training_preview',preview,{}),false);
 });
+
+for(const gpu of ['RTX A5000','RTX 3090']) {
+  test('RunPod preview and prepare bind only the configured '+gpu+' in a no-wheel evaluation',async()=>{
+    const request={registration_id:input.registration_id,provider:'runpod_gpu',
+      evaluation_entrypoint:file,runtime_seconds:120,max_cost_microusd:500000};
+    const env={OWNER_RUNPOD_GPU_PROFILE:gpu};
+    const preview=normalizeTrainingArguments('training_preview',request,env);
+    const prepared=normalizeTrainingArguments('training_prepare',request,env);
+    assert.deepEqual(preview.experiment_manifest.gpu_profiles,[gpu]);
+    assert.deepEqual(preview.experiment_manifest,prepared.experiment_manifest);
+    assert.equal(validToolArguments('training_prepare',prepared,env),true);
+    const check=(provider,gpu_profiles)=>inlineTrainingSourceContract('owner/repository','e'.repeat(40),
+      {...prepared.experiment_manifest,gpu_profiles},prepared.dependency_lock_text,async()=>new Response(null,{status:200}),null,provider);
+    assert.equal((await check('runpod_gpu',[gpu])).source_readiness.checks.supported_gpu_profile,true);
+    for (const profiles of [[gpu,'L4'],['RTX 3090','RTX A5000'],[gpu+' Ti']])
+      await assert.rejects(check('runpod_gpu',profiles),/MANIFEST_INVALID/);
+    for (const provider of ['kaggle','modal','huggingface_space',null])
+      await assert.rejects(check(provider,[gpu]),/MANIFEST_INVALID/);
+    assert.deepEqual(normalizeTrainingArguments('training_preview',input,env).experiment_manifest,legacy);
+  });
+}

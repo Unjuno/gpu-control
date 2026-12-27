@@ -1,3 +1,4 @@
+import { runpodEvaluationProfiles } from './owner_runpod_profiles.js';
 import {runpodInputLimits} from './owner_runpod_input_limits.js';
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
@@ -5,17 +6,17 @@ import { sha256Hex } from './sha256.js';
 // This is an exact, generated input for a single-file evaluation. A missing
 // lock, an ordinary comment or a dependency download failure is never empty.
 export const NO_WHEELS = '# no additional wheels\n';
-export function evaluationManifest(provider, entrypoint) {
+export function evaluationManifest(provider, entrypoint, profile) {
   return {schema_version:1, task:'evaluate', entrypoint,
     python_version:provider === 'kaggle' ? '3.13' : '3.12',
     dependencies_lock:'.gpu-control/generated-requirements.lock',
-    gpu_profiles:provider === 'runpod_gpu' ? ['T4','L4'] : ['T4'], outputs:['metrics.json']};
+    gpu_profiles:provider === 'runpod_gpu' ? runpodEvaluationProfiles(profile) : ['T4'], outputs:['metrics.json']};
 }
 
 export function standaloneCudaManifest(provider, manifest) {
   return (provider === 'runpod_gpu' || provider === 'kaggle') &&
     typeof manifest?.entrypoint === 'string' &&
-    canonicalJson(manifest) === canonicalJson(evaluationManifest(provider,manifest.entrypoint));
+    canonicalJson(manifest) === canonicalJson(evaluationManifest(provider,manifest.entrypoint,manifest.gpu_profiles?.[0]));
 }
 
 // Check both the stage receipt and the approved private overlay, never just

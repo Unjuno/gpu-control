@@ -1,3 +1,4 @@
+import { validRunpodProfiles } from './owner_runpod_profiles.js';
 import {largeRunpodInputs,runpodInputLimits,RUNPOD_MAX_ARCHIVE,RUNPOD_SOURCE_BYTES} from './owner_runpod_input_limits.js';
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
@@ -66,7 +67,7 @@ export async function prepareOwnerRunpodWorkerEnvelope(env,{owner,runId,planFing
       !Array.isArray(outputs) || outputs.length>16 || !outputs.includes('metrics.json') ||
       outputs.some(x=>!output(x)) || new Set(outputs).size!==outputs.length ||
       m.task==='train' && !outputs.some(x=>/(^|\/)(checkpoint|checkpoints)(\/|$)/i.test(x)) ||
-      !['T4','L4'].includes(p.gpu_profile) || !Array.isArray(m.gpu_profiles) || !m.gpu_profiles.includes(p.gpu_profile) ||
+      !validRunpodProfiles(m.gpu_profiles) || !m.gpu_profiles.includes(p.gpu_profile) ||
       !Number.isSafeInteger(p.runtime_seconds) || p.runtime_seconds<1 || p.runtime_seconds>3000 ||
       !Number.isSafeInteger(p.max_cost_microusd) || p.max_cost_microusd<1 || p.max_cost_microusd>1_000_000 ||
       !/^sha256:[a-f0-9]{64}$/.test(p.image_digest||'')) throw new Error('RUNPOD_WORKER_PLAN_INVALID');

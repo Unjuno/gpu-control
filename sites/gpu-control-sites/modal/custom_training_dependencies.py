@@ -43,6 +43,11 @@ def runpod_wheel_limit(plan):
     return RUNPOD_LEGACY_WHEELHOUSE
 
 
+def runpod_evaluation_profiles(profiles):
+    # The historical evaluation contract admits T4 and L4 together only.
+    return profiles if profiles in (['RTX 3090'], ['RTX A5000']) else ['T4', 'L4']
+
+
 def standalone_evaluation(manifest, provider):
     """Only the generated evaluation profile may have zero installed packages."""
     return (provider in ('kaggle', 'runpod_gpu') and isinstance(manifest, dict) and
@@ -51,7 +56,7 @@ def standalone_evaluation(manifest, provider):
                 'schema_version': 1, 'task': 'evaluate', 'entrypoint': manifest['entrypoint'],
                 'python_version': '3.13' if provider == 'kaggle' else '3.12',
                 'dependencies_lock': '.gpu-control/generated-requirements.lock',
-                'gpu_profiles': ['T4'] if provider == 'kaggle' else ['T4', 'L4'],
+                'gpu_profiles': ['T4'] if provider == 'kaggle' else runpod_evaluation_profiles(manifest.get('gpu_profiles')),
                 'outputs': ['metrics.json']})
 
 

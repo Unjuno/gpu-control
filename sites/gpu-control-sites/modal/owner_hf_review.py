@@ -28,6 +28,12 @@ def review_key(build):
     return f'hf-interactive-review-v1:{build}'
 
 
+def cycle_review_key(build, now):
+    """One immutable operator decision per UTC billing cycle and adapter build."""
+    month = datetime.fromtimestamp(now, timezone.utc).strftime('%Y-%m')
+    return f'hf-interactive-review-v2:{build}:{month}'
+
+
 def reviewed(record, owner, build, now):
     """Fail closed on stale approvals, unknown fields or rollover into a new cycle."""
     if (not isinstance(record,dict) or set(record) != _KEYS or
@@ -53,7 +59,11 @@ def reviewed(record, owner, build, now):
 
 def current_review(store, owner, build, now):
     key = review_key(build)
-    value = store.get(key)
+    value = store.get(cycle_review_key(build, now))
+    # Keep pre-upgrade decisions readable through their own expiry. Never
+    # override a new record (including a denied one) with a legacy decision.
+    if value is None:
+        value = store.get(key)
     if reviewed(value,owner,build,now) and store.get(key+':stopped') is None:
         return value
     return None

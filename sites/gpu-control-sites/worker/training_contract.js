@@ -1,3 +1,4 @@
+import { validRunpodProfiles } from './owner_runpod_profiles.js';
 import { NO_WHEELS, standaloneCudaManifest } from "./standalone_evaluation.js";
 import { trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
 export { trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
@@ -38,7 +39,7 @@ function validOutputPath(value) {
     value.startsWith("artifacts/") && parts.length >= 2;
 }
 
-function validManifest(value) {
+function validManifest(value, provider = null) {
   const keys = ["dependencies_lock", "entrypoint", "gpu_profiles", "outputs", "python_version", "schema_version", "task"];
   const hasKagglePackages = value && Object.hasOwn(value, 'kaggle_runtime_packages');
   const hasArguments = value && Object.hasOwn(value, 'arguments');
@@ -72,7 +73,8 @@ function validManifest(value) {
         part && part !== "." && part !== ".." && /^[A-Za-z0-9_.-]+$/.test(part)) ||
       !value.dependencies_lock.endsWith(".lock") ||
       !Array.isArray(value.gpu_profiles) || value.gpu_profiles.length < 1 || value.gpu_profiles.length > 2 ||
-      value.gpu_profiles.some((profile) => !["T4", "L4"].includes(profile)) ||
+      (provider === "runpod_gpu" ? !validRunpodProfiles(value.gpu_profiles) :
+        value.gpu_profiles.some((profile) => !["T4", "L4"].includes(profile))) ||
       new Set(value.gpu_profiles).size !== value.gpu_profiles.length ||
       !Array.isArray(value.outputs) || value.outputs.length > 16 ||
       new Set(value.outputs).size !== value.outputs.length || value.outputs.some((path) => !validOutputPath(path))) {
@@ -110,7 +112,7 @@ export function validateDependencyLock(bytes, runtimePackages = null) {
 /** Build explicit owner-provided experiment data without modifying the Git commit. */
 export async function inlineTrainingSourceContract(repository, commit, manifest, lockText, fetchImpl = fetch, installationToken = null, provider = null) {
   const source=parseTrainingSource(repository,commit);
-  if (!validManifest(manifest) || manifest.dependencies_lock !== '.gpu-control/generated-requirements.lock' ||
+  if (!validManifest(manifest,provider) || manifest.dependencies_lock !== '.gpu-control/generated-requirements.lock' ||
       typeof lockText !== 'string') throw new Error('TRAINING_EXPERIMENT_MANIFEST_INVALID');
   if (lockText.split(/\r?\n/).some(line => line.trim().startsWith('#') && line.trim() !== '# no additional wheels'))
     throw new Error('TRAINING_EXPERIMENT_MANIFEST_INVALID');
@@ -165,7 +167,8 @@ function sourceManifestReadiness(manifest, lockfile, provider = null, inline = f
     dependency_lock_path: typeof manifest.dependencies_lock === "string" && manifest.dependencies_lock.endsWith(".lock"),
     dependency_lock_present_at_commit: Boolean(lockfile),
     dependency_lock_has_exact_versions_and_hashes: verifiedLock(manifest,lockfile,provider,inline),
-    supported_gpu_profile: manifest.gpu_profiles.some((profile) => ["T4", "L4"].includes(profile)),
+    supported_gpu_profile: provider === "runpod_gpu" ? validRunpodProfiles(manifest.gpu_profiles) :
+      manifest.gpu_profiles.some((profile) => ["T4", "L4"].includes(profile)),
     checkpoint_output: manifest.outputs.some((output) => /(^|\/)(checkpoint|checkpoints)(\/|$)/i.test(output)),
     metrics_output: manifest.outputs.includes("metrics.json"),
   };
@@ -265,7 +268,7 @@ export async function readTrainingSourceContract(repository, commit, fetchImpl =
   let manifest;
   try { manifest = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(manifestBytes)); }
   catch { throw new Error("TRAINING_EXPERIMENT_MANIFEST_INVALID"); }
-  if (!validManifest(manifest)) throw new Error("TRAINING_EXPERIMENT_MANIFEST_INVALID");
+  if (!validManifest(manifest,provider)) throw new Error("TRAINING_EXPERIMENT_MANIFEST_INVALID");
   let lockBytes;
   try {
     lockBytes = await readPublicFile(source.repository, manifest.dependencies_lock, source.commit,

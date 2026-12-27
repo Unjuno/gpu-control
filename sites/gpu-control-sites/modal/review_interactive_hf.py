@@ -11,7 +11,7 @@ import time
 
 from owner_hf_billing import _invalid, _unique_pairs, modal_charges
 from owner_hf_capacity import CONTROL_RESERVE
-from owner_hf_review import review_key, reviewed
+from owner_hf_review import cycle_review_key, review_key, reviewed
 
 
 def validate_decision(value, workspace, now):
@@ -27,17 +27,28 @@ def validate_decision(value, workspace, now):
 
 def record_once(store, value, workspace, now):
     validate_decision(value,workspace,now)
-    key=review_key(value['adapter_commit'])
-    if (store.get(key+':stopped') is not None or store.put(key,value,skip_if_exists=True) is not True or
-            store.get(key)!=value or store.get(key+':stopped') is not None):
+    build = value['adapter_commit']
+    key = cycle_review_key(build, now)
+    legacy = store.get(review_key(build))
+    stopped = review_key(build) + ':stopped'
+    # An old one-per-build decision must be a genuine expired review from a
+    # previous cycle. A shortened, same-month decision cannot be extended.
+    if legacy is not None and (
+            not isinstance(legacy, dict) or type(legacy.get('reviewed_at')) is not int or
+            type(legacy.get('cycle_end')) is not int or legacy['cycle_end'] > value['cycle_start'] or
+            not reviewed(legacy, value['owner'], build, legacy['reviewed_at'])):
+        raise ValueError('decision_unavailable')
+    if (store.get(stopped) is not None or store.put(key,value,skip_if_exists=True) is not True or
+            store.get(key)!=value or store.get(stopped) is not None):
         raise ValueError('decision_unavailable')
 
 
-def stop(store, build):
+def stop(store, build, now=None):
     if not isinstance(build,str) or not re.fullmatch('[a-f0-9]{40}',build):
         raise ValueError('invalid_build')
     key=review_key(build)
-    if store.get(key) is None:
+    now = int(time.time()) if now is None else now
+    if store.get(key) is None and store.get(cycle_review_key(build, now)) is None:
         raise ValueError('absent_review')
     store.put(key+':stopped',True,skip_if_exists=True)
     if store.get(key+':stopped') is not True:

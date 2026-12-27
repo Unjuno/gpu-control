@@ -1,3 +1,4 @@
+import { isRunpodProfile } from './owner_runpod_profiles.js';
 import { providerAdapterConfigured } from "./provider_adapter_client.js";
 import { trainingControlPlaneSha } from "./training_security_configuration.js";
 
@@ -63,7 +64,7 @@ export function readOwnerRunpodDraftConfiguration(env,now=Math.floor(Date.now()/
   const expiresAt=Number(env?.OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT);
   const controlSha=env ? trainingControlPlaneSha(env) : null;
   if (typeof image!=='string' || !IMAGE_DIGEST_RE.test(image) || typeof endpointId!=='string' ||
-      !ENDPOINT_ID_RE.test(endpointId) || !['T4','L4'].includes(gpuProfile) ||
+      !ENDPOINT_ID_RE.test(endpointId) || !isRunpodProfile(gpuProfile) ||
       !Number.isSafeInteger(hourly) || hourly<1 || hourly>1_000_000_000 ||
       !Number.isSafeInteger(now) || now<0 || !Number.isSafeInteger(expiresAt) || expiresAt<=now || expiresAt>now+86400 ||
       !SOURCE_SHA_RE.test(controlSha||'')) return null;

@@ -40,9 +40,11 @@ def test_stages_commit_and_locked_wheels_without_using_worktree_changes(tmp_path
         source.close();wheelhouse.close()
 
 
-def test_owner_overlay_is_applied_only_to_the_private_fixed_commit_snapshot(tmp_path):
+@pytest.mark.parametrize('gpu',['T4','RTX 3090','RTX A5000'])
+def test_owner_overlay_is_applied_only_to_the_private_fixed_commit_snapshot(tmp_path, gpu):
     repo,wheels,plan,binding=fixture(tmp_path)
-    manifest={**plan['manifest'],'dependencies_lock':'.gpu-control/generated-requirements.lock'}
+    plan['gpu_profile']=gpu
+    manifest={**plan['manifest'],'gpu_profiles':[gpu],'dependencies_lock':'.gpu-control/generated-requirements.lock'}
     manifest_json=json.dumps(manifest,separators=(',',':'))
     lock_text='example==1.0 --hash=sha256:'+'a'*64+'\n'
     plan.update(manifest=manifest,manifest_sha256=hashlib.sha256(manifest_json.encode()).hexdigest(),
@@ -122,3 +124,13 @@ def test_staged_git_and_wheel_inputs_are_accepted_by_runpod_worker(tmp_path,monk
     result=asyncio.run(worker.handler({'input':{'plan':worker_plan,'plan_fingerprint':fingerprint,'staged_inputs':True}}))
     assert result['state']=='completed_gpu_unverified'
     assert events==['claim','source','wheelhouse','execute']
+
+
+def test_runpod_only_rtx_standalone_lock():
+    from custom_training_dependencies import standalone_evaluation
+    manifest = dict(schema_version=1, task='evaluate', entrypoint='eval.py', python_version='3.12',
+                    dependencies_lock='.gpu-control/generated-requirements.lock', outputs=['metrics.json'])
+    for gpu in ('RTX 3090','RTX A5000'):
+        assert standalone_evaluation(dict(manifest, gpu_profiles=[gpu]), 'runpod_gpu')
+        assert not standalone_evaluation(dict(manifest, gpu_profiles=[gpu,'L4']), 'runpod_gpu')
+        assert not standalone_evaluation(dict(manifest, gpu_profiles=[gpu], python_version='3.13'), 'kaggle')

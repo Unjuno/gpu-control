@@ -1,3 +1,4 @@
+import { runpodProfileForGpu, isRunpodProfile } from './owner_runpod_profiles.js';
 import {prepaidPlan} from './owner_runpod_prepaid.js';
 import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS, ownerRunpodTtlSeconds, RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS } from './runpod_execution_policy.js';
 import { matchesRunpodRelease, OWNER_RUNPOD_PREPARATION_SECONDS } from './owner_runpod_plan.js';
@@ -10,8 +11,8 @@ import { matchesRunpodRelease, OWNER_RUNPOD_PREPARATION_SECONDS } from './owner_
 export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,now,env}) {
   const invalid=()=>{throw new Error('OWNER_RUNPOD_OFFER_UNVERIFIED');};
   if (!plan || plan.provider!=='runpod_gpu' || plan.execution_kind!=='owner_selected_python' ||
-      !['T4','L4'].includes(plan.gpu_profile) || plan.gpu_count!==1 ||
-      typeof gpuId!=='string' || !(plan.gpu_profile==='T4' ? /^(?:NVIDIA )?(?:Tesla )?T4$/i : /^(?:NVIDIA )?L4$/i).test(gpuId) ||
+      !isRunpodProfile(plan.gpu_profile) || plan.gpu_count!==1 ||
+      runpodProfileForGpu(gpuId)!==plan.gpu_profile ||
       !/^[A-Z0-9_]{3,64}$/.test(gpuPoolId||'') || !/^[A-Za-z0-9_-]{4,128}$/.test(plan.provider_resource_id||'') ||
       !/^[a-z0-9][a-z0-9._/-]{0,199}@sha256:[a-f0-9]{64}$/.test(plan.image||'') ||
       plan.image_digest!==plan.image.slice(plan.image.lastIndexOf('@')+1) ||

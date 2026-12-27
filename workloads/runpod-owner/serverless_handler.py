@@ -45,10 +45,15 @@ _HEX64 = re.compile(r"[a-f0-9]{64}\Z")
 _PART = re.compile(r"[A-Za-z0-9_.-]+\Z")
 
 
+_DEVICE_NAMES = {
+    'T4': {'NVIDIA T4', 'Tesla T4'}, 'L4': {'NVIDIA L4'},
+    'RTX 3090': {'NVIDIA GeForce RTX 3090'}, 'RTX A5000': {'NVIDIA RTX A5000'},
+}
+
+
 def _assigned_gpu_matches(profile):
     """Check the allocated device before untrusted code runs; not proof of use."""
-    expected = {'T4': {'NVIDIA T4', 'Tesla T4'}, 'L4': {'NVIDIA L4'}}
-    if profile not in expected:
+    if not isinstance(profile, str) or profile not in _DEVICE_NAMES:
         return False
     try:
         result = subprocess.run(
@@ -58,7 +63,7 @@ def _assigned_gpu_matches(profile):
         if len(result.stdout) > 1024:
             return False
         names = result.stdout.decode('utf-8', 'strict').strip().splitlines()
-        return len(names) == 1 and names[0].strip() in expected[profile]
+        return len(names) == 1 and names[0].strip() in _DEVICE_NAMES[profile]
     except (OSError, UnicodeError, subprocess.SubprocessError):
         return False
 
@@ -106,7 +111,8 @@ def _plan(value, fingerprint, expected_image, now):
                 any(ord(char) < 32 or ord(char) == 127 for char in arg) for arg in value["arguments"]) or
             not isinstance(value.get("outputs"), list) or len(value["outputs"]) > 16 or
             any(not _output_path(path) for path in value["outputs"]) or len(set(value["outputs"])) != len(value["outputs"]) or
-            "metrics.json" not in value["outputs"] or value.get("gpu") not in {"T4", "L4"} or
+            "metrics.json" not in value["outputs"] or
+            not isinstance(value.get("gpu"), str) or value["gpu"] not in _DEVICE_NAMES or
             type(value.get("runtime_seconds")) is not int or not 1 <= value["runtime_seconds"] <= 3000 or
             type(value.get("max_cost_microusd")) is not int or not 1 <= value["max_cost_microusd"] <= 1_000_000 or
             type(value.get("expires_at")) is not int or not now <= value["expires_at"] <= now + 3600):
@@ -196,7 +202,8 @@ def _verify_manifest(source, plan):
             manifest.get("dependencies_lock") != plan["dependencies_lock"] or
             manifest.get("arguments", []) != plan["arguments"] or manifest.get("outputs") != plan["outputs"] or
             not isinstance(manifest.get("gpu_profiles"), list) or not 1 <= len(manifest["gpu_profiles"]) <= 2 or
-            any(profile not in ("T4", "L4") for profile in manifest["gpu_profiles"]) or
+            (manifest["gpu_profiles"] not in (["RTX 3090"], ["RTX A5000"]) and
+             any(profile not in ("T4", "L4") for profile in manifest["gpu_profiles"])) or
             len(set(manifest["gpu_profiles"])) != len(manifest["gpu_profiles"]) or
             plan["gpu"] not in manifest["gpu_profiles"]):
         raise ValueError("invalid_manifest")
@@ -214,7 +221,8 @@ def _verify_manifest(source, plan):
         raise ValueError("invalid_manifest") from exc
     if plan["lock_sha256"] == hashlib.sha256(NO_WHEELS).hexdigest():
         if (set(manifest) != keys or manifest['task'] != 'evaluate' or
-                manifest['dependencies_lock'] != GENERATED_LOCK or manifest['gpu_profiles'] != ['T4', 'L4'] or
+                manifest['dependencies_lock'] != GENERATED_LOCK or manifest['gpu_profiles'] not in (
+                    ['T4', 'L4'], ['RTX 3090'], ['RTX A5000']) or
                 manifest['outputs'] != ['metrics.json'] or plan['wheelhouse_sha256'] != hashlib.sha256(b'').hexdigest()):
             raise ValueError('invalid_manifest')
     profile = {key:manifest[key] for key in ('pythonpath','entrypoint_module') if key in manifest}

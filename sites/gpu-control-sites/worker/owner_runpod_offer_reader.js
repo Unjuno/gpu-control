@@ -1,3 +1,4 @@
+import { runpodProfileForGpu } from './owner_runpod_profiles.js';
 import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS } from './runpod_execution_policy.js';
 import { readRunpodReadApiKey } from './runpod_configuration.js';
 import { readBoundedResponseBytes } from './http_response_body.js';
@@ -70,7 +71,7 @@ export async function observeOwnerRunpodPool(env,fetchImpl=fetch) {
     const pool=inspectOwnerRunpodPool(e,catalog);
     if (!pool) return null;
     const gpu=pool.gpuId || '';
-    const profile=/^(?:NVIDIA )?L4$/i.test(gpu)?'L4':/^(?:NVIDIA )?(?:Tesla )?T4$/i.test(gpu)?'T4':null;
+    const profile=runpodProfileForGpu(gpu);
     const image=typeof e.image==='string' && /^ghcr[.]io\/unjuno\/gpu-control-runpod-owner@sha256:[a-f0-9]{64}$/.test(e.image)
       ? e.image.split('@')[1] : null;
     const pinsMatch=(env.OWNER_RUNPOD_GPU_ID===undefined && env.OWNER_RUNPOD_GPU_POOL_ID===undefined) ||
