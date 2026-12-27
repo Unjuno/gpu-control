@@ -1,4 +1,4 @@
-import {reviewedBound} from '../prototypes/runpod_funding_fixture.js';
+import {reviewedBound,prepaidFixture} from '../prototypes/runpod_funding_fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildOwnerRunpodDraft,matchesRunpodRelease } from './owner_runpod_plan.js';
@@ -94,4 +94,36 @@ test('paid release requires a newly bound plan and the same operator quote',()=>
   for (const change of [{release_bound:undefined},{price_source:'catalog_estimate'}])
     assert.equal(matchesRunpodRelease(live,{...plan,...change},now),false);
   assert.equal(matchesRunpodRelease(live,plan,1601),false);
+});
+
+test('prepaid exposure binds one source, balance, time, provider and reviewed worker separately from the reservation',()=>{
+  const live={...env,OWNER_RUNPOD_RELEASE_ENABLED:'true',OWNER_RUNPOD_STAGE_IMAGE_ID:'im-12345678',
+    OWNER_RUNPOD_WORKER_IMAGE:'ghcr.io/unjuno/gpu-control-runpod-owner@sha256:'+'a'.repeat(64),
+    OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'10000',OWNER_TRAINING_QUOTE_EXPIRES_AT:'6000',
+    OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:'6000'};
+  const draft=buildOwnerRunpodDraft(live,preview,now), amount=15000000;
+  const settings=patch=>({...live,OWNER_RUNPOD_COST_EVIDENCE:prepaidFixture(draft,now,patch)});
+  const funded=buildOwnerRunpodDraft(settings(),preview,now,amount);
+  assert.equal(funded.release_bound,true);
+  assert.equal(funded.provider_charge_hard_capped,false);
+  assert.equal(funded.funding.maximum_prepaid_exposure_microusd,amount);
+  assert.equal(funded.funding.maximum_total_microusd,undefined);
+  assert.equal(matchesRunpodRelease(settings(),funded,now),true);
+  for (const exposure of [undefined,null,'15000000',amount-1,amount+1,-1,Number.NaN])
+    assert.equal(buildOwnerRunpodDraft(settings(),preview,now,exposure).release_bound,false);
+  for (const patch of [{auto_top_up:true},{overage_allowed:true},{automatic_retries:0},{outstanding_microusd:1},
+      {provider_charge_hard_capped:true},{prepaid_only:false},{paid_fallback_allowed:true},{expires_at:now},
+      {observed_at:now+1},{expires_at:now+3601},{covered_until:now+2000},{covered_until:100000},
+      {balance_microusd:amount-1},{modal_included_remaining_microusd:100001},{modal_control_margin_microusd:0},
+      {endpoint_id:'other'},{image_digest:'sha256:'+'f'.repeat(64)},{gpu_profile:'L4'},{stage_image:'im-other'},
+      {runtime_seconds:121},{commit:'1'.repeat(40)},{repository:'other/model'},{entrypoint:'unseen.py'},
+      {manifest_sha256:'0'.repeat(64)},{lock_sha256:'1'.repeat(64)},{large_input_worker_digest:draft.image_digest},
+      {compute_reservation_microusd:1},{hourly_microusd:1},{task:'evaluate'}]) {
+    assert.equal(buildOwnerRunpodDraft(settings(patch),preview,now,amount).release_bound,false,JSON.stringify(patch));
+    assert.equal(matchesRunpodRelease(settings(patch),funded,now),false);
+  }
+  assert.equal(matchesRunpodRelease(settings(),funded,funded.funding.expires_at),false);
+  assert.equal(matchesRunpodRelease(settings(),{...funded,provider_charge_hard_capped:true},now),false);
+  assert.equal(matchesRunpodRelease(settings(),{...funded,commit:'1'.repeat(40)},now),false);
+  assert.equal(matchesRunpodRelease(settings(),draft,now),false);
 });

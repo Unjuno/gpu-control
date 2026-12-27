@@ -1,3 +1,4 @@
+import {PREPAID_SCOPE} from './owner_runpod_prepaid.js';
 import { readOwnerRunpodDraftConfiguration } from './runpod_configuration.js';
 import { ownerRunpodTtlSeconds,RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS } from './runpod_execution_policy.js';
 import { ownerTrainingExecutionConfig } from './training_runtime_profile.js';
@@ -26,7 +27,7 @@ function draftConfiguration(env,s,now) {
 }
 
 /** Build an inspectable exact draft; no provider call or admission is implied. */
-export function buildOwnerRunpodDraft(env,preview,now=Math.floor(Date.now()/1000)) {
+export function buildOwnerRunpodDraft(env,preview,now=Math.floor(Date.now()/1000),requestedExposure) {
   const s=preview?.machine_state, config=draftConfiguration(env,s,now), m=s?.manifest;
   const runtime=s?.requested_runtime_seconds??300, ceiling=s?.requested_max_cost_microusd??1_000_000;
   if (!config || preview?.blocking_reason!=='OWNER_RUNPOD_ADAPTER_NOT_READY' || s?.provider!=='runpod_gpu' ||
@@ -68,8 +69,8 @@ export function buildOwnerRunpodDraft(env,preview,now=Math.floor(Date.now()/1000
     price_source:env.OWNER_RUNPOD_CATALOG_DRAFT_ENABLED==='true'?'catalog_estimate':'operator_configured_maximum',
     release_bound:false,
     provider_charge_hard_capped:false,paid:true,paid_fallback_allowed:false};
-  const funding=ownerRunpodFunding(env,plan,now);
-  return funding ? {...plan,funding,release_bound:true,provider_charge_hard_capped:true} : plan;
+  const funding=ownerRunpodFunding(env,plan,now,requestedExposure);
+  return funding ? {...plan,funding,release_bound:true,provider_charge_hard_capped:funding.scope!==PREPAID_SCOPE} : plan;
 }
 
 // Old drafts have no release binding. Never upgrade them when settings change.

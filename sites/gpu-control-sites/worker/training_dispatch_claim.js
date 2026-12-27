@@ -1,3 +1,4 @@
+import {runpodFundingSql} from './owner_runpod_prepaid.js';
 import { isolatedKaggleLease } from './kaggle_isolation.js';
 import { HF_CONTROL_RESERVE } from './owner_hf_funding.js';
 import { prepareModalComputeBudgetReservation, utcMonthKey } from "./provider_budget_policy.js";
@@ -78,14 +79,12 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
         AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'
         AND json_type(plan_json, '$.paid')='true' AND json_type(plan_json, '$.paid_fallback_allowed')='false'
         AND json_type(plan_json,'$.release_bound')='true'
-        AND json_type(plan_json,'$.provider_charge_hard_capped')='true')
-        AND (json_extract(plan_json,'$.funding.automatic_retries')=0
-        AND json_type(plan_json,'$.funding.expires_at')='integer' AND json_extract(plan_json,'$.funding.expires_at')>?
+        AND ${runpodFundingSql('plan_json')})
+        AND (json_type(plan_json,'$.funding.expires_at')='integer' AND json_extract(plan_json,'$.funding.expires_at')>?
         AND length(json_extract(plan_json,'$.funding.evidence_sha256'))=64
         AND json_extract(plan_json,'$.funding.evidence_sha256') NOT GLOB '*[^0-9a-f]*'
         AND json_extract(plan_json,'$.funding.staging_microusd')=json_extract(plan_json,'$.estimated_staging_cost_microusd')
-        AND json_extract(plan_json,'$.funding.maximum_total_microusd') BETWEEN
-          json_extract(plan_json,'$.estimated_total_compute_microusd') AND json_extract(plan_json,'$.max_cost_microusd'))
+        )
         AND NOT EXISTS (SELECT 1 FROM training_plans used WHERE used.dispatch_claimed_at IS NOT NULL
           AND json_extract(used.plan_json,'$.funding.evidence_sha256')=json_extract(training_plans.plan_json,'$.funding.evidence_sha256'))
         AND (json_type(plan_json, '$.estimated_staging_cost_microusd')='integer'
@@ -199,6 +198,9 @@ function holdsTrainingLease(now, modalReservation) {
   // stop holding the active-run lease. A completed dataset is allowed only if
   // its sender has stopped and the kernel sender is either fenced before
   // creation or stopped with a fresh authenticated terminal provider read.
+  // A version-1 completion also remains usable after retrieval of the exact
+  // validated metrics. A stale status alone, an error, or a partial output
+  // never supplies this proof. This does not certify resource deletion.
   // Cost reservation, retained volumes/datasets and cleanup remain unchanged.
   const stoppedKaggleGate = modalReservation?.kaggleStoppedFenceReady === true ? `AND NOT EXISTS (
     SELECT 1 FROM owner_kaggle_stage_stops s
@@ -237,7 +239,18 @@ function holdsTrainingLease(now, modalReservation) {
             OR (g.state='completed' AND g.provider_version=1 AND t.sandbox_id IS NOT NULL
               AND t.stopped_at IS NOT NULL AND t.not_created_at IS NULL
               AND h.provider_state IN ('complete','error','cancelled')
-              AND h.observed_at BETWEEN ${now - 60} AND ${now})))))` : "";
+              AND (h.observed_at BETWEEN ${now - 60} AND ${now}
+                OR (h.provider_state='complete' AND h.observed_at BETWEEN t.stopped_at AND ${now}
+                  AND h.observed_at>=k.stopped_at AND h.observed_at>=s.observed_at
+                  AND p.cancel_requested_at IS NULL AND json_extract(p.plan_json,'$.execution_kind')='owner_selected_python'
+                  AND CASE WHEN json_valid(p.provider_result_json) THEN
+                    json_extract(p.provider_result_json,'$.state')='completed_gpu_unverified'
+                    AND json_extract(p.provider_result_json,'$.execution_kind')='owner_selected_python'
+                    AND json_extract(p.provider_result_json,'$.exit_code')=0
+                    AND length(json_extract(p.provider_result_json,'$.metrics.sha256'))=64
+                    AND json_extract(p.provider_result_json,'$.metrics.sha256') NOT GLOB '*[^a-f0-9]*'
+                    AND json_type(p.provider_result_json,'$.metrics.values')='object'
+                    ELSE 0 END)))))))` : "";
   return `p.dispatch_claimed_at IS NOT NULL AND p.dispatch_rejection IS NULL
     AND p.cleanup_confirmed_at IS NULL ${cancelledStageGate} ${stoppedKaggleGate}`;
 }

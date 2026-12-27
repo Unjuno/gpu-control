@@ -229,7 +229,8 @@ test('a stopped dataset sender and a fenced kernel sender release only the activ
 });
 
 test('a recently observed terminal kernel with stopped senders releases only the active lease', async () => {
-  for (const defect of ['none','stale','future','running','wrong_owner','wrong_binding','sender_running','stage_missing','dataset_running','kernel_not_completed']) {
+  for (const defect of ['none','stale','future','running','wrong_owner','wrong_binding','sender_running','stage_missing','dataset_running','kernel_not_completed',
+    'saved','saved_running','saved_wrong_hash','saved_failed','saved_cancel','saved_before_stop']) {
     const {raw,db}=fixture(), auth=setup(raw,{proof:false}), next='b'.repeat(32), commit='d'.repeat(40), digest='e'.repeat(64);
     raw.exec(`CREATE TABLE owner_kaggle_stage_stops(plan_id TEXT,owner_id TEXT,fingerprint TEXT,source_commit TEXT,observed_at INTEGER);
       CREATE TABLE owner_provider_operation_claims(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,state TEXT,provider_version INTEGER,dataset_id TEXT,dataset_version INTEGER);
@@ -245,9 +246,19 @@ test('a recently observed terminal kernel with stopped senders releases only the
     sandbox.run(old,owner,oldFp,'kaggle_kernel_push',digest,'sb-kernel123',defect==='sender_running'?null:now,null);
     raw.prepare('INSERT INTO owner_kaggle_kernel_observations VALUES(?,?,?,?,?,?,?)').run(old,defect==='wrong_owner'?'other':owner,oldFp,
       defect==='wrong_binding'?'f'.repeat(64):digest,1,defect==='running'?'running':'complete',defect==='stale'?now-61:defect==='future'?now+1:now);
+    if (defect.startsWith('saved')) {
+      const result={state:defect==='saved_failed'?'failed':'completed_gpu_unverified',execution_kind:'owner_selected_python',
+        exit_code:0,metrics:{sha256:defect==='saved_wrong_hash'?'xx':digest,values:{rows:32}}};
+      raw.prepare("UPDATE training_plans SET provider_result_json=?, plan_json=json_set(plan_json,'$.execution_kind','owner_selected_python'),cancel_requested_at=? WHERE id=?")
+        .run(JSON.stringify(result),defect==='saved_cancel'?now:null,old);
+      raw.prepare("UPDATE owner_kaggle_kernel_observations SET provider_state=?,observed_at=?").run(
+        defect==='saved_running'?'running':'complete',now-65);
+      raw.prepare('UPDATE owner_kaggle_stage_stops SET observed_at=?').run(now-100);
+      raw.prepare('UPDATE owner_kaggle_sandboxes SET stopped_at=?').run(defect==='saved_before_stop'?now:now-70);
+    }
     const result=await claimTrainingDispatch(db,owner,next,next[0].repeat(64),now,30000000,auth[next],30000000,
       {source:'owner_selected_training',requestedMicrousd:500000,kaggleStoppedFenceReady:true});
-    assert.equal(Boolean(result),defect==='none',defect);
+    assert.equal(Boolean(result),defect==='none'||defect==='saved',defect);
     assert.equal(raw.prepare('SELECT cleanup_confirmed_at FROM training_plans WHERE id=?').get(old).cleanup_confirmed_at,null);
     assert.equal(raw.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(old).reserved_microusd,500000);
     raw.close();

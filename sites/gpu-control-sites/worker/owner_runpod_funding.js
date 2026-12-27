@@ -1,3 +1,4 @@
+import {prepaidEvidence,prepaidPlan,PREPAID_SCOPE} from './owner_runpod_prepaid.js';
 import {RUNPOD_LARGE_WHEELS} from './owner_runpod_input_limits.js';
 import {canonicalJson} from './canonical_json.js';
 import {NO_WHEELS,standaloneCudaManifest} from './standalone_evaluation.js';
@@ -8,7 +9,7 @@ import {ownerRunpodTtlSeconds, RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS} from './runpo
 // A deployment without such evidence can still prepare inspectable estimates.
 const money = value => Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000;
 
-export function ownerRunpodFunding(env, plan, now) {
+export function ownerRunpodFunding(env, plan, now, requestedExposure) {
   const data = env?.OWNER_RUNPOD_COST_EVIDENCE;
   if (typeof data !== 'string' || data.length > 4096 || !Number.isSafeInteger(now) || now < 0 ||
       env.OWNER_RUNPOD_RELEASE_ENABLED !== 'true' || env.OWNER_RUNPOD_CATALOG_DRAFT_ENABLED === 'true' ||
@@ -27,6 +28,9 @@ export function ownerRunpodFunding(env, plan, now) {
   if (plan.experiment_overlay?.lock_text === NO_WHEELS &&
       (!standaloneCudaManifest('runpod_gpu',plan.manifest) ||
        record?.standalone_cuda_worker_digest !== plan.image_digest)) return null;
+  if (record?.scope===PREPAID_SCOPE)
+    return prepaidEvidence(record,env,plan,now,requestedExposure);
+  if (requestedExposure!==undefined) return null;
   if (record?.scope !== 'provider_enforced_per_job_v1' ||
       typeof record.evidence_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(record.evidence_sha256) ||
       record.endpoint_id !== env.OWNER_RUNPOD_ENDPOINT_ID || record.endpoint_id !== plan.provider_resource_id ||
@@ -60,8 +64,9 @@ export function ownerRunpodFunding(env, plan, now) {
 }
 
 export function matchesRunpodFunding(env, plan, now) {
-  if (plan?.provider_charge_hard_capped !== true || !plan.funding || plan.release_bound !== true ||
+  if ((!prepaidPlan(plan) && plan?.provider_charge_hard_capped !== true) || !plan.funding || plan.release_bound !== true ||
       plan.price_source !== 'operator_configured_maximum') return false;
-  const current = ownerRunpodFunding(env,plan,now);
+  const current = ownerRunpodFunding(env,plan,now,
+    prepaidPlan(plan)?plan.funding.maximum_prepaid_exposure_microusd:undefined);
   return current !== null && canonicalJson(current) === canonicalJson(plan.funding);
 }

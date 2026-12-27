@@ -182,6 +182,16 @@ owner-scoped GitHub App connection before registering it:
    lists `training_submit` without a blocker, call `training_submit` with the
    exact returned plan. For RunPod, first get explicit user approval of that
    exact paid plan and its cost ceiling. A catalog estimate cannot be sent.
+   If the owner explicitly permits spending the entire existing prepaid
+   RunPod balance with no new charges, check `training_preview` for
+   `prepaid_option`. Use its exact `runpod_prepaid_exposure_microusd`
+   in `training_prepare` only while the evidence is current. Surface the
+   full balance at risk, provider-managed retries, exact script and revision,
+   estimated preparation and GPU costs, duration, and the separate internal
+   compute reservation. The reservation does not cap the provider bill.
+   Require individual approval for that exact plan. A strict per-job
+   instruction cannot use the account balance route. Reconcile the existing
+   job if a reply is lost. Never resubmit a paid call.
    With `prepare_effect=save_estimate_only`, give the estimate and the
    blocker. Stop unless the user explicitly wants to save a draft. Never ask
    for payment approval on an estimate. For `owner_endpoint_queue` report

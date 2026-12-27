@@ -1,3 +1,5 @@
+import {kaggleMachine} from './kaggle_progress.js';
+import {prepaidNotice,prepaidPlan,validPrepaidInput} from './owner_runpod_prepaid.js';
 import {runpodDispatchInventoryClear} from './owner_runpod_workers.js';
 import {kagglePlanGate} from './kaggle_isolation.js';
 import {HF_EVALUATOR_DIGEST,hfPreflightConfigured} from './owner_hf_submit.js';
@@ -25,7 +27,9 @@ import { trainingControlPlaneSha } from './training_security_configuration.js';
 /** Persist the exact preview plan under the owner's idempotency key. */
 export async function prepareTrainingPlan(env, owner, args, getSourceToken = async () => null, isConfigured = () => true) {
   const mapConfig = mapTrainingConfiguration(env);
-  const { idempotency_key: key, expected_space_revision: requestedRevision, ...inputs } = args;
+  const { idempotency_key: key, expected_space_revision: requestedRevision, runpod_prepaid_exposure_microusd: exposure, ...inputs } = args;
+  if (!validPrepaidInput(inputs,exposure))
+    throw new Error('INVALID_ARGUMENTS');
   const configuredRevision = inputs.provider==='huggingface_space' ? env.OWNER_HF_EXPECTED_SPACE_REVISION : undefined;
   if (configuredRevision!==undefined && (typeof configuredRevision!=='string' ||
       !/^[a-f0-9]{40}$/.test(configuredRevision) ||
@@ -47,7 +51,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       preview.machine_state?.registration_id) {
     const source=await getOwnedTrainingSource(env.DB,owner,preview.machine_state.registration_id);
     const matches=source.repository===preview.machine_state.repository && source.commit===preview.machine_state.commit;
-    const draft=matches ? buildOwnerRunpodDraft(env,preview) : null;
+    const draft=matches ? buildOwnerRunpodDraft(env,preview,Math.floor(Date.now()/1000),exposure) : null;
     if (draft) preview={...preview,status:'ok',blocking_reason:null,machine_state:draft};
   }
   if (inputs.provider === 'kaggle' && preview.blocking_reason === 'OWNER_SELECTED_PROVIDER_NOT_READY' &&
@@ -161,7 +165,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   return { ...preview, approved_plan: plan, next_allowed_actions: actions,
     ...(preflightLimit ? {blocking_reason:preflightLimit.reason,status:'blocked'} : {}),
     human_summary: preflightLimit ? preflightLimit.summary : runpodDraft
-      ? 'RunPodの固定commit・GPU・費用条件を計画として保存しました。' + describeRunpodTransfer(transfer) +
+      ? 'RunPodの固定commit・GPU・費用条件を計画として保存しました。' + prepaidNotice(plan) + describeRunpodTransfer(transfer) +
         (initializationAssumed ? '初期化時間は未確認で420秒を仮定しています。' : '') +
         (plan.estimated_staging_cost_microusd === null ? 'ソース準備用CPUの料金は未確認です。'
           : `ソース準備用CPUを含む計算費用の見積もりは$${(plan.estimated_total_compute_microusd/1_000_000).toFixed(6)}です。`) +
@@ -177,7 +181,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
           executableNow ? '送信時にこの計画の承認、無料枠、隔離と結果回収を再確認します。有効な運用確認記録がなければGPUは起動しません。' :
           '現時点では実行受付を確認できないため送信できません。無料quota超過後の有料延長は使用しません。')
       : kaggleDraft
-      ? `Kaggle計画を保存しました。sourceと依存wheelは合計${largeKaggleDraft ? `${plan.dataset_source_wheel_bytes_limit / (1024 ** 3)} GiB` : '64 MiB'}までです。GPUセッションの時間上限には、結果の保存に最大60秒を確保します。準備と実験に使える時間はそれより短くなります。CPU準備は最大600秒、Dataset送信は最大${plan.dataset_upload_runtime_seconds}秒、kernel投入は最大60秒${largeKaggleDraft ? '、Dataset照合は最大300秒' : ''}として同じ予算枠で見積もります。通常の結果取得は合計64 MiB・12秒以内で、大きなcheckpointは回収できない場合があります。制御関数・通信・保存等の料金は別です。` +
+      ? `Kaggle計画を保存しました。${plan.accelerator==='NvidiaTeslaT4'?'機種はT4 × 2です。実験の要求は1台で、実使用数は未確認です。':''}sourceと依存wheelは合計${largeKaggleDraft ? `${plan.dataset_source_wheel_bytes_limit / (1024 ** 3)} GiB` : '64 MiB'}までです。GPUセッションの時間上限には、結果の保存に最大60秒を確保します。準備と実験に使える時間はそれより短くなります。CPU準備は最大600秒、Dataset送信は最大${plan.dataset_upload_runtime_seconds}秒、kernel投入は最大60秒${largeKaggleDraft ? '、Dataset照合は最大300秒' : ''}として同じ予算枠で見積もります。通常の結果取得は合計64 MiB・12秒以内で、大きなcheckpointは回収できない場合があります。制御関数・通信・保存等の料金は別です。` +
         (plan.experiment_overlay ? "実験設定と依存lockはこの計画に保存し、リポジトリは変更しません。" : "") +
         (plan.manifest?.kaggle_runtime_packages || plan.kaggle_runtime_packages ? "指定された組み込みパッケージはバージョン確認のみでハッシュ固定されず、他の組み込みパッケージも参照できます。" : "") +
         (executableNow ? "送信時にquota・権限・実行経路を再確認します。" : "quota・権限・実行経路が未確認のため、まだ送信できません。")
@@ -192,7 +196,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       : mcpSubmitAuthorization
       ? "学習計画を保存しました。このMCPクライアントから送信するときに、固定commit・GPU・予算上限を1回だけ確認します。"
       : "学習計画を保存しました。送信前にauthorization_urlを開き、このplanの有料実行を確認してください。Modalへのログインは不要です。",
-    machine_state: { ...plan, ...(kaggleDraft ? { dataset_limit: largeKaggleDraft
+    machine_state: { ...plan, ...(kaggleDraft ? { ...kaggleMachine(plan.accelerator), dataset_limit: largeKaggleDraft
         ? {...ownerKaggleDatasetLimit(),max_source_and_wheel_bytes:plan.dataset_source_wheel_bytes_limit,
           readback_timeout_seconds:plan.dataset_verification_runtime_seconds} : ownerKaggleDatasetLimit(),
       result_collection_reserve_seconds: Math.min(60, Math.floor(plan.runtime_seconds / 3)),
@@ -200,7 +204,8 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       ...(hfDraft ? { ...preflightLimit?.details, submission_preflight_available:executableNow, provider_cost_cap_verified: false, prepaid_credit_spend_possible: true,
         execution_blockers: executableNow ? [] : preflightLimit ? [preflightLimit.reason] : ['source_transport_unverified', 'isolation_unverified',
         'quota_unverified', 'result_recovery_unverified'] } : {}),
-      ...(runpodDraft ? { dependency_transfer:transfer, ...(!fundedRunpod ? unverifiedRunpodCost() : {}),provider_cost_cap_verified:fundedRunpod,execution_blockers:executableNow?[]:[...(fundedRunpod?[]:['provider_charge_bound_unverified']),'owner_adapter_unverified',
+      ...(runpodDraft ? { dependency_transfer:transfer, ...(!fundedRunpod ? unverifiedRunpodCost() : {}),provider_cost_cap_verified:fundedRunpod && !prepaidPlan(plan),
+        ...(prepaidPlan(plan)?{prepaid_account_bound_verified:fundedRunpod,exact_paid_plan_approval_required:true}:{}),execution_blockers:executableNow?[]:[...(fundedRunpod?[]:['provider_charge_bound_unverified']),'owner_adapter_unverified',
         'provider_price_unverified','source_transport_unverified','isolation_unverified','cleanup_unverified'] } : {}),
       ...(kaggleDraft ? { ...preflightLimit?.details, submission_preflight_available:executableNow, provider_readiness:'unverified' } : {}),
       executable: kaggleDraft || hfDraft ? false : executableNow, run_id: existing.id,

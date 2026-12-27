@@ -1,3 +1,4 @@
+import {kagglePhase,kaggleProgress,kaggleSummary} from './kaggle_progress.js';
 import {isolatedKaggleReply} from './kaggle_pending_history.js';
 import { prepareTrainingPlan } from "./training_prepare.js";
 import { observeOwnerHfQuota } from "./owner_hf_quota_observation.js";
@@ -850,8 +851,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     const partialKaggleOutput = state === 'cleanup_pending' &&
       (kaggleOutputAttempted && remote?.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT' || cachedPartial);
     const partial = cachedPartial ? local.machine_state : remote;
+    const phase = kaggleStatusRead && approvedPlan.provider==='kaggle'
+      ? kagglePhase(state,remote?.provider_state) : null;
     if ((!kaggleOutputAttempted || partialKaggleOutput) && !await persistTrainingProviderObservation(env.DB, owner, args.run_id,
-      local.machine_state.plan_fingerprint, { state, observed_at: observedAt, ...(partialKaggleOutput ? {
+      local.machine_state.plan_fingerprint, { state, observed_at: observedAt, ...(phase ? {kaggle_phase:phase}:{}), ...(partialKaggleOutput ? {
         ...(partial.kaggle_process_sm_observed === true ? {kaggle_process_sm_observed:true} : {}),
         partial_result_reason:partial.partial_result_reason, checkpoint_state:partial.checkpoint_state,
         checkpoint_reported_size_bytes:partial.checkpoint_reported_size_bytes,
@@ -926,8 +929,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         ? "metricsは取得しました。checkpointは大きいため未検証で、GPU使用とcleanupも未確認です。"
         : state === "completed_gpu_unverified"
         ? "処理は終了しましたが、実GPUの使用は確認できていません。"
-        : "学習実行状態です。",
+        : kaggleSummary(phase) || "学習実行状態です。",
       machine_state: { ...local.machine_state, ...publicRemote, state, observed_at: observedAt,
+        ...(phase ? kaggleProgress({state,kaggle_phase:phase}) : {}),
         ...(approvedPlan.provider === 'kaggle' && approvedPlan.execution_kind === 'owner_selected_python'
           ? { provider_dataset_version: 'unverified', input_integrity: 'runner_checks_before_execution_not_independently_verified' } : {}),
         ...(state === "completed_gpu_unverified" ? { gpu_used: null, gpu_usage_evidence: "unverified" } : {}),

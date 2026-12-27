@@ -9,7 +9,7 @@ import { stageOwnerRunpodInput } from './owner_runpod_input_stage.js';
 import { progressOwnerRunpodUpload } from './owner_runpod_upload.js';
 import { submitUploadedOwnerRunpod } from './owner_runpod_submit_uploaded.js';
 
-async function fixture() {
+async function fixture(prepaid=false) {
   const raw=new DatabaseSync(':memory:');
   raw.exec(`CREATE TABLE training_plans(id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,plan_json TEXT,expires_at INTEGER,
     dispatch_claimed_at INTEGER,cancelled_at INTEGER,cancel_requested_at INTEGER,dispatch_rejection TEXT,cleanup_confirmed_at INTEGER,
@@ -34,7 +34,7 @@ async function fixture() {
     estimated_billable_seconds:545,
     manifest:{schema_version:1,task:'train',python_version:'3.12',entrypoint:'train.py',dependencies_lock:'requirements.lock',
       outputs:['metrics.json','checkpoints'],gpu_profiles:['T4']}};
-  const fundingEnv=bindFixture(plan,now);
+  const fundingEnv=bindFixture(plan,now,prepaid);
   const saved=JSON.stringify(plan),fp=await sha256Hex(JSON.stringify([owner,saved]));
   raw.prepare('INSERT INTO training_plans VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(runId,owner,fp,saved,1200,900,null,null,null,null,null,null);
   raw.prepare(`INSERT INTO training_authorizations(plan_id,owner_id,fingerprint,authorized_by,authorization_source,
@@ -121,8 +121,8 @@ test('upload cannot be marked complete without both matching stored inputs',asyn
   } finally {f.raw.close();}
 });
 
-test('a lost GPU submission response is not sent a second time',async()=>{
-  const f=await fixture();let posts=0;
+for (const prepaid of [false,true]) test('a lost GPU submission response is not sent a second time (prepaid='+prepaid+')',async()=>{
+  const f=await fixture(prepaid);let posts=0;
   try {
     const delegate=async(_env,owner,tool,args)=>{
       if(tool==='training_submit') {
@@ -170,8 +170,8 @@ test('the already-authorized upload can start after plan expiry within the fixed
   } finally {f.raw.close();}
 });
 
-test('an already-authorized run can submit once after plan expiry if current price and inputs remain valid',async()=>{
-  const f=await fixture();let posts=0;
+for (const prepaid of [false,true]) test('an already-authorized run can submit once after plan expiry if current price and inputs remain valid (prepaid='+prepaid+')',async()=>{
+  const f=await fixture(prepaid);let posts=0;
   try {
     const now=1250;
     const delegate=async(_env,owner,tool,args)=>{

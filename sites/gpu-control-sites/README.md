@@ -305,8 +305,14 @@ Kaggle stage-stop evidence and the sender precreation fence preserve the prior
 run's reserved budget and leave cleanup unconfirmed. If a private Dataset was
 already created, its sender must also be confirmed stopped before a fenced
 kernel sender can release the active-run lease; the Dataset remains retained.
-For a completed kernel, a fresh (at most 60 seconds old), exact-version
-provider terminal observation and both stopped sender Sandboxes are required.
+A terminal observation alone must be at most 60 seconds old and must
+match the immutable kernel version and both stopped sender Sandboxes.
+A successful version 1 observation made after all three controls stopped
+can also resolve the active lease later if the matching validated result
+was saved with exit 0 and a metrics checksum. A stale observation without
+that result stays blocked. An unresolved earlier request stays protected.
+The NvidiaTeslaT4 provider machine is T4 × 2. A plan requesting one GPU
+does not prove that either or both devices were used.
 The observation is not evidence of Dataset or Volume deletion, GPU usage,
 settled cost, or overall cleanup.
 The optional

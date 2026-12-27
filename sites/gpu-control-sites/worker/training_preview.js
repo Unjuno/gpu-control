@@ -1,3 +1,4 @@
+import {prepaidPlan,prepaidNotice} from './owner_runpod_prepaid.js';
 import { findOwnedTrainingSource, getOwnedTrainingSource } from "./training_source.js";
 import { previewModalOwnerTrainingPlan } from "./modal_owner_training_plan.js";
 import { previewMapTrainingPlan } from "./map_training_plan.js";
@@ -34,7 +35,20 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
     if (probeRunpodAccess) await addOwnerRunpodAccessEvidence(env,preview);
     const draft=buildOwnerRunpodDraft(env,preview);
     if (draft) {
-      if (!draft.provider_charge_hard_capped) Object.assign(preview.machine_state,unverifiedRunpodCost());
+      // Preview never saves or authorizes a balance-funded plan. Discover
+      // the opt-in amount only after all of the current source pins match.
+      let option;
+      try {
+        const amount=JSON.parse(env.OWNER_RUNPOD_COST_EVIDENCE).balance_microusd;
+        const candidate=buildOwnerRunpodDraft(env,preview,Math.floor(Date.now()/1000),amount);
+        if (prepaidPlan(candidate)) option=candidate;
+      } catch { /* Missing operator evidence leaves only the ordinary estimate. */ }
+      if (option) Object.assign(preview.machine_state,{prepaid_option:{
+        runpod_prepaid_exposure_microusd:option.funding.maximum_prepaid_exposure_microusd,
+        evidence_expires_at:option.funding.expires_at,requires_explicit_opt_in:true,
+        requires_exact_paid_approval:true,provider_charge_hard_capped:false,
+        additional_charge_cap_microusd:0,automatic_retries:'provider_managed'}});
+      else if (!draft.provider_charge_hard_capped) Object.assign(preview.machine_state,unverifiedRunpodCost());
       const total=draft.estimated_total_compute_microusd;
       const usd=n=>'$'+(n/1e6).toFixed(6);
       const transfer=runpodDependencyTransfer(draft,preview.machine_state.dependency_transfer?.public_metadata);
@@ -47,7 +61,8 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
         estimated_total_compute_microusd:total,
         estimated_headroom_microusd:total===null ? null : draft.max_cost_microusd-total,
         provider_charge_hard_capped:draft.provider_charge_hard_capped,
-        ...(!draft.provider_charge_hard_capped ? {execution_blocker:'RUNPOD_COST_BOUND_UNVERIFIED'} :
+        ...(option ? {maximum_prepaid_exposure_microusd:option.funding.maximum_prepaid_exposure_microusd} :
+          !draft.provider_charge_hard_capped ? {execution_blocker:'RUNPOD_COST_BOUND_UNVERIFIED'} :
           {maximum_total_microusd:draft.funding.maximum_total_microusd}),
         control_function_cost_included:draft.provider_charge_hard_capped,
         automatic_submission_allowed:false,
@@ -57,9 +72,10 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
         : ` GPU等の見積もりは${usd(draft.estimated_provider_cost_microusd)}、CPU準備は${usd(draft.estimated_staging_cost_microusd)}、合計は${usd(total)}です。指定上限は${usd(draft.max_cost_microusd)}です。` +
           (draft.provider_charge_hard_capped ? ` 制御処理を含む確認済み上限は${usd(draft.funding.maximum_total_microusd)}です。` : '制御関数の費用は別途で、請求上限は保証されません。');
       preview.machine_state.plan_prepare_available=true;
-      preview.machine_state.prepare_effect=draft.provider_charge_hard_capped?'save_plan':'save_estimate_only';
+      preview.machine_state.prepare_effect=option?'prepaid_opt_in_or_estimate':draft.provider_charge_hard_capped?'save_plan':'save_estimate_only';
       preview.next_allowed_actions=['training_prepare'];
-      preview.human_summary+=draft.provider_charge_hard_capped
+      preview.human_summary+=option ? prepaidNotice(option)+
+        ' 残高の利用が明示的に許可された場合だけ、この金額を指定して計画を準備できます。準備後に対象の有料計画を個別に確認してください。' : draft.provider_charge_hard_capped
         ? ' 固定条件の計画を保存できます。有料実行には計画ごとの承認が必要です。'
         : ' '+RUNPOD_ESTIMATE_NOTICE;
     }

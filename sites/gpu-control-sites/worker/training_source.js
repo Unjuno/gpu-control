@@ -1,3 +1,5 @@
+import {kaggleProgress} from './kaggle_progress.js';
+import {runpodFundingSql} from './owner_runpod_prepaid.js';
 import {pendingKaggleHistory,unresolvedKaggleFields} from './kaggle_pending_history.js';
 import {readProviderObservation, readProviderResult} from './training_stored_record.js';
 import { ownerTrainingExecutionConfig, trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
@@ -228,7 +230,8 @@ export async function listTrainingSources(db, owner, env = {}) {
   const { results: prepared } = await db.prepare(`SELECT ${columns}, p.created_at,p.expires_at,
     CASE WHEN json_valid(p.plan_json) THEN json_extract(p.plan_json,'$.provider')='runpod_gpu' AND
       (json_extract(p.plan_json,'$.price_source')='catalog_estimate' OR
-       json_type(p.plan_json,'$.provider_charge_hard_capped') IS NOT 'true' OR
+       (json_type(p.plan_json,'$.provider_charge_hard_capped') IS NOT 'true' AND
+         COALESCE(${runpodFundingSql('p.plan_json')},0)=0) OR
        json_type(p.plan_json,'$.release_bound') IS NOT 'true') END AS estimate
     FROM training_plans p JOIN training_registrations r
       ON p.registration_id=r.id AND p.owner_id=r.owner_id
@@ -251,6 +254,7 @@ export async function listTrainingSources(db, owner, env = {}) {
     const state = result
       ? result.state : dispatch_rejection ? 'blocked' : cancel_requested_at != null ? "cancel_requested" : observedState || "dispatching";
     return { ...historyIdentity(run), state, result_available: Boolean(result),
+      ...(run.provider==='kaggle'?kaggleProgress(observation):{}),
       cleanup_state: state==='blocked' ? 'not_required' : cleanup_confirmed_at !== null ? "confirmed" : "unknown",
       ...(state==='blocked' ? {submitted:false,resubmit_allowed:false} : {}),
         ...(state==='blocked' && run.provider==='runpod_gpu' && dispatch_rejection==='RUNPOD_DEPENDENCY_SIZE_EXCEEDED' ?

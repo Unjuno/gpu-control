@@ -1,3 +1,4 @@
+import {runpodFundingSql} from './owner_runpod_prepaid.js';
 import {runpodInputLimits} from './owner_runpod_input_limits.js';
 import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS } from './runpod_execution_policy.js';
 import { canonicalJson } from './canonical_json.js';
@@ -53,8 +54,7 @@ export async function submitOwnerRunpodOnce(env,{owner,runId,planFingerprint,end
       AND p.cancel_requested_at IS NULL AND p.dispatch_rejection IS NULL AND p.provider_result_json IS NULL
       AND p.cleanup_confirmed_at IS NULL AND json_valid(p.plan_json)
       AND json_extract(p.plan_json,'$.provider')='runpod_gpu'
-      AND json_type(p.plan_json,'$.provider_charge_hard_capped')='true'
-      AND json_extract(p.plan_json,'$.funding.automatic_retries')=0
+      AND ${runpodFundingSql('p.plan_json')}
       AND json_extract(p.plan_json,'$.provider_resource_id')=?
       AND (SELECT COUNT(*) FROM ${runpodInputLimits(plan).inputs} i WHERE i.plan_id=c.plan_id AND i.owner_id=c.owner_id
         AND i.plan_fingerprint=c.plan_fingerprint AND i.worker_fingerprint=c.worker_fingerprint

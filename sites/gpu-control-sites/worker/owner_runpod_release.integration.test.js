@@ -19,7 +19,7 @@ const readKey='fixture-read-'.padEnd(32,'X'),ownerKey='fixture-owner-'.padEnd(32
 const config={OWNER_RUNPOD_ENDPOINT_ID:endpoint,RUNPOD_READ_API_KEY:readKey,RUNPOD_OWNER_API_KEY:ownerKey,
   OWNER_RUNPOD_STATUS_ENABLED:'true',OWNER_RUNPOD_RESULT_READ_ENABLED:'true',OWNER_RUNPOD_CANCEL_ENABLED:'true'};
 
-async function fixture(terminal='COMPLETED',{large=false,checkpoint=true,save=true}={}) {
+async function fixture(terminal='COMPLETED',{large=false,checkpoint=true,save=true,prepaid=false}={}) {
   const raw=new DatabaseSync(':memory:');
   raw.exec(`CREATE TABLE training_plans(id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,plan_json TEXT,
     expires_at INTEGER,cancelled_at INTEGER,dispatch_claimed_at INTEGER,dispatch_rejection TEXT,
@@ -40,6 +40,11 @@ async function fixture(terminal='COMPLETED',{large=false,checkpoint=true,save=tr
     repository:'owner/repo',commit,image_digest:digest,provider_charge_hard_capped:true,release_bound:true,
     funding:{automatic_retries:0,...(large?{wheelhouse_limit_bytes:4294967296,large_input_worker_digest:digest}:{})},
     manifest:{task:'evaluate',outputs:checkpoint?['metrics.json','checkpoints']:['metrics.json']}};
+  if (prepaid) Object.assign(plan,{paid:true,paid_fallback_allowed:false,price_source:'operator_configured_maximum',
+    provider_charge_hard_capped:false,max_cost_microusd:1000000,estimated_staging_cost_microusd:100000,
+    funding:{scope:'prepaid_account_once_v1',evidence_sha256:'9'.repeat(64),automatic_retries:'provider_managed',
+      application_resubmissions:0,auto_top_up:false,overage_allowed:false,additional_charge_cap_microusd:0,
+      maximum_prepaid_exposure_microusd:15000000,compute_reservation_microusd:1000000,staging_microusd:100000}});
   const json=JSON.stringify(plan),fp=await sha256Hex(JSON.stringify([owner,json]));
   raw.prepare('INSERT INTO training_plans VALUES(?,?,?,?,1000,NULL,10,NULL,NULL,NULL,NULL,?)')
     .run(runId,owner,fp,json,terminal==='CANCELLED'?22:null);
@@ -105,8 +110,8 @@ async function fixture(terminal='COMPLETED',{large=false,checkpoint=true,save=tr
 }
 
 test('two independent idle snapshots release only the claimed run and preserve R2 results and GPU uncertainty',async()=>{
-  for(const large of [false,true]) {
-    const f=await fixture('COMPLETED',{large,checkpoint:!large});
+  for (const [large,prepaid] of [[false,false],[true,false],[false,true]]) {
+    const f=await fixture('COMPLETED',{large,checkpoint:!large,prepaid});
     try {
       const saved=f.row().provider_result_json;
       assert.equal((await f.refresh()).next_check_at,106);

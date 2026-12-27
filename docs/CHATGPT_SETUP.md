@@ -697,3 +697,31 @@ Modalのマウント検査で停止した場合に限り、管理者は次の手
    実行します。Kaggleでは明示した対象だけを選択でき、二つ目の送信権を発行した後は
    さらに新しい送信を受け付けません。元の学習・評価の再送や費用予約の解放は行いません。
    状態が後から変わった場合は、DBの実行権取得時に検査し直します。
+
+## Owner-selected RunPod with a prepaid balance
+
+Use the private owner connection and `training_preview`. Ordinary calls
+keep the per-job path. A catalog estimate cannot start a worker.
+When the owner explicitly accepts losing up to the entire existing
+balance, `prepaid_option` can offer a second, one-use plan. This requires
+a recent operator record for that account, repository, commit, entrypoint,
+manifest and lock digests, endpoint, GPU, worker image, stage image, rate,
+duration and current prepaid amount. No outstanding commitments, postpaid
+billing, paid fallback or automatic top-up are permitted. Preparation and
+control must fit the verified included Modal credits with margin.
+
+Pass `runpod_prepaid_exposure_microusd` from that preview only in
+`training_prepare`, alongside the compute reservation ceiling
+`max_cost_microusd`. Tell the owner both amounts. The reservation limits
+the accepted estimate. [RunPod bills worker time, including failed attempts](https://www.runpod.io/blog/failed-requests-real-charges-how-runpod-serverless-billing-works-when-workers-fail)
+and can retry queue jobs. This plan exposes the full stated balance.
+Get explicit approval for the returned plan. Use `training_submit` once.
+Read the same run with `training_status` until result and cleanup are
+separately confirmed. If a client lacks the extra field, refresh the tool
+list. Never replace a strict per-job limit with this option.
+
+For Kaggle, `provider_session_state` distinguishes waiting, running and
+terminal notebook states. [Kaggle maps NvidiaTeslaT4 to a T4 × 2 machine](https://github.com/Kaggle/kaggle-cli/blob/main/skills/references/kernels.md).
+The requested GPU count, machine size and observed use are independent.
+A terminal receipt and a retained result do not imply that the private
+Dataset or Modal volumes were deleted.

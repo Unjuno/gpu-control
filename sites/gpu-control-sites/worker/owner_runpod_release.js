@@ -1,3 +1,4 @@
+import {prepaidPlan} from './owner_runpod_prepaid.js';
 import {runpodComputeStopped} from './owner_runpod_workers.js';
 import {canonicalJson} from './canonical_json.js';
 import {runpodTerminalBinding,verifyOwnerRunpodResult} from './owner_runpod_result.js';
@@ -52,8 +53,9 @@ async function loadContext(env,owner,runId,fp,now) {
       await sha256Hex(JSON.stringify([owner,row.plan_json]))!==fp) return null;
   const plan=JSON.parse(row.plan_json);
   if (plan.provider!=='runpod_gpu' || plan.execution_kind!=='owner_selected_python' ||
-      plan.provider_resource_id!==endpoint || plan.provider_charge_hard_capped!==true ||
-      plan.release_bound!==true || plan.funding?.automatic_retries!==0) return null;
+      plan.provider_resource_id!==endpoint || plan.release_bound!==true ||
+      (!prepaidPlan(plan) && (plan.provider_charge_hard_capped!==true || Object.hasOwn(plan.funding||{},'scope') ||
+        plan.funding?.automatic_retries!==0))) return null;
   const result=JSON.parse(row.provider_result_json);
   const observation=JSON.parse(row.provider_observation_json) || {};
   const completed=result?.state==='completed_gpu_unverified';

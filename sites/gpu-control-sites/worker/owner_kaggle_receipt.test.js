@@ -1442,6 +1442,13 @@ test('status uses only the exact saved owner and provider version without a seco
     const queued = await handleTrainingTool('training_status', { run_id: f.runId }, services);
     assert.equal(queued.machine_state.state, 'staging');
     assert.equal(queued.machine_state.provider_state, 'queued');
+    assert.match(queued.human_summary,/順番待ち/);
+    assert.equal(queued.machine_state.provider_kernel_version,1);
+    assert.equal(queued.machine_state.resubmit_allowed,false);
+    const phase=await trainingPlanState(services.env,f.owner,f.runId,false,()=>true);
+    assert.equal(phase.machine_state.provider_state,'queued');
+    assert.equal(phase.machine_state.suggested_poll_seconds,180);
+    assert.equal(phase.machine_state.provider_session_state,'queued');
     assert.equal(queued.machine_state.cleanup_state, 'unknown');
     assert.deepEqual(queued.next_allowed_actions, ['training_status']);
     const cancelled = await handleTrainingTool('training_cancel', { run_id: f.runId }, services);
@@ -1459,6 +1466,11 @@ test('status uses only the exact saved owner and provider version without a seco
     const completed = await handleTrainingTool('training_status', { run_id: f.runId }, services);
     assert.equal(completed.machine_state.state, 'cleanup_pending');
     assert.equal(completed.machine_state.provider_state, 'complete');
+    const snapshot=await trainingPlanState(services.env,f.owner,f.runId,false,()=>true);
+    assert.equal(snapshot.machine_state.provider_kernel_version,1);
+    assert.equal(snapshot.machine_state.provider_terminal_state,'complete');
+    assert.equal(snapshot.machine_state.resource_release_verified,false);
+    assert.equal(snapshot.machine_state.cleanup_state,'unknown');
     assert.equal(completed.machine_state.cleanup_state, 'unknown');
     assert.deepEqual(completed.next_allowed_actions, ['training_status']);
     assert.equal(calls, 2);

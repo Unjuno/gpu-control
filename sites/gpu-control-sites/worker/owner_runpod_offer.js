@@ -1,3 +1,4 @@
+import {prepaidPlan} from './owner_runpod_prepaid.js';
 import { RUNPOD_DEFAULT_INITIALIZATION_SECONDS, ownerRunpodTtlSeconds, RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS } from './runpod_execution_policy.js';
 import { matchesRunpodRelease, OWNER_RUNPOD_PREPARATION_SECONDS } from './owner_runpod_plan.js';
 
@@ -25,7 +26,7 @@ export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,no
       !Number.isSafeInteger(plan.estimated_staging_cost_microusd) ||
       plan.estimated_staging_cost_microusd!==Math.ceil(plan.staging_hourly_microusd*OWNER_RUNPOD_PREPARATION_SECONDS/3240) ||
       plan.paid!==true || plan.paid_fallback_allowed!==false ||
-      (plan.provider_charge_hard_capped!==false && !matchesRunpodRelease(env,plan,now))) invalid();
+      ((plan.provider_charge_hard_capped!==false || plan.release_bound===true || Object.hasOwn(plan,'funding')) && !matchesRunpodRelease(env,plan,now))) invalid();
   if (inspectOwnerRunpodEndpoint(endpoint,plan,gpuPoolId)!=='matched') invalid();
   const pool=inspectOwnerRunpodPool(endpoint,catalog);
   if (!pool || pool.eligibleCount!==1 || pool.gpuId!==gpuId) invalid();
@@ -37,7 +38,9 @@ export function verifyOwnerRunpodOffer({plan,endpoint,catalog,gpuId,gpuPoolId,no
       plan.estimated_billable_seconds!==billedSeconds) invalid();
   return {provider:'runpod_gpu',gpu_profile:plan.gpu_profile,hourly_microusd:hourlyMicrousd,
     estimated_cost_microusd:estimate,observed_at:now,provider_charge_hard_capped:plan.provider_charge_hard_capped,
-    ...(plan.provider_charge_hard_capped ? {evidence_sha256:plan.funding.evidence_sha256,
+    ...(prepaidPlan(plan) ? {funding_scope:plan.funding.scope,
+      maximum_prepaid_exposure_microusd:plan.funding.maximum_prepaid_exposure_microusd} : {}),
+    ...(plan.provider_charge_hard_capped || prepaidPlan(plan) ? {evidence_sha256:plan.funding.evidence_sha256,
       expires_at:Math.min(plan.funding.expires_at,plan.quote_expires_at,plan.staging_quote_expires_at)} : {})};
 }
 

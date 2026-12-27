@@ -1,6 +1,6 @@
 import {evaluationManifest,NO_WHEELS} from './standalone_evaluation.js';
 import {kagglePlanGate,independentKaggleHint} from './kaggle_isolation.js';
-import {reviewedBound} from '../prototypes/runpod_funding_fixture.js';
+import {reviewedBound,prepaidFixture} from '../prototypes/runpod_funding_fixture.js';
 import assert from 'node:assert/strict';
 import { createHmac, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -492,7 +492,7 @@ test('owner RunPod draft is source-bound, recoverable, and cannot dispatch while
   } finally {f.close();}
 });
 
-test('explicitly enabled RunPod source stage reserves both provider policy and CPU before one signed delegation',async()=>{
+for(const prepaid of [false,true]) test('explicitly enabled RunPod source stage reserves both provider policy and CPU before one signed delegation (prepaid='+prepaid+')',async()=>{
   const f=await fixture(),calls=[];
   try {
     f.sql.exec(`CREATE TABLE owner_runpod_source_stages(plan_id TEXT,owner_id TEXT,fingerprint TEXT,source_commit TEXT,binding_json TEXT);
@@ -526,15 +526,25 @@ test('explicitly enabled RunPod source stage reserves both provider policy and C
           env:{GPU_CONTROL_IMAGE_DIGEST:'sha256:'+'a'.repeat(64),GPU_CONTROL_OWNER_CALLBACKS_ENABLED:'true'}};
       return new Response(JSON.stringify(data));
     };
-    const input={provider:'runpod_gpu',registration_id:f.plan.registration_id,idempotency_key:'runpod-source-test'};
+    if (prepaid) f.env.OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT=f.env.OWNER_TRAINING_QUOTE_EXPIRES_AT=String(Math.floor(Date.now()/1000)+6000);
+    const input={provider:'runpod_gpu',registration_id:f.plan.registration_id,idempotency_key:'runpod-source-test',
+      ...(prepaid?{runtime_seconds:120,max_cost_microusd:1000000,runpod_prepaid_exposure_microusd:15000000}:{})};
     const estimate=await prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'estimate-only-rp'},async()=>null,()=>true);
     assert.equal(estimate.approved_plan.provider_charge_hard_capped,false);
     assert.ok(!estimate.next_allowed_actions.includes('training_submit'));
-    f.env.OWNER_RUNPOD_COST_EVIDENCE=reviewedBound(estimate.approved_plan,Math.floor(Date.now()/1000));
+    f.env.OWNER_RUNPOD_COST_EVIDENCE=(prepaid?prepaidFixture:reviewedBound)(estimate.approved_plan,Math.floor(Date.now()/1000));
     const inaccessible=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
     assert.ok(!inaccessible.next_allowed_actions.includes('training_submit'));
     endpointAccess=true;
     const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+    if (prepaid) {
+      assert.equal(prepared.machine_state.provider_cost_cap_verified,false);
+      assert.equal(prepared.machine_state.prepaid_account_bound_verified,true);
+      assert.match(prepared.human_summary,/15\.000000/);
+      const {runpod_prepaid_exposure_microusd:_,...ordinary}=input;
+      const omitted=await prepareTrainingPlan(f.env,f.owner,{...ordinary,idempotency_key:'no-exposure-intent'},async()=>null,()=>true);
+      assert.ok(!omitted.next_allowed_actions.includes('training_submit'));
+    }
     assert.equal(prepared.machine_state.run_id,inaccessible.machine_state.run_id);
     assert.ok(prepared.next_allowed_actions.includes('training_submit'));
     const {run_id:runId,plan_fingerprint:fingerprint}=prepared.machine_state;

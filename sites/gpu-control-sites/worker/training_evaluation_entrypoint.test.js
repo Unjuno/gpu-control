@@ -127,3 +127,16 @@ test('an empty RunPod stage requires the exact approved generated lock and empty
                         {experiment_overlay:null},{provider:'kaggle'}])
     assert.equal(await runpodWheelBinding({...plan,...change},empty),false);
 });
+
+test('only RunPod prepare can opt in to the full verified prepaid balance',()=>{
+  const tool=listMcpTools('2026-07-28','2025-03-26').find(t=>t.name==='training_prepare');
+  assert.match(tool.inputSchema.properties.runpod_prepaid_exposure_microusd.description,/individual paid approval/);
+  const base={registration_id:'c'.repeat(32),provider:'runpod_gpu',idempotency_key:'explicit-balance-1',
+    runtime_seconds:120,max_cost_microusd:1000000,runpod_prepaid_exposure_microusd:15000000};
+  assert.equal(validToolArguments('training_prepare',base,{}),true);
+  for(const patch of [{provider:'kaggle'},{provider:'modal'},{provider:'huggingface_space'},{max_cost_microusd:undefined},
+     {runtime_seconds:undefined},...['15000000',null,0,1000000.5,999999,1000000001].map(runpod_prepaid_exposure_microusd=>({runpod_prepaid_exposure_microusd}))])
+    assert.equal(validToolArguments('training_prepare',{...base,...patch},{}),false);
+  const {idempotency_key:_,...preview}=base;
+  assert.equal(validToolArguments('training_preview',preview,{}),false);
+});

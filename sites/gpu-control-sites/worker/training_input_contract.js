@@ -1,3 +1,4 @@
+import {validPrepaidInput} from './owner_runpod_prepaid.js';
 import { MAP_TRAINING_MAX_COST_MICROUSD, MAP_TRAINING_MAX_RUNTIME_SECONDS } from "./training_policy.js";
 import { MAP_TRAINING_REPOSITORY, validGithubBranch } from "./training_source.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
@@ -69,7 +70,8 @@ export function validTrainingToolArguments(name, args, env) {
     args.approved_plan && typeof args.approved_plan === "object" && !Array.isArray(args.approved_plan) &&
     Object.keys(args.approved_plan).length <= 36;
   if (name === "training_prepare") {
-    const { idempotency_key: key, run_label: runLabel, expected_space_revision: revision, ...inputs } = args;
+    const { idempotency_key: key, run_label: runLabel, expected_space_revision: revision, runpod_prepaid_exposure_microusd: exposure, ...inputs } = args;
+    if (!validPrepaidInput(inputs,exposure)) return false;
     if (revision !== undefined && (inputs.provider !== 'huggingface_space' ||
         typeof revision !== 'string' || !/^[a-f0-9]{40}$/.test(revision))) return false;
     return typeof key === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(key) &&

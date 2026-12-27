@@ -1,3 +1,4 @@
+import {kaggleMachine} from './kaggle_progress.js';
 import { readTrainingSourceContract, inlineTrainingSourceContract, probeTrainingEntrypoint } from './training_contract.js';
 import { ownerKaggleDatasetLimit } from './training_policy.js';
 import { sha256Hex } from './sha256.js';
@@ -124,6 +125,7 @@ export async function inspectOwnerFreePlan(source, args, getSourceToken, fetchIm
       task: contract.manifest.task, python_version: contract.manifest.python_version,
       gpu: provider === 'kaggle' ? profile : 'provider_dynamic',
       accelerator: provider === 'kaggle' ? (profile === 'T4' ? 'NvidiaTeslaT4' : 'NvidiaL4') : 'ZeroGPU', runtime_seconds: runtime,
+      ...(provider==='kaggle' && profile==='T4'?kaggleMachine('NvidiaTeslaT4'):{}),
       requested_gpu_cost_ceiling_microusd: 0, quota_state: 'unverified', paid_fallback_allowed: false,
       gpu_compatibility: 'unverified', runtime_eligibility: 'unverified',
       ...(provider === 'kaggle' && contract.manifest.kaggle_runtime_packages ? {

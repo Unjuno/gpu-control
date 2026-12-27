@@ -1,3 +1,6 @@
+import {kagglePhase,kaggleProgress,kaggleMachine,kaggleSummary} from './kaggle_progress.js';
+import {runpodDispatchInventoryClear} from './owner_runpod_workers.js';
+import {prepaidPlan,verifiedRunpodOffer,prepaidNotice} from './owner_runpod_prepaid.js';
 import {kagglePlanGate} from './kaggle_isolation.js';
 import {matchesRunpodRelease} from './owner_runpod_plan.js';
 import {RUNPOD_ESTIMATE_NOTICE, unverifiedRunpodCost} from './owner_runpod_estimate.js';
@@ -23,9 +26,9 @@ import { readOwnerRunpodOfferForPlan } from './owner_runpod_offer_reader.js';
 async function runpodReadyForConfirmation(env,plan) {
   try {
     const offer=await readOwnerRunpodOfferForPlan(env,{plan});
-    if (offer.provider_charge_hard_capped!==true || offer.evidence_sha256!==plan.funding?.evidence_sha256) return false;
+    if (!verifiedRunpodOffer(offer,plan)) return false;
     const queue=await verifyOwnerRunpodEndpointAccess(env,{observeQueue:true,observeWorkers:true});
-    return queue.state==='empty';
+    return runpodDispatchInventoryClear(queue);
   } catch {return false;}
 }
 
@@ -55,7 +58,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   // Terminal and release bindings belong to D1, including on malformed
   // records that cannot supply a stored result to the caller.
   const providerObservation=storedObservation ? Object.fromEntries(Object.entries(storedObservation)
-    .filter(([k])=>!['runpod_release_binding','runpod_terminal_binding','compute_released_at','empty_since'].includes(k))) : null;
+    .filter(([k])=>!['kaggle_phase','runpod_release_binding','runpod_terminal_binding','compute_released_at','empty_since'].includes(k))) : null;
   const authorization = await getTrainingAuthorization(db, owner, runId, row.fingerprint);
   let plan = {};
   try { plan = JSON.parse(row.plan_json); } catch {}
@@ -173,7 +176,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
           cleanup_state:row.cleanup_confirmed_at!==null?'confirmed':'unknown'})
       : state === "completed_gpu_unverified"
       ? "処理は終了しましたが、実GPUの使用は確認できていません。"
-      : "保存済みの学習計画の状態です。",
+      : kaggleDraft && !providerResult && state===providerObservation?.state && kaggleSummary(storedObservation.kaggle_phase)
+        || "保存済みの学習計画の状態です。",
     machine_state: { run_id: runId, state, execution_kind: plan.execution_kind || "map_training",
       plan_fingerprint: row.fingerprint,
       expires_at: row.expires_at, cancelled_at: row.cancelled_at, cancel_requested_at: row.cancel_requested_at ?? null,
@@ -188,7 +192,9 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         control_reservation_microusd:plan.control_reservation_microusd,
         staging_cleanup_state:row.dispatch_rejection==='HF_SOURCE_PREPARATION_FAILED'?'confirmed':'unknown'} : {}),
       ...(hfDraft && state === "prepared" ? { submission_preflight_available:submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization), provider_cost_cap_verified: false, prepaid_credit_spend_possible: true } : {}),
-      ...(runpodDraft && state === "prepared" ? {provider_cost_cap_verified:fundedRunpod,provider_readiness:'unverified',
+      ...(runpodDraft && state === "prepared" ? {provider_cost_cap_verified:fundedRunpod && !prepaidPlan(plan),
+        ...(prepaidPlan(plan)?{prepaid_account_bound_verified:fundedRunpod,exact_paid_plan_approval_required:true,
+          billing_notice:prepaidNotice(plan)}:{}),provider_readiness:'unverified',
         ...(!fundedRunpod ? unverifiedRunpodCost() : {})} : {}),
       ...(runpodSubmission ? {provider_submission_state:runpodSubmission} : {}),
       ...(runpodEnd ? {provider:'runpod_gpu',resubmit_allowed:false,cleanup:runpodReleased?'confirmed':'unknown',
@@ -197,7 +203,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         compute_cleanup_state:runpodReleased?'confirmed':'unknown',
         input_cleanup_state:runpodReleased?'confirmed':'pending',
         ...(state==='completed_gpu_unverified'?{provider_terminal_state:'completed'}:{})} : {}),
-      ...(kaggleDraft ? { provider_dataset_version: 'unverified',
+      ...(kaggleDraft ? { ...kaggleMachine(plan.accelerator),...kaggleProgress(storedObservation),
+        provider_dataset_version: 'unverified',
         input_integrity: 'runner_checks_before_execution_not_independently_verified',
         ...(state === 'prepared' ? {provider_readiness:'unverified',
           submission_preflight_available:submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization)} : {}) } : {}),
@@ -220,7 +227,10 @@ export async function persistTrainingProviderObservation(db, owner, runId, finge
   if (!observation || !["staging", "running", "cleanup_pending", "cancel_requested", "cancelled",
     "succeeded", "completed_gpu_unverified", "failed", "uncertain"].includes(observation.state) ||
       !Number.isInteger(observation.observed_at)) return false;
+  const phase=kagglePhase(observation.state,observation.kaggle_phase);
+  if (Object.hasOwn(observation,'kaggle_phase') && !phase) return false;
   const runpodTerminal = Object.hasOwn(observation,'provider_terminal_state');
+  if (phase && runpodTerminal) return false;
   if (runpodTerminal && (observation.state !== 'cleanup_pending' ||
       !['completed','failed','timed_out','cancelled'].includes(observation.provider_terminal_state))) return false;
   const partial = observation.partial_result_reason === 'CHECKPOINT_EXCEEDS_READ_LIMIT';
@@ -232,6 +242,7 @@ export async function persistTrainingProviderObservation(db, owner, runId, finge
         !(typeof item === 'boolean' || typeof item === 'number' && Number.isFinite(item) ||
           typeof item === 'string' && new TextEncoder().encode(item).length <= 256)))) return false;
   const json = JSON.stringify({ state: observation.state, observed_at: observation.observed_at,
+    ...(phase ? {kaggle_phase:phase}:{}),
     ...(runpodTerminal ? {provider_terminal_state:observation.provider_terminal_state} : {}),
     ...(partial ? {
       ...(observation.kaggle_process_sm_observed === true ? {kaggle_process_sm_observed:true} : {}), partial_result_reason:observation.partial_result_reason, checkpoint_state:'unverified',
@@ -243,6 +254,9 @@ export async function persistTrainingProviderObservation(db, owner, runId, finge
     WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
       AND CASE WHEN json_valid(plan_json) AND json_extract(plan_json,'$.provider')='runpod_gpu'
         THEN provider_result_json IS NULL AND cleanup_confirmed_at IS NULL ELSE 1 END
+      ${phase ? `AND json_valid(plan_json) AND json_extract(plan_json,'$.provider')='kaggle'
+        AND json_extract(plan_json,'$.execution_kind')='owner_selected_python'
+        AND (provider_result_json IS NULL OR json_valid(provider_result_json))` : ''}
       ${runpodTerminal ? `AND provider_result_json IS NULL AND cleanup_confirmed_at IS NULL AND json_valid(plan_json)
         AND json_extract(plan_json, '$.provider')='runpod_gpu'
         AND json_extract(plan_json, '$.execution_kind')='owner_selected_python'` : ''}
