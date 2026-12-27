@@ -177,3 +177,51 @@ export async function kagglePlanGate(env,owner,runId,fingerprint,plan,now) {
   } catch { /* An incomplete receipt or unavailable database is never a grant. */ }
   return {blocker};
 }
+
+// This fragment is evaluated only inside the exact stage + two stopped
+// sender + versioned private observation joins in holdsTrainingLease.
+// The operator identifies a waiting notebook, never a new authorization.
+// The next plan is still subject to normal one-shot admission and budgets.
+export function queuedEvaluationScope(reservation,runId,now) {
+  const closed={sql:'',args:[]};
+  const provider=reservation?.kind==='owner_runpod_stage'?'runpod_gpu':
+    reservation?.kind==='owner_hf_evaluation'?'huggingface_space':null;
+  const raw=reservation?.kaggleWaitingEvaluation;
+  if (!provider || reservation.source!=='owner_selected_training' || reservation.kaggleStoppedFenceReady!==true ||
+      typeof raw!=='string' || raw.length>1024 || !Number.isSafeInteger(now)) return closed;
+  let v;
+  try {v=JSON.parse(raw);} catch {return closed;}
+  if (!v || Object.keys(v).sort().join(',')!=='fingerprint,huggingface_space,run,runpod_gpu,until' ||
+      typeof v.run!=='string' || !/^[a-f0-9]{32}$/.test(v.run) ||
+      typeof v.fingerprint!=='string' || !/^[a-f0-9]{64}$/.test(v.fingerprint) ||
+      !Number.isSafeInteger(v.until) || v.until<=now || v.until>now+86400 ||
+      typeof v[provider]!=='string' || v[provider].length>240 ||
+      !/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.py$/.test(v[provider])) return closed;
+  return {sql:`OR ((p.id=? AND p.fingerprint=? AND p.cancel_requested_at IS NULL
+    AND p.provider_result_json IS NULL AND json_extract(p.plan_json,'$.execution_kind')='owner_selected_python'
+    AND json_extract(p.plan_json,'$.manifest.task')='evaluate'
+    AND json_extract(p.plan_json,'$.provider_max_cost_microusd')=0
+    AND json_type(p.plan_json,'$.paid_fallback_allowed')='false')
+    AND (h.provider_state IN ('queued','pending') AND h.observed_at BETWEEN ? AND ?
+      AND h.observed_at>=s.observed_at AND h.observed_at>=k.stopped_at AND h.observed_at>=t.stopped_at)
+    AND EXISTS(SELECT 1 FROM training_plans q WHERE
+      (q.id=? AND q.owner_id=p.owner_id AND q.id<>p.id AND q.dispatch_claimed_at IS NULL
+       AND q.cancelled_at IS NULL AND q.cancel_requested_at IS NULL AND q.expires_at>?)
+      AND (json_extract(q.plan_json,'$.provider')=?
+       AND json_extract(q.plan_json,'$.execution_kind')='owner_selected_python'
+       AND json_extract(q.plan_json,'$.repository')=json_extract(p.plan_json,'$.repository') COLLATE NOCASE
+       AND json_extract(q.plan_json,'$.commit')=s.source_commit
+       AND json_extract(q.plan_json,'$.manifest.entrypoint')<>json_extract(p.plan_json,'$.manifest.entrypoint')
+       AND json_extract(q.plan_json,'$.manifest.entrypoint')=?)
+      AND (json_extract(q.plan_json,'$.manifest.task')='evaluate'
+       AND json_extract(q.plan_json,'$.manifest.outputs')='["metrics.json"]'
+       AND json_type(q.plan_json,'$.checkpoint_source') IS NULL
+       AND json_extract(q.plan_json,'$.experiment_overlay.lock_text')=?
+       AND json_type(q.plan_json,'$.paid_fallback_allowed')='false'
+       AND json_extract(q.plan_json,'$.runtime_seconds') BETWEEN 1 AND ?)
+      AND NOT EXISTS (SELECT 1 FROM training_plans a WHERE a.owner_id=q.owner_id
+        AND a.dispatch_claimed_at>=p.dispatch_claimed_at
+        AND json_extract(a.plan_json,'$.provider')=json_extract(q.plan_json,'$.provider'))))`,
+    args:[v.run,v.fingerprint,now-900,now,runId,now,provider,v[provider],NO_WHEELS,
+      provider==='runpod_gpu'?120:30]};
+}

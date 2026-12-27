@@ -137,6 +137,16 @@ owner_selected_gpu_training_lane:
         allow_checkpoint_or_packages: false
         runtime_seconds: 120
         gpu_cost_microusd: 0
+      waiting_evaluation:
+        require_expiring_operator_scope_for_exact_run_and_fingerprint: true
+        require_version_one_queue_observation_after_all_controls_stopped: true
+        allowed_observations: [queued, pending]
+        maximum_observation_age_seconds: 900
+        require_different_named_file_in_same_owner_repository_and_commit: true
+        single_dispatch_per_target_provider_while_waiting: true
+        target_max_seconds: {huggingface_space: 30, runpod_gpu: 120}
+        allow_checkpoint_packages_or_fallback: false
+        release_budget_or_confirm_cleanup: false
       require_distinct_commit_task_or_entrypoint: true
       allow_checkpoint_dependency: false
       release_budget_or_confirm_cleanup: false

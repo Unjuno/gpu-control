@@ -1,5 +1,5 @@
 import {runpodFundingSql} from './owner_runpod_prepaid.js';
-import { isolatedKaggleLease } from './kaggle_isolation.js';
+import { isolatedKaggleLease, queuedEvaluationScope } from './kaggle_isolation.js';
 import { HF_CONTROL_RESERVE } from './owner_hf_funding.js';
 import { prepareModalComputeBudgetReservation, utcMonthKey } from "./provider_budget_policy.js";
 import { MAP_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
@@ -122,11 +122,12 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
           ${kaggleStage ? "AND r.reserved_microusd=json_extract(training_plans.plan_json, '$.staging_max_cost_microusd')" :
             runpodStage ? "AND r.reserved_microusd=json_extract(training_plans.plan_json, '$.estimated_staging_cost_microusd')" : ""})` : "";
   const isolation=isolatedKaggleLease(modalReservation,runId,now);
+  const waiting=queuedEvaluationScope(modalReservation,runId,now);
   // workerd limits SQL expression depth to 100. Materialize the lease check
   // within this same write statement: a separate preflight read would race.
   const claimStatement = db.prepare(`WITH ${isolation.cte?isolation.cte+', ':''}held AS MATERIALIZED (
       SELECT p.id FROM training_plans p WHERE p.owner_id=? AND p.id<>?
-        AND ${holdsTrainingLease(now, modalReservation)} ${isolation.sql}
+        AND ${holdsTrainingLease(now, modalReservation, waiting)} ${isolation.sql}
       LIMIT 1)
     UPDATE training_plans SET dispatch_claimed_at=?
     WHERE (owner_id=? AND id=? AND fingerprint=?
@@ -142,7 +143,7 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
         COALESCE((SELECT SUM(json_extract(p.plan_json, '$.max_cost_microusd'))
           FROM training_plans p WHERE p.dispatch_claimed_at>=?), 0) <= ?`})
       AND NOT EXISTS (SELECT 1 FROM held)
-    RETURNING plan_json`).bind(...isolation.params, owner, runId, ...isolation.args, now, owner, runId, fingerprint, now, authorization.authorization_id,
+    RETURNING plan_json`).bind(...isolation.params, owner, runId, ...waiting.args, ...isolation.args, now, owner, runId, fingerprint, now, authorization.authorization_id,
       authorization.authorization_reference, authorization.control_plane_sha, owner,
       authorization.decision_record_id, now,
       ...(runpodStage ? [now, now, now, monthStart, periodKey, monthStart] : []),
@@ -175,7 +176,7 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
 
 
 // Keep recovery hints aligned with the atomic claim. No read grants admission.
-function holdsTrainingLease(now, modalReservation) {
+function holdsTrainingLease(now, modalReservation, waiting) {
   if (!Number.isSafeInteger(now) || now < 0) throw new Error("INVALID_ARGUMENTS");
   const kaggleStage = modalReservation?.kind === "owner_kaggle_stage";
   const cpuStage = kaggleStage || modalReservation?.kind === "owner_runpod_stage" ||
@@ -195,7 +196,9 @@ function holdsTrainingLease(now, modalReservation) {
       AND p.cancel_requested_at IS NOT NULL AND p.cancel_requested_at<=f.observed_at
       AND p.provider_result_json IS NULL)` : "";
   // Only an identified stopped source stage and a fenced no-create sender can
-  // stop holding the active-run lease. A completed dataset is allowed only if
+  // stop holding the active-run lease. One opt-in queued evaluation may
+  // instead be isolated from two specific independent files, without
+  // ending its lease. A completed dataset is allowed only if
   // its sender has stopped and the kernel sender is either fenced before
   // creation or stopped with a fresh authenticated terminal provider read.
   // A version-1 completion also remains usable after retrieval of the exact
@@ -238,7 +241,7 @@ function holdsTrainingLease(now, modalReservation) {
             (g.state='preflight_blocked' AND t.sandbox_id IS NULL AND t.stopped_at IS NULL AND t.not_created_at IS NOT NULL)
             OR (g.state='completed' AND g.provider_version=1 AND t.sandbox_id IS NOT NULL
               AND t.stopped_at IS NOT NULL AND t.not_created_at IS NULL
-              AND h.provider_state IN ('complete','error','cancelled')
+              AND ((h.provider_state IN ('complete','error','cancelled')
               AND (h.observed_at BETWEEN ${now - 60} AND ${now}
                 OR (h.provider_state='complete' AND h.observed_at BETWEEN t.stopped_at AND ${now}
                   AND h.observed_at>=k.stopped_at AND h.observed_at>=s.observed_at
@@ -250,16 +253,17 @@ function holdsTrainingLease(now, modalReservation) {
                     AND length(json_extract(p.provider_result_json,'$.metrics.sha256'))=64
                     AND json_extract(p.provider_result_json,'$.metrics.sha256') NOT GLOB '*[^a-f0-9]*'
                     AND json_type(p.provider_result_json,'$.metrics.values')='object'
-                    ELSE 0 END)))))))` : "";
+                    ELSE 0 END))) ${waiting.sql}))))))` : "";
   return `p.dispatch_claimed_at IS NOT NULL AND p.dispatch_rejection IS NULL
     AND p.cleanup_confirmed_at IS NULL ${cancelledStageGate} ${stoppedKaggleGate}`;
 }
 
 export async function findTrainingLeaseHolder(db, owner, runId, now, reservation) {
   const isolation=isolatedKaggleLease(reservation,runId,now);
+  const waiting=queuedEvaluationScope(reservation,runId,now);
   return db.prepare(`${isolation.cte?'WITH '+isolation.cte+' ':''}SELECT p.id FROM training_plans p WHERE p.owner_id=? AND p.id<>?
-    AND ${holdsTrainingLease(now, reservation)} ${isolation.sql}
-    ORDER BY p.dispatch_claimed_at,p.id LIMIT 1`).bind(...isolation.params,owner, runId,...isolation.args).first();
+    AND ${holdsTrainingLease(now, reservation, waiting)} ${isolation.sql}
+    ORDER BY p.dispatch_claimed_at,p.id LIMIT 1`).bind(...isolation.params,owner, runId,...waiting.args,...isolation.args).first();
 }
 
 // External GPU providers stage on Modal CPU. Require the authenticated
@@ -278,5 +282,6 @@ export async function cpuStageLeaseEvidence(env,owner,delegate) {
     }
   } catch { /* Without proof the normal exclusive lease applies. */ }
   return {cpuLegacyGpuFenceVerified:verified,kaggleMountStop:env.OWNER_KAGGLE_VALIDATION_STOP,
+    kaggleWaitingEvaluation:env.OWNER_KAGGLE_WAITING_EVALUATION,
     kaggleStoppedFenceReady:env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED==='true'};
 }

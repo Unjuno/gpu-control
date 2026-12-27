@@ -94,3 +94,26 @@ Inspect the source releases, digests and sizes before replacing the table.
 The offline generator reads only local JSON. Neither CI nor a preview
 fetches packages for this display. A change in available wheels or
 platform can change the actual stage selection.
+
+## Independent work while the private notebook waits
+
+The original uncertain submission remains held. A separate versioned
+notebook reached the Kaggle queue. An ordinary ChatGPT conversation found
+the distance evaluation, file and Version 1 using `training_list` without
+an ID. It correctly reported no result, GPU confirmation or release yet.
+
+An operator may set `OWNER_KAGGLE_WAITING_EVALUATION` privately with just
+`run`, `fingerprint`, `until` (Unix seconds within 24 hours), and one file
+path each in `huggingface_space` and `runpod_gpu`. This applies to the
+independent queued evaluation only. The plan must use a different named
+file from the same pinned revision. No new packages, checkpoint dependency
+or fallback are admitted. The files implement separate calculations.
+
+The latest authenticated private Notebook v1 observation must be queued
+or pending within 15 minutes and follow all stopped control workers.
+A newer running observation, changed binding or other active plan blocks
+the dispatch. Admission and history check the same rule. The final write
+checks it atomically and retains every prior reservation. The notebook can
+start on Kaggle while an unrelated job runs. Each target allows one short
+dispatch during this wait and still needs its own current authorization,
+funding and capacity. A queue observation never certifies cleanup.

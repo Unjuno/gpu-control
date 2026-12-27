@@ -84,6 +84,11 @@ three stopped control resources, exact image and sender evidence, validation
 exit 80, and no HTTP status or provider observation. Keep it unresolved, never
 resend, and preserve both reservations. A new Kaggle evaluation must change
 image, commit and file and pass the original independent admission checks.
+A separately requested evaluation already observed in the private Kaggle
+queue can wait alongside a different owner-approved evaluation on ZeroGPU
+or RunPod only under `waiting_evaluation` below. This excludes one exact
+queued job from the other provider's concurrency check. It cannot release
+a reservation, allow another Kaggle job or imply that any GPU is idle.
 This does not enable generic workflows,
 CLI invocation, paid fallback, automatic retries, or unattended execution.
 
