@@ -153,9 +153,12 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
           ? ['training_checkpoint_export'] : [])]
     : state === "prepared" ? [...(submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization) ? ["training_submit"] : []), "training_cancel"] : [];
   const pendingKaggle = kaggleDraft && preflightLimit;
+  const expiredUnsent = state==='expired' && row.dispatch_claimed_at===null &&
+    row.provider_result_json===null && row.provider_observation_json===null && row.cleanup_confirmed_at===null;
   if (pendingKaggle) nextAllowedActions.unshift("training_list");
   return { schema_version: 2, status: unsentHf || unsentRunpod || pendingKaggle ? 'blocked' : "ok",
-    human_summary: preflightLimit ? preflightLimit.summary : unsentRunpod ? (exceeded
+    human_summary: expiredUnsent ? 'この計画は未送信のまま失効しました。再送できません。同じ実験の実行履歴は別途確認してください。'
+      : preflightLimit ? preflightLimit.summary : unsentRunpod ? (exceeded
       ? '依存パッケージが転送上限または申告サイズを超えたため、GPUには未送信です。CPU準備を停止し、一時データの削除を確認しました。準備費用の予約は維持します。'
       : 'RunPodの準備環境が無効のため開始せず、準備費用の予約を解放しました。')
       : unsentHf ? (row.dispatch_rejection==='HF_SOURCE_PREPARATION_FAILED'
@@ -194,6 +197,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ...(providerResult || providerObservation || {}),
       state,
       ...preflightLimit?.details,
+      ...(expiredUnsent ? {submitted:false,resubmit_allowed:false} : {}),
       ...(unsentRunpod ? {provider:'runpod_gpu',submitted:false,resubmit_allowed:false,
         staging_cleanup_state:exceeded?'confirmed':'not_required',staging_reservation_retained:exceeded} : {}),
       ...(unsentHf ? {provider:'huggingface_space',submitted:false,resubmit_allowed:false,

@@ -282,7 +282,21 @@ export async function listTrainingSources(db, owner, env = {}) {
   const { results } = await db.prepare(`SELECT id AS registration_id, repository, source_sha AS "commit", created_at, execution_kind
     FROM training_registrations WHERE owner_id = ?
     ORDER BY created_at DESC, id DESC LIMIT 50`).bind(owner).all();
-  const { results: prepared } = await db.prepare(`SELECT ${historyColumns}, p.created_at,p.expires_at,
+  // Keep the active page intact. A second bounded page proves that a
+  // specific plan expired before dispatch, even when the chat that created
+  // it is gone. Use one D1 snapshot and a single clock for the boundary.
+  const now=Math.floor(Date.now()/1000);
+  const { results: unsent } = await db.prepare(`WITH pending AS (
+    SELECT p.id,p.created_at,p.expires_at FROM training_plans p
+    WHERE p.owner_id=? AND p.dispatch_claimed_at IS NULL AND p.cancelled_at IS NULL
+      AND p.cancel_requested_at IS NULL AND p.dispatch_rejection IS NULL AND p.expires_at>?
+      AND p.provider_result_json IS NULL AND p.provider_observation_json IS NULL AND p.cleanup_confirmed_at IS NULL
+  ), active AS (
+    SELECT id FROM pending WHERE expires_at>? ORDER BY created_at DESC,id DESC LIMIT 10
+  ), expired AS (
+    SELECT id FROM pending WHERE expires_at<=? ORDER BY expires_at DESC,id DESC LIMIT 5
+  )
+  SELECT ${historyColumns}, p.created_at,p.expires_at,
     CASE WHEN json_valid(p.plan_json) THEN json_extract(p.plan_json,'$.provider')='runpod_gpu' AND
       (json_extract(p.plan_json,'$.price_source')='catalog_estimate' OR
        (json_type(p.plan_json,'$.provider_charge_hard_capped') IS NOT 'true' AND
@@ -290,12 +304,20 @@ export async function listTrainingSources(db, owner, env = {}) {
        json_type(p.plan_json,'$.release_bound') IS NOT 'true') END AS estimate
     FROM training_plans p JOIN training_registrations r
       ON p.registration_id=r.id AND p.owner_id=r.owner_id
-    WHERE p.owner_id=? AND p.dispatch_claimed_at IS NULL AND p.cancelled_at IS NULL
-      AND p.cancel_requested_at IS NULL AND p.dispatch_rejection IS NULL AND p.expires_at>?
-    ORDER BY p.created_at DESC,p.id DESC LIMIT 10`).bind(owner,Math.floor(Date.now()/1000)).all();
-  const prepared_plans=prepared.map(({estimate,...item})=>({...historyIdentity(item),state:'prepared',submitted:false,
-    estimate_only:estimate===1,cleanup_state:'not_required'}));
+    WHERE p.owner_id=? AND p.id IN (SELECT id FROM active UNION ALL SELECT id FROM expired)
+    ORDER BY p.created_at DESC,p.id DESC`).bind(owner,now-86400,now,now,owner).all();
+  // A different chat may have claimed a plan between the two reads.
+  // Prefer the later dispatch record over either unsent category.
   const runs=await readDispatchHistory(db,owner);
+  const dispatched=new Set(runs.map(run=>run.run_id));
+  const prepared_plans=[], expired_unsent_plans=[];
+  for (const {estimate,...item} of unsent) {
+    if (dispatched.has(item.run_id)) continue;
+    const record={...historyIdentity(item),submitted:false,estimate_only:estimate===1,cleanup_state:'not_required'};
+    if (item.expires_at>now) prepared_plans.push({...record,state:'prepared'});
+    else expired_unsent_plans.push({...record,state:'expired',resubmit_allowed:false});
+  }
+  expired_unsent_plans.sort((a,b)=>b.expires_at-a.expires_at);
   const { results: specs } = await db.prepare(`SELECT id AS execution_spec_id, registration_id, spec_json, created_at
     FROM training_execution_specs WHERE owner_id=?
     ORDER BY created_at DESC, id DESC LIMIT 50`).bind(owner).all();
@@ -320,10 +342,12 @@ export async function listTrainingSources(db, owner, env = {}) {
     Object.assign(protectedRun,unresolvedKaggleFields(recovery.reason));
   if (runs.some(run=>run!==protectedRun) || prepared_plans.length) nextActions.push("training_status");
   return { schema_version: 2, status: "ok",
-    human_summary: recovery ? 'Kaggleの未確定送信はkaggle_recoveryの保存記録を参照してください。'+
+    human_summary: (expired_unsent_plans.length ? '未送信で失効した計画はexpired_unsent_plansに分けています。直近24時間の最大5件で、再送できません。' : '') +
+      (recovery ? 'Kaggleの未確定送信はkaggle_recoveryの保存記録を参照してください。'+
       recovery.owner_action+'他の実験は実行ファイル名も照合してください。同一コミットでも異なるファイルは別実験です。'
-      : "実行履歴はruns、未送信の計画はprepared_plansです。同じコミットでも実行ファイルが違えば別実験です。実験の続きは同じrunのtraining_statusで確認します。独自ソースのuncheckedは未検査です。新たな実行依頼なら指定先を保ってtraining_prepareで検証と計画保存に進み、確認だけならtraining_previewを使います。",
-    machine_state: { registrations, runs, prepared_plans, ...(recovery ? {kaggle_recovery:recovery} : {}),
+      : "実行履歴はruns、未送信の計画はprepared_plansです。同じコミットでも実行ファイルが違えば別実験です。実験の続きは同じrunのtraining_statusで確認します。独自ソースのuncheckedは未検査です。新たな実行依頼なら指定先を保ってtraining_prepareで検証と計画保存に進み、確認だけならtraining_previewを使います。"),
+    machine_state: { registrations, runs, prepared_plans, ...(expired_unsent_plans.length ? {expired_unsent_plans} : {}),
+      ...(recovery ? {kaggle_recovery:recovery} : {}),
       execution_specs: specs.map(({ spec_json, ...item }) => ({ ...item, ...JSON.parse(spec_json) })) },
     next_allowed_actions: nextActions, blocking_reason: null };
 }

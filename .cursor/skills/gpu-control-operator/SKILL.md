@@ -94,6 +94,12 @@ Other providers follow their own admission and recovery actions.
 
 For owner-selected code use `training_list`. Match repository, commit,
 provider, task and `entrypoint`. Identical commits can run different files.
+The optional `expired_unsent_plans` contains the five most recently expired
+unsent plans from the past 24 hours at most. An entry proves that specific
+plan expired before dispatch. Check `runs` and `prepared_plans` separately
+for other attempts. Absence from any bounded list is inconclusive. Never
+submit an expired plan, transfer its approval or plan a replacement just
+to answer a status question.
 A label or an absent path cannot prove that the requested file ran. Never
 substitute an earlier result for a new request. If the same request may
 already have been submitted, reconcile that attempt before doing anything else.

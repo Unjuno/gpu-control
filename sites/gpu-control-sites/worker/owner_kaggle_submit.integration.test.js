@@ -130,6 +130,101 @@ async function isolatedFixture() {
   return f;
 }
 
+test('an expired unsent plan stays identifiable across chats without replaying the isolated Kaggle send',async t=>{
+  const f=await isolatedFixture();
+  try {
+    let now=1800000000;
+    t.mock.method(Date,'now',()=>now*1000);
+    const id='f'.repeat(32),file='examples/owner_cuda_evaluation.py';
+    const plan={...f.plan,provider:'runpod_gpu',manifest:{task:'evaluate',entrypoint:file},
+      price_source:'catalog_estimate',provider_resource_id:'not-for-history',
+      experiment_overlay:{lock_text:'not-for-history'}};
+    f.sql.exec('CREATE TABLE experiment_run_context(owner_id TEXT,run_id TEXT,label TEXT)');
+    f.sql.prepare('INSERT INTO experiment_run_context VALUES(?,?,?)').run(f.owner,id,'Linear evaluation');
+    f.sql.prepare(`INSERT INTO training_plans(id,registration_id,owner_id,fingerprint,created_at,expires_at,plan_json)
+      VALUES(?,?,?,?,?,?,?)`).run(id,f.plan.registration_id,f.owner,'9'.repeat(64),now-599,now+1,JSON.stringify(plan));
+    const writes=()=>f.sql.prepare('SELECT total_changes() AS n').get().n;
+    const before=writes();
+    const active=(await f.request('training_list')).machine_state;
+    assert.equal(active.prepared_plans[0].run_id,id);
+    assert.equal(active.expired_unsent_plans,undefined);
+    now++;
+    const response=await f.request('training_list'),list=response.machine_state;
+    assert.deepEqual(list.prepared_plans,[]);
+    assert.deepEqual(list.runs,active.runs);
+    assert.deepEqual(list.kaggle_recovery,active.kaggle_recovery);
+    assert.deepEqual(list.expired_unsent_plans,[{...active.prepared_plans[0],state:'expired',resubmit_allowed:false}]);
+    const [expired]=list.expired_unsent_plans;
+    assert.deepEqual([expired.entrypoint,expired.run_label,expired.submitted,expired.estimate_only,expired.cleanup_state],
+      [file,'Linear evaluation',false,true,'not_required']);
+    assert.doesNotMatch(JSON.stringify(expired),/fingerprint|not-for-history|plan_json|lock_text|approved_plan/);
+    assert.match(response.human_summary,/未送信.*失効/);
+    assert.equal((await f.request('training_list','other')).machine_state.expired_unsent_plans,undefined);
+    assert.ok(!response.next_allowed_actions.includes('training_submit'));
+    const detail=await trainingPlanState(f.env,f.owner,id);
+    assert.equal(detail.machine_state.submitted,false);
+    assert.equal(detail.machine_state.resubmit_allowed,false);
+    assert.match(detail.human_summary,/未送信.*失効/);
+    assert.deepEqual(detail.next_allowed_actions,[]);
+    now+=86400;
+    assert.equal((await f.request('training_list')).machine_state.expired_unsent_plans,undefined);
+    assert.equal(writes(),before);
+    assert.deepEqual(f.calls,[]);
+  } finally {f.close();}
+});
+
+test('active and expired plans have separate bounds and never absorb a claimed, cancelled or contradictory row',async t=>{
+  const f=await isolatedFixture();
+  try {
+    const now=1800000000;
+    t.mock.method(Date,'now',()=>now*1000);
+    const id=i=>i.toString(16).padStart(32,'0');
+    const insert=f.sql.prepare(`INSERT INTO training_plans(id,registration_id,owner_id,fingerprint,plan_json,
+      created_at,expires_at,dispatch_claimed_at,cancelled_at,cancel_requested_at,dispatch_rejection,
+      provider_observation_json,provider_result_json,cleanup_confirmed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const add=(i,ttl,values={})=>insert.run(id(i),f.plan.registration_id,f.owner,'8'.repeat(64),
+      JSON.stringify({...f.plan,manifest:{task:'evaluate',entrypoint:i===1?'../invalid.py':'a.py'}}),
+      now-400+i,now+ttl,values.claim??null,values.cancel??null,values.request??null,values.reject??null,
+      values.observation??null,values.result??null,values.cleanup??null);
+    for(let i=1;i<=8;i++) add(i,-i);
+    for(let i=11;i<=22;i++) add(i,i);
+    [{claim:now-1},{cancel:now-2},{request:now-2},{reject:'blocked'},
+      {observation:'{}'},{result:'{}'},{cleanup:now-1}].forEach((row,i)=>add(i+30,0,row));
+    const {machine_state:list}=await f.request('training_list');
+    assert.deepEqual(list.prepared_plans.map(x=>x.run_id),[22,21,20,19,18,17,16,15,14,13].map(id));
+    assert.deepEqual(list.expired_unsent_plans.map(x=>x.run_id),[1,2,3,4,5].map(id));
+    assert.equal(list.expired_unsent_plans[0].entrypoint,undefined);
+    assert.equal(list.expired_unsent_plans[1].entrypoint,'a.py');
+    assert.deepEqual(list.runs.map(x=>x.run_id),[id(30),f.runId]);
+    assert.equal(list.kaggle_recovery.run_id,f.runId);
+    assert.equal(list.kaggle_recovery.resubmit_allowed,false);
+    assert.deepEqual(f.calls,[]);
+  } finally {f.close();}
+});
+
+test('a dispatch arriving between the two owner reads supersedes the stale plan row',async()=>{
+  const f=await fixture();
+  try {
+    f.sql.prepare('UPDATE training_plans SET registration_id=? WHERE id=?').run(f.plan.registration_id,f.runId);
+    const prepare=f.db.prepare.bind(f.db);
+    let claimed=false;
+    f.db.prepare=query=>{
+      if (!claimed && query.includes('p.dispatch_claimed_at IS NOT NULL')) {
+        f.sql.prepare('UPDATE training_plans SET dispatch_claimed_at=? WHERE id=?')
+          .run(Math.floor(Date.now()/1000),f.runId);
+        claimed=true;
+      }
+      return prepare(query);
+    };
+    const {machine_state:list}=await handleTrainingTool('training_list',{},{
+      env:f.env,owner:f.owner,delegate:async()=>assert.fail('history must be local'),isConfigured:()=>true});
+    assert.equal(claimed,true);
+    assert.deepEqual(list.prepared_plans,[]);
+    assert.equal(list.expired_unsent_plans,undefined);
+    assert.deepEqual(list.runs.map(x=>x.run_id),[f.runId]);
+  } finally {f.close();}
+});
+
 test('isolated Kaggle history and stale status/result requests use only stored evidence, with no spending or replay',async()=>{
   const f=await isolatedFixture();
   try {
