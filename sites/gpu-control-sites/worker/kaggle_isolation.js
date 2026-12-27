@@ -1,3 +1,4 @@
+import {reviewedMountStop} from './kaggle_mount_stop.js';
 import {NO_WHEELS,standaloneCudaManifest} from './standalone_evaluation.js';
 import {sha256Hex} from './sha256.js';
 
@@ -32,7 +33,22 @@ export async function pendingKaggleSend(env, owner) {
 // Both dispatch and blocker lookup bind the prospective plan ID in D1.
 export function isolatedKaggleLease(reservation, runId, now) {
   const match=isolationMatch(reservation,runId,now);
-  return {sql:match.sql ? `AND NOT ${match.sql}` : '',args:match.args};
+  const stop=match.stop;
+  if (!match.sql || !stop.cte) return {sql:match.sql ? `AND NOT ${match.sql}` : '',args:match.args,cte:'',params:[]};
+  const kaggle=reservation.kind==='owner_kaggle_stage';
+  const target=kaggle ? `json_extract(q.plan_json,'$.provider')='kaggle'
+      AND q.fingerprint=? AND q.plan_json=? ${stop.independent}` :
+    `json_extract(q.plan_json,'$.provider') IN ('modal','runpod_gpu','huggingface_space')`;
+  const guard=`AND NOT EXISTS (SELECT 1 FROM mount_stop m JOIN training_plans q ON q.owner_id=m.owner_id
+    WHERE (p.id,p.owner_id,p.fingerprint)=(m.id,m.owner_id,m.fingerprint)
+      AND q.id=? AND q.id<>p.id AND q.dispatch_claimed_at IS NULL AND q.cancelled_at IS NULL
+      AND q.cancel_requested_at IS NULL AND json_extract(q.plan_json,'$.execution_kind')='owner_selected_python'
+      AND json_type(q.plan_json,'$.checkpoint_source') IS NULL
+      AND json_extract(q.plan_json,'$.manifest.task') IN ('train','evaluate')
+      AND (json_extract(q.plan_json,'$.commit')<>m.source_sha OR json_extract(q.plan_json,'$.manifest.entrypoint')<>m.file)
+      AND (${target}))`;
+  return {cte:stop.cte,params:stop.params,sql:`AND NOT ${match.sql} ${guard}`,
+    args:[...match.args,runId,...(kaggle?[reservation.independentEvaluation.fingerprint,reservation.independentEvaluation.json]:[])]};
 }
 
 function isolationMatch(reservation, runId, now) {
@@ -42,6 +58,7 @@ function isolationMatch(reservation, runId, now) {
   if (typeof fp!=='string'||!/^[a-f0-9]{64}$/.test(fp)||
       reservation.source!=='owner_selected_training'||(kaggle && (!grant || grant.until<=now)))
     return {sql:'',args:[]};
+  const stop=reviewedMountStop(reservation.kaggleMountStop,now);
   // Re-evaluate against the same DB snapshot as the atomic dispatch claim.
   // A second request cannot follow a lost response, even after cleanup.
   // Keep conjunctions balanced. D1 also counts the outer lease and UPDATE
@@ -58,9 +75,9 @@ function isolationMatch(reservation, runId, now) {
       AND json_extract(q.plan_json,'$.manifest.entrypoint')<>json_extract(p.plan_json,'$.manifest.entrypoint'))
       AND NOT EXISTS (SELECT 1 FROM training_plans prior WHERE prior.owner_id=p.owner_id
         AND prior.id<>p.id AND prior.dispatch_claimed_at>=p.dispatch_claimed_at
-        AND json_extract(prior.plan_json,'$.provider')='kaggle')` :
+        AND json_extract(prior.plan_json,'$.provider')='kaggle'${stop.exclude})${stop.independent}` :
     `json_extract(q.plan_json,'$.provider') IN ('modal','runpod_gpu','huggingface_space')`;
-  return {args:[fp,runId,now,now,now,...(kaggle?[grant.previous,grant.fingerprint,grant.json]:[])],sql:`EXISTS (
+  return {stop,args:[fp,runId,now,now,now,...(kaggle?[grant.previous,grant.fingerprint,grant.json]:[])],sql:`EXISTS (
     SELECT 1 FROM training_plans q
     JOIN owner_kaggle_stage_stops s ON s.plan_id=p.id AND s.owner_id=p.owner_id AND s.fingerprint=p.fingerprint
     JOIN owner_provider_operation_claims d ON d.plan_id=p.id AND d.owner_id=p.owner_id AND d.fingerprint=p.fingerprint
@@ -116,15 +133,17 @@ function selectedEvaluation(env, previous, now) {
 export async function independentKaggleHint(env,owner,pending,now=Math.floor(Date.now()/1000)) {
   const v=selectedEvaluation(env,pending?.details?.possible_previous_run_id,now);
   if (!v) return null;
+  const stop=reviewedMountStop(env.OWNER_KAGGLE_VALIDATION_STOP,now);
   try {
-    const first=await env.DB.prepare(`SELECT p.id FROM training_plans p WHERE p.id=? AND p.owner_id=?
+    const first=await env.DB.prepare(`${stop.cte?'WITH '+stop.cte+' ':''}SELECT p.id FROM training_plans p WHERE p.id=? AND p.owner_id=?
       AND p.fingerprint=? AND p.cancel_requested_at IS NULL
       AND json_extract(p.plan_json,'$.repository')<>? COLLATE NOCASE
       AND json_extract(p.plan_json,'$.commit')<>? AND json_extract(p.plan_json,'$.manifest.task')='train'
       AND json_extract(p.plan_json,'$.manifest.entrypoint')<>?
-      AND NOT EXISTS (SELECT 1 FROM training_plans q WHERE q.owner_id=p.owner_id AND q.id<>p.id
-        AND q.dispatch_claimed_at>=p.dispatch_claimed_at AND json_extract(q.plan_json,'$.provider')='kaggle')`)
-      .bind(v.previous,owner,env.OWNER_ISOLATED_KAGGLE_FINGERPRINT,v.repository,v.commit,v.entrypoint).first();
+      AND NOT EXISTS (SELECT 1 FROM training_plans prior WHERE prior.owner_id=p.owner_id AND prior.id<>p.id
+        AND prior.dispatch_claimed_at>=p.dispatch_claimed_at AND json_extract(prior.plan_json,'$.provider')='kaggle'${stop.exclude})${stop.hint}`)
+      .bind(...stop.params,v.previous,owner,env.OWNER_ISOLATED_KAGGLE_FINGERPRINT,v.repository,v.commit,v.entrypoint,
+        ...(stop.cte?[v.commit,v.entrypoint,env.OWNER_KAGGLE_STAGE_IMAGE_ID]:[])).first();
     if (first?.id!==v.previous) return null;
   } catch {return null;}
   const {previous,...hint}=v;
@@ -147,12 +166,13 @@ export async function kagglePlanGate(env,owner,runId,fingerprint,plan,now) {
       'kaggle_runtime_packages' in plan) return {blocker};
   const json=JSON.stringify(plan);
   if (fingerprint!==await sha256Hex(JSON.stringify([owner,json]))) return {blocker};
-  const isolation={isolatedKaggleFingerprint:env.OWNER_ISOLATED_KAGGLE_FINGERPRINT,
+  const isolation={isolatedKaggleFingerprint:env.OWNER_ISOLATED_KAGGLE_FINGERPRINT,kaggleMountStop:env.OWNER_KAGGLE_VALIDATION_STOP,
     independentEvaluation:{previous:scope.previous,until:scope.until,json,fingerprint}};
   const match=isolationMatch({...isolation,kind:'owner_kaggle_stage',source:'owner_selected_training'},runId,now);
   if (match.sql) try {
-    const ok=await env.DB.prepare(`SELECT p.id FROM training_plans p WHERE p.owner_id=? AND p.id=? AND ${match.sql}`)
-      .bind(owner,scope.previous,...match.args).first();
+    const ok=await env.DB.prepare(`${match.stop.cte?'WITH '+match.stop.cte+' ':''}SELECT p.id
+      FROM training_plans p WHERE p.owner_id=? AND p.id=? AND ${match.sql}`)
+      .bind(...match.stop.params,owner,scope.previous,...match.args).first();
     if (ok?.id===scope.previous) return {blocker:null,isolation};
   } catch { /* An incomplete receipt or unavailable database is never a grant. */ }
   return {blocker};

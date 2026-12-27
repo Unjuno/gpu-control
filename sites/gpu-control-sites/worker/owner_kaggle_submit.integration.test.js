@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { claimOwnerHfExecution } from './owner_hf_execution_context.js';
-import { claimTrainingDispatch } from './training_dispatch_claim.js';
+import { claimTrainingDispatch, findTrainingLeaseHolder } from './training_dispatch_claim.js';
 import { authorizeTrainingMcpSubmit, getTrainingAuthorization } from './training_authorization.js';
 import { submitTrainingPlan } from './training_submit.js';
 import { prepareTrainingPlan } from './training_prepare.js';
@@ -1870,5 +1870,94 @@ test('independent Kaggle exceptions reject unbound sources and missing evidence 
       approved_plan:plan},async()=>assert.fail('no delegation'),()=>true,async()=>assert.fail('no source token'));
     assert.equal(rejected.blocking_reason,'KAGGLE_PREVIOUS_SEND_UNCONFIRMED');
     assert.equal(f.sql.prepare('SELECT COUNT(*) AS n FROM training_authorizations').get().n,0);
+  }finally{f.close();}
+});
+
+function validationStopFixture(f) {
+  const run='6'.repeat(32),fp='6'.repeat(64),sandbox='sb-StoppedKernel123',image='im-PreviousImage88';
+  const plan={...f.plan,repository:f.selection.repository,commit:'7'.repeat(40),image_digest:image,
+    manifest:evaluationManifest('kaggle','examples/other.py')};
+  f.sql.prepare(`INSERT INTO training_plans(id,owner_id,fingerprint,plan_json,dispatch_claimed_at)
+     VALUES(?,?,?,?,?)`).run(run,f.owner,fp,JSON.stringify(plan),110);
+  f.sql.prepare('INSERT INTO owner_kaggle_stage_stops VALUES(?,?,?,?,?)').run(run,f.owner,fp,plan.commit,111);
+  for(const op of ['kaggle_dataset_create','kaggle_kernel_push']){
+    const kernel=op==='kaggle_kernel_push',hash=(kernel?'b':'d').repeat(64);
+    f.sql.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?,?,?,?)').run(
+      run,f.owner,fp,op,kernel?'sending':'completed',kernel?null:1,'owner/gc-source-'+run,kernel?1:null,hash);
+    f.sql.prepare('INSERT INTO owner_kaggle_sandboxes VALUES(?,?,?,?,?,?,?,?,?,?)').run(
+      run,f.owner,fp,op,hash,kernel?sandbox:'sb-Upload123456',kernel?114:112,null,kernel?'validate':null,null);
+  }
+  const record={run,fingerprint:fp,sandbox,image,observed_at:120,exit_code:80};
+  f.env.OWNER_KAGGLE_VALIDATION_STOP=JSON.stringify(record);
+  return record;
+}
+
+test('a reviewed stopped validation failure permits one unrelated Kaggle experiment and no replay',async()=>{
+  const f=await independentFixture();
+  try {
+    const record=validationStopFixture(f);
+    const pending=await pendingKaggleSend(f.env,f.owner);
+    const hint=()=>independentKaggleHint(f.env,f.owner,pending);
+    for (const patch of [{exit_code:0},{sandbox:'sb-OtherSandbox'},{fingerprint:f.fingerprint},
+      {observed_at:111},{image:'im-OtherImage'},{run:f.runId},{unknown:true}]){
+      f.env.OWNER_KAGGLE_VALIDATION_STOP=JSON.stringify({...record,...patch});
+      assert.equal(await hint(),null);
+    }
+    f.env.OWNER_KAGGLE_VALIDATION_STOP=JSON.stringify(record);
+    assert.equal((await hint()).entrypoint,f.selection.entrypoint);
+    for (const patch of [{entrypoint:'examples/other.py'},{commit:'7'.repeat(40)}]) {
+      f.env.OWNER_KAGGLE_INDEPENDENT_EVALUATION=JSON.stringify({...f.selection,...patch});
+      assert.equal(await hint(),null);
+    }
+    f.env.OWNER_KAGGLE_INDEPENDENT_EVALUATION=JSON.stringify(f.selection);
+    const a=await f.prepare('different-validated-evaluation-1');
+    const b=await f.prepare('different-validated-evaluation-2');
+    assert.ok(a.next_allowed_actions.includes('training_submit'),a.blocking_reason);
+    const {run_id:run,plan_fingerprint:fp}=a.machine_state;
+    const now=Math.floor(Date.now()/1000);
+    const gate=await kagglePlanGate(f.env,f.owner,run,fp,a.approved_plan,now);
+    assert.equal(gate.blocker,null);
+    assert.ok(await authorizeTrainingMcpSubmit(f.db,f.owner,run,fp,f.plan.control_plane_sha,now));
+    const auth=await getTrainingAuthorization(f.db,f.owner,run,fp);
+    const claim=()=>claimTrainingDispatch(f.db,f.owner,run,fp,now,30000000,auth,30000000,
+      {...gate.isolation,kind:'owner_kaggle_stage',source:'owner_selected_training',requestedMicrousd:100000});
+    f.sql.exec('CREATE TEMP TABLE before_changes AS SELECT * FROM owner_kaggle_sandboxes');
+    for(const change of ["sender_stage='sending'","sender_stage=NULL","sender_http_status=403",
+      'stopped_at=NULL',"sandbox_id='sb-AnotherSandbox'","binding_sha256='x'","owner_id='another'"]){
+      f.sql.prepare("UPDATE owner_kaggle_sandboxes SET "+change+" WHERE operation='kaggle_kernel_push' AND plan_id=?").run(record.run);
+      assert.equal(await hint(),null);
+      assert.equal(await claim(),null);
+      f.sql.exec('DELETE FROM owner_kaggle_sandboxes; INSERT INTO owner_kaggle_sandboxes SELECT * FROM before_changes');
+    }
+    assert.ok(await claim());
+    assert.equal(await claim(),null);
+    f.sql.prepare('UPDATE training_plans SET cleanup_confirmed_at=? WHERE id=?').run(now+1,run);
+    assert.equal(await hint(),null);
+    assert.equal((await trainingPlanState(f.env,f.owner,b.machine_state.run_id,false,()=>true)).blocking_reason,
+      'KAGGLE_PREVIOUS_SEND_UNCONFIRMED');
+    for(const id of [record.run,f.runId]) {
+      assert.equal(f.sql.prepare("SELECT state FROM owner_provider_operation_claims WHERE plan_id=? AND operation='kaggle_kernel_push'").get(id).state,'sending');
+      assert.equal(f.sql.prepare("SELECT cleanup_confirmed_at FROM training_plans WHERE id=?").get(id).cleanup_confirmed_at,null);
+    }
+  }finally{f.close();}
+});
+
+test('a validation stop preserves both unresolved holds and permits unrelated provider preflight', async()=>{
+  const f=await independentFixture();
+  try {
+    const record=validationStopFixture(f);
+    const now=Math.floor(Date.now()/1000),run='9'.repeat(32);
+    for(const [provider,kind] of [['runpod_gpu','owner_runpod_stage'],['huggingface_space','owner_hf_evaluation'],['modal',undefined]]) {
+      const plan={...f.plan,provider,commit:'8'.repeat(40),manifest:{task:'evaluate',entrypoint:'test.py'}};
+      f.sql.prepare('INSERT OR REPLACE INTO training_plans(id,owner_id,plan_json) VALUES(?,?,?)').run(run,f.owner,JSON.stringify(plan));
+      const rules={kind,source:'owner_selected_training',isolatedKaggleFingerprint:f.fingerprint};
+      const check=()=>findTrainingLeaseHolder(f.db,f.owner,run,now,rules);
+      assert.equal((await check()).id,record.run);
+      rules.kaggleMountStop=f.env.OWNER_KAGGLE_VALIDATION_STOP;
+      assert.equal(await check(),null);
+      f.sql.prepare('UPDATE training_plans SET plan_json=? WHERE id=?')
+        .run(JSON.stringify({...plan,checkpoint_source:{run_id:record.run}}),run);
+      assert.ok(await check());
+    }
   }finally{f.close();}
 });

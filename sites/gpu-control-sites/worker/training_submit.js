@@ -231,6 +231,7 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
     ? ownerConfig.monthly_microusd
     : mapConfig.monthly_microusd;
   const reservation = {isolatedKaggleFingerprint:env.OWNER_ISOLATED_KAGGLE_FINGERPRINT,
+     kaggleMountStop:env.OWNER_KAGGLE_VALIDATION_STOP,
      source: ownerSelected ? "owner_selected_training" : "map_training",
       requestedMicrousd: plan.max_cost_microusd, legacyFenceReady,
       kaggleStoppedFenceReady: env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED === 'true' };

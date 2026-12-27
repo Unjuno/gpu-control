@@ -410,8 +410,11 @@ test('all dispatch and history fences fit D1 expression limits together', async 
         controlReservationMicrousd:100000,isolatedKaggleFingerprint:'3'.repeat(64),
         cpuLegacyGpuFenceVerified:true,legacyFenceReady:true,kaggleStoppedFenceReady:flag,
         ...(independent?{independentEvaluation:{previous:'a'.repeat(32),until:now+120,json:'{}',fingerprint:fp}}:{})};
-      await findTrainingLeaseHolder(capture,owner,id,now,reservation);
-      await claimTrainingDispatch(capture,owner,id,fp,now,1000000,auth,1000000,reservation);
+      for (const kaggleMountStop of [undefined,JSON.stringify({run:'7'.repeat(32),fingerprint:'7'.repeat(64),
+        sandbox:'sb-123456789',image:'im-123456789',observed_at:now,exit_code:80})]){
+        await findTrainingLeaseHolder(capture,owner,id,now,{...reservation,kaggleMountStop});
+        await claimTrainingDispatch(capture,owner,id,fp,now,1000000,auth,1000000,{...reservation,kaggleMountStop});
+      }
     }
   }
   const result=spawnSync('python3',['-c',`

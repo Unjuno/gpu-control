@@ -269,6 +269,13 @@ def test_owner_selected_acceptance_has_no_implicit_activation() -> None:
         "provider": "kaggle",
         "require_owner_request_and_expiring_operator_selection": True,
         "maximum_dispatches_per_unresolved_training": 1,
+        "reviewed_mount_validation_stop": {
+            "maximum_excluded_attempts": 1,
+            "require_bound_image_and_three_stopped_controls": True,
+            "require_validation_exit_80_and_no_http_or_execution_observation": True,
+            "require_different_kaggle_image_commit_and_file": True,
+            "allow_replay_or_release": False,
+        },
         "require_distinct_repository_commit_task_entrypoint": True,
         "allow_checkpoint_or_packages": False,
         "runtime_seconds": 120,

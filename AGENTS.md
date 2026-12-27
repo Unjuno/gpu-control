@@ -79,6 +79,11 @@ Kaggle evaluation additionally needs the operator's expiring selection in
 `owner_selected_acceptance.isolated_kaggle_lease.separate_evaluation`. This
 allows one dispatch for a different repository, commit, task and file, with
 no checkpoint or packages. Never select an alternative for a lost response.
+A reviewed input-mount stop may be isolated for unrelated work only with all
+three stopped control resources, exact image and sender evidence, validation
+exit 80, and no HTTP status or provider observation. Keep it unresolved, never
+resend, and preserve both reservations. A new Kaggle evaluation must change
+image, commit and file and pass the original independent admission checks.
 This does not enable generic workflows,
 CLI invocation, paid fallback, automatic retries, or unattended execution.
 
