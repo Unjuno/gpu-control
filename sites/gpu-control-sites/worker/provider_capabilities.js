@@ -1,5 +1,6 @@
 import {ownerRunpodPipelineConfigured, runpodStorageReadiness} from "./owner_runpod_admission.js";
 import {unverifiedRunpodCost} from "./owner_runpod_estimate.js";
+import { newHfRequestHint } from './owner_hf_submit_preflight.js';
 import { hfReceiverConfigured } from './owner_hf_submit.js';
 import { ownerKaggleDatasetLimit } from "./training_policy.js";
 import { ownerKaggleAdmissionConfigured } from "./owner_kaggle_admission.js";
@@ -221,6 +222,8 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
     hfSource.evaluation_entrypoint = 'relative_python_file';
     hfSource.next_actions = needsReview ? ['training_list'] : ['training_prepare'];
     if (state === 'live_checks_required') hfSource.operator_window.max_runtime_seconds = 30;
+    if (state === 'live_checks_required' || state === 'window_checked_at_submit')
+      Object.assign(hfSource,await newHfRequestHint(env.DB,Math.floor(Date.now()/1000)));
     if (needsReview) {
       hfSource.execution_available = false;
       hfSource.blocking_reason = state === 'exhausted' ? 'HF_COVERAGE_EXHAUSTED' :

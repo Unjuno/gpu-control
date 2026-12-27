@@ -34,6 +34,24 @@ export async function hfPreflightLimit(db,run,now) {
   return retry.retry>now ? {retry_at_unix_seconds:retry.retry} : null;
 }
 
+// Null is a new request without a plan. Read only the global pacing
+// window. This does not consume a preflight or check live ZeroGPU quota.
+export async function newHfRequestHint(db,now) {
+  try {
+    const limit=await hfPreflightLimit(db,null,now);
+    if (!limit) return {};
+    const retry=limit.retry_at_unix_seconds;
+    if (Number.isSafeInteger(retry) && retry>now && retry<=now+86400) return {
+      execution_available:false,blocking_reason:'HF_SUBMIT_PREFLIGHT_LIMIT',
+      retry_at_unix_seconds:retry,next_actions:['training_list'],
+      owner_action:'GPU Controlの実行前確認の回数制限です。'+new Date(retry*1000).toISOString()+
+        '以降に空きを確認できます。ZeroGPU自体の残量は未確認です。新規計画や再送は不要です。',
+    };
+  } catch { /* Do not suggest preparing when the ledger cannot be read. */ }
+  return {execution_available:false,blocking_reason:'HF_SUBMIT_PREFLIGHT_UNAVAILABLE',
+    next_actions:['training_list'],owner_action:'GPU Controlの実行前確認の履歴を読めません。新規計画や再送はしないでください。'};
+}
+
 export async function hfPreflightBlocker(db,run,now,expires) {
   try {
     const limit=await hfPreflightLimit(db,run,now);

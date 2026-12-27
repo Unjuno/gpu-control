@@ -223,6 +223,8 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     if (name==='training_status') {
       const recovery=await isolatedKaggleReply(env,owner,local);
       if (recovery) return recovery;
+      if (local.machine_state.result_source==='saved_kaggle_output' && args.reconcile_hf_cleanup!==true)
+        return local;
     }
     if (name==='training_status' && args.reconcile_hf_cleanup===true)
       return reconcileHfCleanup(env,owner,local,delegate,isConfigured,trainingPlanState);
@@ -917,6 +919,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       local.machine_state.plan_fingerprint, persistedResult, observedAt) &&
         (cleanupConfirmed || state === "completed_gpu_unverified" || kaggleOutputAttempted)) {
       throw new Error("TRAINING_CLEANUP_PERSIST_FAILED");
+    }
+    if (kaggleOutputAttempted && state==='completed_gpu_unverified' &&
+        env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED==='true') {
+      const saved=await trainingPlanState(env,owner,args.run_id,false,isConfigured);
+      if (saved.machine_state.result_source==='saved_kaggle_output') return saved;
     }
     const { legacy_cleanup_evidence: _internalEvidence, cancelled_stage_attestation: _stageAttestation,
       cleanup_state: _remoteCleanup,

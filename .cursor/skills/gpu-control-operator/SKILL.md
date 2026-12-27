@@ -63,7 +63,11 @@ never proof that the provider has run the code.
 For a new owner ZeroGPU run, read `experiment_capabilities` once for the
 current operator coverage unless already checked in this request. In
 `huggingface_space.owner_selected_repository`, a code starting with
-`HF_COVERAGE_` stops a new submission. Report `owner_action` without
+`HF_COVERAGE_` or `HF_SUBMIT_PREFLIGHT_` stops a new submission. For
+`HF_SUBMIT_PREFLIGHT_LIMIT` give the earliest next check
+(`retry_at_unix_seconds`) in the user's time zone. This is GPU Control's
+rolling check window. It does not establish the provider quota. Do not
+create extra plans or ask for a new key while waiting. Report `owner_action` without
 asking for keys, another approval, or another plan. This check reads
 deployment records without reserving a GPU or querying the user's quota.
 The adapter control call may itself consume included credit. A
@@ -240,7 +244,10 @@ owner-scoped GitHub App connection before registering it:
    instructions. Do not report training or evaluation complete from
    preparation, staging, or a queued/running response.
    Respect the `KAGGLE_PREVIOUS_SEND_UNCONFIRMED` exception above. For that
-   protected attempt use `training_list` only. For an owner RunPod job with
+   protected attempt use `training_list` only. On `saved_kaggle_output`
+   with `provider_poll_required: false`, return the saved metrics and stop
+   polling. Retain the reported cleanup state. A terminal notebook alone
+   does not confirm release. For an owner RunPod job with
    `RUNPOD_IDLE_RECHECK` wait until `next_check_at`, then check the same run.
    Report `RUNPOD_RELEASE_UNVERIFIED` as unresolved. With
    `RUNPOD_INPUT_CLEANUP_PENDING`, compute was released and input removal

@@ -1511,6 +1511,44 @@ test('status saves a verified terminal kernel observation only with the release 
   } finally { f.sqlite.close(); }
 });
 
+test('saved version-bound Kaggle output does not consume another status slot or imply resource release',async()=>{
+  const f=await setup();
+  try {
+    const obs={state:'cleanup_pending',kaggle_phase:'complete',observed_at:190};
+    f.sqlite.prepare('UPDATE training_plans SET provider_result_json=NULL,cleanup_confirmed_at=NULL,provider_observation_json=?')
+      .run(JSON.stringify(obs));
+    await recordOwnerKaggleKernelObservation(f.db,f.owner,f.runId,f.fingerprint,
+      {state:'cleanup_pending',provider_state:'complete'},190);
+    const env={DB:f.db,OWNER_KAGGLE_STOPPED_FENCE_ENABLED:'true',OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true'};
+    let calls=0;
+    const services={env,owner:f.owner,isConfigured:()=>true,delegate:async(_env,_owner,tool,args)=>{
+      assert.equal(++calls,1);
+      assert.equal(args.kaggle_output_receipt.run_id,f.runId);
+      return {state:'completed_gpu_unverified',gpu_used:null,exit_code:0,checkpoint:f.checkpoint,
+        metrics:{filename:'metrics.json',size_bytes:10,sha256:'a'.repeat(64),values:{loss:0.5}},
+        artifacts:[f.artifact],output:'ok',output_truncated:false,kernel_id:`example/gc-run-${f.runId}`,
+        version:1,runner_sha256:'2'.repeat(64),binding_verified:true,private:true,kaggle_process_sm_observed:true};
+    }};
+    for (let i=0;i<3;i++) {
+      const x=await handleTrainingTool('training_status',{run_id:f.runId},services);
+      assert.equal(x.machine_state.result_source,'saved_kaggle_output');
+      assert.equal(x.machine_state.metrics.values.loss,0.5);
+      assert.equal(x.machine_state.kaggle_process_sm_observed,true);
+      assert.equal(x.machine_state.gpu_used,null);
+      assert.equal(x.machine_state.cleanup_state,'unknown');
+      assert.equal(x.machine_state.resource_release_verified,false);
+      assert.equal(x.machine_state.provider_poll_required,false);
+      assert.deepEqual(x.next_allowed_actions,['training_checkpoint','training_artifact']);
+    }
+    assert.equal(calls,1);
+    await recordOwnerKaggleKernelObservation(f.db,f.owner,f.runId,f.fingerprint,
+      {state:'running',provider_state:'running'},191);
+    const revoked=await trainingPlanState(env,f.owner,f.runId,false,()=>true);
+    assert.equal(revoked.machine_state.result_source,undefined);
+    assert.ok(revoked.next_allowed_actions.includes('training_status'));
+  } finally {f.sqlite.close();}
+});
+
 test('terminal status retrieves and saves the same Kaggle output without claiming cleanup', async () => {
   const f = await setup();
   try {

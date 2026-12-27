@@ -35,3 +35,17 @@ export function kaggleMachine(accelerator) {
   return accelerator==='NvidiaTeslaT4'?{provider_machine:'T4 x2',machine_gpu_count:2,
     requested_gpu_count:1,used_gpu_count:null}:{};
 }
+
+// A confirmed notebook end plus a saved output is sufficient for reading a
+// result. It does not authorize another job or certify resource reclamation.
+export async function hasKaggleCompletion(db,owner,run,fingerprint) {
+  try {
+    const row=await db.prepare(`SELECT h.provider_state FROM owner_kaggle_kernel_observations h
+      JOIN owner_provider_operation_claims k
+      ON (h.plan_id,h.owner_id,h.fingerprint,h.binding_sha256,h.provider_version)=
+         (k.plan_id,k.owner_id,k.fingerprint,k.binding_sha256,k.provider_version)
+      WHERE h.plan_id=? AND h.owner_id=? AND h.fingerprint=? AND k.operation='kaggle_kernel_push'
+        AND k.state='completed' AND h.provider_version=1`).bind(run,owner,fingerprint).first();
+    return row?.provider_state==='complete';
+  } catch {return false;}
+}

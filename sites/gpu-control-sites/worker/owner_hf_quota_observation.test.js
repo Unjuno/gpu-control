@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { observeOwnerHfQuota } from './owner_hf_quota_observation.js';
-import { reserveHfSubmitPreflight, hfPreflightLimit } from './owner_hf_submit_preflight.js';
+import { reserveHfSubmitPreflight, hfPreflightLimit, newHfRequestHint } from './owner_hf_submit_preflight.js';
 import { sha256Hex } from './sha256.js';
 
 test('mandatory preflight is owner-bound, paced, counted at upgrade and consumed only once', async()=>{
@@ -28,6 +28,10 @@ test('mandatory preflight is owner-bound, paced, counted at upgrade and consumed
     assert.equal((await reserve(2,now+59)).retry_at_unix_seconds,now+60);
     for (let i=2;i<=4;i++) assert.equal(await reserve(i,now+60*(i-1)),null);
     assert.equal((await reserve(5,now+240)).retry_at_unix_seconds,now-100+86400);
+    assert.equal((await newHfRequestHint(db,now+240)).retry_at_unix_seconds,now-100+86400);
+    assert.equal((await newHfRequestHint(db,now-101+86400)).blocking_reason,'HF_SUBMIT_PREFLIGHT_LIMIT');
+    assert.deepEqual(await newHfRequestHint(db,now-100+86400),{});
+    assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM owner_hf_submit_preflights').get().n,5);
     assert.equal(await hfPreflightLimit(db,'5',now-100+86400),null);
     assert.equal(await reserve(5,now-100+86400),null);
     assert.deepEqual(await reserve(1,now+86399),{unavailable:true});

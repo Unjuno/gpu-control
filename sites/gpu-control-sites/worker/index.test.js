@@ -57,6 +57,7 @@ function environment({ heartbeatAt, admission = "false", heartbeatDigest = image
           { provider: "huggingface_space", max_cost_microusd: 0, paid_fallback_allowed: 0 },
         ] : null;
         const row = sql.includes("sqlite_master") ? { name: "human_authorizations" }
+          : sql.includes("FROM owner_hf_submit_preflights") ? {used:0,retry:86400}
           : sql.includes("FROM provider_budget_policies") ? policyRows[0]
           : sql.includes("FROM modal_compute_budget_policy") ? {
             monthly_limit_microusd: 30_000_000, per_run_limit_microusd: 1_000_000,
@@ -519,6 +520,25 @@ test("owner coverage hints are scoped to the adapter build and never authorize a
       assert.deepEqual(source.next_actions,reason?['training_list']:['training_prepare']);
       assert.equal(source.quota_verified,false);
       assert.ok(!JSON.stringify(reply).includes('internal_marker'));
+      if (hint==='live_checks_required') {
+        const prepare=env.DB.prepare;
+        const retry=Math.floor(Date.now()/1000)+1200;
+        try {
+          for (const row of [{used:0,retry},null]) {
+            env.DB.prepare=sql=>sql.includes('owner_hf_submit_preflights')?
+              {bind:run=>{assert.equal(run,null);return {first:async()=>row}}}:prepare(sql);
+            const held=(await capabilities(env)).providers.find(x=>x.id==='huggingface_space').owner_selected_repository;
+            assert.equal(held.blocking_reason,row?'HF_SUBMIT_PREFLIGHT_LIMIT':'HF_SUBMIT_PREFLIGHT_UNAVAILABLE');
+            assert.equal(held.retry_at_unix_seconds,row?retry:undefined);
+            assert.equal(held.execution_available,false);
+            assert.equal(held.quota_verified,false);
+            assert.deepEqual(held.next_actions,['training_list']);
+            assert.equal(held.operator_window.max_runtime_seconds,30);
+            assert.equal(held.operator_window.remaining_capacity,'live_checks_required');
+          }
+          assert.equal(total,3);
+        } finally {env.DB.prepare=prepare;}
+      }
     }
   } finally {globalThis.fetch=original;}
 });

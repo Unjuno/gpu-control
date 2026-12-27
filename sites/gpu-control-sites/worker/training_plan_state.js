@@ -1,4 +1,4 @@
-import {kagglePhase,kaggleProgress,kaggleMachine,kaggleSummary} from './kaggle_progress.js';
+import {hasKaggleCompletion,kagglePhase,kaggleProgress,kaggleMachine,kaggleSummary} from './kaggle_progress.js';
 import {runpodDispatchInventoryClear} from './owner_runpod_workers.js';
 import {prepaidPlan,verifiedRunpodOffer,prepaidNotice} from './owner_runpod_prepaid.js';
 import {kagglePlanGate} from './kaggle_isolation.js';
@@ -117,6 +117,13 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     : !budgetWithinPolicy ? "TRAINING_BUDGET_EXCEEDS_MODAL_PROVIDER_POLICY"
     : !admission ? (ownerSelected ? "OWNER_TRAINING_ADMISSION_DISABLED" : "MAP_TRAINING_ADMISSION_DISABLED")
     : !providerConfigured ? "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED" : null;
+  const savedKaggle=kaggleDraft && env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED==='true' &&
+    env.OWNER_KAGGLE_OUTPUT_READ_ENABLED==='true' && state==='completed_gpu_unverified' &&
+    providerResult?.execution_kind==='owner_selected_python' && providerResult.exit_code===0 &&
+    validMetrics(providerResult.metrics) && storedObservation?.kaggle_phase==='complete' &&
+    storedObservation.state==='cleanup_pending' && !storedObservation.partial_result_reason &&
+    row.cancel_requested_at==null && !row.dispatch_rejection &&
+    await hasKaggleCompletion(db,owner,runId,row.fingerprint);
   const runpodEnd=runpodDraft && providerResult && ['completed_gpu_unverified','failed','cancelled'].includes(providerResult.state);
   const runpodReleased=runpodEnd && row.cleanup_confirmed_at!==null;
   const runpodOutputs=runpodEnd && Array.isArray(providerResult.artifacts) ? providerResult.artifacts : [];
@@ -127,7 +134,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     ...(runpodOutputs.length ? ['training_artifact'] : [])]
     : providerResult?.state === "completed_gpu_unverified" && row.cleanup_confirmed_at === null
     ? kaggleDraft && env.OWNER_KAGGLE_OUTPUT_READ_ENABLED === 'true'
-      ? ["training_status", ...(providerResult.checkpoint ? ["training_checkpoint"] : []), ...(Array.isArray(providerResult.artifacts) && providerResult.artifacts.length ? ["training_artifact"] : [])]
+      ? [...(savedKaggle ? [] : ["training_status"]), ...(providerResult.checkpoint ? ["training_checkpoint"] : []), ...(Array.isArray(providerResult.artifacts) && providerResult.artifacts.length ? ["training_artifact"] : [])]
       : ["training_status"]
     : providerResult
     ? [...(["succeeded", "completed_gpu_unverified"].includes(providerResult.state) ? [...((kaggleDraft || hfDraft) && plan.manifest?.task === 'evaluate' && !providerResult.checkpoint ? [] : ["training_checkpoint"]),
@@ -172,6 +179,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         : state==='cancelled' ? 'RunPodの中止を確認しました。'
         : providerResult.provider_terminal_state==='timed_out' ? 'RunPodの実行は時間切れです。' : 'RunPodのジョブは失敗しました。')+
         (runpodReleased ? ' 待機・処理中のジョブと稼働ワーカーはゼロで、一時入力は削除済みです。保存データと最終料金は別途確認が必要です。' : '')
+      : savedKaggle ? 'KaggleのVersion 1は終了し、保存済みの結果を取得しました。再送や追加の照会は不要です。GPUの使用証拠と資源の解放は別途確認が必要です。'
       : hfDraft && state === 'completed_gpu_unverified' ? hfObservationSummary({...providerResult,
           cleanup_state:row.cleanup_confirmed_at!==null?'confirmed':'unknown'})
       : state === "completed_gpu_unverified"
@@ -204,6 +212,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         input_cleanup_state:runpodReleased?'confirmed':'pending',
         ...(state==='completed_gpu_unverified'?{provider_terminal_state:'completed'}:{})} : {}),
       ...(kaggleDraft ? { ...kaggleMachine(plan.accelerator),...kaggleProgress(storedObservation),
+        ...(savedKaggle ? {result_source:'saved_kaggle_output',result_available:true,provider_poll_required:false} : {}),
         provider_dataset_version: 'unverified',
         input_integrity: 'runner_checks_before_execution_not_independently_verified',
         ...(state === 'prepared' ? {provider_readiness:'unverified',
