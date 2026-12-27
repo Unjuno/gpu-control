@@ -3,6 +3,7 @@ import { describeOwnerRunpodQueue,runpodCapacityWait,runpodDispatchInventoryClea
 import { observeOwnerRunpodPool } from './owner_runpod_offer_reader.js';
 import { inlineTrainingSourceContract, probeTrainingEntrypoint, readTrainingSourceContract } from './training_contract.js';
 import { publicWheelEstimate } from './owner_runpod_estimate.js';
+import { PREPAID_SCOPE } from './owner_runpod_prepaid.js';
 import { sha256Hex } from './sha256.js';
 import { verifyOwnerRunpodEndpointAccess } from './owner_runpod_status_transport.js';
 
@@ -90,29 +91,68 @@ export async function inspectOwnerRunpodSource(source, args, getSourceToken, fet
     next_allowed_actions:[],blocking_reason:'OWNER_RUNPOD_ADAPTER_NOT_READY'};
 }
 
+// Explain the expiry of a previous review only for the same preview. This
+// never returns the record, its old amount or any executable plan fields.
+// Only the live funding checks can offer an opt-in to the prepaid balance.
+function expiredPrepaidReview(env,m,now) {
+  const raw=env.OWNER_RUNPOD_COST_EVIDENCE,p=m.pool_observation;
+  if (m.prepare_effect!=='save_estimate_only' || typeof raw!=='string' || raw.length>4096) return false;
+  try {
+    const r=JSON.parse(raw);
+    return r?.scope===PREPAID_SCOPE && typeof r.evidence_sha256==='string' && /^[a-f0-9]{64}$/.test(r.evidence_sha256) &&
+      r.prepaid_only===true && r.auto_top_up===false && r.overage_allowed===false &&
+      Number.isSafeInteger(r.observed_at) && r.observed_at>0 &&
+      Number.isSafeInteger(r.expires_at) && r.observed_at<r.expires_at && r.expires_at<=now &&
+      r.expires_at-r.observed_at<=3600 && r.repository===m.repository && r.commit===m.commit &&
+      r.manifest_sha256===m.manifest_sha256 && r.lock_sha256===m.dependency_lock.sha256 &&
+      r.task===m.manifest.task && r.entrypoint===m.manifest.entrypoint &&
+      r.runtime_seconds===m.requested_runtime_seconds && r.compute_reservation_microusd===m.requested_max_cost_microusd &&
+      r.endpoint_id===env.OWNER_RUNPOD_ENDPOINT_ID && r.stage_image===env.OWNER_RUNPOD_STAGE_IMAGE_ID &&
+      r.image_digest===p.owner_image_digest && r.gpu_profile===p.observed_gpu_profile &&
+      r.hourly_microusd===Number(env.OWNER_RUNPOD_MAX_HOURLY_MICROUSD) &&
+      p.max_observed_hourly_microusd<=r.hourly_microusd;
+  } catch {return false;}
+}
+
 // Public presentation only. Internal approval and submit still re-derive
 // the exact draft, budget, inventory, and job identity for every request.
 export async function presentRunpodPreview(env,preview) {
   const m=preview?.machine_state,p=m?.pool_observation;
   if (preview?.blocking_reason!=='OWNER_RUNPOD_ADAPTER_NOT_READY' ||
-      !m?.plan_prepare_available || !m.source_readiness?.ready ||
-      !ownerRunpodPipelineConfigured(env) || (await runpodStorageReadiness(env.DB)).standard!==true)
+      !m?.source_readiness?.ready || !ownerRunpodPipelineConfigured(env)) return preview;
+  const now=Math.floor(Date.now()/1000);
+  const matched=m.owner_endpoint_access==='verified' && p?.endpoint_configuration==='matched' &&
+    p.eligible_count===1 && p.worker_budget_matches===true;
+  const expires=Number(env.OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT);
+  const priceExpired=matched && !m.plan_prepare_available && Number.isSafeInteger(expires) &&
+    expires>0 && expires<=now && env.OWNER_RUNPOD_CATALOG_DRAFT_ENABLED!=='true';
+  if ((!m.plan_prepare_available && !priceExpired) || (await runpodStorageReadiness(env.DB)).standard!==true)
     return preview;
+  if (priceExpired) {
+    const action='RunPodの単価の確認期限が切れています。運用側で現在の機種と単価を再確認するまで、計画の保存・承認・送信はできません。';
+    return {...preview,status:'blocked',human_summary:action+' '+preview.human_summary,next_allowed_actions:[],
+      machine_state:{...m,owner_action:action,operator_review_required:'price_review_expired',
+        submitted:false,execution_available:false,approval_available:false,paid_plan_prepare_available:false}};
+  }
   const wait=runpodCapacityWait(m.owner_endpoint_queue);
-  const issue=m.owner_endpoint_access!=='verified' || p?.endpoint_configuration!=='matched' ||
-      p.eligible_count!==1 || !p.worker_budget_matches ? 'RUNPOD_ENDPOINT_UNVERIFIED'
+  const issue=!matched ? 'RUNPOD_ENDPOINT_UNVERIFIED'
     : !m.prepaid_option && m.provider_charge_hard_capped!==true &&
       m.compute_budget?.provider_charge_hard_capped!==true ? 'RUNPOD_COST_BOUND_UNVERIFIED'
     : wait?.reason || (!runpodDispatchInventoryClear(m.owner_endpoint_queue) ? 'RUNPOD_QUEUE_NOT_EMPTY_OR_UNKNOWN' : null);
   const retry=issue && issue===wait?.reason;
   const estimate=issue==='RUNPOD_COST_BOUND_UNVERIFIED';
-  const action=retry?wait.summary : estimate?'このファイルと費用条件は見積もり専用です。有料計画への承認や送信はできません。' :
+  const expired=estimate && expiredPrepaidReview(env,m,now);
+  const action=expired?
+    'このファイルの前払い条件の確認期限が切れています。運用側で現在の残高・自動入金の無効・未精算費用・準備枠を再確認する必要があります。'+
+    'キーの再発行は不要です。今は見積もりのみで、送信には新しい計画ごとの承認が必要です。' :
+    retry?wait.summary : estimate?'このファイルと費用条件は見積もり専用です。有料計画への承認や送信はできません。' :
     issue?'現在のワーカーまたはキューを実行条件と照合できません。新規送信はしないでください。' :
     '固定条件で計画を作成できます。送信にはその計画に対する個別承認が必要です。';
   return {...preview,status:issue?'blocked':'ok',blocking_reason:issue,
     next_allowed_actions:issue&&!estimate?['training_preview']:['training_prepare'],
     human_summary:action+' '+preview.human_summary,
     machine_state:{...m,execution_available:false,paid_plan_prepare_available:!issue,owner_action:action,
+      ...(expired?{operator_review_required:'prepaid_review_expired',submitted:false}:{}),
       ...(retry?{suggested_poll_seconds:180,submitted:false}:{}),
     }};
 }

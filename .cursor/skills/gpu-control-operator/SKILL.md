@@ -215,6 +215,13 @@ owner-scoped GitHub App connection before registering it:
    Require individual approval for that exact plan. A strict per-job
    instruction cannot use the account balance route. Reconcile the existing
    job if a reply is lost. Never resubmit a paid call.
+   When `operator_review_required` is `prepaid_review_expired`, report that
+   the operator needs current balance, disabled auto-pay, no outstanding
+   commitments and included staging coverage for the selected file.
+   `price_review_expired` requires a fresh device and price check first.
+   Neither means a new key is needed. Do not ask for credentials or payment
+   approval on either response. After review, check the owner history before
+   a fresh preview. An earlier plan cannot inherit the updated review.
    With `prepare_effect=save_estimate_only`, give the estimate and the
    blocker. Stop unless the user explicitly wants to save a draft. Never ask
    for payment approval on an estimate. For `owner_endpoint_queue` report

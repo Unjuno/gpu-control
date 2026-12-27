@@ -724,6 +724,17 @@ duration and current prepaid amount. No outstanding commitments, postpaid
 billing, paid fallback or automatic top-up are permitted. Preparation and
 control must fit the verified included Modal credits with margin.
 
+The read-only preview can explain an expired review without disclosing the
+previous balance or a private evidence record. For
+`operator_review_required=price_review_expired` refresh the device and
+hourly price first. For `prepaid_review_expired` the selected source matched
+a previous review, but its account checks have expired. The operator needs
+fresh [prepaid balance and Auto-pay evidence](https://docs.runpod.io/accounts-billing/billing),
+no outstanding commitments and current staging coverage. These outcomes
+do not require a new API key. Neither response allows a paid submission.
+Check existing runs before a new preview. Keep the exact paid confirmation
+for the newly prepared plan.
+
 Pass `runpod_prepaid_exposure_microusd` from that preview only in
 `training_prepare`, alongside the compute reservation ceiling
 `max_cost_microusd`. Tell the owner both amounts. The reservation limits

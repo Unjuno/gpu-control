@@ -568,7 +568,46 @@ for(const prepaid of [false,true]) test('explicitly enabled RunPod source stage 
       assert.ok(!pending.next_allowed_actions.includes('training_submit'));
     }
     stoppedWorker='idle';
+    if (prepaid) {
+      const current=f.env.OWNER_RUNPOD_COST_EVIDENCE,quote=f.env.OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT;
+      const past=Math.floor(Date.now()/1000)-60;
+      const expired={...JSON.parse(current),observed_at:past-600,expires_at:past};
+      f.env.OWNER_RUNPOD_COST_EVIDENCE=JSON.stringify(expired);
+      const blocked=await check();
+      assert.equal(blocked.blocking_reason,'RUNPOD_COST_BOUND_UNVERIFIED');
+      assert.equal(blocked.machine_state.operator_review_required,'prepaid_review_expired');
+      assert.equal(blocked.machine_state.approval_available,false);
+      assert.equal(blocked.machine_state.paid_plan_prepare_available,false);
+      assert.equal(blocked.machine_state.prepare_effect,'save_estimate_only');
+      assert.equal(blocked.machine_state.submitted,false);
+      assert.deepEqual(blocked.next_allowed_actions,['training_prepare']);
+      assert.match(blocked.machine_state.owner_action,/自動入金/);
+      assert.doesNotMatch(JSON.stringify(blocked),/15000000|evidence_sha256|prepaid_option|balance_microusd/);
+      for(const patch of [{commit:'6'.repeat(40)},{repository:'other/repo'},{endpoint_id:'test-other'},
+        {entrypoint:'other.py'},{manifest_sha256:'7'.repeat(64)},{lock_sha256:'7'.repeat(64)},
+        {runtime_seconds:3000},{image_digest:'sha256:'+'c'.repeat(64)},{auto_top_up:true},{expires_at:'bad'}]){
+        f.env.OWNER_RUNPOD_COST_EVIDENCE=JSON.stringify({...expired,...patch});
+        const unrelated=await check();
+        assert.equal(unrelated.machine_state.operator_review_required,undefined);
+        assert.equal(unrelated.machine_state.paid_plan_prepare_available,false);
+      }
+      f.env.OWNER_RUNPOD_COST_EVIDENCE=current;
+      f.env.OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT=String(past);
+      const stale=await check();
+      assert.equal(stale.status,'blocked');
+      assert.equal(stale.machine_state.operator_review_required,'price_review_expired');
+      assert.equal(stale.machine_state.compute_budget,undefined);
+      assert.deepEqual(stale.next_allowed_actions,[]);
+      assert.equal(stale.machine_state.approval_available,false);
+      endpointAccess=false;
+      assert.equal((await check()).machine_state.operator_review_required,undefined);
+      endpointAccess=true;
+      f.env.OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT=quote;
+      assert.equal(calls.length,0);
+      assert.equal(f.sql.prepare('SELECT count(*) AS n FROM training_authorizations').get().n,0);
+    }
     const readyPreview=await check();
+    assert.equal(readyPreview.machine_state.operator_review_required,undefined);
     assert.equal(readyPreview.status,'ok');
     assert.equal(readyPreview.blocking_reason,null);
     assert.equal(readyPreview.machine_state.execution_available,false);
