@@ -143,6 +143,17 @@ test('isolated Kaggle history and stale status/result requests use only stored e
     assert.equal(history.cleanup_state,'unknown');
     assert.equal(list.machine_state.runs[0].state,'uncertain');
     assert.equal(list.machine_state.runs[0].automatic_retry_allowed,false);
+    const snapshot=await dispatchMcpTool('training_status',{run_id:f.runId,saved_only:true},
+      new Request('https://site.invalid/mcp'),f.env,{}, {owner_id:f.owner},{
+        trainingAdapterConfigured:()=>assert.fail('history never checks live configuration'),
+        trainingDelegate:async()=>assert.fail('history never dispatches'),
+      });
+    assert.equal(snapshot.status,'blocked');
+    assert.equal(snapshot.blocking_reason,'KAGGLE_PREVIOUS_SEND_UNCONFIRMED');
+    assert.equal(snapshot.machine_state.state,'uncertain');
+    assert.equal(snapshot.machine_state.provider_contacted,false);
+    assert.deepEqual(snapshot.machine_state.kaggle_recovery,history);
+    assert.deepEqual(snapshot.next_allowed_actions,[]);
     assert.deepEqual(list.machine_state.runs[0].next_allowed_actions,[]);
     assert.ok(!list.next_allowed_actions.includes('training_status'));
     assert.ok(!(await f.request('training_list','unrelated-owner')).machine_state.kaggle_recovery);

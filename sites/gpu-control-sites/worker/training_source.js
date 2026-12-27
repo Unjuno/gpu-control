@@ -1,7 +1,7 @@
 import {kaggleProgress} from './kaggle_progress.js';
 import {runpodFundingSql} from './owner_runpod_prepaid.js';
 import {pendingKaggleHistory,unresolvedKaggleFields} from './kaggle_pending_history.js';
-import {readProviderObservation, readProviderResult, savedGpuObservation} from './training_stored_record.js';
+import {readProviderObservation, readProviderResult, savedGpuObservation, savedResultDetails} from './training_stored_record.js';
 import { ownerTrainingExecutionConfig, trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
@@ -213,12 +213,8 @@ function hasConfiguredExecutionProfile(row, env) {
   return /^sha256:[0-9a-f]{64}$/.test(config.image_digest || "");
 }
 
-export async function listTrainingSources(db, owner, env = {}) {
-  const { results } = await db.prepare(`SELECT id AS registration_id, repository, source_sha AS "commit", created_at, execution_kind
-    FROM training_registrations WHERE owner_id = ?
-    ORDER BY created_at DESC, id DESC LIMIT 50`).bind(owner).all();
-  // Never send raw plan JSON or executable inputs to a history client.
-  const columns = `p.id AS run_id, r.repository, r.source_sha AS "commit",
+// Never send raw plan JSON or executable inputs to a history client.
+const historyColumns = `p.id AS run_id, r.repository, r.source_sha AS "commit",
     CASE WHEN json_valid(p.plan_json) THEN CASE json_extract(p.plan_json,'$.provider')
       WHEN 'modal' THEN 'modal' WHEN 'huggingface_space' THEN 'huggingface_space'
       WHEN 'runpod_gpu' THEN 'runpod_gpu' WHEN 'kaggle' THEN 'kaggle' END END AS provider,
@@ -227,7 +223,66 @@ export async function listTrainingSources(db, owner, env = {}) {
     CASE WHEN json_valid(p.plan_json) THEN CASE WHEN json_type(p.plan_json,'$.manifest.entrypoint')='text'
       AND length(json_extract(p.plan_json,'$.manifest.entrypoint')) BETWEEN 1 AND 240
       THEN json_extract(p.plan_json,'$.manifest.entrypoint') END END AS history_entrypoint`;
-  const { results: prepared } = await db.prepare(`SELECT ${columns}, p.created_at,p.expires_at,
+
+// Both modes use the same owner-bound dispatch rows. Only an explicit
+// single-run request includes result details, even beyond the history page.
+async function readDispatchHistory(db,owner,runId=null) {
+  const { results: storedRuns } = await db.prepare(`SELECT ${historyColumns},
+      p.dispatch_claimed_at, p.dispatch_rejection, p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json, p.cancel_requested_at,
+      p.fingerprint AS saved_fingerprint,
+      CASE WHEN json_valid(p.plan_json) THEN CASE
+        WHEN json_extract(p.plan_json,'$.accelerator')='ZeroGPU'
+          AND json_extract(p.plan_json,'$.gpu_count')=1
+          AND json_type(p.plan_json,'$.gpu_count')='integer'
+        THEN json_extract(p.plan_json,'$.expected_space_revision') END END AS hf_revision
+    FROM training_plans p JOIN training_registrations r
+      ON p.registration_id=r.id AND p.owner_id=r.owner_id
+    WHERE p.owner_id=? AND p.dispatch_claimed_at IS NOT NULL
+      ${runId ? 'AND p.id=?' : ''}
+    ORDER BY p.dispatch_claimed_at DESC, p.id DESC LIMIT 50`).bind(...(runId ? [owner,runId] : [owner])).all();
+  return storedRuns.map(({ provider_result_json: resultJson, provider_observation_json: observationJson,
+    dispatch_rejection, cleanup_confirmed_at, cancel_requested_at, saved_fingerprint, hf_revision, ...run }) => {
+    const result=readProviderResult(resultJson);
+    const observation=readProviderObservation(observationJson);
+    const observedState=observation?.state;
+    const state = result
+      ? result.state : dispatch_rejection ? 'blocked' : cancel_requested_at != null ? "cancel_requested" : observedState || "dispatching";
+    return { ...historyIdentity(run), state, result_available: Boolean(result),
+      ...(runId && result && !dispatch_rejection ? savedResultDetails(run,result) : {}),
+      ...(!dispatch_rejection ? savedGpuObservation(run,result,saved_fingerprint,hf_revision) : {}),
+      ...(run.provider==='kaggle'?kaggleProgress(observation):{}),
+      cleanup_state: state==='blocked' ? 'not_required' : cleanup_confirmed_at !== null ? "confirmed" : "unknown",
+      ...(state==='blocked' ? {submitted:false,resubmit_allowed:false} : {}),
+        ...(state==='blocked' && run.provider==='runpod_gpu' && dispatch_rejection==='RUNPOD_DEPENDENCY_SIZE_EXCEEDED' ?
+          {reason:'RUNPOD_DEPENDENCY_SIZE_EXCEEDED',staging_cleanup_state:'confirmed',staging_reservation_retained:true} : {}),
+      ...(observedState === 'cleanup_pending' && ['completed','failed','timed_out','cancelled'].includes(observation?.provider_terminal_state)
+        ? {provider_terminal_state:observation.provider_terminal_state} : {}),
+      ...(observation?.observed_at ? { observed_at: observation.observed_at } : {}) };
+  });
+}
+
+export async function savedTrainingStatus(env,owner,runId) {
+  if (typeof runId!=='string' || !/^[a-f0-9]{32}$/.test(runId)) throw new Error('INVALID_ARGUMENTS');
+  const [run]=await readDispatchHistory(env.DB,owner,runId);
+  if (!run || run.run_id!==runId) throw new Error('RUN_NOT_FOUND');
+  const recovery=run.provider==='kaggle' && !run.result_available && run.cleanup_state==='unknown'
+    ? await pendingKaggleHistory(env,owner,runId) : null;
+  const snapshot={...run,saved_only:true,provider_contacted:false};
+  if (recovery?.run_id===runId) return {schema_version:2,status:'blocked',blocking_reason:recovery.reason,
+    human_summary:recovery.owner_action, machine_state:{...snapshot,...unresolvedKaggleFields(recovery.reason),
+      kaggle_recovery:recovery},next_allowed_actions:[]};
+  return {schema_version:2,status:'ok',blocking_reason:null,next_allowed_actions:[],
+    human_summary:run.result_available
+      ? '保存済みの結果です。GPUの観測範囲と解放状態は別の記録です。外部サービスへの照会や実行は行っていません。'
+      : '保存された状態のみです。確定した結果は未保存です。外部サービスへの照会や実行は行っていません。',
+    machine_state:snapshot};
+}
+
+export async function listTrainingSources(db, owner, env = {}) {
+  const { results } = await db.prepare(`SELECT id AS registration_id, repository, source_sha AS "commit", created_at, execution_kind
+    FROM training_registrations WHERE owner_id = ?
+    ORDER BY created_at DESC, id DESC LIMIT 50`).bind(owner).all();
+  const { results: prepared } = await db.prepare(`SELECT ${historyColumns}, p.created_at,p.expires_at,
     CASE WHEN json_valid(p.plan_json) THEN json_extract(p.plan_json,'$.provider')='runpod_gpu' AND
       (json_extract(p.plan_json,'$.price_source')='catalog_estimate' OR
        (json_type(p.plan_json,'$.provider_charge_hard_capped') IS NOT 'true' AND
@@ -240,36 +295,7 @@ export async function listTrainingSources(db, owner, env = {}) {
     ORDER BY p.created_at DESC,p.id DESC LIMIT 10`).bind(owner,Math.floor(Date.now()/1000)).all();
   const prepared_plans=prepared.map(({estimate,...item})=>({...historyIdentity(item),state:'prepared',submitted:false,
     estimate_only:estimate===1,cleanup_state:'not_required'}));
-  const { results: storedRuns } = await db.prepare(`SELECT ${columns},
-      p.dispatch_claimed_at, p.dispatch_rejection, p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json, p.cancel_requested_at,
-      p.fingerprint AS saved_fingerprint,
-      CASE WHEN json_valid(p.plan_json) THEN CASE
-        WHEN json_extract(p.plan_json,'$.accelerator')='ZeroGPU'
-          AND json_extract(p.plan_json,'$.gpu_count')=1
-          AND json_type(p.plan_json,'$.gpu_count')='integer'
-        THEN json_extract(p.plan_json,'$.expected_space_revision') END END AS hf_revision
-    FROM training_plans p JOIN training_registrations r
-      ON p.registration_id=r.id AND p.owner_id=r.owner_id
-    WHERE p.owner_id=? AND p.dispatch_claimed_at IS NOT NULL
-    ORDER BY p.dispatch_claimed_at DESC, p.id DESC LIMIT 50`).bind(owner).all();
-  const runs = storedRuns.map(({ provider_result_json: resultJson, provider_observation_json: observationJson,
-    dispatch_rejection, cleanup_confirmed_at, cancel_requested_at, saved_fingerprint, hf_revision, ...run }) => {
-    const result=readProviderResult(resultJson);
-    const observation=readProviderObservation(observationJson);
-    const observedState=observation?.state;
-    const state = result
-      ? result.state : dispatch_rejection ? 'blocked' : cancel_requested_at != null ? "cancel_requested" : observedState || "dispatching";
-    return { ...historyIdentity(run), state, result_available: Boolean(result),
-      ...(!dispatch_rejection ? savedGpuObservation(run,result,saved_fingerprint,hf_revision) : {}),
-      ...(run.provider==='kaggle'?kaggleProgress(observation):{}),
-      cleanup_state: state==='blocked' ? 'not_required' : cleanup_confirmed_at !== null ? "confirmed" : "unknown",
-      ...(state==='blocked' ? {submitted:false,resubmit_allowed:false} : {}),
-        ...(state==='blocked' && run.provider==='runpod_gpu' && dispatch_rejection==='RUNPOD_DEPENDENCY_SIZE_EXCEEDED' ?
-          {reason:'RUNPOD_DEPENDENCY_SIZE_EXCEEDED',staging_cleanup_state:'confirmed',staging_reservation_retained:true} : {}),
-      ...(observedState === 'cleanup_pending' && ['completed','failed','timed_out','cancelled'].includes(observation?.provider_terminal_state)
-        ? {provider_terminal_state:observation.provider_terminal_state} : {}),
-      ...(observation?.observed_at ? { observed_at: observation.observed_at } : {}) };
-  });
+  const runs=await readDispatchHistory(db,owner);
   const { results: specs } = await db.prepare(`SELECT id AS execution_spec_id, registration_id, spec_json, created_at
     FROM training_execution_specs WHERE owner_id=?
     ORDER BY created_at DESC, id DESC LIMIT 50`).bind(owner).all();

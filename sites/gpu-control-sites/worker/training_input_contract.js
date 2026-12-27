@@ -155,6 +155,9 @@ export function validTrainingToolArguments(name, args, env) {
         /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(args.run_name))) &&
       (args.steps === undefined || (Number.isSafeInteger(args.steps) && args.steps >= 1 && args.steps <= 100000));
   }
+  if (name === 'training_status' && args.saved_only === true)
+    return Object.keys(args).sort().join(',') === 'run_id,saved_only' &&
+      typeof args.run_id === 'string' && /^[0-9a-f]{32}$/.test(args.run_id);
   if (name === 'training_status' && args.reconcile_hf_cleanup === true)
     return Object.keys(args).sort().join(',') === 'reconcile_hf_cleanup,run_id' &&
       typeof args.run_id === 'string' && /^[0-9a-f]{32}$/.test(args.run_id);

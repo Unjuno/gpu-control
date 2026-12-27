@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import test from 'node:test';
+import {validToolArguments} from './experiment_input_contract.js';
+import {listMcpTools} from './mcp_tool_contract.js';
+import {parseMcpProtocolRequest} from './mcp_protocol.js';
+import {handleTrainingTool} from './training_tools.js';
+
+const run='d'.repeat(32), fp='a'.repeat(64), revision='b'.repeat(40), hash='f'.repeat(64);
+const input={run_id:run,saved_only:true};
+
+test('saved status selects the existing operation, retains authorization, and excludes live reconciliation',async()=>{
+  const t=listMcpTools('2026-07-28','2025-03-26').find(x=>x.name==='training_status');
+  assert.deepEqual(t.inputSchema.properties.saved_only.enum,[true]);
+  assert.equal(t.inputSchema.maxProperties,2);
+  assert.equal(t.annotations.readOnlyHint,false);
+  assert.equal(t.annotations.idempotentHint,false);
+  assert.match(t.description,/saved_only/);
+  assert.match(t.description,/charges/);
+  assert.equal(validToolArguments(t.name,input,{}),true);
+  assert.equal(validToolArguments(t.name,{run_id:run},{}),true);
+  for(const args of [{...input,reconcile_hf_cleanup:true},{saved_only:true},{...input,saved_only:'true'},
+    {...input,run_id:'bad'},{...input,saved_only:false},{...input,provider:'modal'}])
+    assert.equal(validToolArguments(t.name,args,{}),false);
+  for(const other of ['training_cancel','experiment_status','experiment_result','training_list'])
+    assert.equal(validToolArguments(other,input,{}),false);
+  const req=new Request('https://site.invalid/mcp',{method:'POST'});
+  const read=async()=>({jsonrpc:'2.0',id:4,method:'tools/call',params:{name:t.name,arguments:input}});
+  const principal={auth_method:'mcp_oauth',scopes:['experiments:read','experiments:execute','account:private_read']};
+  assert.equal((await parseMcpProtocolRequest(req,principal,read)).response.status,403);
+  principal.scopes.push('experiments:delegated_execute');
+  assert.equal((await parseMcpProtocolRequest(req,principal,read)).message.method,'tools/call');
+});
+
+function fixture(t) {
+  const raw=new DatabaseSync(':memory:');
+  t.after(()=>raw.close());
+  raw.exec(`CREATE TABLE training_registrations(id TEXT,owner_id TEXT,repository TEXT,source_sha TEXT);
+    CREATE TABLE training_plans(id TEXT PRIMARY KEY,registration_id TEXT,owner_id TEXT,fingerprint TEXT,
+      plan_json TEXT,dispatch_claimed_at INTEGER,dispatch_rejection TEXT,cleanup_confirmed_at INTEGER,
+      provider_result_json TEXT,provider_observation_json TEXT,cancel_requested_at INTEGER);
+    INSERT INTO training_registrations VALUES ('source','owner','owner/project','${'c'.repeat(40)}')`);
+  let reads=0;
+  const DB={prepare(sql){
+    assert.match(sql,/^\s*SELECT\b/i);
+    reads++;
+    return {bind(...a){return {async all(){return {results:raw.prepare(sql).all(...a)};}};}};
+  }};
+  const unexpected=()=>assert.fail('a history request cannot contact an adapter or resolve credentials');
+  const status=(owner='owner',args=input)=>handleTrainingTool('training_status',args,{
+    env:{DB,OWNER_KAGGLE_EXPORT_RELEASE_ENABLED:'true'},owner,delegate:unexpected,
+    isConfigured:unexpected,getSourceToken:unexpected});
+  function set({provider='huggingface_space',id=run,claimed=101,result=null,obs=null,clean=null,rejection=null}={}) {
+    const plan={provider,execution_kind:'owner_selected_python',manifest:{task:'evaluate',entrypoint:'eval.py'},
+      accelerator:'ZeroGPU',gpu_count:1,expected_space_revision:revision,command:['private-argument']};
+    raw.prepare(`INSERT OR REPLACE INTO training_plans VALUES (?,'source','owner',?,?,?,?,?,?,?,NULL)`)
+      .run(id,fp,JSON.stringify(plan),claimed,rejection,clean,result&&JSON.stringify(result),obs&&JSON.stringify(obs));
+  }
+  return {raw,set,status,reads:()=>reads};
+}
+const receipt={state:'completed_gpu_unverified',execution_kind:'owner_selected_python',exit_code:0,
+  gpu_used:null,output:'private-log',report_sha256:hash,artifacts:[{path:'private-path'}],
+  metrics:{filename:'metrics.json',size_bytes:98,sha256:hash,values:{rows:64,output_sum:10144,note:'private-text'}},
+  hf_tensor_observation:{commands:11,run_id:run,plan_fingerprint:fp,report_sha256:hash,
+    synchronized_cuda_matmuls:2,space_revision:revision}};
+
+test('saved selection reads one owned result outside the latest page and does not expose the receipt',async t=>{
+  const f=fixture(t);
+  f.set({clean:105,result:receipt});
+  for(let i=1;i<=55;i++) f.set({id:i.toString(16).padStart(32,'0'),claimed:200+i});
+  const before=f.raw.prepare('SELECT total_changes() AS n').get().n;
+  const reply=await f.status(),s=reply.machine_state;
+  assert.equal(f.reads(),1);
+  assert.equal(s.run_id,run);
+  assert.equal(s.entrypoint,'eval.py');
+  assert.equal(s.result_available,true);
+  assert.equal(s.provider_contacted,false);
+  assert.equal(s.saved_only,true);
+  assert.equal(s.exit_code,0);
+  assert.equal(s.gpu_used,null);
+  assert.equal(s.gpu_observation.count,2);
+  assert.equal(s.gpu_observation.whole_workload_verified,false);
+  assert.equal(s.cleanup_state,'confirmed');
+  assert.deepEqual(s.metrics.values,{rows:64,output_sum:10144});
+  assert.equal(s.metrics.omitted_values,1);
+  assert.equal(s.commit,'c'.repeat(40));
+  assert.equal(s.repository,'owner/project');
+  assert.equal(s.metrics.sha256,hash);
+  assert.doesNotMatch(JSON.stringify(reply),/private-|fingerprint|report_sha256|hf_tensor_observation|command/);
+  assert.deepEqual(reply.next_allowed_actions,[]);
+  await assert.rejects(f.status('stranger'),/RUN_NOT_FOUND/);
+  assert.equal(f.raw.prepare('SELECT total_changes() AS n').get().n,before);
+});
+
+test('saved status cannot advance staging, submit work, export data, or certify release',async t=>{
+  const f=fixture(t);
+  for(const provider of ['kaggle','runpod_gpu','huggingface_space','modal']) {
+    f.set({provider,obs:{state:'staging',observed_at:102,kaggle_phase:'queued',private:'private-observation'}});
+    const r=await f.status();
+    assert.equal(r.machine_state.state,'staging');
+    assert.equal(r.machine_state.result_available,false);
+    assert.equal(r.machine_state.cleanup_state,'unknown');
+    assert.equal(r.machine_state.provider_contacted,false);
+    assert.deepEqual(r.next_allowed_actions,[]);
+    assert.doesNotMatch(JSON.stringify(r),/private-|training_submit/);
+    f.set({provider,claimed:null});
+    await assert.rejects(f.status(),/RUN_NOT_FOUND/);
+  }
+  f.set({provider:'kaggle',result:receipt,obs:{state:'cleanup_pending',observed_at:103,kaggle_phase:'complete'}});
+  const k=(await f.status()).machine_state;
+  assert.equal(k.provider_terminal_state,'complete');
+  assert.equal(k.cleanup_state,'unknown');
+  assert.equal(k.resource_release_verified,false);
+  assert.equal(k.gpu_observation,undefined);
+  assert.equal(k.metrics.values.output_sum,10144);
+});
+
+test('saved status scopes worker evidence and omits malformed or unrelated details',async t=>{
+  const f=fixture(t);
+  f.set({provider:'runpod_gpu',result:{...receipt,worker_gpu_observation:'descendant_sm_sample',
+    metrics:{...receipt.metrics,sha256:'bad'}}});
+  const r=(await f.status()).machine_state;
+  assert.equal(r.gpu_observation.kind,'worker_descendant_sm_sample');
+  assert.equal(r.cleanup_state,'unknown');
+  assert.equal(r.metrics,undefined);
+  assert.equal(r.final_cost_verified,false);
+  f.set({provider:'runpod_gpu',clean:105,rejection:'RUNPOD_DEPENDENCY_SIZE_EXCEEDED'});
+  const blocked=(await f.status()).machine_state;
+  assert.equal(blocked.state,'blocked');
+  assert.equal(blocked.submitted,false);
+  assert.equal(blocked.result_available,false);
+  assert.equal(blocked.staging_reservation_retained,true);
+  assert.equal(blocked.resubmit_allowed,false);
+  f.set({result:{...receipt,hf_tensor_observation:{...receipt.hf_tensor_observation,run_id:'b'.repeat(32)}}});
+  assert.equal((await f.status()).machine_state.gpu_observation,undefined);
+  f.set({provider:'modal',result:{...receipt,state:'succeeded',gpu_used:true,
+    checkpoint:{filename:'checkpoint.pt',size_bytes:14,sha256:hash,unknown:'private-key'}}});
+  const m=(await f.status()).machine_state;
+  assert.deepEqual(m.checkpoint,{filename:'checkpoint.pt',size_bytes:14,sha256:hash});
+  assert.equal(m.gpu_used,true);
+  f.set({provider:'modal',result:{...receipt,metrics:{...receipt.metrics,values:{
+    measured:true,loss:0.5,nested:{private:'text'},'invalid key':33}}}});
+  const mixed=(await f.status()).machine_state;
+  assert.deepEqual(mixed.metrics.values,{measured:true,loss:0.5});
+  assert.equal(mixed.metrics.omitted_values,2);
+  assert.equal(mixed.gpu_observation,undefined);
+  assert.equal(mixed.gpu_used,null);
+});
+
+test('no fallback from saved-only input to live status on malformed or missing records',async t=>{
+  const f=fixture(t);
+  const withheld='e'.repeat(32);
+  f.set({claimed:200,result:receipt});
+  for(const args of [{...input,saved_only:false},{...input,reconcile_hf_cleanup:true},
+    {saved_only:true},{...input,run_id:''}])
+    await assert.rejects(f.status('owner',args),/INVALID_ARGUMENTS/);
+  await assert.rejects(f.status('owner',{...input,run_id:withheld}),/RUN_NOT_FOUND/);
+  f.raw.prepare('UPDATE training_plans SET provider_result_json=? WHERE id=?').run('{',run);
+  const reply=await f.status();
+  assert.equal(reply.machine_state.result_available,false);
+  assert.equal(reply.machine_state.cleanup_state,'unknown');
+  assert.equal(reply.machine_state.metrics,undefined);
+  assert.equal(reply.machine_state.gpu_observation,undefined);
+  assert.equal(reply.machine_state.provider_contacted,false);
+  assert.deepEqual(reply.next_allowed_actions,[]);
+});

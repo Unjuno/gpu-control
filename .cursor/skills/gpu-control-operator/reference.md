@@ -95,6 +95,25 @@ Treat the two runs as separate exact plans:
 Do not expose the private artifact token or replace the exact revision with a
 branch name.
 
+## History and live follow-up
+
+For “show the previous result” find the exact dispatch in `training_list`.
+The agent supplies its ID to `training_status` with `saved_only=true`, when
+available, to read stored evidence without polling a provider. Missing
+evidence, an unsubmitted plan or an unknown cleanup is not permission to
+start, refresh or replay anything. A matched GPU observation covers only
+the operation or process sampled. The numeric projection excludes logs,
+raw artifacts and text metrics. A recorded digest is not a fresh download.
+
+For live Kaggle monitoring, status, output reads and early artifact chunks
+while cleanup is unknown share 60 calls per fixed 24-hour window beginning
+at the first call, with a 5-second cooldown. The limit counts requests.
+Control charges can apply independently. For `KAGGLE_KERNEL_READ_FORBIDDEN`
+stop polling. Show the returned Notebook and Dataset links to the owner and
+explain Dataset → Code → Your Work. An empty list does not establish absence.
+After access returns, a user-requested check follows the same run. The
+protected `KAGGLE_PREVIOUS_SEND_UNCONFIRMED` record is list-only.
+
 ## Failure decisions
 
 | Observation | Action |

@@ -53,3 +53,39 @@ rotating credentials or rebuilding an unchanged adapter. No review rolls
 over. Existing stop records remain effective across cycles. Each short
 interactive evaluation still requires fresh quota and billing evidence,
 the original daily limits and no paid fallback.
+
+### Live ZeroGPU follow-up and cross-chat recovery
+
+The local rolling preflight limit cleared at 03:08:52 UTC. No request
+was made to change that limit. At 03:10:59 UTC the production owner used
+the MCP on Sites v193 to dispatch one `examples/owner_tensor_projection.py`
+evaluation at the same pinned GitHub commit as the Kaggle evaluation above.
+The private ZeroGPU receiver ran `8f956f0c90ca6f50b5cd8d20a1e87d5bb40c6662`.
+The Modal adapter was `120a02d01fc2a96ec74047e025e9f12b8660fec6`.
+The run used a 30-second plan with zero GPU and additional-charge ceilings
+and a separate $0.10 reservation against included Modal credits.
+
+- The owner list grew by exactly one dispatch and contained no unsent plan.
+  Its result matched the individual status and the bound receiver observation.
+- Two synchronized CUDA matrix products were observed across 11 tensor
+  commands. Exit code was 0. The expected 64-row output is the sum of
+  `5*i + 1` from 0 to 63, or 10,144. Independently encoding those metrics
+  reproduced the 35-byte document and SHA-256
+  `bae24f7685893174a8822324d27083c71dbd9e16cbc33c4661c8c89c38b32f58`.
+- The result remains `completed_gpu_unverified` for the full program.
+  GPU release and temporary file removal were confirmed. There was no
+  checkpoint for this evaluation. HF usage cost and the Modal workspace's
+  billed amount both read $0 after the test. These are account observations,
+  not per-job invoices.
+- A separate normal ChatGPT conversation retrieved the newest projection by
+  name with no user-supplied ID or expected number. The reply matched the
+  commit prefix, sum, exit code, synchronized operations and cleanup. The
+  host requested a one-time approval for status. The existing operation can
+  advance a live job, which motivates a stored-only mode with the same
+  permissions and a separate test of that mode.
+
+The RunPod endpoint reported a compatible RTX A5000 and returned a
+120-second estimate of $0.205765 before control costs. The earlier
+executable plan expired unsent. A later ChatGPT preview reproduced the
+price and the distinction between reservation and prepaid exposure.
+Neither observation establishes that a RunPod job ran.

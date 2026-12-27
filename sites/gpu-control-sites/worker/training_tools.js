@@ -7,7 +7,7 @@ import { submitTrainingPlan } from "./training_submit.js";
 import { loadApprovedTrainingPlan, loadApprovedTrainingResult, persistTrainingProviderObservation, persistTrainingTerminalResult, recordLegacyCleanupEvidence, trainingPlanState, RECOVERABLE_CHECKPOINT_FAILURES } from "./training_plan_state.js";
 import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
-import { listTrainingSources, findOwnedTrainingSource, MAP_TRAINING_REPOSITORY, parseTrainingRepository, registerTrainingSource,
+import { listTrainingSources, savedTrainingStatus, findOwnedTrainingSource, MAP_TRAINING_REPOSITORY, parseTrainingRepository, registerTrainingSource,
   resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";
 import { inspectTrainingSource } from "./training_inspection.js";
 import { recordCancelledStageAdmission } from "./cancelled_stage_proof.js";
@@ -111,6 +111,11 @@ function checkpointExportAdapter(env, owner, delegate) {
 
 /** Route the owner training lifecycle behind one domain boundary. */
 export async function handleTrainingTool(name, args, { env, owner, delegate, isConfigured, getSourceToken }) {
+  // A history lookup must return before live checks, export or reconciliation.
+  if (name === 'training_status' && Object.hasOwn(args, 'saved_only')) {
+    if (args.saved_only !== true || Object.keys(args).length !== 2) throw new Error('INVALID_ARGUMENTS');
+    return savedTrainingStatus(env, owner, args.run_id);
+  }
   if (name === 'training_checkpoint_export') {
     if (env.OWNER_KAGGLE_EXPORT_RELEASE_ENABLED !== 'true' || !isConfigured(env))
       return {schema_version:2,status:'blocked',human_summary:'大きなcheckpointの保存経路はまだ利用できません。',

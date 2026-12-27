@@ -142,6 +142,25 @@ duplicate. At terminal success, retrieve private checkpoint chunks through
 rotation, admission, or budget changes are separate operations; do not ask for
 them as routine per-run steps.
 
+## Saved results in a later conversation
+
+For a history or saved-result request, use `training_list` and match the
+requested owner source, commit, provider, task and file. Keep the run ID
+internal. If the list answers the question, stop there. For a dispatched
+run's stored metrics or checkpoint metadata use `training_status` with
+`saved_only=true` when advertised. This selects the same history record,
+including unknown cleanup. The digest describes the original file.
+`omitted_values` counts metrics omitted from the numeric and boolean view.
+Do not treat a missing record as permission to execute or resubmit.
+For a protected unconfirmed send use only the list recovery entry.
+
+Saved-only status preserves normal status permissions and any native
+approval prompt. It never advances a job, checks a live quota or refreshes
+cleanup. When an older client lacks the argument and the user requires
+stored data only, use just the list and explain which details were
+unavailable. Live monitoring of an authorized job still uses ordinary
+`training_status`. `reconcile_hf_cleanup=true` is a separate control call.
+
 ## Owner-selected GitHub training source
 
 When the user asks about their own GitHub repository, use the one-time
