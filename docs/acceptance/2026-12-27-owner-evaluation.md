@@ -89,3 +89,38 @@ The RunPod endpoint reported a compatible RTX A5000 and returned a
 executable plan expired unsent. A later ChatGPT preview reproduced the
 price and the distinction between reservation and prepaid exposure.
 Neither observation establishes that a RunPod job ran.
+
+## Saved results from an independent chat
+
+Production Sites v194 deployed the saved-status change from `835b00ca`.
+An authenticated, fresh ChatGPT conversation queried the latest two-stage
+projection on Hugging Face and squared-distance evaluation on Kaggle by
+description. The prompt supplied no internal IDs, filenames, commit hashes
+or expected values. The answer matched the two results above, including
+the different scope of GPU evidence and cleanup. The new chat did not need
+a new provider login.
+
+Two direct owner MCP checks with `training_status(saved_only=true)`
+returned `provider_contacted=false`, exit 0, the original metric values,
+matching digests and no next actions. The owner's 17 attempts, 18 sources,
+one execution specification, protected Kaggle recovery record and empty
+list of active unsent plans were unchanged after both checks and the
+independent chat. Anonymous MCP access returned HTTP 401.
+
+## RunPod checks before any paid submission
+
+For `examples/owner_cuda_evaluation.py` at the same immutable source, the
+local staging path packaged 1,156 files into 10,294,088 bytes plus a 22-byte
+empty wheel archive. The Worker built the execution envelope using an
+in-memory SQLite fixture. The Python receiver validated the envelope,
+manifest and both archives. The extracted script matched the Git blob
+byte for byte. This checked transport compatibility without running CUDA.
+
+The integration test `one separate prepaid RunPod stage` covers three
+coexisting Kaggle records. With a protected send, a reviewed validation
+stop and a terminal notebook, the last observation alone is insufficient.
+A validated saved result and all three isolation conditions allow one
+independent staging reservation. Repeating the local claim produces no
+new reservation. All three Kaggle rows remain unchanged. This test uses
+synthetic data. It grants no spending permission and proves neither a
+RunPod dispatch nor provider cleanup.

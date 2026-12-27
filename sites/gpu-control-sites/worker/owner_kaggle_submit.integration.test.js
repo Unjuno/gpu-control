@@ -19,6 +19,7 @@ import { canonicalJson } from './canonical_json.js';
 import { validTrainingToolArguments } from './training_input_contract.js';
 import { dispatchMcpTool } from './mcp_tool_dispatch.js';
 import { pendingKaggleSend } from './kaggle_isolation.js';
+import {buildOwnerRunpodDraft} from './owner_runpod_plan.js';
 
 async function fixture({ task = 'train' } = {}) {
   const sql = new DatabaseSync(':memory:');
@@ -2014,5 +2015,79 @@ test('a validation stop preserves both unresolved holds and permits unrelated pr
         .run(JSON.stringify({...plan,checkpoint_source:{run_id:record.run}}),run);
       assert.ok(await check());
     }
+  }finally{f.close();}
+});
+
+// A completed notebook can coexist with two older protected attempts. Its
+// resumable output is distinct from evidence that the provider freed resources.
+function addCompletedEvaluation(f) {
+  const run='8'.repeat(32),fp='8'.repeat(64);
+  const plan={...f.plan,repository:f.selection.repository,commit:f.selection.commit,
+    manifest:evaluationManifest('kaggle',f.selection.entrypoint)};
+  f.sql.prepare('INSERT INTO training_plans(id,owner_id,fingerprint,plan_json,dispatch_claimed_at) VALUES(?,?,?,?,?)')
+    .run(run,f.owner,fp,JSON.stringify(plan),200);
+  f.sql.prepare('INSERT INTO owner_kaggle_stage_stops VALUES(?,?,?,?,?)').run(run,f.owner,fp,plan.commit,201);
+  for(const operation of ['kaggle_dataset_create','kaggle_kernel_push']) {
+    const kernel=operation==='kaggle_kernel_push',binding=(kernel?'9':'4').repeat(64);
+    f.sql.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?,?,?,?)').run(
+      run,f.owner,fp,operation,'completed',1,'owner/gc-source-'+run,kernel?1:null,binding);
+    f.sql.prepare('INSERT INTO owner_kaggle_sandboxes VALUES(?,?,?,?,?,?,?,?,?,?)').run(
+      run,f.owner,fp,operation,binding,kernel?'sb-Notebook1234':'sb-Dataset1234',kernel?205:202,null,null,null);
+    if (kernel) f.sql.prepare('INSERT INTO owner_kaggle_kernel_observations VALUES(?,?,?,?,?,?,?)')
+      .run(run,f.owner,fp,binding,1,'complete',240);
+  }
+  return run;
+}
+
+test('one separate prepaid RunPod stage leaves both protected sends and the saved Kaggle result intact',async()=>{
+  const f=await independentFixture();
+  try {
+    validationStopFixture(f);
+    const done=addCompletedEvaluation(f);
+    delete f.env.OWNER_KAGGLE_INDEPENDENT_EVALUATION;
+    const now=Math.floor(Date.now()/1000),run='9'.repeat(32);
+    const env={...f.env,OWNER_RUNPOD_RELEASE_ENABLED:'true',OWNER_RUNPOD_ENDPOINT_ID:'owner-test',
+      OWNER_RUNPOD_WORKER_IMAGE:'ghcr.io/unjuno/gpu-control-runpod-owner@sha256:'+'a'.repeat(64),
+      OWNER_RUNPOD_STAGE_IMAGE_ID:'im-StageImage12345',OWNER_RUNPOD_GPU_PROFILE:'RTX A5000',
+      OWNER_RUNPOD_MAX_HOURLY_MICROUSD:'750000',OWNER_RUNPOD_PRICE_EVIDENCE_EXPIRES_AT:String(now+6000),
+      OWNER_TRAINING_QUOTE_EXPIRES_AT:String(now+6000),OWNER_TRAINING_STAGING_HOURLY_MICROUSD:'166000'};
+    const manifest=evaluationManifest('runpod_gpu','examples/other.py','RTX A5000');
+    const manifest_json=JSON.stringify(manifest);
+    const preview={blocking_reason:'OWNER_RUNPOD_ADAPTER_NOT_READY',machine_state:{provider:'runpod_gpu',
+      registration_id:f.input.registration_id,execution_spec_id:'5'.repeat(32),repository:f.selection.repository,
+      commit:f.selection.commit,manifest,manifest_sha256:await sha256Hex(manifest_json),source_readiness:{ready:true},
+      experiment_overlay:{manifest_json,lock_text:NO_WHEELS},
+      dependency_lock:{path:manifest.dependencies_lock,sha256:await sha256Hex(NO_WHEELS)},
+      requested_runtime_seconds:120,requested_max_cost_microusd:1000000}};
+    env.OWNER_RUNPOD_COST_EVIDENCE=prepaidFixture(buildOwnerRunpodDraft(env,preview,now),now);
+    const plan=buildOwnerRunpodDraft(env,preview,now,15000000);
+    assert.equal(plan.release_bound,true);
+    assert.equal(plan.estimated_total_compute_microusd,205765);
+    const json=JSON.stringify(plan),fp=await sha256Hex(JSON.stringify([f.owner,json]));
+    f.sql.prepare('INSERT INTO training_plans(id,owner_id,fingerprint,plan_json,expires_at) VALUES(?,?,?,?,?)')
+      .run(run,f.owner,fp,json,now+600);
+    assert.ok(await authorizeTrainingMcpSubmit(f.db,f.owner,run,fp,plan.control_plane_sha,now));
+    const auth=await getTrainingAuthorization(f.db,f.owner,run,fp);
+    const claim=patch=>claimTrainingDispatch(f.db,f.owner,run,fp,now,30000000,auth,30000000,{
+      isolatedKaggleFingerprint:f.fingerprint,kaggleMountStop:env.OWNER_KAGGLE_VALIDATION_STOP,
+      kaggleStoppedFenceReady:true,kind:'owner_runpod_stage',source:'owner_selected_training',
+      requestedMicrousd:plan.estimated_staging_cost_microusd,...patch});
+    assert.equal(await claim(),null,'an old terminal observation alone is insufficient');
+    f.sql.prepare('UPDATE training_plans SET provider_result_json=? WHERE id=?').run(JSON.stringify({
+      state:'completed_gpu_unverified',execution_kind:'owner_selected_python',exit_code:0,
+      metrics:{sha256:'a'.repeat(64),values:{count:1}}}),done);
+    const rows=()=>f.sql.prepare(`SELECT p.*,k.state FROM training_plans p
+      JOIN owner_provider_operation_claims k ON k.plan_id=p.id
+      WHERE k.operation='kaggle_kernel_push' ORDER BY p.id`).all();
+    const before=rows();
+    assert.equal(before.length,3);
+    for(const patch of [{isolatedKaggleFingerprint:null},{kaggleMountStop:null},{kaggleStoppedFenceReady:false}])
+      assert.equal(await claim(patch),null);
+    const reservations=()=>f.sql.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations').all();
+    assert.equal(reservations().length,0);
+    assert.ok(await claim());
+    assert.equal(await claim(),null);
+    assert.deepEqual(reservations().map(r=>r.reserved_microusd),[92223]);
+    assert.deepEqual(rows(),before);
   }finally{f.close();}
 });
