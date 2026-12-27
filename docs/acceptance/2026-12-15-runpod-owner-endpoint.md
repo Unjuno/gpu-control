@@ -78,3 +78,18 @@ selected range. This is not final accounting or proof of workload execution.
 No job was submitted. Catalog drafts remain non-executable. The provider's
 hourly limit does not establish a hard per-job cap. Preserve the separate
 owner approval, fresh offer, budget and queue checks.
+
+## Standalone evaluation worker, 2026-12-27 UTC
+
+[Publication run 52031532581](https://github.com/Unjuno/gpu-control/actions/runs/52031532581)
+built the fixed source commit `7501ff7c9364e32ae47bb7e667c903fd3c2686c4`.
+The approved image for the endpoint update is
+`ghcr.io/unjuno/gpu-control-runpod-owner@sha256:1486bb3cca00992bab931be82ce3136339748c8b632a3b40aacdead1b9e70cfb`.
+A registry read resolved the same bytes by tag and index digest, verified
+the Linux amd64 manifest `sha256:f88f95431c35a0e6e820eeaa414485c2994231e65784a027f6db72a984e6d21e`
+and checked its entrypoint. All ten Python files copied into the worker
+matched their Git source bytes, including both files shared with the
+Modal stager. The one-shot publication workflow was removed again.
+This supports empty wheelhouses for the standalone evaluation contract.
+Worker deployment, operator evidence, exact plan approval, GPU work and
+release each require separate observations.
