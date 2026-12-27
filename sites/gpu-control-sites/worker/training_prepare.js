@@ -1,6 +1,6 @@
 import {kaggleMachine} from './kaggle_progress.js';
 import {prepaidNotice,prepaidPlan,validPrepaidInput} from './owner_runpod_prepaid.js';
-import {runpodDispatchInventoryClear} from './owner_runpod_workers.js';
+import {runpodDispatchInventoryClear,runpodCapacityWait} from './owner_runpod_workers.js';
 import {kagglePlanGate} from './kaggle_isolation.js';
 import {HF_EVALUATOR_DIGEST,hfPreflightConfigured} from './owner_hf_submit.js';
 import {hfControlTerms} from './owner_hf_funding.js';
@@ -44,6 +44,8 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   let preview = await previewTrainingPlan(env, owner, inputs, getSourceToken);
   // Keep display-only estimates out of the exact plan and its fingerprint.
   const wheelMetadata=preview.machine_state?.dependency_transfer?.public_metadata;
+  const runpodWait=inputs.provider==='runpod_gpu' && preview.machine_state?.pool_observation?.endpoint_configuration==='matched' &&
+    preview.machine_state.owner_endpoint_access==='verified' && runpodCapacityWait(preview.machine_state.owner_endpoint_queue);
   const endpointReady = preview.machine_state?.pool_observation?.endpoint_configuration === 'matched' &&
     preview.machine_state?.owner_endpoint_access === 'verified' && runpodDispatchInventoryClear(preview.machine_state.owner_endpoint_queue);
   const initializationAssumed = preview.machine_state?.pool_observation?.initialization_assumption_only === true;
@@ -156,7 +158,9 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
     monthlyLimitMicrousd: planMonthlyBudget, requireRemaining:true, requireGpuAdmission: !kaggleDraft }).ready;
   const preflightLimit=kaggleDraft && state==='prepared' && admission ? (await kagglePlanGate(env,owner,existing.id,fingerprint,plan,now)).blocker
     : hfDraft && state==='prepared' && admission && plan.control_reservation_microusd!==undefined
-    ? await hfPreflightBlocker(env.DB,existing.id,now,existing.expires_at) : null;
+    ? await hfPreflightBlocker(env.DB,existing.id,now,existing.expires_at)
+    : state==='prepared' && fundedRunpod && runpodWait ?
+      {...runpodWait,summary:'計画を保存しました。'+runpodWait.summary+'同じ計画の期限と状態を確認してください。'} : null;
   const executableNow = state === "prepared" && !preflightLimit && (!largeKaggleDraft || ownerKaggleLargeInputConfigured(env)) && admission && gpuBudgetReady && providerConfigured &&
     (authorized || mcpSubmitAuthorization);
   if (executableNow) actions.unshift("training_submit");
@@ -205,7 +209,8 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
         execution_blockers: executableNow ? [] : preflightLimit ? [preflightLimit.reason] : ['source_transport_unverified', 'isolation_unverified',
         'quota_unverified', 'result_recovery_unverified'] } : {}),
       ...(runpodDraft ? { dependency_transfer:transfer, ...(!fundedRunpod ? unverifiedRunpodCost() : {}),provider_cost_cap_verified:fundedRunpod && !prepaidPlan(plan),
-        ...(prepaidPlan(plan)?{prepaid_account_bound_verified:fundedRunpod,exact_paid_plan_approval_required:true}:{}),execution_blockers:executableNow?[]:[...(fundedRunpod?[]:['provider_charge_bound_unverified']),'owner_adapter_unverified',
+        ...(prepaidPlan(plan)?{prepaid_account_bound_verified:fundedRunpod,exact_paid_plan_approval_required:true}:{}),...(preflightLimit && runpodWait?{suggested_poll_seconds:180,submitted:false}:{}),
+        execution_blockers:executableNow?[]:preflightLimit?[preflightLimit.reason]:[...(fundedRunpod?[]:['provider_charge_bound_unverified']),'owner_adapter_unverified',
         'provider_price_unverified','source_transport_unverified','isolation_unverified','cleanup_unverified'] } : {}),
       ...(kaggleDraft ? { ...preflightLimit?.details, submission_preflight_available:executableNow, provider_readiness:'unverified' } : {}),
       executable: kaggleDraft || hfDraft ? false : executableNow, run_id: existing.id,

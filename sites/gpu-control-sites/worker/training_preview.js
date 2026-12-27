@@ -69,7 +69,7 @@ export async function previewTrainingPlan(env, owner, args, getSourceToken = asy
       };
       preview.human_summary+=total===null
         ? ' CPU準備費用が不明のため、合計費用を算出できません。'
-        : ` GPU等の見積もりは${usd(draft.estimated_provider_cost_microusd)}、CPU準備は${usd(draft.estimated_staging_cost_microusd)}、合計は${usd(total)}です。指定上限は${usd(draft.max_cost_microusd)}です。` +
+        : ` GPU等の見積もりは${usd(draft.estimated_provider_cost_microusd)}、CPU準備は${usd(draft.estimated_staging_cost_microusd)}、合計は${usd(total)}です。${option?'計算の予約枠':'指定上限'}は${usd(draft.max_cost_microusd)}です。` +
           (draft.provider_charge_hard_capped ? ` 制御処理を含む確認済み上限は${usd(draft.funding.maximum_total_microusd)}です。` : '制御関数の費用は別途で、請求上限は保証されません。');
       preview.machine_state.plan_prepare_available=true;
       preview.machine_state.prepare_effect=option?'prepaid_opt_in_or_estimate':draft.provider_charge_hard_capped?'save_plan':'save_estimate_only';

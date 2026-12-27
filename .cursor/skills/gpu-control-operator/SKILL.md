@@ -200,7 +200,11 @@ owner-scoped GitHub App connection before registering it:
    blocker. Stop unless the user explicitly wants to save a draft. Never ask
    for payment approval on an estimate. For `owner_endpoint_queue` report
    `active_jobs` separately from `worker_inventory.counts`. Throttled means
-   scaled down and waiting for GPU capacity. Idle and Initializing are also
+   scaled down and waiting for GPU capacity. For `RUNPOD_WAITING_FOR_GPU`
+   and `RUNPOD_WORKER_INITIALIZING` do not claim a job was sent or ask
+   for approval. Respect `suggested_poll_seconds` and recheck the saved
+   plan with `training_status` or an unsaved preview with `training_preview`.
+   Idle and Initializing are also
    scaled down. During a billed idle timeout the state is Running. Report
    cleanup only from the saved job, never from the worker count alone.
    For package-based RunPod experiments, `dependency_transfer.size_check`

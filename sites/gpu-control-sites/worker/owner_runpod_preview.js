@@ -1,4 +1,5 @@
-import { describeOwnerRunpodQueue } from './owner_runpod_workers.js';
+import { ownerRunpodPipelineConfigured,runpodStorageReadiness } from './owner_runpod_admission.js';
+import { describeOwnerRunpodQueue,runpodCapacityWait,runpodDispatchInventoryClear } from './owner_runpod_workers.js';
 import { observeOwnerRunpodPool } from './owner_runpod_offer_reader.js';
 import { inlineTrainingSourceContract, probeTrainingEntrypoint, readTrainingSourceContract } from './training_contract.js';
 import { publicWheelEstimate } from './owner_runpod_estimate.js';
@@ -34,7 +35,9 @@ export async function addOwnerRunpodAccessEvidence(env, preview, verify=verifyOw
         storage_or_ports:'ストレージ・ポート・レジストリ',startup_command:'起動コマンド',
         worker_environment:'ワーカーの環境設定'})[snapshot.endpoint_configuration];
       if(mismatch) preview.human_summary+=' RunPodの'+mismatch+'が実行条件と一致しないため、送信できません。';
-      if(snapshot.shared_pool) preview.human_summary+=' 共有GPUプールのため、実際の機種と課金上限は保証されません。';
+      if(snapshot.shared_pool) preview.human_summary+=snapshot.eligible_count===1 &&
+        snapshot.endpoint_configuration==='matched' ? ' 選択可能なGPUは1機種です。実機は実行時に照合します。' :
+        ' 共有GPUプールのため、実際の機種と課金上限は保証されません。';
     }
   }
   return preview;
@@ -85,4 +88,31 @@ export async function inspectOwnerRunpodSource(source, args, getSourceToken, fet
       ...(args.runtime_seconds !== undefined ? {requested_runtime_seconds:args.runtime_seconds} : {}),
       ...(args.max_cost_microusd !== undefined ? {requested_max_cost_microusd:args.max_cost_microusd} : {})},
     next_allowed_actions:[],blocking_reason:'OWNER_RUNPOD_ADAPTER_NOT_READY'};
+}
+
+// Public presentation only. Internal approval and submit still re-derive
+// the exact draft, budget, inventory, and job identity for every request.
+export async function presentRunpodPreview(env,preview) {
+  const m=preview?.machine_state,p=m?.pool_observation;
+  if (preview?.blocking_reason!=='OWNER_RUNPOD_ADAPTER_NOT_READY' ||
+      !m?.plan_prepare_available || !m.source_readiness?.ready ||
+      !ownerRunpodPipelineConfigured(env) || (await runpodStorageReadiness(env.DB)).standard!==true)
+    return preview;
+  const wait=runpodCapacityWait(m.owner_endpoint_queue);
+  const issue=m.owner_endpoint_access!=='verified' || p?.endpoint_configuration!=='matched' ||
+      p.eligible_count!==1 || !p.worker_budget_matches ? 'RUNPOD_ENDPOINT_UNVERIFIED'
+    : !m.prepaid_option && m.provider_charge_hard_capped!==true &&
+      m.compute_budget?.provider_charge_hard_capped!==true ? 'RUNPOD_COST_BOUND_UNVERIFIED'
+    : wait?.reason || (!runpodDispatchInventoryClear(m.owner_endpoint_queue) ? 'RUNPOD_QUEUE_NOT_EMPTY_OR_UNKNOWN' : null);
+  const retry=issue && issue===wait?.reason;
+  const estimate=issue==='RUNPOD_COST_BOUND_UNVERIFIED';
+  const action=retry?wait.summary : estimate?'このファイルと費用条件は見積もり専用です。有料計画への承認や送信はできません。' :
+    issue?'現在のワーカーまたはキューを実行条件と照合できません。新規送信はしないでください。' :
+    '固定条件で計画を作成できます。送信にはその計画に対する個別承認が必要です。';
+  return {...preview,status:issue?'blocked':'ok',blocking_reason:issue,
+    next_allowed_actions:issue&&!estimate?['training_preview']:['training_prepare'],
+    human_summary:action+' '+preview.human_summary,
+    machine_state:{...m,execution_available:false,paid_plan_prepare_available:!issue,owner_action:action,
+      ...(retry?{suggested_poll_seconds:180,submitted:false}:{}),
+    }};
 }

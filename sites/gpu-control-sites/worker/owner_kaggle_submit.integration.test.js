@@ -514,8 +514,11 @@ for(const prepaid of [false,true]) test('explicitly enabled RunPod source stage 
       RUNPOD_STATE_KEY_B64:Buffer.alloc(32,8).toString('base64'),RUNPOD_READ_API_KEY:'test-only-read-with-enough-characters',RUNPOD_OWNER_API_KEY:'test-key-with-enough-characters',
       BUCKET:{async get(){},async put(){},async createMultipartUpload(){},resumeMultipartUpload(){},async head(){},async delete(){}}});
     const githubFetch=globalThis.fetch;
-    let endpointAccess=false, inProgress=0;
+    let endpointAccess=false, inProgress=0,stoppedWorker;
     globalThis.fetch=async(url,options)=>{
+      if(String(url).endsWith('/workers') && stoppedWorker) return Response.json({endpointVersion:4,
+        workers:[{version:4,status:stoppedWorker,isStale:false}],
+        summary:{total:1,running:0,idle:0,initializing:0,throttled:0,unhealthy:0,[stoppedWorker]:1}});
       if(String(url).endsWith('/workers')) return Response.json({workers:[],summary:{total:0,running:0,idle:0,initializing:0,throttled:0,unhealthy:0}});
       if (String(url)===`https://api.runpod.ai/v2/${endpoint}/health`)
         return endpointAccess ? Response.json({jobs:{inQueue:0,inProgress},workers:{running:0}}) : new Response(null,{status:401});
@@ -536,6 +539,30 @@ for(const prepaid of [false,true]) test('explicitly enabled RunPod source stage 
     const inaccessible=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
     assert.ok(!inaccessible.next_allowed_actions.includes('training_submit'));
     endpointAccess=true;
+    const {idempotency_key:_key,runpod_prepaid_exposure_microusd:_amount,...request}=input;
+    const check=()=>handleTrainingTool('training_preview',request,{env:f.env,owner:f.owner,getSourceToken:async()=>null,
+      delegate:async()=>assert.fail('preview must not send'),isConfigured:()=>true});
+    for (const [status,reason] of [['throttled','RUNPOD_WAITING_FOR_GPU'],['initializing','RUNPOD_WORKER_INITIALIZING']]) {
+      stoppedWorker=status;
+      const seen=await check();
+      assert.equal(seen.blocking_reason,reason);
+      assert.equal(seen.machine_state.submitted,false);
+      assert.equal(seen.machine_state.paid_plan_prepare_available,false);
+      assert.deepEqual(seen.next_allowed_actions,['training_preview']);
+      const pending=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
+      assert.equal(pending.blocking_reason,reason);
+      assert.equal(pending.machine_state.run_id,inaccessible.machine_state.run_id);
+      assert.equal(pending.machine_state.executable,false);
+      assert.ok(!pending.next_allowed_actions.includes('training_submit'));
+    }
+    stoppedWorker='idle';
+    const readyPreview=await check();
+    assert.equal(readyPreview.status,'ok');
+    assert.equal(readyPreview.blocking_reason,null);
+    assert.equal(readyPreview.machine_state.execution_available,false);
+    assert.equal(readyPreview.machine_state.paid_plan_prepare_available,true);
+    assert.deepEqual(readyPreview.next_allowed_actions,['training_prepare']);
+    stoppedWorker=undefined;
     const prepared=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
     if (prepaid) {
       assert.equal(prepared.machine_state.provider_cost_cap_verified,false);

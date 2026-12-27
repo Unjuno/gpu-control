@@ -34,6 +34,7 @@ import { observeOwnerRunpodSource } from './owner_runpod_source_status.js';
 import { progressOwnerRunpodDescription } from './owner_runpod_describe.js';
 import { progressOwnerRunpodUpload } from './owner_runpod_upload.js';
 import { submitUploadedOwnerRunpod } from './owner_runpod_submit_uploaded.js';
+import {presentRunpodPreview} from './owner_runpod_preview.js';
 import { describeOwnerRunpodQueue } from './owner_runpod_workers.js';
 import { reconcileOwnerRunpodRelease } from './owner_runpod_release.js';
 import { progressOwnerKaggleCheckpointExport } from './owner_kaggle_export_orchestrator.js';
@@ -952,6 +953,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
   if (name === "training_prepare") return prepareTrainingPlan(env, owner, args, getSourceToken, isConfigured);
   if (name === "training_preview") {
     const preview = await previewTrainingPlan(env, owner, args, getSourceToken);
+    if (args.provider==='runpod_gpu') return presentRunpodPreview(env,preview);
     const candidate = preview.machine_state?.candidate_plan;
     if (args.provider === 'huggingface_space' && candidate?.task === 'evaluate' &&
         candidate.paid_fallback_allowed === false && candidate.requested_gpu_cost_ceiling_microusd === 0 &&

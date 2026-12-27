@@ -66,6 +66,18 @@ export function runpodDispatchInventoryClear(q) {
   return f.total===0 || (f.total===1 && f.counts.idle===1 && f.current_version===true);
 }
 
+// A scaled-down worker may be waiting for stock even when no jobs exist.
+// This is a description of a read, never a substitute for the live send gate.
+export function runpodCapacityWait(queue) {
+  const f=queue?.worker_inventory;
+  if (!runpodComputeStopped(queue) || f?.total!==1 || f.current_version!==true) return null;
+  if (f.counts.throttled===1) return {reason:'RUNPOD_WAITING_FOR_GPU',summary:
+    'RunPodで指定GPUの空きを待っています。ジョブは未送信です。空きが出るまで実行承認は不要です。'};
+  if (f.counts.initializing===1) return {reason:'RUNPOD_WORKER_INITIALIZING',summary:
+    'RunPodでワーカーを初期化中です。ジョブは未送信です。初期化完了後に同じ条件を確認してください。'};
+  return null;
+}
+
 const names={running:'稼働中',idle:'停止・起動可能',initializing:'初期化中',throttled:'GPUの空き待ち',unhealthy:'異常'};
 const valid=n=>Number.isSafeInteger(n) && n>=0;
 export function describeOwnerRunpodQueue(q) {
