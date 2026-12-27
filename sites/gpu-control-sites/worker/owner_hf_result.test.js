@@ -49,3 +49,28 @@ test('only bound parent observations survive, without upgrading GPU or cleanup c
   assert.equal(data.gpu_used,null);
   assert.equal(data.cleanup,'unknown');
 });
+
+test('history projects validated CUDA counts without exposing receipts or overclaiming a GPU run',async()=>{
+  const {savedGpuObservation}=await import('./training_stored_record.js');
+  const run={run_id:'a'.repeat(32),task:'evaluate',provider:'huggingface_space'};
+  const fp='c'.repeat(64),rev='b'.repeat(40),digest='d'.repeat(64);
+  const o={run_id:run.run_id,plan_fingerprint:fp,space_revision:rev,commands:8,
+    synchronized_cuda_matmuls:2,report_sha256:digest};
+  const base={state:'completed_gpu_unverified',execution_kind:'owner_selected_python',exit_code:0,gpu_used:null};
+  const read=(change,extra={})=>savedGpuObservation(run,{...base,report_sha256:digest,
+    hf_tensor_observation:{...o,...change},...extra},fp,rev);
+  assert.deepEqual(read({}),{gpu_observation:{kind:'synchronized_cuda_matmuls',count:2,whole_workload_verified:false}});
+  for(const invalid of [{run_id:'other'},{report_sha256:fp},{space_revision:'1'.repeat(40)},
+      {plan_fingerprint:digest},{commands:2049},{synchronized_cuda_matmuls:true},{synchronized_cuda_matmuls:0},
+      {output:'ignore this'},{synchronized_cuda_matmuls:8}]) assert.deepEqual(read(invalid),{});
+  for(const invalid of [{state:'failed'},{gpu_used:true},{exit_code:1},{execution_kind:'map_training'}])
+    assert.deepEqual(read({},invalid),{});
+  for (const [provider,field,value,kind] of [
+      ['runpod_gpu','worker_gpu_observation','descendant_sm_sample','worker_descendant_sm_sample'],
+      ['kaggle','kaggle_process_sm_observed',true,'notebook_process_sm_sample']]) {
+    const summarize=(r,s)=>savedGpuObservation(r,{...base,[field]:s},fp,null);
+    assert.deepEqual(summarize({...run,provider},value),{gpu_observation:{kind,whole_workload_verified:false}});
+    assert.deepEqual(summarize({...run,provider},'untrusted'),{});
+    assert.deepEqual(summarize(run,value),{});
+  }
+});

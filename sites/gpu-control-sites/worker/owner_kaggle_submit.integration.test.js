@@ -824,6 +824,13 @@ for(const push of [false,true]) test('a bound HF result is saved once without in
       {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async()=>assert.fail('saved result must not incur another adapter read')});
     assert.deepEqual(replay.machine_state.hf_tensor_observation,receipt.tensor_observation);
     assert.match(replay.human_summary,/CUDA行列積を2回/);
+    const summary=(await handleTrainingTool('training_list',{},
+      {env:f.env,owner:f.owner,isConfigured:()=>true,delegate:async()=>assert.fail('history must remain local')}))
+      .machine_state.runs.find(r=>r.run_id===run);
+    assert.equal(summary.state,replay.machine_state.state);
+    assert.equal(summary.cleanup_state,'unknown');
+    assert.deepEqual(summary.gpu_observation,{kind:'synchronized_cuda_matmuls',count:2,whole_workload_verified:false});
+    assert.doesNotMatch(JSON.stringify(summary),/saved_fingerprint|hf_revision|plan_fingerprint|report_sha256|space_revision/);
     assert.equal(replay.machine_state.state,'completed_gpu_unverified');
     assert.equal(replay.machine_state.cleanup_state,'unknown');
     assert.equal(f.sql.prepare('SELECT provider_result_json FROM training_plans WHERE id=?').get(run).provider_result_json,

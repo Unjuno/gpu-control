@@ -1,7 +1,7 @@
 import {kaggleProgress} from './kaggle_progress.js';
 import {runpodFundingSql} from './owner_runpod_prepaid.js';
 import {pendingKaggleHistory,unresolvedKaggleFields} from './kaggle_pending_history.js';
-import {readProviderObservation, readProviderResult} from './training_stored_record.js';
+import {readProviderObservation, readProviderResult, savedGpuObservation} from './training_stored_record.js';
 import { ownerTrainingExecutionConfig, trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
@@ -241,19 +241,26 @@ export async function listTrainingSources(db, owner, env = {}) {
   const prepared_plans=prepared.map(({estimate,...item})=>({...historyIdentity(item),state:'prepared',submitted:false,
     estimate_only:estimate===1,cleanup_state:'not_required'}));
   const { results: storedRuns } = await db.prepare(`SELECT ${columns},
-      p.dispatch_claimed_at, p.dispatch_rejection, p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json, p.cancel_requested_at
+      p.dispatch_claimed_at, p.dispatch_rejection, p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json, p.cancel_requested_at,
+      p.fingerprint AS saved_fingerprint,
+      CASE WHEN json_valid(p.plan_json) THEN CASE
+        WHEN json_extract(p.plan_json,'$.accelerator')='ZeroGPU'
+          AND json_extract(p.plan_json,'$.gpu_count')=1
+          AND json_type(p.plan_json,'$.gpu_count')='integer'
+        THEN json_extract(p.plan_json,'$.expected_space_revision') END END AS hf_revision
     FROM training_plans p JOIN training_registrations r
       ON p.registration_id=r.id AND p.owner_id=r.owner_id
     WHERE p.owner_id=? AND p.dispatch_claimed_at IS NOT NULL
     ORDER BY p.dispatch_claimed_at DESC, p.id DESC LIMIT 50`).bind(owner).all();
   const runs = storedRuns.map(({ provider_result_json: resultJson, provider_observation_json: observationJson,
-    dispatch_rejection, cleanup_confirmed_at, cancel_requested_at, ...run }) => {
+    dispatch_rejection, cleanup_confirmed_at, cancel_requested_at, saved_fingerprint, hf_revision, ...run }) => {
     const result=readProviderResult(resultJson);
     const observation=readProviderObservation(observationJson);
     const observedState=observation?.state;
     const state = result
       ? result.state : dispatch_rejection ? 'blocked' : cancel_requested_at != null ? "cancel_requested" : observedState || "dispatching";
     return { ...historyIdentity(run), state, result_available: Boolean(result),
+      ...(!dispatch_rejection ? savedGpuObservation(run,result,saved_fingerprint,hf_revision) : {}),
       ...(run.provider==='kaggle'?kaggleProgress(observation):{}),
       cleanup_state: state==='blocked' ? 'not_required' : cleanup_confirmed_at !== null ? "confirmed" : "unknown",
       ...(state==='blocked' ? {submitted:false,resubmit_allowed:false} : {}),

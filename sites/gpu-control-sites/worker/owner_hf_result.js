@@ -5,6 +5,16 @@ const exact = (value, keys) => value && typeof value === 'object' && !Array.isAr
   Object.keys(value).sort().join(',') === [...keys].sort().join(',');
 const utf8 = value => new TextEncoder().encode(value).length;
 
+// Reuse the same run, revision and command limits for validated receipts
+// and their read-only history summaries.
+export function validTensorObservation(o, run, fingerprint, revision, reportSha) {
+  return exact(o,['run_id','plan_fingerprint','report_sha256','space_revision','commands','synchronized_cuda_matmuls']) &&
+    o.run_id===run && o.plan_fingerprint===fingerprint && hash(reportSha) && o.report_sha256===reportSha &&
+    typeof revision==='string' && /^[a-f0-9]{40}$/.test(revision) && o.space_revision===revision &&
+    Number.isSafeInteger(o.commands) && o.commands<=2048 && Number.isSafeInteger(o.synchronized_cuda_matmuls) &&
+    o.synchronized_cuda_matmuls>=1 && o.synchronized_cuda_matmuls<o.commands;
+}
+
 /** Validate a result received from the authenticated adapter for a saved run.
  * The adapter must independently verify returned file bytes. This function
  * does not establish GPU usage, provider cleanup or provider isolation. */
@@ -16,14 +26,10 @@ export async function validateOwnerHfResult(context, receipt) {
       receipt.plan_fingerprint !== context.plan_fingerprint || receipt.source_commit !== context.approved_plan?.commit ||
       !hash(receipt.report_sha256)) throw new Error('HF_RESULT_INVALID');
   if (observed) {
-    const o=receipt.tensor_observation, plan=context.approved_plan;
-    if (!exact(o,['run_id','plan_fingerprint','report_sha256','space_revision','commands','synchronized_cuda_matmuls']) ||
-        o.run_id!==context.run_id || o.plan_fingerprint!==context.plan_fingerprint ||
-        o.report_sha256!==receipt.report_sha256 || typeof o.space_revision!=='string' ||
-        !/^[a-f0-9]{40}$/.test(o.space_revision) || o.space_revision!==plan.expected_space_revision ||
-        plan.accelerator!=='ZeroGPU' || plan.gpu_count!==1 || !Number.isSafeInteger(o.commands) ||
-        !Number.isSafeInteger(o.synchronized_cuda_matmuls) || o.synchronized_cuda_matmuls<1 ||
-        o.synchronized_cuda_matmuls>=o.commands || o.commands>2048) throw new Error('HF_RESULT_INVALID');
+    const plan=context.approved_plan;
+    if (plan?.accelerator!=='ZeroGPU' || plan.gpu_count!==1 ||
+        !validTensorObservation(receipt.tensor_observation,context.run_id,context.plan_fingerprint,
+          plan.expected_space_revision,receipt.report_sha256)) throw new Error('HF_RESULT_INVALID');
   }
   const result=receipt.result;
   const resultFields=['state','gpu_used','exit_code','checkpoint','metrics','artifacts','output','output_truncated','cleanup'];
