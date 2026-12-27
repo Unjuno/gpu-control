@@ -8,6 +8,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -81,8 +82,34 @@ def _check_inventory(kernels, listing, metadata):
     raise ValueError('kernel_absence_unverified')
 
 
+_MOUNT = Path('/kernel')
+_VOLUME_DIR = Path('/__modal/volumes')
+
+
+def _open_kernel_mount(stage, volume_id):
+    """Pin the read-only, run-specific Volume root supplied by the fixed Sandbox.
+
+    Modal represents a subpath mount by one absolute link to a volume ID.
+    Never follow a caller-selected link. Open the expected target directly,
+    then read both pinned leaf names relative to that directory descriptor.
+    """
+    root = Path(stage)
+    if volume_id is not None:
+        if (root != _MOUNT or not isinstance(volume_id, str) or
+                not re.fullmatch(r'vo-[a-zA-Z0-9]{8,128}', volume_id)):
+            raise ValueError('invalid_kernel_mount')
+        if root.is_symlink():
+            expected = _VOLUME_DIR / volume_id
+            if os.readlink(root) not in {str(expected), str(expected) + '/'} or expected.resolve(strict=True) != expected:
+                raise ValueError('invalid_kernel_mount')
+            root = expected
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError('invalid_kernel_stage')
+    return os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+
+
 def push_once(*, owner, run_id, accelerator, runtime_seconds, runner_sha256, dataset_version, stage, token,
-              client_factory=None, deadline=None, allow_trusted_ephemeral_admin=False, progress=None):
+              client_factory=None, deadline=None, allow_trusted_ephemeral_admin=False, progress=None, volume_id=None):
     import requests
     from kagglesdk.kaggle_client import KaggleClient
     from kagglesdk.kaggle_env import KaggleEnv
@@ -97,11 +124,12 @@ def push_once(*, owner, run_id, accelerator, runtime_seconds, runner_sha256, dat
             not isinstance(token, str) or not 1 <= len(token) <= 8192 or token != token.strip() or
             any(ch.isspace() for ch in token)):
         raise ValueError('invalid_kernel_push')
-    root = Path(stage)
-    if root.is_symlink() or not root.is_dir():
-        raise ValueError('invalid_kernel_stage')
-    code = _read_regular(root / 'runner.py', 2 * 1024 * 1024)
-    metadata_bytes = _read_regular(root / 'kernel-metadata.json', 8192)
+    root_fd = _open_kernel_mount(stage, volume_id)
+    try:
+        code = _read_regular('runner.py', 2 * 1024 * 1024, dir_fd=root_fd)
+        metadata_bytes = _read_regular('kernel-metadata.json', 8192, dir_fd=root_fd)
+    finally:
+        os.close(root_fd)
     if hashlib.sha256(code).hexdigest() != runner_sha256 or json.loads(metadata_bytes) != metadata:
         raise ValueError('invalid_kernel_stage')
     text = code.decode('utf-8', errors='strict')
@@ -171,6 +199,7 @@ def main():
                 accelerator=os.environ.get('GPU_CONTROL_ACCELERATOR'), runtime_seconds=int(os.environ.get('GPU_CONTROL_RUNTIME_SECONDS', '0')),
                 runner_sha256=os.environ.get('GPU_CONTROL_RUNNER_SHA256'), dataset_version=int(os.environ.get('GPU_CONTROL_DATASET_VERSION', '0')),
                 stage='/kernel', token=os.environ.get('KAGGLE_API_TOKEN'),
+                volume_id=os.environ.get('GPU_CONTROL_KERNEL_VOLUME_ID', ''),
                 allow_trusted_ephemeral_admin=os.environ.get('GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN') == 'true')
     except BaseException:
         pass

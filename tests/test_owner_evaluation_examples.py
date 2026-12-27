@@ -11,7 +11,8 @@ import pytest
 EXAMPLES = Path(__file__).resolve().parents[1] / 'examples'
 
 
-def test_cuda_example_never_falls_back_to_cpu(tmp_path, monkeypatch):
+@pytest.mark.parametrize('example', ['owner_cuda_evaluation.py', 'owner_cuda_distances.py'])
+def test_cuda_example_never_falls_back_to_cpu(tmp_path, monkeypatch, example):
     import ctypes
 
     def unavailable(name):
@@ -21,7 +22,7 @@ def test_cuda_example_never_falls_back_to_cpu(tmp_path, monkeypatch):
     monkeypatch.setattr(ctypes, 'CDLL', unavailable)
     monkeypatch.setenv('GPU_CONTROL_CHECKPOINT_DIR', str(tmp_path))
     with pytest.raises(OSError, match='no driver'):
-        runpy.run_path(str(EXAMPLES / 'owner_cuda_evaluation.py'), run_name='__main__')
+        runpy.run_path(str(EXAMPLES / example), run_name='__main__')
     assert not (tmp_path / 'metrics.json').exists()
 
 
@@ -61,3 +62,15 @@ def test_tensor_example_verifies_the_entire_result(tmp_path, monkeypatch, corrup
         runpy.run_path(script, run_name='__main__')
         assert json.loads(out.read_text()) == {'rows': 256, 'output_sum': 1310720}
     assert len(set(released)) == 3
+
+
+def test_distance_reference_rejects_incomplete_or_corrupt_output():
+    module=runpy.run_path(str(EXAMPLES / 'owner_cuda_distances.py'))
+    n=module['ROWS']
+    check=module['checked_metrics']
+    expected=[sum((i%256+j-k)**2 for j,k in enumerate([1,2,3,4])) for i in range(n)]
+    assert check(expected,100)=={'rows':65536,'launches':100,'mean_squared_distance':sum(expected)/n}
+    with pytest.raises(RuntimeError): check(expected,0)
+    with pytest.raises(RuntimeError): check(expected[:-1],100)
+    expected[-1]+=1
+    with pytest.raises(RuntimeError): check(expected,100)

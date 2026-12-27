@@ -1495,6 +1495,10 @@ def _dispatch_owner_kaggle_kernel_ticket(owner, arguments):
     if ready:
         try:
             image = modal.Image.from_id(image_id)
+            # Resolve the trusted subpath mount before the single-use claim.
+            custom_source_volume.hydrate()
+            if not re.fullmatch(r'vo-[a-zA-Z0-9]{8,128}', custom_source_volume.object_id):
+                raise ValueError('invalid_kaggle_kernel_volume')
             secret = _owner_kaggle_control_secret('gpu-control-kaggle-kernel-only', 180)
             ready = image is not None and secret is not None
         except Exception:

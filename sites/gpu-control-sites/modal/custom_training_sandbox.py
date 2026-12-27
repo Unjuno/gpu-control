@@ -293,6 +293,9 @@ def create_owner_kaggle_kernel_sandbox(plan, ticket, *, app, image, source_volum
             not isinstance(ticket.get('binding_sha256'), str) or re.fullmatch(r'[a-f0-9]{64}', ticket['binding_sha256']) is None or
             image is None or kaggle_secret is None or type(ephemeral_admin) is not bool):
         raise ValueError('invalid_kaggle_kernel_sandbox')
+    volume_id = source_volume.object_id
+    if not isinstance(volume_id, str) or not re.fullmatch(r'vo-[a-zA-Z0-9]{8,128}', volume_id):
+        raise ValueError('invalid_kaggle_kernel_volume')
     run = plan['run_id']
     return create('python', '/root/site-modal/owner_kaggle_kernel_entrypoint.py',
         app=app, image=image, name=f'owner-kaggle-kernel-{run}', runtime='gvisor',
@@ -306,5 +309,6 @@ def create_owner_kaggle_kernel_sandbox(plan, ticket, *, app, image, source_volum
             'GPU_CONTROL_ACCELERATOR': plan['accelerator'],
             'GPU_CONTROL_RUNTIME_SECONDS': str(plan['runtime_seconds']),
             'GPU_CONTROL_RUNNER_SHA256': ticket['runner_sha256'],
+            'GPU_CONTROL_KERNEL_VOLUME_ID': volume_id,
             'GPU_CONTROL_DATASET_VERSION': str(ticket['dataset_version']),
             **({'GPU_CONTROL_KAGGLE_EPHEMERAL_ADMIN': 'true'} if ephemeral_admin else {})})

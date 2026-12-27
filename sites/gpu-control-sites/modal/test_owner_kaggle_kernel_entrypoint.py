@@ -223,3 +223,45 @@ def test_conflicting_sender_stage_is_inconclusive():
     sandbox=SimpleNamespace(stdout=['{"state":"uncertain","sender_stage":"sending","http_status":403}'])
     assert _kernel_sender_diagnostic(sandbox,89)=={}
     assert _kernel_sender_diagnostic(sandbox,84)=={'sender_stage':'sending','http_status':403}
+
+
+@pytest.mark.parametrize('variant', ['exact', 'mismatch', 'unbound', 'wrong_root', 'traversal',
+                                     'second_link', 'runner_link', 'metadata_link', 'noncanonical'])
+def test_modal_mount_is_bound_to_exact_volume_and_files(tmp_path, monkeypatch, variant):
+    import owner_kaggle_kernel_entrypoint as sender
+    base=tmp_path.resolve()
+    args=inputs(base)
+    directory=base/'volumes'
+    directory.mkdir()
+    volume_id='vo-0123456789abcdef'
+    root=directory/volume_id
+    args['stage'].rename(root)
+    mount=base/'kernel'
+    monkeypatch.setattr(sender,'_MOUNT',mount)
+    monkeypatch.setattr(sender,'_VOLUME_DIR',directory)
+    if variant=='second_link':
+        root.rename(directory/'other')
+        root.symlink_to(directory/'other')
+    if variant in ('runner_link','metadata_link'):
+        leaf=root/('runner.py' if variant=='runner_link' else 'kernel-metadata.json')
+        leaf.rename(base/'outside')
+        leaf.symlink_to(base/'outside')
+    mount.symlink_to(directory/'..'/'volumes'/volume_id if variant=='noncanonical' else root)
+    if variant=='wrong_root':
+        mount=base/'different'
+        mount.symlink_to(root)
+    args['stage']=mount
+    args['volume_id']={'mismatch':'vo-1234567890','traversal':'../volumes/'+volume_id,
+                       'unbound':None}.get(variant,volume_id)
+    calls=[]
+    def stop(_):
+        calls.append('client')
+        raise RuntimeError('no network')
+    if variant=='exact':
+        with pytest.raises(RuntimeError, match='no network'):
+            push_once(**args,client_factory=stop)
+        assert calls==['client']
+    else:
+        with pytest.raises((ValueError,OSError)):
+            push_once(**args,client_factory=stop)
+        assert not calls

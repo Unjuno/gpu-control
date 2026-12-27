@@ -404,6 +404,7 @@ def test_kernel_sandbox_is_fixed_isolated_and_scoped_to_run():
         'kaggle_owner':'example', 'accelerator':'NvidiaTeslaT4', 'runtime_seconds':300}
     ticket = {'run_id':run, 'runner_sha256':'b'*64, 'dataset_version':1, 'binding_sha256':'c'*64}
     class Volume:
+        object_id = 'vo-123456789'
         def with_mount_options(self, **kwargs): return kwargs
     calls=[]
     create_owner_kaggle_kernel_sandbox(plan,ticket,app='app',image='fixed',source_volume=Volume(),
@@ -411,6 +412,7 @@ def test_kernel_sandbox_is_fixed_isolated_and_scoped_to_run():
     args, opts=calls[0]
     assert args == ('python','/root/site-modal/owner_kaggle_kernel_entrypoint.py')
     assert opts['timeout']==60 and opts['cpu']==(1,1) and opts['memory']==(1024,1024)
+    assert opts['env']['GPU_CONTROL_KERNEL_VOLUME_ID'] == Volume.object_id
     assert opts['volumes']['/kernel']=={'sub_path':f'/{run}-kaggle/kernel','read_only':True}
     assert opts['secrets']==['dedicated'] and opts['outbound_domain_allowlist']==['api.kaggle.com']
     assert not any('TOKEN' in key for key in opts['env'])
