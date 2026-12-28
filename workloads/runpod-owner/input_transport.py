@@ -57,17 +57,29 @@ class OwnerInputTransport:
             async with asyncio.timeout(remaining_time):
                 async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=remaining_time),trust_env=False) as session:
                     async with session.post('https://'+_HOST+_PATH,json=envelope,allow_redirects=False) as response:
-                        raw_size=response.headers.get('Content-Length','')
+                        # A streaming proxy can omit Content-Length. Bound the actual
+                        # stream even then, and verify the digest before extraction.
+                        raw_size=response.headers.get('Content-Length')
                         checksum=response.headers.get('X-Gpu-Control-Sha256','')
-                        if (response.status!=200 or not raw_size.isascii() or not raw_size.isdigit() or
-                                not _H64.fullmatch(checksum) or not 1<=int(raw_size)<=_LIMITS[envelope['kind']]):
+                        limit=_LIMITS[envelope['kind']]
+                        if response.status!=200 or not _H64.fullmatch(checksum):
                             return False
-                        remaining=int(raw_size);digest=hashlib.sha256()
-                        while remaining:
+                        if raw_size is not None:
+                            if (not raw_size.isascii() or not raw_size.isdigit() or
+                                    not 1<=int(raw_size)<=limit):
+                                return False
+                            limit=int(raw_size)
+                        received=0
+                        digest=hashlib.sha256()
+                        while True:
                             if time.monotonic()>=deadline: return False
-                            chunk=await response.content.read(min(1024*1024,remaining))
-                            if not chunk: return False
-                            remaining-=len(chunk);digest.update(chunk);destination.write(chunk)
-                        return time.monotonic()<deadline and digest.hexdigest()==checksum
+                            chunk=await response.content.read(min(1024*1024,limit-received+1))
+                            if not chunk: break
+                            received+=len(chunk)
+                            if received>limit: return False
+                            digest.update(chunk)
+                            destination.write(chunk)
+                        return (received>0 and (raw_size is None or received==limit) and
+                                time.monotonic()<deadline and digest.hexdigest()==checksum)
         except Exception:
             return False

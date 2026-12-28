@@ -387,6 +387,7 @@ class OwnerWorker:
             if self._claimed:
                 return {"state": "rejected", "reason": "WORKER_ALREADY_USED"}
             self._claimed = True
+        phase = 'request'
         callback_claim = callback_store = callback_input = callback_control = None
         try:
             body = job.get("input") if isinstance(job, dict) else None
@@ -440,16 +441,21 @@ class OwnerWorker:
                     claimed = await execution_claim(plan["run_id"], body["plan_fingerprint"], plan["owner_binding_sha256"])
                     if claimed is not True:
                         return {"state":"blocked", "reason":"RUNPOD_EXECUTION_NOT_CLAIMED"}
+                    phase = 'source_download'
                     with tempfile.TemporaryFile() as source_file, tempfile.TemporaryFile() as wheel_file:
                         if await input_transport(plan['run_id'],plan['owner_binding_sha256'],'source',source_file,deadline=deadline) is not True:
                             if time.monotonic()>=deadline: raise TimeoutError('input_deadline_expired')
                             raise ValueError('source_transport_failed')
+                        phase = 'wheelhouse_download'
                         if await input_transport(plan['run_id'],plan['owner_binding_sha256'],'wheelhouse',wheel_file,deadline=deadline) is not True:
                             if time.monotonic()>=deadline: raise TimeoutError('input_deadline_expired')
                             raise ValueError('wheelhouse_transport_failed')
+                        phase = 'source_extract'
                         source_file.seek(0)
                         extract_owner_source_bundle(source_file.read(68*1024*1024+1),plan['source_sha256'],source,deadline=deadline)
+                        phase = 'manifest'
                         profile = _verify_manifest(source, plan)
+                        phase = 'wheelhouse_extract'
                         _unpack_wheels(wheel_file, plan['wheelhouse_sha256'], wheels, deadline=deadline,
                                        standalone=plan['lock_sha256'] == hashlib.sha256(NO_WHEELS).hexdigest())
                 else:
@@ -460,6 +466,7 @@ class OwnerWorker:
                     profile = _verify_manifest(source, plan)
                     _unpack_wheels(wheel_bytes, plan["wheelhouse_sha256"], wheels, deadline=deadline,
                                    standalone=plan['lock_sha256'] == hashlib.sha256(NO_WHEELS).hexdigest())
+                phase = 'output_setup'
                 output.mkdir(mode=0o700)
                 # False, ambiguous or failed claim results never trigger a GPU
                 # process; recovery must reconcile this same run identity.
@@ -479,6 +486,7 @@ class OwnerWorker:
                         **({'profile':profile} if profile else {}))
                 # Injected test primitives can omit control; callback-backed
                 # production workers always construct it from the run key.
+                phase = 'isolated_execution'
                 result = await _execute_with_control(start,control_transport,plan['run_id'],plan['owner_binding_sha256'],deadline=deadline) \
                     if callable(control_transport) else await start()
                 if not isinstance(result, dict):
@@ -491,6 +499,7 @@ class OwnerWorker:
                         not isinstance(result.get("output"), str) or len(result["output"].encode("utf-8")) > 65536 or
                         type(result.get("output_truncated")) is not bool):
                     raise ValueError("invalid_runtime_result")
+                phase = 'artifact_store'
                 artifacts, metrics = await _store_outputs(output, plan["outputs"], plan, artifact_store)
                 return {"state": "completed_gpu_unverified",
                     "run_id": plan["run_id"], "plan_fingerprint": body["plan_fingerprint"],
@@ -504,6 +513,8 @@ class OwnerWorker:
         except TimeoutError:
             return {"state":"timeout","gpu_used":None,"cleanup":"unknown"}
         except Exception:
+            # Only host-controlled literals. Never print exception text or user output.
+            print('owner_worker_failure_phase=' + phase, flush=True)
             return {"state": "failed", "reason": "OWNER_RUNPOD_EXECUTION_FAILED", "gpu_used": None, "cleanup": "unknown"}
         finally:
             if callback_claim is not None:

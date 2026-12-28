@@ -10,13 +10,15 @@ sys.path.insert(0,str(Path(__file__).parents[1]/'workloads/runpod-owner'))
 import input_transport as transport
 
 
-def fake_http(monkeypatch,*,status=200,body=b'archive',checksum=None,delay=0,header_delay=0):
+def fake_http(monkeypatch,*,status=200,body=b'archive',checksum=None,delay=0,header_delay=0,length='auto'):
     calls=[]
     class Response:
         def __init__(self):
             self.status=status;self.body=io.BytesIO(body);self.content=self
             self.headers={'Content-Length':str(len(body)),
               'X-Gpu-Control-Sha256':checksum or hashlib.sha256(body).hexdigest()}
+            if length is None: del self.headers['Content-Length']
+            elif length!='auto': self.headers['Content-Length']=length
         async def __aenter__(self):
             if header_delay: await asyncio.sleep(header_delay)
             return self
@@ -58,3 +60,14 @@ def test_total_deadline_bounds_headers_and_slow_body(monkeypatch):
         client=transport.OwnerInputTransport('b'*64,bytes(32));output=io.BytesIO()
         assert asyncio.run(client('a'*32,'c'*64,'source',output,deadline=time.monotonic()+0.01)) is False
         assert output.getvalue()==b''
+
+
+def test_chunked_stream_and_declared_size_are_bounded(monkeypatch):
+    monkeypatch.setitem(transport._LIMITS,'source',7)
+    for length,body,ok in [(None,b'archive',True),(None,b'overflow',False),
+                           (None,b'',False),('6',b'archive',False),('7',b'short',False)]:
+        fake_http(monkeypatch,body=body,length=length)
+        client=transport.OwnerInputTransport('b'*64,bytes(32))
+        out=io.BytesIO()
+        assert asyncio.run(client('a'*32,'c'*64,'source',out,deadline=time.monotonic()+5)) is ok
+        assert len(out.getvalue())<=7

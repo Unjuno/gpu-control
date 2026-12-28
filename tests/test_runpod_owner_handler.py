@@ -559,3 +559,17 @@ def test_single_exact_rtx_name_required_before_execution(monkeypatch, profile, n
         monkeypatch.setattr(handler.subprocess, "run", lambda *_a, **_k: SimpleNamespace(stdout=shown+b"\n"))
         assert handler._assigned_gpu_matches(profile) is ok
         assert handler._assigned_gpu_matches("RTX A5000" if profile == "RTX 3090" else "RTX 3090") is False
+
+
+def test_worker_reports_fixed_phase_only(job_request,capsys):
+    payload=job_request['input']
+    payload.pop('source_base64')
+    payload.pop('wheelhouse_base64')
+    payload['staged_inputs']=True
+    async def broken(*args,**kwargs):
+        raise RuntimeError('private exception data')
+    worker=handler.OwnerWorker(execution_claim=allow_claim,artifact_store=store_output,input_transport=broken)
+    result=asyncio.run(worker.handler(job_request))
+    assert result['reason']=='OWNER_RUNPOD_EXECUTION_FAILED'
+    assert capsys.readouterr().out.strip()=='owner_worker_failure_phase=source_download'
+    assert 'private' not in str(result)
