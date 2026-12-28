@@ -1,7 +1,8 @@
 import {kaggleProgress} from './kaggle_progress.js';
 import {runpodFundingSql} from './owner_runpod_prepaid.js';
 import {pendingKaggleHistory,unresolvedKaggleFields} from './kaggle_pending_history.js';
-import {readProviderObservation, readProviderResult, savedGpuObservation, savedResultDetails} from './training_stored_record.js';
+import {readProviderObservation, readProviderResult, savedFailure, savedGpuObservation, savedResultDetails,
+  savedStatusSummary} from './training_stored_record.js';
 import { ownerTrainingExecutionConfig, trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
@@ -257,6 +258,7 @@ async function readDispatchHistory(db,owner,runId=null) {
           {reason:'RUNPOD_DEPENDENCY_SIZE_EXCEEDED',staging_cleanup_state:'confirmed',staging_reservation_retained:true} : {}),
       ...(observedState === 'cleanup_pending' && ['completed','failed','timed_out','cancelled'].includes(observation?.provider_terminal_state)
         ? {provider_terminal_state:observation.provider_terminal_state} : {}),
+      ...(!dispatch_rejection ? savedFailure(run,result) : {}),
       ...(observation?.observed_at ? { observed_at: observation.observed_at } : {}) };
   });
 }
@@ -272,10 +274,15 @@ export async function savedTrainingStatus(env,owner,runId) {
     human_summary:recovery.owner_action, machine_state:{...snapshot,...unresolvedKaggleFields(recovery.reason),
       kaggle_recovery:recovery},next_allowed_actions:[]};
   return {schema_version:2,status:'ok',blocking_reason:null,next_allowed_actions:[],
-    human_summary:run.result_available
-      ? '保存済みの結果です。GPUの観測範囲と解放状態は別の記録です。外部サービスへの照会や実行は行っていません。'
-      : '保存された状態のみです。確定した結果は未保存です。外部サービスへの照会や実行は行っていません。',
+    human_summary:savedStatusSummary(run),
     machine_state:snapshot};
+}
+
+// Display only. Keep the original epoch for admission and ordering.
+export function planDeadlineJst(seconds) {
+  if (!Number.isSafeInteger(seconds)) return {};
+  const local=new Date((seconds+9*3600)*1000);
+  return Number.isFinite(local.getTime()) ? {expires_at_jst:local.toISOString().replace('.000Z','+09:00')} : {};
 }
 
 export async function listTrainingSources(db, owner, env = {}) {
@@ -313,12 +320,8 @@ export async function listTrainingSources(db, owner, env = {}) {
   const prepared_plans=[], expired_unsent_plans=[];
   for (const {estimate,...item} of unsent) {
     if (dispatched.has(item.run_id)) continue;
-    const record={...historyIdentity(item),submitted:false,estimate_only:estimate===1,cleanup_state:'not_required'};
-    // Display only. Keep the original epoch for admission and ordering.
-    const local = new Date((item.expires_at + 9 * 3600) * 1000);
-    if (Number.isSafeInteger(item.expires_at) && Number.isFinite(local.getTime())) {
-      record.expires_at_jst = local.toISOString().replace('.000Z', '+09:00');
-    }
+    const record={...historyIdentity(item),submitted:false,estimate_only:estimate===1,cleanup_state:'not_required',
+      ...planDeadlineJst(item.expires_at)};
     if (item.expires_at>now) prepared_plans.push({...record,state:'prepared'});
     else expired_unsent_plans.push({...record,state:'expired',resubmit_allowed:false});
   }

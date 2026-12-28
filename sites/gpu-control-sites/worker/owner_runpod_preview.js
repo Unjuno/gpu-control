@@ -128,13 +128,15 @@ export async function presentRunpodPreview(env,preview) {
     expires>0 && expires<=now && env.OWNER_RUNPOD_CATALOG_DRAFT_ENABLED!=='true';
   if ((!m.plan_prepare_available && !priceExpired) || (await runpodStorageReadiness(env.DB)).standard!==true)
     return preview;
+  const wait=matched && runpodCapacityWait(m.owner_endpoint_queue);
+  const waitFields=wait ? {capacity_wait_reason:wait.reason,suggested_poll_seconds:180,
+    approval_available:false,submitted:false} : {};
   if (priceExpired) {
-    const action='RunPodの単価の確認期限が切れています。運用側で現在の機種と単価を再確認するまで、計画の保存・承認・送信はできません。';
-    return {...preview,status:'blocked',human_summary:action+' '+preview.human_summary,next_allowed_actions:[],
+    const action=(wait?wait.summary:'')+'RunPodの単価の確認期限が切れています。運用側で現在の機種と単価を再確認するまで、計画の保存・承認・送信はできません。';
+    return {...preview,status:'blocked',human_summary:action+' '+preview.human_summary,next_allowed_actions:wait?['training_preview']:[],
       machine_state:{...m,owner_action:action,operator_review_required:'price_review_expired',
-        submitted:false,execution_available:false,approval_available:false,paid_plan_prepare_available:false}};
+        submitted:false,execution_available:false,approval_available:false,paid_plan_prepare_available:false,...waitFields}};
   }
-  const wait=runpodCapacityWait(m.owner_endpoint_queue);
   const issue=!matched ? 'RUNPOD_ENDPOINT_UNVERIFIED'
     : !m.prepaid_option && m.provider_charge_hard_capped!==true &&
       m.compute_budget?.provider_charge_hard_capped!==true ? 'RUNPOD_COST_BOUND_UNVERIFIED'
@@ -142,17 +144,17 @@ export async function presentRunpodPreview(env,preview) {
   const retry=issue && issue===wait?.reason;
   const estimate=issue==='RUNPOD_COST_BOUND_UNVERIFIED';
   const expired=estimate && expiredPrepaidReview(env,m,now);
-  const action=expired?
+  const action=(wait && estimate ? wait.summary : '')+(expired?
     'このファイルの前払い条件の確認期限が切れています。運用側で現在の残高・自動入金の無効・未精算費用・準備枠を再確認する必要があります。'+
     'キーの再発行は不要です。今は見積もりのみで、送信には新しい計画ごとの承認が必要です。' :
     retry?wait.summary : estimate?'このファイルと費用条件は見積もり専用です。有料計画への承認や送信はできません。' :
     issue?'現在のワーカーまたはキューを実行条件と照合できません。新規送信はしないでください。' :
-    '固定条件で計画を作成できます。送信にはその計画に対する個別承認が必要です。';
+    '固定条件で計画を作成できます。送信にはその計画に対する個別承認が必要です。');
   return {...preview,status:issue?'blocked':'ok',blocking_reason:issue,
-    next_allowed_actions:issue&&!estimate?['training_preview']:['training_prepare'],
+    next_allowed_actions:wait || (issue && !estimate)?['training_preview']:['training_prepare'],
     human_summary:action+' '+preview.human_summary,
     machine_state:{...m,execution_available:false,paid_plan_prepare_available:!issue,owner_action:action,
       ...(expired?{operator_review_required:'prepaid_review_expired',submitted:false}:{}),
-      ...(retry?{suggested_poll_seconds:180,submitted:false}:{}),
+      ...waitFields,
     }};
 }

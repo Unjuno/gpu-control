@@ -156,3 +156,18 @@ For either RTX profile the generated manifest contains just the pinned
 device. Any change of device requires a new plan and exact paid approval.
 The worker checks the single assigned GPU name before running user code.
 Device identity by itself does not prove GPU utilization or resource release.
+
+A preview may report both `capacity_wait_reason` and
+`operator_review_required`. Wait for capacity and have the operator review
+the current funding terms. Neither condition calls for payment approval.
+A saved RunPod proposal includes `expires_at_jst`. When the current prepaid
+review covers the full preparation window, the unsent proposal can remain
+valid for up to 30 minutes. Repeating prepare with the same idempotency key
+cannot extend it. Approval remains specific to one paid plan, lasts at most
+10 minutes, and is consumed on dispatch. Submission still checks the
+current owner, source, funding record, worker, queue and budget.
+
+For history, `result_available` includes failure records. Check `state` and
+the optional `failure_code` before describing an outcome. RunPod may finish
+transport while its worker fails. The cleanup state tracks compute and
+temporary inputs separately from the outcome and the eventual bill.

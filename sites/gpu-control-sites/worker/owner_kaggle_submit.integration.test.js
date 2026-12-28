@@ -644,7 +644,10 @@ for(const prepaid of [false,true]) test('explicitly enabled RunPod source stage 
     const estimate=await prepareTrainingPlan(f.env,f.owner,{...input,idempotency_key:'estimate-only-rp'},async()=>null,()=>true);
     assert.equal(estimate.approved_plan.provider_charge_hard_capped,false);
     assert.ok(!estimate.next_allowed_actions.includes('training_submit'));
-    f.env.OWNER_RUNPOD_COST_EVIDENCE=(prepaid?prepaidFixture:reviewedBound)(estimate.approved_plan,Math.floor(Date.now()/1000));
+    const reviewedAt=Math.floor(Date.now()/1000);
+    f.env.OWNER_RUNPOD_COST_EVIDENCE=prepaid?
+      prepaidFixture(estimate.approved_plan,reviewedAt,{expires_at:reviewedAt+3300,covered_until:reviewedAt+5900})
+      :reviewedBound(estimate.approved_plan,reviewedAt);
     const inaccessible=await prepareTrainingPlan(f.env,f.owner,input,async()=>null,()=>true);
     assert.ok(!inaccessible.next_allowed_actions.includes('training_submit'));
     endpointAccess=true;
@@ -680,6 +683,17 @@ for(const prepaid of [false,true]) test('explicitly enabled RunPod source stage 
       assert.deepEqual(blocked.next_allowed_actions,['training_prepare']);
       assert.match(blocked.machine_state.owner_action,/自動入金/);
       assert.doesNotMatch(JSON.stringify(blocked),/15000000|evidence_sha256|prepaid_option|balance_microusd/);
+      stoppedWorker='throttled';
+      const both=await check();
+      assert.equal(both.blocking_reason,'RUNPOD_COST_BOUND_UNVERIFIED');
+      assert.equal(both.machine_state.operator_review_required,'prepaid_review_expired');
+      assert.equal(both.machine_state.capacity_wait_reason,'RUNPOD_WAITING_FOR_GPU');
+      assert.equal(both.machine_state.suggested_poll_seconds,180);
+      assert.equal(both.machine_state.approval_available,false);
+      assert.equal(both.machine_state.submitted,false);
+      assert.match(both.machine_state.owner_action,/空き/);
+      assert.deepEqual(both.next_allowed_actions,['training_preview']);
+      stoppedWorker='idle';
       for(const patch of [{commit:'6'.repeat(40)},{repository:'other/repo'},{endpoint_id:'test-other'},
         {entrypoint:'other.py'},{manifest_sha256:'7'.repeat(64)},{lock_sha256:'7'.repeat(64)},
         {runtime_seconds:3000},{image_digest:'sha256:'+'c'.repeat(64)},{auto_top_up:true},{expires_at:'bad'}]){
@@ -696,6 +710,13 @@ for(const prepaid of [false,true]) test('explicitly enabled RunPod source stage 
       assert.equal(stale.machine_state.compute_budget,undefined);
       assert.deepEqual(stale.next_allowed_actions,[]);
       assert.equal(stale.machine_state.approval_available,false);
+      stoppedWorker='initializing';
+      const delayed=await check();
+      assert.equal(delayed.machine_state.operator_review_required,'price_review_expired');
+      assert.equal(delayed.machine_state.capacity_wait_reason,'RUNPOD_WORKER_INITIALIZING');
+      assert.equal(delayed.machine_state.paid_plan_prepare_available,false);
+      assert.deepEqual(delayed.next_allowed_actions,['training_preview']);
+      stoppedWorker='idle';
       endpointAccess=false;
       assert.equal((await check()).machine_state.operator_review_required,undefined);
       endpointAccess=true;
@@ -715,6 +736,11 @@ for(const prepaid of [false,true]) test('explicitly enabled RunPod source stage 
     if (prepaid) {
       assert.equal(prepared.machine_state.provider_cost_cap_verified,false);
       assert.equal(prepared.machine_state.prepaid_account_bound_verified,true);
+      assert.equal(prepared.machine_state.expires_at,reviewedAt+3300-prepared.approved_plan.staging_max_seconds);
+      assert.equal(prepared.machine_state.expires_at,inaccessible.machine_state.expires_at);
+      assert.equal(prepared.machine_state.expires_at_jst,new Date((prepared.machine_state.expires_at+32400)*1000)
+        .toISOString().replace('.000Z','+09:00'));
+      assert.equal(f.sql.prepare('SELECT count(*) AS n FROM training_authorizations').get().n,0);
       assert.match(prepared.human_summary,/15\.000000/);
       const {runpod_prepaid_exposure_microusd:_,...ordinary}=input;
       const omitted=await prepareTrainingPlan(f.env,f.owner,{...ordinary,idempotency_key:'no-exposure-intent'},async()=>null,()=>true);
@@ -739,6 +765,12 @@ for(const prepaid of [false,true]) test('explicitly enabled RunPod source stage 
     endpointAccess=true;
     const result=await submitTrainingPlan(f.env,f.owner,submit,delegate,()=>true,async()=>null);
     assert.equal(result.machine_state.state,'staging');assert.equal(calls.length,1);
+    if(prepaid) {
+      const auth=f.sql.prepare('SELECT expires_at,authorized_at,consumed_at FROM training_authorizations WHERE plan_id=?').get(runId);
+      assert.equal(auth.expires_at-auth.authorized_at,600);
+      assert.ok(auth.expires_at<prepared.machine_state.expires_at);
+      assert.ok(auth.consumed_at);
+    }
     assert.equal(calls[0][2],'training_submit');
     assert.equal(calls[0][3].staging_budget_reservation.reserved_microusd,200000);
     assert.equal(f.sql.prepare('SELECT reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?').get(runId).reserved_microusd,200000);

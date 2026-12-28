@@ -38,6 +38,38 @@ export function savedGpuObservation(run, result, fingerprint, revision) {
   return {};
 }
 
+// A terminal receipt may record failure even when the transport completed.
+// Only project codes emitted by the trusted result and release writers.
+const runpodFailures=new Map([
+  ['completed','OWNER_RUNPOD_EXECUTION_FAILED'],
+  ['failed','RUNPOD_FAILED'],
+  ['timed_out','RUNPOD_TIMED_OUT']
+]);
+export function savedFailure(run,result) {
+  if (run.provider!=='runpod_gpu' || result?.state!=='failed') return {};
+  const terminal=result.provider_terminal_state;
+  const code=runpodFailures.get(terminal);
+  if (result.execution_kind!=='owner_selected_python' || result.gpu_used!==null ||
+      !code || code!==result.failure_code) return {resubmit_allowed:false};
+  return {failure_code:code,provider_terminal_state:terminal,resubmit_allowed:false};
+}
+
+export function savedStatusSummary(run) {
+  if (run.state==='failed') {
+    const failure=run.failure_code==='OWNER_RUNPOD_EXECUTION_FAILED'
+      ? 'RunPodへの送信は完了しましたが、ワーカーで実験が失敗しました。'
+      : run.failure_code==='RUNPOD_TIMED_OUT' ? 'RunPodで制限時間を超え、実験が失敗しました。'
+      : '実験の失敗が記録されています。';
+    const scope=run.provider==='runpod_gpu'?'計算資源と一時入力の':'資源の';
+    const release=run.cleanup_state==='confirmed'?'解放を確認済みです。':'解放は未確認です。';
+    return failure+scope+release+'保存記録のみを読み取りました。再送していません。';
+  }
+  if (run.state==='cancelled') return '中止の記録です。解放状態は別途確認してください。外部サービスへの照会や実行は行っていません。';
+  return run.result_available
+    ? '保存済みの結果です。GPUの観測範囲と解放状態は別の記録です。外部サービスへの照会や実行は行っていません。'
+    : '保存された状態のみです。確定した結果は未保存です。外部サービスへの照会や実行は行っていません。';
+}
+
 function fileMetadata(file,maxBytes) {
   return file && typeof file.sha256==='string' && /^[0-9a-f]{64}$/.test(file.sha256) &&
     Number.isSafeInteger(file.size_bytes) && file.size_bytes>0 && file.size_bytes<=maxBytes

@@ -339,6 +339,12 @@ test('saved outcome and compute release agree in both owner history APIs and ind
         const a=(await listTrainingSources(f.env.DB,owner,f.env)).machine_state.runs;
         const b=(await listExperiments(f.env,owner,{provider:'runpod_gpu',state:state.state,limit:1})).experiments;
         assert.equal(a.length,1);assert.equal(b.length,1);
+        if (state.failure_code) {
+          for (const item of [a[0],b[0]]) {
+            assert.equal(item.failure_code,state.failure_code);
+            assert.equal(item.resubmit_allowed,false);
+          }
+        }
         for(const row of [a[0],b[0],state]) {
           assert.equal(row.run_id,runId);
           assert.equal(row.provider_terminal_state,terminal.toLowerCase());

@@ -147,6 +147,46 @@ test('saved status scopes worker evidence and omits malformed or unrelated detai
   assert.equal(mixed.gpu_used,null);
 });
 
+test('a stored RunPod failure is a terminal record, not a successful experiment or permission to retry',async t=>{
+  const f=fixture(t);
+  for (const [terminal,code] of [['completed','OWNER_RUNPOD_EXECUTION_FAILED'],
+    ['failed','RUNPOD_FAILED'],['timed_out','RUNPOD_TIMED_OUT']]) {
+    for (const clean of [null,108]) {
+      const result={state:'failed',execution_kind:'owner_selected_python',failure_code:code,
+        provider_terminal_state:terminal,gpu_used:null,output:'private-log'};
+      f.set({provider:'runpod_gpu',clean,result});
+      const {machine_state:m,human_summary:summary,next_allowed_actions:next}=await f.status();
+      assert.equal(m.state,'failed');
+      assert.equal(m.result_available,true);
+      assert.equal(m.failure_code,code);
+      assert.equal(m.provider_terminal_state,terminal);
+      assert.equal(m.cleanup_state,clean?'confirmed':'unknown');
+      assert.equal(m.resubmit_allowed,false);
+      assert.equal(m.provider_contacted,false);
+      assert.equal(m.gpu_used,null);
+      assert.match(summary,/失敗/);
+      assert.match(summary,clean?/解放を確認済み/:/解放は未確認/);
+      assert.doesNotMatch(JSON.stringify(m)+summary,/private-log/);
+      assert.deepEqual(next,[]);
+    }
+  }
+});
+
+test('saved failures never echo untrusted error text or infer worker failures from unrelated states',async t=>{
+  const f=fixture(t);
+  const result={state:'failed',execution_kind:'owner_selected_python',failure_code:'OWNER_RUNPOD_EXECUTION_FAILED',
+    provider_terminal_state:'completed',gpu_used:null};
+  for(const patch of [{failure_code:'private-value'},{failure_code:['OWNER_RUNPOD_EXECUTION_FAILED']},
+    {provider_terminal_state:'failed'},{execution_kind:'unrelated'},{gpu_used:true},{state:'cancelled'}]){
+    f.set({provider:'runpod_gpu',result:{...result,...patch}});
+    const r=await f.status();
+    assert.equal(r.machine_state.failure_code,undefined);
+    assert.doesNotMatch(JSON.stringify(r),/private-value|OWNER_RUNPOD_EXECUTION_FAILED/);
+  }
+  f.set({provider:'modal',result});
+  assert.equal((await f.status()).machine_state.failure_code,undefined);
+});
+
 test('no fallback from saved-only input to live status on malformed or missing records',async t=>{
   const f=fixture(t);
   const withheld='e'.repeat(32);

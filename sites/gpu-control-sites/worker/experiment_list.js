@@ -1,5 +1,6 @@
 import {pendingKaggleSend} from './kaggle_isolation.js';
 import {unresolvedKaggleFields} from './kaggle_pending_history.js';
+import {savedFailure} from './training_stored_record.js';
 import { safeJson, validGatewayApprovedPlan } from "./experiment_input_contract.js";
 import { GOOGLE_COLAB_WORKLOAD, retiredColabSnapshot, validGoogleColabApprovedPlan } from "./retired_colab_history.js";
 import { providerAdapterConfigured } from "./provider_adapter_client.js";
@@ -97,6 +98,7 @@ export async function listExperiments(env, owner, args) {
         ...(plan.provider === 'runpod_gpu' && plan.execution_kind === 'owner_selected_python' &&
           observation?.state === 'cleanup_pending' && ['completed','failed','timed_out','cancelled'].includes(observation.provider_terminal_state)
           ? {provider_terminal_state:observation.provider_terminal_state} : {}),
+        ...(!row.dispatch_rejection && plan.execution_kind==='owner_selected_python' ? savedFailure(plan,result) : {}),
         ...(state === "completed_gpu_unverified" ? { gpu_usage_evidence: "unverified" } : {}),
         ...(observation?.observed_at ? { observed_at: observation.observed_at } : {}) }];
     });

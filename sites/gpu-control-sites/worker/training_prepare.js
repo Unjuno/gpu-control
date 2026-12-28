@@ -13,9 +13,9 @@ import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { previewTrainingPlan } from "./training_preview.js";
 import { sha256Hex } from "./sha256.js";
 import { buildOwnerKagglePlan } from "./owner_kaggle_plan.js";
-import { getOwnedTrainingSource } from "./training_source.js";
+import { getOwnedTrainingSource, planDeadlineJst } from "./training_source.js";
 import { ownerKaggleAdmissionConfigured, ownerKaggleLargeInputConfigured } from "./owner_kaggle_admission.js";
-import { buildOwnerRunpodDraft, matchesRunpodRelease } from "./owner_runpod_plan.js";
+import { buildOwnerRunpodDraft, matchesRunpodRelease, OWNER_RUNPOD_PREPARATION_SECONDS } from "./owner_runpod_plan.js";
 import {ownerRunpodPipelineConfigured, runpodStorageReady} from "./owner_runpod_admission.js";
 import {RUNPOD_ESTIMATE_NOTICE, unverifiedRunpodCost, runpodDependencyTransfer, describeRunpodTransfer} from './owner_runpod_estimate.js';
 
@@ -111,7 +111,15 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
     blocking_reason:'TRAINING_EXPERIMENT_PLAN_TOO_LARGE' };
   const fingerprint = await sha256Hex(JSON.stringify([owner, json]));
   const now = Math.floor(Date.now() / 1000);
-  const expires = plan.provider === 'huggingface_space' ? now + 600 : Math.min(now + 600, plan.quote_expires_at);
+  // Only the unsent proposal may outlive ten minutes. Authorization is
+  // created separately, stays single-use and still expires within 600s.
+  // Leave the full CPU staging window before the reviewed balance expires
+  // for any extension. Never renew a saved plan on a repeated prepare.
+  let expires = plan.provider === 'huggingface_space' ? now + 600 : Math.min(now + 600, plan.quote_expires_at);
+  if (prepaidPlan(plan) && matchesRunpodRelease(env,plan,now)) {
+    const reviewedUntil=Math.min(plan.funding.expires_at,plan.staging_quote_expires_at,plan.quote_expires_at);
+    expires=Math.min(reviewedUntil,now+1800,Math.max(expires,reviewedUntil-OWNER_RUNPOD_PREPARATION_SECONDS));
+  }
   if (expires <= now) throw new Error("TRAINING_PLAN_EXPIRED");
   await env.DB.prepare(`INSERT INTO training_plans
     (id, owner_id, registration_id, idempotency_key, fingerprint, plan_json, created_at, expires_at)
@@ -215,6 +223,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
       ...(kaggleDraft ? { ...preflightLimit?.details, submission_preflight_available:executableNow, provider_readiness:'unverified' } : {}),
       executable: kaggleDraft || hfDraft ? false : executableNow, run_id: existing.id,
       plan_fingerprint: fingerprint, idempotency_key: key, expires_at: existing.expires_at, state,
+      ...(runpodDraft ? planDeadlineJst(existing.expires_at) : {}),
       authorization_state: !admission || !gpuBudgetReady ? "unavailable" : authorized ? "authorized" : "required",
       ...(admission && gpuBudgetReady && providerConfigured && !authorized && state === "prepared" && !mcpSubmitAuthorization
         ? { authorization_url: trainingAuthorizationUrl(existing.id, fingerprint) } : {}) } };
