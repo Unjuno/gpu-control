@@ -27,7 +27,7 @@ _BWRAP = "/usr/bin/bwrap"
 _PYTHON = "/usr/bin/python3"
 _BOOTSTRAP = Path("/opt/gpu-control/owner_bootstrap.py")
 _UID = 10001
-_GPU_DEVICE_NAMES = ("nvidiactl", "nvidia-uvm", "nvidia-uvm-tools", "nvidia0")
+_GPU_CONTROL_NODES = ("nvidiactl", "nvidia-uvm", "nvidia-uvm-tools")
 _PATH_PART = re.compile(r"[A-Za-z0-9_.-]+\Z")
 
 
@@ -95,6 +95,26 @@ def _private_directory(value: str | os.PathLike) -> Path:
     if info.st_uid != os.geteuid() or mode & 0o077 or mode & 0o700 != 0o700:
         raise ValueError("invalid_workload_directory")
     return resolved
+
+
+def _assigned_card():
+    """Keep the physical GPU node name. CUDA sees the sole visible card as ordinal 0."""
+    try:
+        cards = [name for name in os.listdir("/dev") if re.fullmatch(r"nvidia[0-9]+", name)]
+        if len(cards) != 1 or not re.fullmatch(r"nvidia(?:0|[1-9][0-9]{0,2})", cards[0]):
+            raise ValueError("gpu_devices_unavailable")
+        card = Path("/dev") / cards[0]
+        minor = int(card.name[6:])
+        info = card.lstat()
+        if not stat.S_ISCHR(info.st_mode) or minor >= 255:
+            raise ValueError("gpu_devices_unavailable")
+        # A nonzero host device must match its NVIDIA driver device number.
+        # Never rename a card or mount a directory of possible devices.
+        if minor and (os.major(info.st_rdev) != 195 or os.minor(info.st_rdev) != minor):
+            raise ValueError("gpu_devices_unavailable")
+        return card
+    except OSError as exc:
+        raise ValueError("gpu_devices_unavailable") from exc
 
 
 def build_sandbox_command(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
@@ -168,15 +188,15 @@ def build_sandbox_command(source_dir: str | os.PathLike, output_dir: str | os.Pa
                "--dev", "/dev", "--proc", "/proc", "--perms", "1777", "--tmpfs", "/tmp",
                "--ro-bind", str(source), "/workspace", "--ro-bind", str(wheels), "/wheelhouse",
                "--ro-bind", str(bootstrap), "/bootstrap.py", "--bind", str(output), "/output"]
-    devices = []
-    for device in _GPU_DEVICE_NAMES:
+    devices = [_assigned_card()]
+    for device in _GPU_CONTROL_NODES:
         path = Path("/dev") / device
         try:
             if stat.S_ISCHR(path.lstat().st_mode):
                 devices.append(path)
         except FileNotFoundError:
             continue
-    if not {"nvidia0", "nvidiactl"}.issubset({item.name for item in devices}):
+    if "nvidiactl" not in {item.name for item in devices}:
         raise ValueError("gpu_devices_unavailable")
     for path in devices:
         command.extend(("--dev-bind", str(path), str(path)))

@@ -14,7 +14,7 @@ import tempfile
 import zipfile
 
 from custom_training_backend import CustomTrainingBackend
-from custom_training_dependencies import MAX_PACKAGES, RUNPOD_WHEEL_BYTES
+from custom_training_dependencies import MAX_PACKAGES, RUNPOD_RTX_PROFILES, RUNPOD_WHEEL_BYTES
 from custom_training_plan import validate_custom_command, validate_output_paths
 from owner_hf_source import _BoundedArchive
 from owner_source_bundle import build_owner_source_bundle, check_deadline
@@ -39,7 +39,7 @@ def assemble_owner_runpod_inputs(*, objects, wheelhouse, plan, stage_binding, te
             manifest.get('entrypoint')!=entrypoint or manifest.get('dependencies_lock')!=plan.get('dependencies_lock') or
             manifest.get('arguments',[])!=plan['command'][2:] or 'kaggle_runtime_packages' in manifest or
             not isinstance(manifest.get('gpu_profiles'),list) or not 1<=len(manifest['gpu_profiles'])<=2 or
-            (manifest['gpu_profiles'] not in (['RTX 3090'], ['RTX A5000']) and
+            (manifest['gpu_profiles'] not in RUNPOD_RTX_PROFILES and
              any(x not in ('T4','L4') for x in manifest['gpu_profiles'])) or
             len(set(manifest['gpu_profiles']))!=len(manifest['gpu_profiles']) or
             plan.get('gpu_profile') not in manifest['gpu_profiles']):

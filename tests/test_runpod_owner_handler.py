@@ -91,6 +91,18 @@ def test_pinned_job_returns_only_bounded_outputs_and_never_claims_gpu_or_provide
     assert asyncio.run(worker.handler(job_request))["reason"] == "WORKER_ALREADY_USED"
 
 
+def test_failed_isolated_process_returns_a_storable_failure_without_process_output(job_request, monkeypatch, capsys):
+    async def bad_exit(*_args, **_kwargs):
+        return {"state": "failed", "exit_code": 1, "gpu_used": None,
+                "output": "private-workload-output", "output_truncated": False}
+
+    monkeypatch.setattr(handler, "run_isolated_cancellable", bad_exit)
+    result = asyncio.run(handler.OwnerWorker(execution_claim=allow_claim, artifact_store=store_output).handler(job_request))
+    assert result == {"state": "failed", "reason": "OWNER_RUNPOD_EXECUTION_FAILED",
+                      "gpu_used": None, "cleanup": "unknown"}
+    assert capsys.readouterr().out.strip() == "owner_worker_failure_phase=isolated_process_exit"
+
+
 def test_assigned_gpu_mismatch_stops_before_repository_execution(job_request, monkeypatch):
     monkeypatch.setattr(handler, '_assigned_gpu_matches', lambda _profile: False)
     async def forbidden(*_args, **_kwargs):
@@ -505,7 +517,7 @@ def test_observation_requires_descendant_compute_sample(monkeypatch, row, expect
     assert runner._sample_owner_sm(42) is expected
 
 
-@pytest.mark.parametrize("change", ["valid", "RTX 3090", "RTX A5000", "mixed", "mismatch", "modified_lock", "extra_wheel", "trailing_data", "wrong_profile", "train"])
+@pytest.mark.parametrize("change", ["valid", "RTX A4000", "RTX 3090", "RTX A5000", "mixed", "mismatch", "modified_lock", "extra_wheel", "trailing_data", "wrong_profile", "train"])
 def test_standalone_owner_driver_script_checks_the_entire_empty_bundle(job_request, monkeypatch, change):
     body = job_request["input"]
     plan = body["plan"]
@@ -513,7 +525,7 @@ def test_standalone_owner_driver_script_checks_the_entire_empty_bundle(job_reque
                 "entrypoint": "score.py", "dependencies_lock": handler.GENERATED_LOCK,
                 "gpu_profiles": ["T4"] if change == "wrong_profile" else ["T4", "L4"], "python_version": "3.12",
                 "outputs": ["metrics.json"]}
-    if change in ("RTX 3090", "RTX A5000", "mixed", "mismatch"):
+    if change in ("RTX A4000", "RTX 3090", "RTX A5000", "mixed", "mismatch"):
         plan["gpu"] = change if change.startswith("RTX") else "RTX A5000"
         manifest["gpu_profiles"] = ["RTX 3090"] if change == "mismatch" else [plan["gpu"]]
         if change == "mixed":
@@ -544,7 +556,7 @@ def test_standalone_owner_driver_script_checks_the_entire_empty_bundle(job_reque
     monkeypatch.setattr(handler, "run_isolated_cancellable", run)
     worker = handler.OwnerWorker(execution_claim=claim, artifact_store=store_output)
     result = asyncio.run(worker.handler(job_request))
-    if change in ("valid", "RTX 3090", "RTX A5000"):
+    if change in ("valid", "RTX A4000", "RTX 3090", "RTX A5000"):
         assert calls == ["claim", "run"]
         assert result["state"] == "completed_gpu_unverified" and result["gpu_used"] is None
         assert [a["path"] for a in result["artifacts"]] == ["metrics.json"]
@@ -552,7 +564,7 @@ def test_standalone_owner_driver_script_checks_the_entire_empty_bundle(job_reque
         assert calls == [] and result["state"] == "failed"
 
 
-@pytest.mark.parametrize("profile,name", [("RTX 3090", b"NVIDIA GeForce RTX 3090"), ("RTX A5000", b"NVIDIA RTX A5000")])
+@pytest.mark.parametrize("profile,name", [("RTX 3090", b"NVIDIA GeForce RTX 3090"), ("RTX A5000", b"NVIDIA RTX A5000"), ("RTX A4000", b"NVIDIA RTX A4000")])
 def test_single_exact_rtx_name_required_before_execution(monkeypatch, profile, name):
     from types import SimpleNamespace
     for shown, ok in [(name, True), (name+b" Ti", False), (b"NVIDIA L4", False), (name+b"\n"+name, False)]:

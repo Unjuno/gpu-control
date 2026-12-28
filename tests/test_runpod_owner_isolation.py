@@ -9,6 +9,7 @@ import stat
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -50,6 +51,9 @@ def workload(tmp_path, monkeypatch):
         return original(path)
 
     monkeypatch.setattr(Path, "lstat", device_lstat)
+    original_list = os.listdir
+    monkeypatch.setattr(os, "listdir", lambda path=".": ["nvidia0", "nvidiactl"]
+                        if path == "/dev" else original_list(path))
     return source, output, wheels
 
 
@@ -67,6 +71,42 @@ def test_fixed_command_requires_isolation_and_excludes_control_credentials(workl
     assert "/dev/nvidia0" in command and "/dev/nvidiactl" in command
     assert "/dev/nvidia1" not in command and "/dev/kvm" not in command
     assert command[command.index("CUDA_VISIBLE_DEVICES") + 1] == "0"
+
+
+@pytest.mark.parametrize("nodes,kind,minor,allowed", [
+    (["nvidia7"], stat.S_IFCHR, 7, True),
+    (["nvidia7", "nvidia0"], stat.S_IFCHR, 7, False),
+    (["nvidia7", "nvidia3"], stat.S_IFCHR, 7, False),
+    (["nvidia7"], stat.S_IFLNK, 7, False),
+    (["nvidia7"], stat.S_IFREG, 7, False),
+    (["nvidia7"], stat.S_IFCHR, 2, False),
+    (["nvidia07"], stat.S_IFCHR, 7, False),
+    (["nvidia255"], stat.S_IFCHR, 255, False),
+    ([], stat.S_IFCHR, 7, False),
+])
+def test_exactly_one_assigned_card_even_when_the_host_minor_is_nonzero(
+        workload, monkeypatch, nodes, kind, minor, allowed):
+    original_list, original_stat = os.listdir, Path.lstat
+    monkeypatch.setattr(os, "listdir", lambda path=".": nodes + ["nvidiactl", "kvm", "nvidia-caps"]
+                        if path == "/dev" else original_list(path))
+
+    def device_stat(path):
+        if str(path) == "/dev/nvidia7":
+            return SimpleNamespace(st_mode=kind | 0o660, st_rdev=os.makedev(195, minor))
+        if str(path) == "/dev/nvidia0" and "nvidia0" not in nodes:
+            raise FileNotFoundError()
+        return original_stat(path)
+
+    monkeypatch.setattr(Path, "lstat", device_stat)
+    if not allowed:
+        with pytest.raises(ValueError, match="gpu_devices_unavailable"):
+            runner.build_sandbox_command(*workload, "train.py", [], LOCK, LOCK_SHA)
+        return
+    args = runner.build_sandbox_command(*workload, "train.py", [], LOCK, LOCK_SHA)
+    assert args.count("/dev/nvidia7") == 2 and "/dev/nvidia0" not in args
+    assert "/dev/kvm" not in args and "/dev/nvidia-caps" not in args
+    assert args[args.index("CUDA_VISIBLE_DEVICES") + 1] == "0"
+    assert "--unshare-all" in args and "--clearenv" in args
 
 
 def test_sandbox_passes_only_validated_profile_as_one_bootstrap_argument(workload):

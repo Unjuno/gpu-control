@@ -93,11 +93,11 @@ test('explicit null inherits the same initialization allowance as 420s at dispat
   assert.throws(()=>verifyOwnerRunpodOffer(input));
 });
 
-for (const [profile,id] of [['RTX 3090','NVIDIA GeForce RTX 3090'], ['RTX A5000','NVIDIA RTX A5000']]) {
-  test('only the approved '+profile+' may be eligible even within a shared 24 GB price pool',()=>{
+for (const [profile,id] of [['RTX 3090','NVIDIA GeForce RTX 3090'], ['RTX A5000','NVIDIA RTX A5000'], ['RTX A4000','NVIDIA RTX A4000']]) {
+  test('only the approved '+profile+' may be eligible even within a shared price pool',()=>{
     const x=fixture();
     x.gpuId=x.catalog.gpus[0].id=id;
-    x.gpuPoolId=x.catalog.gpus[0].pool=x.endpoint.gpu.pools[0]='AMPERE_24';
+    x.gpuPoolId=x.catalog.gpus[0].pool=x.endpoint.gpu.pools[0]=profile==='RTX A4000'?'AMPERE_16':'AMPERE_24';
     x.plan.gpu_profile=profile;
     assert.equal(verifyOwnerRunpodOffer(x).gpu_profile,profile);
     for (const other of [id+' Ti',id+' ',id+'\n','NVIDIA L4','NVIDIA A5000','NVIDIA RTX 4090']) {
