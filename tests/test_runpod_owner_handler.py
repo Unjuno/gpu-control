@@ -517,7 +517,14 @@ def test_observation_requires_descendant_compute_sample(monkeypatch, row, expect
     assert runner._sample_owner_sm(42) is expected
 
 
-@pytest.mark.parametrize("change", ["valid", "RTX A4000", "RTX 3090", "RTX A5000", "mixed", "mismatch", "modified_lock", "extra_wheel", "trailing_data", "wrong_profile", "train"])
+_EXACT_DEVICES = {
+    "RTX 3090": b"NVIDIA GeForce RTX 3090", "RTX A5000": b"NVIDIA RTX A5000",
+    "RTX A4000": b"NVIDIA RTX A4000", "A40": b"NVIDIA A40",
+    "RTX A6000": b"NVIDIA RTX A6000", "RTX 4090": b"NVIDIA GeForce RTX 4090",
+}
+
+
+@pytest.mark.parametrize("change", ["valid", *_EXACT_DEVICES, "mixed", "mismatch", "modified_lock", "extra_wheel", "trailing_data", "wrong_profile", "train"])
 def test_standalone_owner_driver_script_checks_the_entire_empty_bundle(job_request, monkeypatch, change):
     body = job_request["input"]
     plan = body["plan"]
@@ -525,8 +532,8 @@ def test_standalone_owner_driver_script_checks_the_entire_empty_bundle(job_reque
                 "entrypoint": "score.py", "dependencies_lock": handler.GENERATED_LOCK,
                 "gpu_profiles": ["T4"] if change == "wrong_profile" else ["T4", "L4"], "python_version": "3.12",
                 "outputs": ["metrics.json"]}
-    if change in ("RTX A4000", "RTX 3090", "RTX A5000", "mixed", "mismatch"):
-        plan["gpu"] = change if change.startswith("RTX") else "RTX A5000"
+    if change in _EXACT_DEVICES or change in ("mixed", "mismatch"):
+        plan["gpu"] = change if change in _EXACT_DEVICES else "RTX A5000"
         manifest["gpu_profiles"] = ["RTX 3090"] if change == "mismatch" else [plan["gpu"]]
         if change == "mixed":
             manifest["gpu_profiles"].append("L4")
@@ -556,7 +563,7 @@ def test_standalone_owner_driver_script_checks_the_entire_empty_bundle(job_reque
     monkeypatch.setattr(handler, "run_isolated_cancellable", run)
     worker = handler.OwnerWorker(execution_claim=claim, artifact_store=store_output)
     result = asyncio.run(worker.handler(job_request))
-    if change in ("valid", "RTX A4000", "RTX 3090", "RTX A5000"):
+    if change == "valid" or change in _EXACT_DEVICES:
         assert calls == ["claim", "run"]
         assert result["state"] == "completed_gpu_unverified" and result["gpu_used"] is None
         assert [a["path"] for a in result["artifacts"]] == ["metrics.json"]
@@ -564,8 +571,8 @@ def test_standalone_owner_driver_script_checks_the_entire_empty_bundle(job_reque
         assert calls == [] and result["state"] == "failed"
 
 
-@pytest.mark.parametrize("profile,name", [("RTX 3090", b"NVIDIA GeForce RTX 3090"), ("RTX A5000", b"NVIDIA RTX A5000"), ("RTX A4000", b"NVIDIA RTX A4000")])
-def test_single_exact_rtx_name_required_before_execution(monkeypatch, profile, name):
+@pytest.mark.parametrize("profile,name", _EXACT_DEVICES.items())
+def test_single_exact_device_name_required_before_execution(monkeypatch, profile, name):
     from types import SimpleNamespace
     for shown, ok in [(name, True), (name+b" Ti", False), (b"NVIDIA L4", False), (name+b"\n"+name, False)]:
         monkeypatch.setattr(handler.subprocess, "run", lambda *_a, **_k: SimpleNamespace(stdout=shown+b"\n"))

@@ -151,8 +151,8 @@ the chosen device. No GPU job was submitted. Keep the selection, wait, and
 use `training_preview` again. Never resubmit an uncertain job. A deployment
 operator may alternatively pin **one** catalog device to that endpoint and
 review a new price and funding record. Supported RunPod profiles are T4,
-L4, RTX 3090, RTX A4000, and RTX A5000. Existing T4/L4 manifests never select RTX.
-For each RTX profile the generated manifest contains just the pinned
+L4, RTX 3090, RTX A4000, RTX A5000, A40, RTX A6000, and RTX 4090. Existing
+T4/L4 manifests still select only T4/L4. All other manifests bind the single
 device. Any change of device requires a new plan and exact paid approval.
 The worker checks the single assigned GPU name before running user code.
 Device identity by itself does not prove GPU utilization or resource release.

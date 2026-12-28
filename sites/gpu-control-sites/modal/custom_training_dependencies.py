@@ -43,12 +43,14 @@ def runpod_wheel_limit(plan):
     return RUNPOD_LEGACY_WHEELHOUSE
 
 
-RUNPOD_RTX_PROFILES = (['RTX 3090'], ['RTX A4000'], ['RTX A5000'])
+RUNPOD_SINGLE_PROFILES = (
+    ['RTX 3090'], ['RTX A4000'], ['RTX A5000'], ['A40'], ['RTX A6000'], ['RTX 4090'],
+)
 
 
 def runpod_evaluation_profiles(profiles):
     # The historical evaluation contract admits T4 and L4 together only.
-    return profiles if profiles in RUNPOD_RTX_PROFILES else ['T4', 'L4']
+    return profiles if profiles in RUNPOD_SINGLE_PROFILES else ['T4', 'L4']
 
 
 def standalone_evaluation(manifest, provider):

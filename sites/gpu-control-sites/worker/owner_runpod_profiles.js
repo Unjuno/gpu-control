@@ -6,6 +6,9 @@ const names = [
   ['RTX 3090', /^(?:NVIDIA )?(?:GeForce )?RTX 3090$/i],
   ['RTX A4000', /^(?:NVIDIA )?RTX A4000$/i],
   ['RTX A5000', /^(?:NVIDIA )?RTX A5000$/i],
+  ['A40', /^(?:NVIDIA )?A40$/i],
+  ['RTX A6000', /^(?:NVIDIA )?RTX A6000$/i],
+  ['RTX 4090', /^(?:NVIDIA )?(?:GeForce )?RTX 4090$/i],
 ];
 
 export function runpodProfileForGpu(id) {
@@ -18,7 +21,7 @@ export function isRunpodProfile(profile) {
 }
 
 export function runpodEvaluationProfiles(profile) {
-  return isRunpodProfile(profile) && profile.startsWith('RTX ') ? [profile] : ['T4', 'L4'];
+  return isRunpodProfile(profile) && !['T4', 'L4'].includes(profile) ? [profile] : ['T4', 'L4'];
 }
 
 export function validRunpodProfiles(profiles) {

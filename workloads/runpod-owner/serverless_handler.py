@@ -48,9 +48,10 @@ _PART = re.compile(r"[A-Za-z0-9_.-]+\Z")
 _DEVICE_NAMES = {
     'T4': {'NVIDIA T4', 'Tesla T4'}, 'L4': {'NVIDIA L4'},
     'RTX 3090': {'NVIDIA GeForce RTX 3090'}, 'RTX A5000': {'NVIDIA RTX A5000'},
-    'RTX A4000': {'NVIDIA RTX A4000'},
+    'RTX A4000': {'NVIDIA RTX A4000'}, 'A40': {'NVIDIA A40'},
+    'RTX A6000': {'NVIDIA RTX A6000'}, 'RTX 4090': {'NVIDIA GeForce RTX 4090'},
 }
-_SINGLE_RTX_PROFILES = tuple([name] for name in _DEVICE_NAMES if name.startswith('RTX '))
+_SINGLE_DEVICE_PROFILES = tuple([name] for name in _DEVICE_NAMES if name not in ('T4', 'L4'))
 
 
 def _assigned_gpu_matches(profile):
@@ -204,7 +205,7 @@ def _verify_manifest(source, plan):
             manifest.get("dependencies_lock") != plan["dependencies_lock"] or
             manifest.get("arguments", []) != plan["arguments"] or manifest.get("outputs") != plan["outputs"] or
             not isinstance(manifest.get("gpu_profiles"), list) or not 1 <= len(manifest["gpu_profiles"]) <= 2 or
-            (manifest["gpu_profiles"] not in _SINGLE_RTX_PROFILES and
+            (manifest["gpu_profiles"] not in _SINGLE_DEVICE_PROFILES and
              any(profile not in ("T4", "L4") for profile in manifest["gpu_profiles"])) or
             len(set(manifest["gpu_profiles"])) != len(manifest["gpu_profiles"]) or
             plan["gpu"] not in manifest["gpu_profiles"]):
@@ -224,7 +225,7 @@ def _verify_manifest(source, plan):
     if plan["lock_sha256"] == hashlib.sha256(NO_WHEELS).hexdigest():
         if (set(manifest) != keys or manifest['task'] != 'evaluate' or
                 manifest['dependencies_lock'] != GENERATED_LOCK or
-                manifest['gpu_profiles'] not in (['T4', 'L4'], *_SINGLE_RTX_PROFILES) or
+                manifest['gpu_profiles'] not in (['T4', 'L4'], *_SINGLE_DEVICE_PROFILES) or
                 manifest['outputs'] != ['metrics.json'] or plan['wheelhouse_sha256'] != hashlib.sha256(b'').hexdigest()):
             raise ValueError('invalid_manifest')
     profile = {key:manifest[key] for key in ('pythonpath','entrypoint_module') if key in manifest}

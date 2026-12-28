@@ -40,7 +40,7 @@ def test_stages_commit_and_locked_wheels_without_using_worktree_changes(tmp_path
         source.close();wheelhouse.close()
 
 
-@pytest.mark.parametrize('gpu',['T4','RTX 3090','RTX A5000','RTX A4000'])
+@pytest.mark.parametrize('gpu',['T4','RTX 3090','RTX A5000','RTX A4000','A40','RTX A6000','RTX 4090'])
 def test_owner_overlay_is_applied_only_to_the_private_fixed_commit_snapshot(tmp_path, gpu):
     repo,wheels,plan,binding=fixture(tmp_path)
     plan['gpu_profile']=gpu
@@ -126,11 +126,11 @@ def test_staged_git_and_wheel_inputs_are_accepted_by_runpod_worker(tmp_path,monk
     assert events==['claim','source','wheelhouse','execute']
 
 
-def test_runpod_only_rtx_standalone_lock():
+def test_runpod_only_single_profile_standalone_lock():
     from custom_training_dependencies import standalone_evaluation
     manifest = dict(schema_version=1, task='evaluate', entrypoint='eval.py', python_version='3.12',
                     dependencies_lock='.gpu-control/generated-requirements.lock', outputs=['metrics.json'])
-    for gpu in ('RTX 3090','RTX A5000','RTX A4000'):
+    for gpu in ('RTX 3090','RTX A5000','RTX A4000','A40','RTX A6000','RTX 4090'):
         assert standalone_evaluation(dict(manifest, gpu_profiles=[gpu]), 'runpod_gpu')
         assert not standalone_evaluation(dict(manifest, gpu_profiles=[gpu,'L4']), 'runpod_gpu')
         assert not standalone_evaluation(dict(manifest, gpu_profiles=[gpu], python_version='3.13'), 'kaggle')
