@@ -314,6 +314,11 @@ export async function listTrainingSources(db, owner, env = {}) {
   for (const {estimate,...item} of unsent) {
     if (dispatched.has(item.run_id)) continue;
     const record={...historyIdentity(item),submitted:false,estimate_only:estimate===1,cleanup_state:'not_required'};
+    // Display only. Keep the original epoch for admission and ordering.
+    const local = new Date((item.expires_at + 9 * 3600) * 1000);
+    if (Number.isSafeInteger(item.expires_at) && Number.isFinite(local.getTime())) {
+      record.expires_at_jst = local.toISOString().replace('.000Z', '+09:00');
+    }
     if (item.expires_at>now) prepared_plans.push({...record,state:'prepared'});
     else expired_unsent_plans.push({...record,state:'expired',resubmit_allowed:false});
   }

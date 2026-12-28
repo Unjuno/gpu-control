@@ -133,7 +133,7 @@ async function isolatedFixture() {
 test('an expired unsent plan stays identifiable across chats without replaying the isolated Kaggle send',async t=>{
   const f=await isolatedFixture();
   try {
-    let now=1800000000;
+    let now=1798379570;
     t.mock.method(Date,'now',()=>now*1000);
     const id='f'.repeat(32),file='examples/owner_cuda_evaluation.py';
     const plan={...f.plan,provider:'runpod_gpu',manifest:{task:'evaluate',entrypoint:file},
@@ -147,6 +147,8 @@ test('an expired unsent plan stays identifiable across chats without replaying t
     const before=writes();
     const active=(await f.request('training_list')).machine_state;
     assert.equal(active.prepared_plans[0].run_id,id);
+    assert.equal(active.prepared_plans[0].expires_at_jst,'2026-12-27T22:52:51+09:00');
+    assert.equal(Date.parse(active.prepared_plans[0].expires_at_jst),active.prepared_plans[0].expires_at*1000);
     assert.equal(active.expired_unsent_plans,undefined);
     now++;
     const response=await f.request('training_list'),list=response.machine_state;
