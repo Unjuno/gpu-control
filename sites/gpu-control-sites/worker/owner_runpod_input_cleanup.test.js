@@ -7,7 +7,8 @@ import { cleanupOwnerRunpodInputs } from './owner_runpod_input_cleanup.js';
 
 async function fixture() {
   const raw=new DatabaseSync(':memory:');
-  raw.exec(`CREATE TABLE training_plans(id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,plan_json TEXT,
+  raw.exec(`CREATE TABLE owner_runpod_artifacts(plan_id TEXT);
+    CREATE TABLE training_plans(id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,plan_json TEXT,
     dispatch_claimed_at INTEGER,provider_result_json TEXT,provider_observation_json TEXT);
     CREATE TABLE owner_runpod_execution_claims(plan_id TEXT,owner_id TEXT,plan_fingerprint TEXT,worker_fingerprint TEXT,claimed_at INTEGER);
     CREATE TABLE owner_runpod_upload_stages(plan_id TEXT,owner_id TEXT,fingerprint TEXT,state TEXT,sandbox_id TEXT,worker_fingerprint TEXT);

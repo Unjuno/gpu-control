@@ -193,7 +193,7 @@ test('a 513-part wheel archive remains owner-bound and recoverable after upload'
     raw.prepare('INSERT INTO owner_runpod_upload_stages VALUES(?,?,?,?,?,?)')
       .run(a.runId,a.owner,a.planFingerprint,'uploaded','sb-12345678',a.workerFingerprint);
     assert.equal((await cleanupOwnerRunpodInputs(env,a)).state,'pending');
-    raw.exec(`ALTER TABLE training_plans ADD COLUMN provider_observation_json TEXT;
+    raw.exec(`CREATE TABLE owner_runpod_artifacts(plan_id TEXT); ALTER TABLE training_plans ADD COLUMN provider_observation_json TEXT;
       UPDATE training_plans SET provider_result_json='{"state":"completed_gpu_unverified"}'`);
     a.now=110;
     a.releaseObservation=JSON.stringify({state:'cleanup_pending',provider_terminal_state:'completed',

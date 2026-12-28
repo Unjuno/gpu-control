@@ -23,20 +23,25 @@ export async function cleanupOwnerRunpodInputs(env,{owner,runId,planFingerprint,
       !Number.isSafeInteger(proof.compute_released_at) || proof.compute_released_at>now ||
       proof.compute_released_at<=proof.empty_since+RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS ||
       proof.compute_released_at>proof.empty_since+300) return {state:'pending'};
+  const resultMatches=`(json_extract(p.provider_result_json,'$.state')=? OR
+        (?='completed' AND json_extract(p.provider_result_json,'$.state')='failed'
+          AND json_extract(p.provider_result_json,'$.provider_terminal_state')='completed'
+          AND json_extract(p.provider_result_json,'$.failure_code')='OWNER_RUNPOD_EXECUTION_FAILED'
+          AND NOT EXISTS(SELECT 1 FROM owner_runpod_artifacts a WHERE a.plan_id=p.id)))`;
   const plan=await env.DB.prepare(`SELECT p.plan_json,c.worker_fingerprint FROM training_plans p
     JOIN owner_runpod_execution_claims c ON c.plan_id=p.id AND c.owner_id=p.owner_id AND c.plan_fingerprint=p.fingerprint
     JOIN owner_runpod_upload_stages u ON u.plan_id=p.id AND u.owner_id=p.owner_id AND u.fingerprint=p.fingerprint
       AND u.worker_fingerprint=c.worker_fingerprint
     WHERE p.id=? AND p.owner_id=? AND p.fingerprint=? AND p.dispatch_claimed_at IS NOT NULL
       AND p.provider_observation_json=? AND json_valid(p.provider_result_json)
-      AND json_extract(p.provider_result_json,'$.state')=?
+      AND ${resultMatches}
       AND ((?='completed' AND c.claimed_at IS NOT NULL)
         OR (?<>'completed' AND json_extract(p.provider_result_json,'$.provider_terminal_state')=?))
       AND p.dispatch_claimed_at<=? AND u.state='uploaded'
       AND u.sandbox_id IS NOT NULL AND json_valid(p.plan_json)
       AND json_extract(p.plan_json,'$.provider')='runpod_gpu'
       AND json_extract(p.plan_json,'$.execution_kind')='owner_selected_python'`)
-    .bind(runId,owner,planFingerprint,releaseObservation,states[terminal],terminal,terminal,terminal,proof.empty_since).first();
+    .bind(runId,owner,planFingerprint,releaseObservation,states[terminal],terminal,terminal,terminal,terminal,proof.empty_since).first();
   if (!plan || typeof plan.plan_json!=='string' || await sha256Hex(JSON.stringify([owner,plan.plan_json]))!==planFingerprint ||
       !h64(plan.worker_fingerprint)) return {state:'pending'};
   const tables=runpodInputLimits(JSON.parse(plan.plan_json));
@@ -56,9 +61,9 @@ export async function cleanupOwnerRunpodInputs(env,{owner,runId,planFingerprint,
         AND u.worker_fingerprint=i.worker_fingerprint
       WHERE i.plan_id=? AND i.owner_id=? AND i.plan_fingerprint=? AND i.worker_fingerprint=? AND i.kind=?
         AND i.sha256=? AND i.state='ready' AND json_valid(p.provider_result_json)
-        AND p.provider_observation_json=? AND json_extract(p.provider_result_json,'$.state')=? AND u.state='uploaded'
+        AND p.provider_observation_json=? AND ${resultMatches} AND u.state='uploaded'
       ON CONFLICT(plan_id,kind) DO NOTHING RETURNING state`)
-      .bind(now,runId,owner,planFingerprint,plan.worker_fingerprint,row.kind,row.sha256,releaseObservation,states[terminal]).first();
+      .bind(now,runId,owner,planFingerprint,plan.worker_fingerprint,row.kind,row.sha256,releaseObservation,states[terminal],terminal).first();
     // An interrupted attempt can resume only while the exact release proof
     // and the two input bindings are still current.
     const saved=receipt || await env.DB.prepare(`SELECT r.state FROM ${tables.cleanup} r
@@ -67,9 +72,9 @@ export async function cleanupOwnerRunpodInputs(env,{owner,runId,planFingerprint,
         =(r.plan_id,r.kind,r.owner_id,r.plan_fingerprint,r.worker_fingerprint,r.sha256)
       WHERE r.plan_id=? AND r.kind=? AND r.owner_id=? AND r.plan_fingerprint=? AND r.worker_fingerprint=? AND r.sha256=?
         AND i.state='ready' AND i.size_bytes=? AND p.provider_observation_json=?
-        AND json_extract(p.provider_result_json,'$.state')=?`)
+        AND ${resultMatches}`)
       .bind(runId,row.kind,owner,planFingerprint,plan.worker_fingerprint,row.sha256,
-        row.size_bytes,releaseObservation,states[terminal]).first();
+        row.size_bytes,releaseObservation,states[terminal],terminal).first();
     if (!saved || !['deleting','confirmed'].includes(saved.state)) return {state:'pending'};
     const key=`runpod/inputs/${runId}/${plan.worker_fingerprint}/${row.kind}/${row.sha256}`;
     const existing=await env.BUCKET.head(key);

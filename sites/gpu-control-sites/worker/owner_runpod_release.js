@@ -64,6 +64,10 @@ async function loadContext(env,owner,runId,fp,now) {
   if (completed) {
     if (result.exit_code!==0 || !hash(result.metrics?.sha256) || !Array.isArray(result.artifacts) ||
         !result.artifacts.length || !Number.isSafeInteger(row.claimed_at) || row.claimed_at>now) return null;
+  } else if (terminal==='completed' && result?.state==='failed') {
+    if (result.provider_terminal_state!=='completed' || result.failure_code!=='OWNER_RUNPOD_EXECUTION_FAILED' ||
+        !Array.isArray(result.artifacts) || result.artifacts.length || !hash(observation.runpod_terminal_binding) ||
+        !Number.isSafeInteger(row.claimed_at) || row.claimed_at>now) return null;
   } else if (terminal==='completed' || observation.state!=='cleanup_pending' ||
       (result && (result.provider_terminal_state!==terminal ||
         result.state!==(terminal==='cancelled'?'cancelled':'failed')))) return null;

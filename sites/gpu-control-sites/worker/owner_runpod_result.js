@@ -29,6 +29,14 @@ export async function verifyOwnerRunpodResult(env,{owner,runId,planFingerprint,j
   let plan;try {plan=JSON.parse(row.plan_json);} catch {throw new Error('OWNER_RUNPOD_RESULT_INVALID');}
   const wire=job.output,fields=['state','run_id','plan_fingerprint','exit_code','gpu_used','cleanup',
     'artifacts','metrics','output','output_truncated','artifact_transport'];
+  // COMPLETED is transport-level. The deployed worker emits this exact
+  // envelope on an internal exception, without a result fingerprint.
+  if (plan.provider==='runpod_gpu' && plan.execution_kind==='owner_selected_python' &&
+      exact(wire,['state','reason','gpu_used','cleanup']) && wire.state==='failed' &&
+      wire.reason==='OWNER_RUNPOD_EXECUTION_FAILED' && wire.gpu_used===null && wire.cleanup==='unknown') {
+    return {state:'failed',execution_kind:'owner_selected_python',provider_terminal_state:'completed',
+      failure_code:'OWNER_RUNPOD_EXECUTION_FAILED',gpu_used:null,artifacts:[]};
+  }
   const sampled=wire?.worker_gpu_observation==='descendant_sm_sample';
   if (sampled) fields.push('worker_gpu_observation');
   const outputs=plan?.manifest?.outputs;
@@ -90,15 +98,17 @@ export function runpodTerminalBinding(owner,runId,fp,jobId,worker,terminal,resul
 /** Persist only the verified output for the same claimed plan and receipts. */
 export async function persistOwnerRunpodResult(env,context) {
   const {owner,runId,planFingerprint,job}=context;
-  const before=await env.DB.prepare('SELECT plan_json FROM training_plans WHERE id=? AND owner_id=? AND fingerprint=?')
+  const before=await env.DB.prepare('SELECT p.plan_json,c.worker_fingerprint FROM training_plans p JOIN owner_runpod_execution_claims c ON c.plan_id=p.id AND c.owner_id=p.owner_id AND c.plan_fingerprint=p.fingerprint WHERE p.id=? AND p.owner_id=? AND p.fingerprint=? AND c.claimed_at IS NOT NULL')
     .bind(runId,owner,planFingerprint).first();
   if (!before || typeof before.plan_json!=='string' || await sha256Hex(JSON.stringify([owner,before.plan_json]))!==planFingerprint)
     throw new Error('OWNER_RUNPOD_RESULT_INVALID');
   const result=await verifyOwnerRunpodResult(env,context);
+  if (result.state!=='failed' && job.output.plan_fingerprint!==before.worker_fingerprint)
+    throw new Error('OWNER_RUNPOD_RESULT_INVALID');
   const resultJson=JSON.stringify(result);
   const observation=JSON.stringify({state:'cleanup_pending',provider_terminal_state:'completed',
     observed_at:Math.floor(Date.now()/1000),runpod_terminal_binding:await runpodTerminalBinding(
-      owner,runId,planFingerprint,job.id,job.output.plan_fingerprint,'completed',resultJson)});
+      owner,runId,planFingerprint,job.id,before.worker_fingerprint,'completed',resultJson)});
   const saved=await env.DB.prepare(`UPDATE training_plans SET provider_result_json=?,provider_observation_json=?
     WHERE id=? AND owner_id=? AND fingerprint=? AND plan_json=? AND provider_result_json IS NULL AND cleanup_confirmed_at IS NULL
       AND dispatch_claimed_at IS NOT NULL AND json_valid(plan_json)
@@ -117,7 +127,7 @@ export async function persistOwnerRunpodResult(env,context) {
           AND a.plan_fingerprint=training_plans.fingerprint AND a.state='ready'
           AND a.artifact_id=json_extract(j.value,'$.artifact_id') AND a.path=json_extract(j.value,'$.path')
           AND a.sha256=json_extract(j.value,'$.sha256') AND a.size_bytes=json_extract(j.value,'$.size_bytes')))
-    RETURNING id`).bind(resultJson,observation,runId,owner,planFingerprint,before.plan_json,job.id,job.output.plan_fingerprint,result.artifacts.length,
+    RETURNING id`).bind(resultJson,observation,runId,owner,planFingerprint,before.plan_json,job.id,before.worker_fingerprint,result.artifacts.length,
       JSON.stringify(result.artifacts)).first();
   return Boolean(saved);
 }

@@ -401,3 +401,28 @@ test('status can release stopped workers without waiting for the inventory to di
     assert.equal(f.deleted.length,2);
   } finally {globalThis.fetch=fetch;Date.now=clock;f.raw.close();}
 });
+
+test('accepted completed transport with exact worker exception is failed and can release after idle',async()=>{
+  const f=await fixture('COMPLETED',{save:false,prepaid:true});
+  try {
+    const out={state:'failed',reason:'OWNER_RUNPOD_EXECUTION_FAILED',gpu_used:null,cleanup:'unknown'};
+    const save=()=>persistOwnerRunpodResult(f.env,{owner,runId,planFingerprint:f.fp,job:f.job});
+    f.job.output=out;
+    assert.equal(await save(),false);
+    f.raw.exec('DELETE FROM owner_runpod_artifacts');
+    f.job.output={...out,extra:'untrusted'};
+    await assert.rejects(save);
+    f.job.output=out;
+    assert.equal(await save(),true);
+    assert.equal((await f.state()).machine_state.state,'failed');
+    assert.equal((await f.refresh()).next_check_at,106);
+    assert.equal(f.deleted.length,0);
+    f.now=107;
+    assert.equal((await f.refresh()).inputs,'confirmed');
+    assert.equal(f.deleted.length,2);
+    const state=(await f.state()).machine_state;
+    assert.equal(state.state,'failed');
+    assert.equal(state.provider_terminal_state,'completed');
+    assert.equal(state.cleanup_state,'confirmed');
+  } finally {f.raw.close();}
+});
