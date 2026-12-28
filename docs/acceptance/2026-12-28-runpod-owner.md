@@ -23,3 +23,24 @@ Header removal is a tested failure case, not an observed cause of this run.
 - Linux amd64 `sha256:cecbf6468f636e7c4cf2c78a6135f90482493cef18e7b755d50dcff873b730a8`
 
 Publication does not establish endpoint rollout or successful evaluation.
+
+## Single-device candidate
+
+Release 6 was visible on the dedicated endpoint. During the last preflight
+there were zero active and queued jobs and one throttled A5000 worker.
+The previous proposed plan expired without dispatch. No rerun was inferred.
+
+[Publication](https://github.com/Unjuno/gpu-control/actions/runs/52279163773)
+used f672a6ceb247051e33036aba4dfaf82ac3b472eb. All eight CI jobs passed on that
+commit. The Linux amd64 entrypoint and all ten Python files in the pulled
+image matched. The worker accepts a single assigned GPU with a nonzero
+device minor and reports an isolated task error without treating a completed
+HTTP transport as a successful evaluation. An explicit RTX A4000 profile is
+also available in source. Existing plans keep their original GPU binding.
+
+- Index sha256:81f56d3068bd17e5b548903f0ffd239f29571996c30024f4644a91351754767f
+- Linux amd64 sha256:729532317302263a622b5da09045d2abd5f1d66f42d892b026c2efedbccba626
+
+These are packaging and contract checks only. Resource availability, the
+assignment of a particular minor, and successful CUDA execution require
+independent observations.
