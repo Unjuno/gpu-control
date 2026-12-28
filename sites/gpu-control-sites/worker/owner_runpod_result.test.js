@@ -83,3 +83,14 @@ test('worker SM sample persists separately from GPU attestation and cleanup',asy
     assert.equal(row.cleanup_confirmed_at,null);
   } finally {f.sqlite.close();}
 });
+
+test('completed transport exposes only bounded diagnostic codes',async()=>{
+  const {runpodOutputIssue:issue}=await import('./owner_runpod_result.js');
+  for(const reason of ['RUNPOD_GPU_IDENTITY_UNVERIFIED','OWNER_RUNPOD_EXECUTION_FAILED'])
+    assert.equal(issue({state:'failed',reason}),reason);
+  assert.equal(issue({state:'failed',reason:'private'}),'RUNPOD_WORKER_FAILED');
+  assert.equal(issue({state:'blocked',output:'private'}),'RUNPOD_WORKER_BLOCKED');
+  assert.equal(issue({state:'timeout'}),'RUNPOD_WORKER_TIMEOUT');
+  assert.equal(issue(null),'RUNPOD_RESULT_UNVERIFIED');
+  assert.equal(issue({state:'completed_gpu_unverified'}),'RUNPOD_RESULT_UNVERIFIED');
+});

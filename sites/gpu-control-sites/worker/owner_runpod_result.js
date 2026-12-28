@@ -121,3 +121,16 @@ export async function persistOwnerRunpodResult(env,context) {
       JSON.stringify(result.artifacts)).first();
   return Boolean(saved);
 }
+
+// Diagnostic only. Never promote a worker error to proof of cleanup or success.
+export function runpodOutputIssue(output) {
+  if (output?.state==='failed') {
+    if (output.reason==='RUNPOD_GPU_IDENTITY_UNVERIFIED') return 'RUNPOD_GPU_IDENTITY_UNVERIFIED';
+    if (output.reason==='OWNER_RUNPOD_EXECUTION_FAILED') return 'OWNER_RUNPOD_EXECUTION_FAILED';
+    return 'RUNPOD_WORKER_FAILED';
+  }
+  if (output?.state==='timeout') return 'RUNPOD_WORKER_TIMEOUT';
+  if (output?.state==='blocked' || output?.state==='rejected') return 'RUNPOD_WORKER_BLOCKED';
+  if (output?.state==='cleanup_unknown') return 'RUNPOD_WORKER_CLEANUP_UNKNOWN';
+  return 'RUNPOD_RESULT_UNVERIFIED';
+}

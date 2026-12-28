@@ -29,7 +29,7 @@ import { canonicalJson } from "./canonical_json.js";
 import { readOwnerRunpodArtifact, readOwnerRunpodCheckpoint } from './owner_runpod_artifact_read.js';
 import { observeOwnerRunpodSubmission, cancelOwnerRunpodSubmission } from './owner_runpod_observe.js';
 import { createOwnerRunpodStatusReader, createOwnerRunpodCancelSender } from './owner_runpod_status_transport.js';
-import { persistOwnerRunpodResult } from './owner_runpod_result.js';
+import { persistOwnerRunpodResult, runpodOutputIssue } from './owner_runpod_result.js';
 import { observeOwnerRunpodSource } from './owner_runpod_source_status.js';
 import { progressOwnerRunpodDescription } from './owner_runpod_describe.js';
 import { progressOwnerRunpodUpload } from './owner_runpod_upload.js';
@@ -399,6 +399,12 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
                 {state,observed_at:Math.floor(Date.now()/1000),
                   ...(state==='cleanup_pending' ? {provider_terminal_state:observed.provider_terminal_state} : {})})) {
             const saved=await trainingPlanState(env,owner,args.run_id,false,isConfigured);
+            if (observed.provider_terminal_state==='completed' && env.OWNER_RUNPOD_RESULT_READ_ENABLED==='true') {
+              const issue=runpodOutputIssue(providerJob?.output);
+              return {...saved,human_summary:'RunPodの処理は終了しました。結果を確認できません。'+issue+'。解放未確認。再送しないでください。',
+                machine_state:{...saved.machine_state,worker_issue:issue,cleanup_state:'unknown',resubmit_allowed:false},
+                next_allowed_actions:['training_status'],blocking_reason:issue};
+            }
             return {...saved,human_summary:state==='cleanup_pending'
               ? 'RunPodジョブは終端です。結果と資源解放は未確認です。'
               : saved.machine_state.cancel_requested_at !== null ? '中止要求済みです。RunPodジョブと資源解放の確認を続けます。'
