@@ -9,7 +9,7 @@ and generates a private overlay without writing to the source repository.
 
 | Selected route | Evaluator | Bounds |
 | --- | --- | --- |
-| Hugging Face ZeroGPU | Python 3.12, restricted standard library and `tensor_client` | 1–60 seconds, default 30, respect any shorter active window |
+| Hugging Face ZeroGPU | Python 3.12, restricted standard library and `tensor_client` | With `live_checks_required` use 1–30 seconds, default 30. Check `owner_selected_repository.max_runtime_seconds` before planning. |
 | Kaggle | Python 3.13, standard library and CUDA driver | Explicit 120–3000 seconds and zero GPU cost |
 | RunPod | Python 3.12, standard library and CUDA driver | Explicit 120–3000 seconds and a positive ceiling up to $1. A quote never authorizes a paid run. |
 

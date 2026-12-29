@@ -68,3 +68,23 @@ selection cannot be substituted for the single GPU in an approved plan.
 The local Docker runtime denied creation of the isolated CPU namespace.
 This is a local compatibility observation only. The worker must fail
 closed if the selected provider cannot supply the required isolation.
+
+## December 29, production v202
+
+The deployed Sites source was 8c78a6a54194a417a96fd1cfbd012647dbe7d03b
+at environment revision 127, with adapter 2e806edcfff66a99844237a11b1f734632c5e6a9.
+The endpoint remained on Release 7. The authenticated preview matched
+the A4000 quote and showed one throttled worker with zero jobs. No paid
+plan was created. The ZeroGPU review retained its original expiry.
+
+A fresh conversation identified the three most recent provider results by
+provider alone. It distinguished the failed RunPod worker and confirmed
+cleanup from the Kaggle distance (85854, cleanup unknown) and the two
+ZeroGPU CUDA operations (10144, cleanup confirmed). The three saved-only
+MCP status responses each reported zero provider contact. The private MCP
+returned HTTP 401 without authentication.
+
+The conversation quoted 60 seconds for the next ZeroGPU evaluation even
+though the current interactive review allowed 30. Regression tests now
+check both levels of the capability and both input descriptions. This
+change leaves provider authorization and previously issued plans intact.

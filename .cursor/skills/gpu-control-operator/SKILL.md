@@ -196,7 +196,10 @@ owner-scoped GitHub App connection before registering it:
    For a standalone ZeroGPU evaluation using only Python 3.12, the standard
    library and `tensor_client`, pass `provider: huggingface_space` and the
    requested relative script path in `evaluation_entrypoint`. The server
-   supplies the no-wheel lock, `metrics.json` output and 30s default (1–60s).
+   supplies the no-wheel lock, `metrics.json` output and 30s default. Read
+   `owner_selected_repository.max_runtime_seconds` from capabilities. Under
+   `live_checks_required` the current ceiling is 30s, including on clients
+   that cache the general 60s contract. Do not shorten a longer request.
    Omit the manifest and lock fields with this shorthand. For a checkpoint
    input or an older client, use the explicit evaluation manifest with
    `# no additional wheels\n` as the full lock text if no wheels are needed.

@@ -221,7 +221,14 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
     hfSource.operator_window.remaining_capacity = state;
     hfSource.evaluation_entrypoint = 'relative_python_file';
     hfSource.next_actions = needsReview ? ['training_list'] : ['training_prepare'];
-    if (state === 'live_checks_required') hfSource.operator_window.max_runtime_seconds = 30;
+    // The current interactive review can be narrower than the general
+    // contract. Keep the first limit clients read in sync with that review.
+    // A preflight blocker below takes priority over any planning guidance.
+    if (state === 'live_checks_required') {
+      hfSource.max_runtime_seconds = 30;
+      hfSource.operator_window.max_runtime_seconds = hfSource.max_runtime_seconds;
+      hfSource.owner_action = '本人のリポジトリから実行する無料評価は最大30秒です。追加パッケージなしでtensor_clientを使い、送信時に無料枠を再確認します。';
+    }
     if (state === 'live_checks_required' || state === 'window_checked_at_submit')
       Object.assign(hfSource,await newHfRequestHint(env.DB,Math.floor(Date.now()/1000)));
     if (needsReview) {

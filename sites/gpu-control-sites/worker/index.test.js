@@ -517,6 +517,13 @@ test("owner coverage hints are scoped to the adapter build and never authorize a
       assert.equal(source.blocking_reason,reason);
       assert.equal(source.execution_available,reason?false:null);
       assert.equal(source.operator_window.remaining_capacity,stale?'unknown':hint);
+      assert.equal(source.max_runtime_seconds,hint==='live_checks_required'?30:60);
+      if (hint==='live_checks_required') {
+        assert.equal(source.operator_window.max_runtime_seconds,source.max_runtime_seconds);
+        assert.match(source.owner_action,/30秒/);
+        assert.match(source.owner_action,/無料枠/);
+        assert.equal(source.paid_fallback_allowed,false);
+      }
       assert.deepEqual(source.next_actions,reason?['training_list']:['training_prepare']);
       assert.equal(source.quota_verified,false);
       assert.ok(!JSON.stringify(reply).includes('internal_marker'));
@@ -534,6 +541,8 @@ test("owner coverage hints are scoped to the adapter build and never authorize a
             assert.equal(held.quota_verified,false);
             assert.deepEqual(held.next_actions,['training_list']);
             assert.equal(held.operator_window.max_runtime_seconds,30);
+            assert.equal(held.max_runtime_seconds,30);
+            assert.doesNotMatch(held.owner_action,/30秒/);
             assert.equal(held.operator_window.remaining_capacity,'live_checks_required');
           }
           assert.equal(total,3);

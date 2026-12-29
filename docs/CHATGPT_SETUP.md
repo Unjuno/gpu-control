@@ -179,6 +179,9 @@ GPU実行、解放はそれぞれ未確認です。この記録だけで再認�
 > GPU Controlで、私の owner/repository にある examples/eval.py をHugging Face ZeroGPUで1回だけ評価して。30秒、追加パッケージなし、出力はmetrics.jsonだけ。GPU料金・追加請求は0ドル、準備と通信はModal付与枠の0.10ドルまで。利用できなければ理由を教えて。結果と解放状況を4行で。
 
 対象はPython 3.12の標準ライブラリと専用の `tensor_client` を使う短い評価です。
+エージェントは `experiment_capabilities` の `owner_selected_repository.max_runtime_seconds` を確認します。
+`live_checks_required` の場合、現在の無料評価は最大30秒です。60秒は別の条件で許可できる上限です。
+30秒を超える依頼は自動で短縮しません。無料枠と利用条件は送信時に再確認します。
 エージェントが `training_register` でコミットを固定し、
 `training_prepare` に `provider=huggingface_space` と `evaluation_entrypoint` を渡します。
 サーバーが評価設定と依存パッケージなしの宣言を補います。一般のPyTorch学習や
