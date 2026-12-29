@@ -44,3 +44,27 @@ also available in source. Existing plans keep their original GPU binding.
 These are packaging and contract checks only. Resource availability, the
 assignment of a particular minor, and successful CUDA execution require
 independent observations.
+
+## Production v201 and additional exact profiles
+
+The authenticated preview matched Release 7, the exact A4000 and the
+580000 micro-USD hourly rate. The 120-second request had a compute
+estimate of 180029 micro-USD, including staging. The inventory showed
+one throttled worker despite the empty queue on December 28 and again
+on December 29. No approval or submission was requested on that estimate.
+Saved-only reads returned the Kaggle, ZeroGPU and RunPod records without
+provider calls. The private ZeroGPU deployment retained its existing
+revision, credit limits and billing-cycle end on the updated adapter.
+
+[Image publication](https://github.com/Unjuno/gpu-control/actions/runs/52282203552)
+used 683d2003011a17a2cb1b940e6cdbb8bf0788a41e. Eight checks passed. The entrypoint
+and ten Python files matched the Linux amd64 image. A40, RTX A6000 and
+RTX 4090 each have separate contracts. A different or mixed device
+selection cannot be substituted for the single GPU in an approved plan.
+
+- Index sha256:112d261043026b194a57bcb531a238dc5387fb9766eea4fdfb69f316f6ef52eb
+- Linux amd64 sha256:7aa1ae96fc1877ed0793aa962d26ea7f5863b9f82eab0c04a90379a33eb1cb33
+
+The local Docker runtime denied creation of the isolated CPU namespace.
+This is a local compatibility observation only. The worker must fail
+closed if the selected provider cannot supply the required isolation.
