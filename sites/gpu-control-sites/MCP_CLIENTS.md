@@ -119,12 +119,22 @@ belongs to the expected owner. Never use a training submission to test login.
 
 ## Scopes
 
-- `experiments:read` permits capabilities, run listing, status, result, and
-  declared artifact reads.
-- `experiments:execute` adds the existing plan and lifecycle tools. It is not
-  a standing approval to spend money: exact plans, provider admission,
-  per-provider budgets, one-use dispatch authorization, and cleanup rules
-  still apply.
+An external client needs `experiments:read` for discovery and
+`account:private_read` for private lists, source previews and artifact reads.
+Write-capable tools, including `training_status`, require
+`experiments:execute` and explicit `experiments:delegated_execute` consent.
+ChatGPT Sites uses its existing owner identity. All clients retain the
+same provider admission, budget, exact approval and cleanup checks.
+
+To continue one active unsent plan from another conversation, select the
+unique match in `training_list.prepared_plans`. If the original response
+is missing, call `training_status` with its `run_id` and only
+`resume_prepared=true`. This mode requires both private account access
+and live status permission for OAuth clients. It can check RunPod capacity.
+It never creates a plan, changes a deadline, authorizes spending or advances
+a submitted run. Use the returned `approved_plan` only under the original
+execution rules, including individual paid approval for RunPod. On a
+conflict, check the owner list before doing anything else.
 
 Do not paste access or refresh tokens into a chat, shell history, source file,
 or provider configuration. Let the MCP client store and refresh them in its

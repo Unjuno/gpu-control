@@ -9,6 +9,35 @@ import {handleTrainingTool} from './training_tools.js';
 const run='d'.repeat(32), fp='a'.repeat(64), revision='b'.repeat(40), hash='f'.repeat(64);
 const input={run_id:run,saved_only:true};
 
+test('recovering a pending plan is explicit, exclusive and still requires delegated execution',async()=>{
+  const tools=listMcpTools('2026-07-28','2025-03-26');
+  const t=tools.find(x=>x.name==='training_status');
+  const resume={run_id:run,resume_prepared:true};
+  assert.equal(validToolArguments(t.name,resume,{}),true);
+  assert.deepEqual(t.inputSchema.properties.resume_prepared.enum,[true]);
+  assert.equal(t.inputSchema.maxProperties,2);
+  assert.match(t.description,/resume_prepared/);
+  assert.match(tools.find(x=>x.name==='training_list').description,/resume_prepared/);
+  for(const bad of [{resume_prepared:true},{...resume,run_id:'bad'},{...resume,resume_prepared:false},
+    {...resume,resume_prepared:'true'},{...resume,saved_only:true},{...resume,reconcile_hf_cleanup:true},
+    {...resume,provider:'modal'},{...resume,approved_plan:{}}]){
+    assert.equal(validToolArguments(t.name,bad,{}),false);
+    await assert.rejects(handleTrainingTool(t.name,bad,{env:{},owner:'owner'}),/INVALID_ARGUMENTS/);
+  }
+  for(const name of ['training_cancel','training_prepare','training_submit','training_list','experiment_status'])
+    assert.equal(validToolArguments(name,resume,{}),false);
+  const req=new Request('https://site.invalid/mcp',{method:'POST'});
+  const read=async()=>({jsonrpc:'2.0',id:4,method:'tools/call',params:{name:t.name,arguments:resume}});
+  const principal={auth_method:'mcp_oauth',scopes:['experiments:read','experiments:execute','account:private_read']};
+  assert.equal((await parseMcpProtocolRequest(req,principal,read)).response.status,403);
+  principal.scopes.push('experiments:delegated_execute');
+  const executionOnly={...principal,scopes:principal.scopes.filter(x=>x!=='account:private_read')};
+  assert.equal((await parseMcpProtocolRequest(req,executionOnly,read)).response.status,403);
+  assert.equal((await parseMcpProtocolRequest(req,principal,read)).message.method,'tools/call');
+  const native={auth_method:'chatgpt_sites',scopes:['experiments:read','experiments:execute']};
+  assert.equal((await parseMcpProtocolRequest(req,native,read)).message.method,'tools/call');
+});
+
 test('saved status selects the existing operation, retains authorization, and excludes live reconciliation',async()=>{
   const t=listMcpTools('2026-07-28','2025-03-26').find(x=>x.name==='training_status');
   assert.deepEqual(t.inputSchema.properties.saved_only.enum,[true]);

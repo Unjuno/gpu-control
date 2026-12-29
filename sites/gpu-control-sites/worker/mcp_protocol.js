@@ -50,6 +50,11 @@ export async function parseMcpProtocolRequest(request, principal, readJson) {
       : PRIVATE_ACCOUNT_TOOLS.has(params.name) ? PRIVATE_ACCOUNT_SCOPE : null;
     if (extraScope && !principal.scopes.includes(extraScope))
       return { response: mcpAuthorizationChallenge(request, { error: "insufficient_scope", scope: extraScope }) };
+    // Retrieving a previous conversation's private manifest and lock needs
+    // both the history delegation and the existing live status permission.
+    if (params.name==='training_status' && params.arguments?.resume_prepared===true &&
+        !principal.scopes.includes(PRIVATE_ACCOUNT_SCOPE))
+      return { response: mcpAuthorizationChallenge(request, { error: "insufficient_scope", scope: PRIVATE_ACCOUNT_SCOPE }) };
   }
   const meta = params._meta && typeof params._meta === "object" ? params._meta : {};
   if (requestedVersion === CURRENT_MCP_VERSION || meta[`${MCP_META_PREFIX}protocolVersion`] === CURRENT_MCP_VERSION) {

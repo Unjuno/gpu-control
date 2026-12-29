@@ -1,5 +1,5 @@
 import {hasKaggleCompletion,kagglePhase,kaggleProgress,kaggleMachine,kaggleSummary} from './kaggle_progress.js';
-import {runpodDispatchInventoryClear} from './owner_runpod_workers.js';
+import {runpodCapacityWait,runpodDispatchInventoryClear} from './owner_runpod_workers.js';
 import {prepaidPlan,verifiedRunpodOffer,prepaidNotice} from './owner_runpod_prepaid.js';
 import {kagglePlanGate} from './kaggle_isolation.js';
 import {matchesRunpodRelease} from './owner_runpod_plan.js';
@@ -23,13 +23,12 @@ import {ownerRunpodPipelineConfigured, runpodStorageReady} from "./owner_runpod_
 import { verifyOwnerRunpodEndpointAccess } from './owner_runpod_status_transport.js';
 import { readOwnerRunpodOfferForPlan } from './owner_runpod_offer_reader.js';
 
-async function runpodReadyForConfirmation(env,plan) {
+async function runpodConfirmationQueue(env,plan) {
   try {
     const offer=await readOwnerRunpodOfferForPlan(env,{plan});
-    if (!verifiedRunpodOffer(offer,plan)) return false;
-    const queue=await verifyOwnerRunpodEndpointAccess(env,{observeQueue:true,observeWorkers:true});
-    return runpodDispatchInventoryClear(queue);
-  } catch {return false;}
+    if (!verifiedRunpodOffer(offer,plan)) return null;
+    return await verifyOwnerRunpodEndpointAccess(env,{observeQueue:true,observeWorkers:true});
+  } catch {return null;}
 }
 
 export const RECOVERABLE_CHECKPOINT_FAILURES = new Set([
@@ -85,10 +84,12 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const hfDraft = ownerSelected && plan.provider === "huggingface_space";
   const runpodDraft = ownerSelected && plan.provider === "runpod_gpu";
   const fundedRunpod = runpodDraft && matchesRunpodRelease(env,plan,now);
+  const runpodQueue = fundedRunpod && state==='prepared' && !cancel && ownerRunpodPipelineConfigured(env) &&
+    await runpodStorageReady(env.DB,plan) ? await runpodConfirmationQueue(env,plan) : null;
+  const runpodWait = runpodQueue && runpodCapacityWait(runpodQueue);
   const admission = kaggleDraft ? ownerKaggleAdmissionConfigured(env) : hfDraft ?
     hfPreflightConfigured(env,plan,HF_EVALUATOR_DIGEST) && plan.control_plane_sha===trainingControlPlaneSha(env)
-    : runpodDraft ? fundedRunpod && ownerRunpodPipelineConfigured(env) &&
-    state==='prepared' && !cancel && await runpodStorageReady(env.DB,plan) && await runpodReadyForConfirmation(env,plan) : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
+    : runpodDraft ? runpodDispatchInventoryClear(runpodQueue) : ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
   const providerConfigured = isConfigured(env);
   const budgetPolicy = state === "prepared" ? await readProviderBudgetPolicy(db) : null;
   const monthlyLimit = runpodDraft ? ownerTrainingExecutionConfig(env).monthly_microusd : ownerSelected ? plan.monthly_budget_microusd : mapConfig.monthly_microusd;
@@ -105,7 +106,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const hfCreditReady = plan.control_reservation_microusd===undefined || budgetAssessment?.ready===true;
   const preflightLimit=kaggleDraft && state==='prepared' && admission ? (await kagglePlanGate(env,owner,runId,row.fingerprint,plan,now)).blocker
     : hfDraft && state==='prepared' && admission && plan.control_reservation_microusd!==undefined
-    ? await hfPreflightBlocker(db,runId,now,row.expires_at) : null;
+    ? await hfPreflightBlocker(db,runId,now,row.expires_at)
+    : runpodWait ? {...runpodWait,details:{submitted:false,suggested_poll_seconds:180}} : null;
   const submitAdmissionReady = !preflightLimit && (hfDraft ? admission && hfCreditReady : largeVerifierReady && admission && gpuAdmissionReady && budgetWithinPolicy);
   const readinessBlocker = state !== "prepared" ? null
     : !largeVerifierReady ? "OWNER_KAGGLE_VERIFIER_NOT_READY"
@@ -156,7 +158,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const expiredUnsent = state==='expired' && row.dispatch_claimed_at===null &&
     row.provider_result_json===null && row.provider_observation_json===null && row.cleanup_confirmed_at===null;
   if (pendingKaggle) nextAllowedActions.unshift("training_list");
-  return { schema_version: 2, status: unsentHf || unsentRunpod || pendingKaggle ? 'blocked' : "ok",
+  if (runpodWait) nextAllowedActions.unshift("training_status");
+  return { schema_version: 2, status: unsentHf || unsentRunpod || pendingKaggle || runpodWait ? 'blocked' : "ok",
     human_summary: expiredUnsent ? 'この計画は未送信のまま失効しました。再送できません。同じ実験の実行履歴は別途確認してください。'
       : preflightLimit ? preflightLimit.summary : unsentRunpod ? (exceeded
       ? '依存パッケージが転送上限または申告サイズを超えたため、GPUには未送信です。CPU準備を停止し、一時データの削除を確認しました。準備費用の予約は維持します。'
@@ -206,7 +209,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ...(hfDraft && state === "prepared" ? { submission_preflight_available:submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization), provider_cost_cap_verified: false, prepaid_credit_spend_possible: true } : {}),
       ...(runpodDraft && state === "prepared" ? {provider_cost_cap_verified:fundedRunpod && !prepaidPlan(plan),
         ...(prepaidPlan(plan)?{prepaid_account_bound_verified:fundedRunpod,exact_paid_plan_approval_required:true,
-          billing_notice:prepaidNotice(plan)}:{}),provider_readiness:'unverified',
+          ...(fundedRunpod?{billing_notice:prepaidNotice(plan)}:{})}:{}),provider_readiness:'unverified',
         ...(!fundedRunpod ? unverifiedRunpodCost() : {})} : {}),
       ...(runpodSubmission ? {provider_submission_state:runpodSubmission} : {}),
       ...(runpodEnd ? {provider:'runpod_gpu',resubmit_allowed:false,cleanup:runpodReleased?'confirmed':'unknown',

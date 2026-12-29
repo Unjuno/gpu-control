@@ -350,7 +350,8 @@ export async function listTrainingSources(db, owner, env = {}) {
     Object.assign(protectedRun,unresolvedKaggleFields(recovery.reason));
   if (runs.some(run=>run!==protectedRun) || prepared_plans.length) nextActions.push("training_status");
   return { schema_version: 2, status: "ok",
-    human_summary: (expired_unsent_plans.length ? '未送信で失効した計画はexpired_unsent_plansに分けています。直近24時間の最大5件で、再送できません。' : '') +
+    human_summary: (prepared_plans.length ? '別の会話から有効な未送信計画の条件を引き継ぐときだけ、対象を一つ特定してtraining_statusのresume_prepared=trueで確認します。計画の再作成は不要です。' : '') +
+      (expired_unsent_plans.length ? '未送信で失効した計画はexpired_unsent_plansに分けています。直近24時間の最大5件で、再送できません。' : '') +
       (recovery ? 'Kaggleの未確定送信はkaggle_recoveryの保存記録を参照してください。'+
       recovery.owner_action+'他の実験は実行ファイル名も照合してください。同一コミットでも異なるファイルは別実験です。'
       : "実行履歴はruns、未送信の計画はprepared_plansです。同じコミットでも実行ファイルが違えば別実験です。実験の続きは同じrunのtraining_statusで確認します。独自ソースのuncheckedは未検査です。新たな実行依頼なら指定先を保ってtraining_prepareで検証と計画保存に進み、確認だけならtraining_previewを使います。"),

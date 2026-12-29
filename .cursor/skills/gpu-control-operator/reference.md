@@ -97,6 +97,15 @@ branch name.
 
 ## History and live follow-up
 
+For “continue the plan I made on my phone,” match the file, provider,
+commit and task in `prepared_plans`. Resolve multiple matches by label or
+time. Supply the selected internal ID to `training_status` with only
+`resume_prepared=true` if the previous prepare response is absent. Check
+`resumed_prepared`, `expires_at_jst`, `blocking_reason` and allowed actions.
+The original expiry and one-use authorization checks still apply. Preserve
+the exact plan and fingerprint internally. A user asking to see the terms
+has not asked to submit. Never ask them to paste a plan or ID.
+
 For “show the previous result” find the exact dispatch in `training_list`.
 The agent supplies its ID to `training_status` with `saved_only=true`, when
 available, to read stored evidence without polling a provider. Missing

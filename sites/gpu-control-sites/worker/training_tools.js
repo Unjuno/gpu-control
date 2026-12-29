@@ -1,6 +1,7 @@
 import {kagglePhase,kaggleProgress,kaggleSummary} from './kaggle_progress.js';
 import {isolatedKaggleReply} from './kaggle_pending_history.js';
 import { prepareTrainingPlan } from "./training_prepare.js";
+import { resumePreparedPlan } from './training_prepared_plan.js';
 import { observeOwnerHfQuota } from "./owner_hf_quota_observation.js";
 import { previewTrainingPlan } from "./training_preview.js";
 import { submitTrainingPlan } from "./training_submit.js";
@@ -111,6 +112,9 @@ function checkpointExportAdapter(env, owner, delegate) {
 
 /** Route the owner training lifecycle behind one domain boundary. */
 export async function handleTrainingTool(name, args, { env, owner, delegate, isConfigured, getSourceToken }) {
+  // Never let a cross-chat lookup advance a job submitted by another client.
+  if (name === 'training_status' && Object.hasOwn(args, 'resume_prepared'))
+    return resumePreparedPlan(env,owner,args,isConfigured);
   // A history lookup must return before live checks, export or reconciliation.
   if (name === 'training_status' && Object.hasOwn(args, 'saved_only')) {
     if (args.saved_only !== true || Object.keys(args).length !== 2) throw new Error('INVALID_ARGUMENTS');

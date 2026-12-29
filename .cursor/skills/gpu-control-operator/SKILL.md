@@ -104,6 +104,19 @@ A label or an absent path cannot prove that the requested file ran. Never
 substitute an earlier result for a new request. If the same request may
 already have been submitted, reconcile that attempt before doing anything else.
 
+When the owner wants to continue a specific unsent proposal from another
+chat, first match exactly one entry in `training_list.prepared_plans`.
+If the original prepare reply is missing, use `training_status` with that
+`run_id` and `resume_prepared=true` only. Never guess or reconstruct the
+plan, renew its expiry, or prepare a duplicate. This check can read RunPod
+capacity and does not advance a submitted job. An ordinary history question
+needs only the list or saved status. If the mode is missing or the plan is
+unavailable, recheck the list and report the reason. Continue only with the
+exact returned `approved_plan`, an allowed submit action, no blocker and
+the current execution instruction. Require individual confirmation of the
+exact RunPod plan and cost exposure as described below. Recovery alone
+grants no authority.
+
 Use `experiment_list` to recover the owner's existing run when the user refers
 to an earlier run or when a previous response was lost. Do not create a
 replacement run merely because status is uncertain.

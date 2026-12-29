@@ -100,6 +100,95 @@ async function fixture({ task = 'train' } = {}) {
 }
 const args=(f)=>({run_id:f.runId,plan_fingerprint:f.fingerprint,approved_plan:f.plan});
 
+function resumePlan(f,run_id=f.runId,owner=f.owner) {
+  return handleTrainingTool('training_status',{run_id,resume_prepared:true},{
+    env:f.env,owner,isConfigured:()=>true,
+    delegate:async()=>assert.fail('plan recovery must not advance or dispatch work'),
+    getSourceToken:async()=>assert.fail('plan recovery must not mint a repository token'),
+  });
+}
+
+test('a second chat can recover the exact eligible Kaggle plan without a new plan, claim or authority',async()=>{
+  const f=await fixture();
+  try {
+    f.sql.prepare('UPDATE training_plans SET registration_id=?').run(f.plan.registration_id);
+    const before=f.sql.prepare('SELECT * FROM training_plans').get();
+    const changes=()=>f.sql.prepare('SELECT total_changes() AS n').get().n;
+    const writes=changes();
+    const normal=await handleTrainingTool('training_status',{run_id:f.runId},{env:f.env,owner:f.owner,isConfigured:()=>true});
+    assert.equal(normal.approved_plan,undefined);
+    for(const r of await Promise.all([resumePlan(f),resumePlan(f)])){
+      assert.equal(r.status,'ok');
+      assert.deepEqual(r.approved_plan,f.plan);
+      assert.equal(r.machine_state.run_id,f.runId);
+      assert.equal(r.machine_state.plan_fingerprint,f.fingerprint);
+      assert.equal(r.machine_state.expires_at,before.expires_at);
+      assert.equal(r.machine_state.submitted,false);
+      assert.equal(r.machine_state.resumed_prepared,true);
+      assert.equal(r.machine_state.submission_preflight_available,true);
+      assert.ok(r.next_allowed_actions.includes('training_submit'));
+      assert.equal(validTrainingToolArguments('training_submit',{run_id:f.runId,
+        plan_fingerprint:r.machine_state.plan_fingerprint,approved_plan:r.approved_plan},f.env),true);
+    }
+    assert.equal(changes(),writes);
+    assert.deepEqual(f.sql.prepare('SELECT * FROM training_plans').get(),before);
+  } finally { f.close(); }
+});
+
+test('unavailable, changed or claimed plans cannot be recovered or sent by another chat',async()=>{
+  const f=await fixture();
+  try {
+    f.sql.prepare('UPDATE training_plans SET registration_id=?').run(f.plan.registration_id);
+    const deny=r=>{
+      assert.equal(r.status,'blocked');
+      assert.equal(r.approved_plan,undefined);
+      assert.ok(!r.next_allowed_actions.includes('training_submit'));
+      assert.doesNotMatch(JSON.stringify(r),/train\.py|owner\/project|lock_text|approved_plan/);
+    };
+    deny(await resumePlan(f,f.runId,'somebody-else'));
+    const control=f.env.MAP_TRAINING_CONTROL_PLANE_SHA;
+    f.env.MAP_TRAINING_CONTROL_PLANE_SHA='7'.repeat(40);
+    deny(await resumePlan(f));
+    f.env.MAP_TRAINING_CONTROL_PLANE_SHA=control;
+    f.sql.prepare('INSERT INTO training_authorizations (plan_id,consumed_at) VALUES(?,1)').run(f.runId);
+    deny(await resumePlan(f));
+    f.sql.exec('DELETE FROM training_authorizations');
+    for(const update of ['expires_at=0','dispatch_claimed_at=1','cancelled_at=1','cancel_requested_at=1',
+      "dispatch_rejection='stop'","provider_observation_json='{}'","provider_result_json='{}'",
+      "fingerprint='bad'","plan_json='{}'","plan_json='unreadable'","registration_id='other'",'cleanup_confirmed_at=1']){
+      f.sql.exec('SAVEPOINT plan_case; UPDATE training_plans SET '+update);
+      deny(await resumePlan(f));
+      f.sql.exec('ROLLBACK TO plan_case; RELEASE plan_case');
+    }
+    f.sql.exec("UPDATE training_registrations SET source_sha='other'");
+    deny(await resumePlan(f));
+    assert.equal(f.sql.prepare('SELECT count(*) AS n FROM training_authorizations').get().n,0);
+    assert.equal(f.sql.prepare('SELECT count(*) AS n FROM modal_compute_budget_reservations').get().n,0);
+  } finally { f.close(); }
+});
+
+test('a competing claim during a second chat lookup wins over delivery of the prepared plan',async()=>{
+  const f=await fixture();
+  try {
+    f.sql.prepare('UPDATE training_plans SET registration_id=?').run(f.plan.registration_id);
+    let checks=0;
+    const r=await handleTrainingTool('training_status',{run_id:f.runId,resume_prepared:true},{
+      env:f.env,owner:f.owner,delegate:async()=>assert.fail('do not advance a claimed stage'),
+      isConfigured:()=>{
+        checks++;
+        f.sql.exec('UPDATE training_plans SET dispatch_claimed_at=unixepoch()');
+        return true;
+      },
+    });
+    assert.equal(checks,1);
+    assert.equal(r.status,'blocked');
+    assert.equal(r.blocking_reason,'TRAINING_PENDING_PLAN_UNAVAILABLE');
+    assert.equal(r.approved_plan,undefined);
+    assert.equal(r.machine_state.submitted,undefined);
+    assert.deepEqual(r.next_allowed_actions,['training_list']);
+  } finally { f.close(); }
+});
+
 async function isolatedFixture() {
   const f=await fixture();
   f.env.OWNER_ISOLATED_KAGGLE_FINGERPRINT=f.fingerprint;
@@ -666,6 +755,14 @@ for(const prepaid of [false,true]) test('explicitly enabled RunPod source stage 
       assert.equal(pending.machine_state.run_id,inaccessible.machine_state.run_id);
       assert.equal(pending.machine_state.executable,false);
       assert.ok(!pending.next_allowed_actions.includes('training_submit'));
+      const retry=await resumePlan(f,pending.machine_state.run_id);
+      assert.equal(retry.status,'blocked');
+      assert.equal(retry.blocking_reason,reason);
+      assert.equal(retry.machine_state.submitted,false);
+      assert.equal(retry.machine_state.suggested_poll_seconds,180);
+      assert.equal(retry.approved_plan,undefined);
+      assert.ok(retry.next_allowed_actions.includes('training_status'));
+      assert.ok(!retry.next_allowed_actions.includes('training_submit'));
     }
     stoppedWorker='idle';
     if (prepaid) {
@@ -745,15 +842,30 @@ for(const prepaid of [false,true]) test('explicitly enabled RunPod source stage 
       const {runpod_prepaid_exposure_microusd:_,...ordinary}=input;
       const omitted=await prepareTrainingPlan(f.env,f.owner,{...ordinary,idempotency_key:'no-exposure-intent'},async()=>null,()=>true);
       assert.ok(!omitted.next_allowed_actions.includes('training_submit'));
+      const estimate=await resumePlan(f,omitted.machine_state.run_id);
+      assert.equal(estimate.status,'blocked');
+      assert.equal(estimate.approved_plan,undefined);
+      assert.ok(!estimate.next_allowed_actions.includes('training_submit'));
     }
     assert.equal(prepared.machine_state.run_id,inaccessible.machine_state.run_id);
     assert.ok(prepared.next_allowed_actions.includes('training_submit'));
     const {run_id:runId,plan_fingerprint:fingerprint}=prepared.machine_state;
     assert.ok((await trainingPlanState(f.env,f.owner,runId,false,()=>true)).next_allowed_actions.includes('training_submit'));
-    const submit={run_id:runId,plan_fingerprint:fingerprint,approved_plan:prepared.approved_plan};
+    const resumed=await resumePlan(f,runId);
+    assert.deepEqual(resumed.approved_plan,prepared.approved_plan);
+    assert.equal(resumed.machine_state.expires_at_jst,prepared.machine_state.expires_at_jst);
+    assert.equal(resumed.machine_state.plan_fingerprint,fingerprint);
+    assert.equal(resumed.machine_state.exact_paid_plan_approval_required,true);
+    if(prepaid) {
+      assert.match(resumed.human_summary,/15\.000000/);
+    }
+    const submit={run_id:runId,plan_fingerprint:fingerprint,approved_plan:resumed.approved_plan};
     const delegate=async(...args)=>{calls.push(args);return {state:'preparing'};};
     inProgress=1;
     assert.ok(!(await trainingPlanState(f.env,f.owner,runId,false,()=>true)).next_allowed_actions.includes('training_submit'));
+    const unavailable=await resumePlan(f,runId);
+    assert.equal(unavailable.approved_plan,undefined);
+    assert.ok(!unavailable.next_allowed_actions.includes('training_submit'));
     const busy=await submitTrainingPlan(f.env,f.owner,submit,delegate,()=>true,async()=>null);
     assert.equal(busy.blocking_reason,'RUNPOD_QUEUE_NOT_EMPTY_OR_UNKNOWN');
     inProgress=0;
@@ -765,6 +877,10 @@ for(const prepaid of [false,true]) test('explicitly enabled RunPod source stage 
     endpointAccess=true;
     const result=await submitTrainingPlan(f.env,f.owner,submit,delegate,()=>true,async()=>null);
     assert.equal(result.machine_state.state,'staging');assert.equal(calls.length,1);
+    const afterSubmit=await resumePlan(f,runId);
+    assert.equal(afterSubmit.blocking_reason,'TRAINING_PENDING_PLAN_UNAVAILABLE');
+    assert.equal(afterSubmit.approved_plan,undefined);
+    assert.equal(calls.length,1);
     if(prepaid) {
       const auth=f.sql.prepare('SELECT expires_at,authorized_at,consumed_at FROM training_authorizations WHERE plan_id=?').get(runId);
       assert.equal(auth.expires_at-auth.authorized_at,600);
@@ -1845,6 +1961,13 @@ for (const fault of ['cost','isolation','channel','lost','none','credit','overag
     assert.ok(status.next_allowed_actions.includes('training_submit'));
     assert.equal(status.machine_state.submission_preflight_available,true);
     assert.equal(status.blocking_reason,null);
+    if (fault==='credit') {
+      const recheck=await resumePlan(f,prepared.machine_state.run_id);
+      assert.deepEqual(recheck.approved_plan,prepared.approved_plan);
+      assert.equal(recheck.machine_state.submission_preflight_available,true);
+      assert.equal(f.sql.prepare('SELECT count(*) n FROM owner_hf_submit_preflights').get().n,0);
+      assert.equal(f.sql.prepare('SELECT count(*) n FROM training_authorizations').get().n,0);
+    }
     const plan=prepared.approved_plan;
     const input={run_id:prepared.machine_state.run_id,plan_fingerprint:prepared.machine_state.plan_fingerprint,approved_plan:plan};
     let sends=0;
