@@ -4,7 +4,7 @@ import {prepaidPlan,verifiedRunpodOffer,prepaidNotice} from './owner_runpod_prep
 import {kagglePlanGate} from './kaggle_isolation.js';
 import {matchesRunpodRelease} from './owner_runpod_plan.js';
 import {RUNPOD_ESTIMATE_NOTICE, unverifiedRunpodCost} from './owner_runpod_estimate.js';
-import {readProviderObservation, readProviderResult} from './training_stored_record.js';
+import {readProviderObservation, readProviderResult, savedGpuObservation} from './training_stored_record.js';
 import {hfPreflightConfigured} from './owner_hf_submit.js';
 import {hfPreflightBlocker} from './owner_hf_submit_preflight.js';
 import {HF_EVALUATOR_DIGEST} from './owner_hf_submit.js';
@@ -127,6 +127,9 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     row.cancel_requested_at==null && !row.dispatch_rejection &&
     await hasKaggleCompletion(db,owner,runId,row.fingerprint);
   const runpodEnd=runpodDraft && providerResult && ['completed_gpu_unverified','failed','cancelled'].includes(providerResult.state);
+  const runpodGpu=runpodEnd && providerResult.runpod_tensor_observation ? savedGpuObservation({
+    provider:plan.provider,run_id:runId,task:plan.manifest?.task,history_entrypoint:plan.manifest?.entrypoint
+  },providerResult,row.fingerprint) : {};
   const runpodReleased=runpodEnd && row.cleanup_confirmed_at!==null;
   const runpodOutputs=runpodEnd && Array.isArray(providerResult.artifacts) ? providerResult.artifacts : [];
   const nextAllowedActions = runpodEnd ? [
@@ -181,7 +184,10 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ? "Modal計算ルート共通の予算ポリシーを確認できません。"
       : readinessBlocker === "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED"
       ? "保存済み計画は確認できましたが、実行アダプターが設定されていません。"
-      : runpodEnd ? (state==='completed_gpu_unverified' ? 'RunPodの結果を保存しました。実GPUの使用は未確認です。'
+      : runpodEnd ? (runpodGpu.gpu_observation
+        ? `RunPodでCUDA行列積を${runpodGpu.gpu_observation.count}回確認し、結果を保存しました。`+
+          (runpodReleased?'':'計算資源と一時入力の解放は未確認です。')
+        : state==='completed_gpu_unverified' ? 'RunPodの結果を保存しました。実GPUの使用は未確認です。'
         : state==='cancelled' ? 'RunPodの中止を確認しました。'
         : providerResult.provider_terminal_state==='timed_out' ? 'RunPodの実行は時間切れです。' : 'RunPodのジョブは失敗しました。')+
         (runpodReleased ? ' 待機・処理中のジョブと稼働ワーカーはゼロで、一時入力は削除済みです。保存データと最終料金は別途確認が必要です。' : '')
@@ -197,7 +203,9 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       expires_at: row.expires_at, cancelled_at: row.cancelled_at, cancel_requested_at: row.cancel_requested_at ?? null,
       cleanup_state: row.dispatch_claimed_at === null || row.dispatch_rejection ? "not_required"
         : row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
-      ...(providerResult || providerObservation || {}),
+      ...(providerResult?.runpod_tensor_observation ? Object.fromEntries(Object.entries(providerResult)
+        .filter(([key])=>key!=='runpod_tensor_observation')) : providerResult || providerObservation || {}),
+      ...runpodGpu,
       state,
       ...preflightLimit?.details,
       ...(expiredUnsent ? {submitted:false,resubmit_allowed:false} : {}),

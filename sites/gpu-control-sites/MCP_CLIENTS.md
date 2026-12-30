@@ -73,13 +73,25 @@ SHAs, or retry keys yourself. For example:
 > まだ示していない費用・quotaの判断があれば、そこで止めて具体的に教えて
 > ください。
 
+For a portable, standalone matrix evaluation, select a repository file ending
+in `_tensor.py` such as [this two-layer model](../../examples/owner_mlp_tensor.py).
+The pinned RunPod worker uses a separate GPU process for this file type.
+ZeroGPU accepts the same Python client. Use `from tensor_client import matrix`
+and at least one matrix multiplication with `@`. Supply little-endian float32
+values. Save flat metrics in `GPU_CONTROL_CHECKPOINT_DIR/metrics.json` (8 KiB
+maximum). Keep stdout and stdin free for the tensor protocol. The child has
+no device, network, packages or arbitrary file writes. Verify the synchronized
+matrix count, metric values and resource release separately. Native CUDA
+scripts on RunPod still require namespace support, which remains unverified.
+Never switch files or providers after a failure or retry an uncertain send.
+
 The agent should use the currently advertised tools and route capabilities. A
 repository connection or registration is not itself proof that the source can
 run. If no admitted provider supports that repository, the agent must report
 the blocker rather than substitute a fixed demo or a paid provider. A current
-request to run covers one exact prepared plan; a client may still show its
-native write-action confirmation. The agent should not ask the owner to repeat
-the same request after preparation.
+request to run an eligible free workload covers one exact prepared plan.
+For RunPod, obtain approval for the exact paid plan and submit only once.
+A client may still show its native write-action confirmation.
 
 For a read-only check, say: “GPU Controlで現在使えるprovider、workload、費用・
 quota上の制約を確認してください。実験は開始しないでください。”

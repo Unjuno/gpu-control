@@ -5,6 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
 import {sha256Hex} from './sha256.js';
 import {persistOwnerRunpodResult} from './owner_runpod_result.js';
+import {NO_WHEELS,evaluationManifest} from './standalone_evaluation.js';
 import {reconcileOwnerRunpodRelease} from './owner_runpod_release.js';
 import {listTrainingSources} from './training_source.js';
 import {listExperiments} from './experiment_list.js';
@@ -19,7 +20,7 @@ const readKey='fixture-read-'.padEnd(32,'X'),ownerKey='fixture-owner-'.padEnd(32
 const config={OWNER_RUNPOD_ENDPOINT_ID:endpoint,RUNPOD_READ_API_KEY:readKey,RUNPOD_OWNER_API_KEY:ownerKey,
   OWNER_RUNPOD_STATUS_ENABLED:'true',OWNER_RUNPOD_RESULT_READ_ENABLED:'true',OWNER_RUNPOD_CANCEL_ENABLED:'true'};
 
-async function fixture(terminal='COMPLETED',{large=false,checkpoint=true,save=true,prepaid=false}={}) {
+async function fixture(terminal='COMPLETED',{large=false,checkpoint=true,save=true,prepaid=false,tensor=false}={}) {
   const raw=new DatabaseSync(':memory:');
   raw.exec(`CREATE TABLE training_plans(id TEXT PRIMARY KEY,owner_id TEXT,fingerprint TEXT,plan_json TEXT,
     expires_at INTEGER,cancelled_at INTEGER,dispatch_claimed_at INTEGER,dispatch_rejection TEXT,
@@ -40,6 +41,8 @@ async function fixture(terminal='COMPLETED',{large=false,checkpoint=true,save=tr
     repository:'owner/repo',commit,image_digest:digest,provider_charge_hard_capped:true,release_bound:true,
     funding:{automatic_retries:0,...(large?{wheelhouse_limit_bytes:4294967296,large_input_worker_digest:digest}:{})},
     manifest:{task:'evaluate',outputs:checkpoint?['metrics.json','checkpoints']:['metrics.json']}};
+  if (tensor) Object.assign(plan,{manifest:evaluationManifest('runpod_gpu','src/model_tensor.py','A40'),
+    experiment_overlay:{lock_text:NO_WHEELS},lock_sha256:await sha256Hex(NO_WHEELS)});
   if (prepaid) Object.assign(plan,{paid:true,paid_fallback_allowed:false,price_source:'operator_configured_maximum',
     provider_charge_hard_capped:false,max_cost_microusd:1000000,estimated_staging_cost_microusd:100000,
     funding:{scope:'prepaid_account_once_v1',evidence_sha256:'9'.repeat(64),automatic_retries:'provider_managed',
@@ -86,6 +89,10 @@ async function fixture(terminal='COMPLETED',{large=false,checkpoint=true,save=tr
     job.output={state:'completed_gpu_unverified',run_id:runId,plan_fingerprint:worker,exit_code:0,
       gpu_used:null,cleanup:'unknown',artifacts,metrics:{loss:0.5},output:'not trusted',output_truncated:false,
       artifact_transport:'owner_store',worker_gpu_observation:'descendant_sm_sample'};
+    if (tensor) {
+      delete job.output.worker_gpu_observation;
+      Object.assign(job.output,{output:'',synchronized_cuda_matmuls:2});
+    }
     if (save) assert.equal(await persistOwnerRunpodResult(env,{owner,runId,planFingerprint:fp,job}),true);
   } else raw.prepare('UPDATE training_plans SET provider_observation_json=?')
     .run(JSON.stringify({state:'cleanup_pending',provider_terminal_state:terminal.toLowerCase(),observed_at:23}));
@@ -319,8 +326,8 @@ test('MCP status resumes from a persisted result, cancel cannot overwrite it, an
 });
 
 test('saved outcome and compute release agree in both owner history APIs and individual status',async()=>{
-  for(const terminal of ['COMPLETED','FAILED','TIMED_OUT','CANCELLED']) {
-    const f=await fixture(terminal);
+  for(const [terminal,tensor] of [['COMPLETED',true],['COMPLETED'],['FAILED'],['TIMED_OUT'],['CANCELLED']]) {
+    const f=await fixture(terminal,{tensor,checkpoint:!tensor});
     try {
       f.raw.exec(`ALTER TABLE training_plans ADD COLUMN registration_id TEXT DEFAULT 'registered';
         ALTER TABLE training_plans ADD COLUMN created_at INTEGER DEFAULT 5;
@@ -346,6 +353,10 @@ test('saved outcome and compute release agree in both owner history APIs and ind
           }
         }
         for(const row of [a[0],b[0],state]) {
+          if (tensor) {
+            assert.deepEqual(row.gpu_observation,{kind:'synchronized_cuda_matmuls',count:2,whole_workload_verified:false});
+            assert.equal(row.runpod_tensor_observation,undefined);
+          }
           assert.equal(row.run_id,runId);
           assert.equal(row.provider_terminal_state,terminal.toLowerCase());
           assert.equal(row.cleanup_state,when===100?'unknown':'confirmed');
@@ -406,6 +417,30 @@ test('status can release stopped workers without waiting for the inventory to di
     assert.match(last.human_summary,/稼働ワーカーはゼロ/);
     assert.equal(f.deleted.length,2);
   } finally {globalThis.fetch=fetch;Date.now=clock;f.raw.close();}
+});
+
+test('matrix evidence must match the claimed standalone worker, never an arbitrary result or mixed signals',async()=>{
+  for (const tensor of [true,false]) {
+    const f=await fixture('COMPLETED',{save:false,tensor,checkpoint:false});
+    const save=()=>persistOwnerRunpodResult(f.env,{owner,runId,planFingerprint:f.fp,job:f.job});
+    try {
+      const original={...f.job.output};
+      for (const invalid of [{synchronized_cuda_matmuls:0},{synchronized_cuda_matmuls:2049},
+        {synchronized_cuda_matmuls:true},{synchronized_cuda_matmuls:0.5},{output:'untrusted'},
+        {worker_gpu_observation:'descendant_sm_sample'},{plan_fingerprint:'7'.repeat(64)}]) {
+        f.job.output={...original,output:'',synchronized_cuda_matmuls:2,...invalid};
+        await assert.rejects(save);
+        assert.equal(f.row().provider_result_json,null);
+      }
+      if (!tensor) {
+        delete f.job.output.worker_gpu_observation;
+        f.job.output.plan_fingerprint=original.plan_fingerprint;
+        await assert.rejects(save);
+      }
+      f.job.output=original;
+      assert.equal(await save(),true);
+    } finally {f.raw.close();}
+  }
 });
 
 test('accepted completed transport with exact worker exception is failed and can release after idle',async()=>{

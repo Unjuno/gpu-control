@@ -1,6 +1,6 @@
 import {pendingKaggleSend} from './kaggle_isolation.js';
 import {unresolvedKaggleFields} from './kaggle_pending_history.js';
-import {savedFailure} from './training_stored_record.js';
+import {savedFailure,savedGpuObservation} from './training_stored_record.js';
 import { safeJson, validGatewayApprovedPlan } from "./experiment_input_contract.js";
 import { GOOGLE_COLAB_WORKLOAD, retiredColabSnapshot, validGoogleColabApprovedPlan } from "./retired_colab_history.js";
 import { providerAdapterConfigured } from "./provider_adapter_client.js";
@@ -65,7 +65,7 @@ export async function listExperiments(env, owner, args) {
     trainingBindings.push(args.state);
   }
   try {
-    const { results } = await env.DB.prepare(`SELECT p.id AS run_id, p.created_at,
+    const { results } = await env.DB.prepare(`SELECT p.id AS run_id, p.created_at, p.fingerprint,
         p.dispatch_rejection, p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json, p.cancel_requested_at,
         p.plan_json, r.repository, r.source_sha AS source_sha
       FROM training_plans p JOIN training_registrations r
@@ -99,6 +99,9 @@ export async function listExperiments(env, owner, args) {
           observation?.state === 'cleanup_pending' && ['completed','failed','timed_out','cancelled'].includes(observation.provider_terminal_state)
           ? {provider_terminal_state:observation.provider_terminal_state} : {}),
         ...(!row.dispatch_rejection && plan.execution_kind==='owner_selected_python' ? savedFailure(plan,result) : {}),
+        ...(!row.dispatch_rejection && plan.provider==='runpod_gpu' && plan.execution_kind==='owner_selected_python'
+          ? savedGpuObservation({provider:plan.provider,run_id:row.run_id,task:plan.manifest?.task,
+              history_entrypoint:plan.manifest?.entrypoint},result,row.fingerprint) : {}),
         ...(state === "completed_gpu_unverified" ? { gpu_usage_evidence: "unverified" } : {}),
         ...(observation?.observed_at ? { observed_at: observation.observed_at } : {}) }];
     });

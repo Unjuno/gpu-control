@@ -1,6 +1,15 @@
 **
 !workloads/
 !workloads/runpod-owner/
+!workloads/runpod-owner/build_tensor_kernels.py
+!workloads/runpod-owner/tensor_kernels.cu
+!workloads/runpod-owner/cuda_tensor_broker.py
+!workloads/runpod-owner/runpod_tensor.py
+!workloads/hf-owner/
+!workloads/hf-owner/child_policy.py
+!workloads/hf-owner/tensor_broker.py
+!workloads/hf-owner/tensor_client.py
+!workloads/hf-owner/tensor_worker.py
 !workloads/runpod-owner/requirements.txt
 !workloads/runpod-owner/isolated_runner.py
 !workloads/runpod-owner/owner_bootstrap.py

@@ -135,6 +135,9 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
     execution_available: runpodPreflight ? null : false,
     submission_preflight_configured: runpodPreflight,
     catalog_draft_only: catalogDraft,
+    standalone_tensor_evaluation: {entrypoint_suffix:'_tensor.py',runtime:'restricted_tensor_client',
+      required_operation:'matrix_multiply',outputs:['metrics.json'],direct_cuda:false},
+    native_cuda_isolation_verified:false,
     ...(storage ? {input_ledger_ready:storage.standard,large_input_ledger_ready:storage.large} : {}),
     ...(catalogDraft ? unverifiedRunpodCost() : {}),
     blocking_reason: runpodPreflight ? null : catalogDraft ? 'OWNER_RUNPOD_CATALOG_DRAFT_ONLY' :

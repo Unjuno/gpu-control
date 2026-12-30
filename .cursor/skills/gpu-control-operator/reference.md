@@ -11,11 +11,15 @@ and generates a private overlay without writing to the source repository.
 | --- | --- | --- |
 | Hugging Face ZeroGPU | Python 3.12, restricted standard library and `tensor_client` | With `live_checks_required` use 1–30 seconds, default 30. Check `owner_selected_repository.max_runtime_seconds` before planning. |
 | Kaggle | Python 3.13, standard library and CUDA driver | Explicit 120–3000 seconds and zero GPU cost |
-| RunPod | Python 3.12, standard library and CUDA driver | Explicit 120–3000 seconds and a positive ceiling up to $1. A quote never authorizes a paid run. |
+| RunPod | Python 3.12. Standalone `*_tensor.py` uses restricted `tensor_client`. Native driver access requires separately verified namespace support. | Explicit 120–3000 seconds and a positive ceiling up to $1. A quote never authorizes a paid run. |
 
 On Kaggle and RunPod, write metrics to `GPU_CONTROL_CHECKPOINT_DIR/metrics.json`
 using the directory from the environment. The owner code cannot attest its
 own GPU usage. Check the trusted observer and report cleanup separately.
+For a brokered evaluation, `gpu_observation.kind=synchronized_cuda_matmuls`
+reports completed CUDA matrix products. Read `count`, the saved metrics and
+the separate cleanup state. The process may include CPU work. Reserve stdin
+and stdout for the protocol. Keep flat metrics within 8192 bytes.
 A missing or stale stage image requires operator attention. A pending
 Kaggle send stays on its existing run. Never retry by changing providers.
 For an explicit separate evaluation, match the source selected in

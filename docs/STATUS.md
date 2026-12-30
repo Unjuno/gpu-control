@@ -1,5 +1,19 @@
 # Project status
 
+## Owner-selected GPU evaluations, 2026-12-30
+
+Sites v207 records two synchronized ZeroGPU evaluations and the separate
+Kaggle ReLU result. Kaggle returned the expected totals without a process SM
+sample or an independent release receipt. Two older Kaggle attempts remain
+on hold. Keep those attempts out of polling and submission.
+
+One accepted RunPod A40 native evaluation exited in the isolated process
+before returning metrics. The idle and input-deletion checks completed.
+The recorded exit does not identify whether the namespace, driver or entrypoint
+failed. A standard local container refused nested namespaces. PR #116 adds
+a [separate tensor evaluation](architecture/decisions/0008-runpod-owner-selected-execution.md#standalone-tensor-evaluations)
+with CPU-only contract tests. Check the PR for deployment and device evidence.
+
 ## Security follow-up for PR #116, 2026-12-26
 
 The High-effort Daybreak review of `72d1b8e5` covered the Sites Worker,

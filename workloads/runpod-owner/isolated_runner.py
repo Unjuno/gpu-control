@@ -1,4 +1,4 @@
-"""Run staged owner code in a fail-closed Linux bubblewrap sandbox.
+"""Run staged owner code in a fixed native or tensor-only sandbox.
 
 This module is an execution primitive, not an admission or provider adapter.
 The caller must authenticate the owner, verify the immutable source/lock,
@@ -26,6 +26,8 @@ from owner_bootstrap import GENERATED_LOCK, NO_WHEELS, validate_profile
 _BWRAP = "/usr/bin/bwrap"
 _PYTHON = "/usr/bin/python3"
 _BOOTSTRAP = Path("/opt/gpu-control/owner_bootstrap.py")
+_TENSOR = Path("/opt/gpu-control/runpod_tensor.py")
+_TENSOR_PREFIX = [_PYTHON, "-I", "-S", "-B", str(_TENSOR), "serve"]
 _UID = 10001
 _GPU_CONTROL_NODES = ("nvidiactl", "nvidia-uvm", "nvidia-uvm-tools")
 _PATH_PART = re.compile(r"[A-Za-z0-9_.-]+\Z")
@@ -122,8 +124,9 @@ def build_sandbox_command(source_dir: str | os.PathLike, output_dir: str | os.Pa
                           lock_path: str, lock_sha256: str, *, profile=None) -> list[str]:
     """Build a fixed, credential-free launcher; never accept a shell or image.
 
-    All isolation flags are mandatory: if user, PID, IPC or network namespaces
-    are unavailable, bubblewrap must fail instead of running owner code.
+    Direct device workloads require every namespace. Standalone *_tensor.py
+    selects an isolated CPU child and a separate CUDA broker before launch.
+    There is no alternate route after any isolation or execution failure.
     The caller creates private source/output directories owned by the launcher
     and ensures no concurrent writer can alter source. It is mounted read-only
     inside the workload namespace.
@@ -198,6 +201,12 @@ def build_sandbox_command(source_dir: str | os.PathLike, output_dir: str | os.Pa
             continue
     if "nvidiactl" not in {item.name for item in devices}:
         raise ValueError("gpu_devices_unavailable")
+    if standalone and name.endswith("_tensor.py"):
+        info = _TENSOR.lstat()
+        if (os.geteuid() != 0 or info.st_uid != 0 or not stat.S_ISREG(info.st_mode) or
+                info.st_mode & 0o022 or script.stat().st_size > 1024**2):
+            raise ValueError("trusted_tensor_supervisor_unavailable")
+        return [*_TENSOR_PREFIX, str(source), str(output), name]
     for path in devices:
         command.extend(("--dev-bind", str(path), str(path)))
     # The fixed bootstrap installs only hash-verified local wheels inside the
@@ -213,11 +222,12 @@ def run_isolated(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
                  wheelhouse_dir: str | os.PathLike, entrypoint: str, arguments: list[str],
                  lock_path: str, lock_sha256: str, runtime_seconds: int, *,
                  cancelled=lambda: False, output_limit: int = 65536, poll_interval: float = 0.05, profile=None) -> dict:
-    """Run the fixed sandbox and kill its complete namespace on exit.
+    """Run the fixed sandbox and kill its process group on exit.
 
     waitid(WNOWAIT) keeps the group leader unreaped until killpg has finished,
     avoiding a PID reuse race when descendants outlive the leader. The enclosing
-    bubblewrap PID namespace is also destroyed when its supervisor is killed.
+    native PID namespace is also destroyed when its supervisor is killed.
+    The tensor child cannot create tasks or change its process group.
     Provider job termination is a separate observation and is not asserted here.
     """
     if (type(runtime_seconds) is not int or not 1 <= runtime_seconds <= 3000 or
@@ -228,6 +238,9 @@ def run_isolated(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
         raise RuntimeError("safe_process_observation_unavailable")
     command = build_sandbox_command(source_dir, output_dir, wheelhouse_dir, entrypoint, arguments, lock_path, lock_sha256,
                                     **({'profile':profile} if profile is not None else {}))
+    tensor = command[:len(_TENSOR_PREFIX)] == _TENSOR_PREFIX
+    if tensor:
+        command.append(str(runtime_seconds))
     # A cancellation can arrive while sandbox setup is being constructed.
     # Avoid starting a process if it is already known locally. This does not
     # make the external cancellation and process launch atomic.
@@ -236,8 +249,12 @@ def run_isolated(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
     # No environment variable from the RunPod worker is inherited, even by
     # bubblewrap itself. The sandbox applies its own fixed --clearenv list.
     environment = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
+    if tensor:
+        environment.update(LD_LIBRARY_PATH="/usr/local/nvidia/lib64:/usr/local/nvidia/lib",
+                           CUDA_CACHE_DISABLE="1")
     process = subprocess.Popen(command, cwd="/", env=environment, stdin=subprocess.DEVNULL,
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL if tensor else subprocess.STDOUT,
+                               start_new_session=True)
     data = bytearray()
 
     def drain():
@@ -295,6 +312,19 @@ def run_isolated(source_dir: str | os.PathLike, output_dir: str | os.PathLike,
     reader.join(timeout=1)
     if not killed or reader.is_alive():
         return {"state": "cleanup_unknown", "gpu_used": None}
+    if tensor:
+        # Only the fixed supervisor writes to this pipe. No logs, stdout or
+        # metrics from the owner process may become GPU evidence.
+        if reason:
+            return {"state": reason, "gpu_used": None}
+        observed = re.fullmatch(rb"tensor_matmuls=([1-9][0-9]{0,3})\n", data)
+        if process.returncode != 0 or not observed or int(observed[1]) > 2048:
+            allowed = (b"tensor_stage", b"tensor_cuda_init", b"tensor_child_launch",
+                       b"tensor_protocol", b"tensor_evidence", b"tensor_metrics")
+            label = next((v.decode("ascii") for v in allowed if data == v + b"\n"), "tensor_exit")
+            return {"state": "failed", "exit_code": 1, "gpu_used": None, "failure_phase": label}
+        return {"state": "succeeded", "gpu_used": None, "exit_code": 0, "output": "",
+                "output_truncated": False, "synchronized_cuda_matmuls": int(observed[1])}
     return {"state": reason or ("succeeded" if process.returncode == 0 else "failed"),
             "exit_code": process.returncode,
             "output": bytes(data[:output_limit]).decode("utf-8", errors="ignore"),

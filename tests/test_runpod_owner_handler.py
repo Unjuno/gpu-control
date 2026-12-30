@@ -524,12 +524,14 @@ _EXACT_DEVICES = {
 }
 
 
-@pytest.mark.parametrize("change", ["valid", *_EXACT_DEVICES, "mixed", "mismatch", "modified_lock", "extra_wheel", "trailing_data", "wrong_profile", "train"])
+@pytest.mark.parametrize("change", ["valid", *_EXACT_DEVICES, "mixed", "mismatch", "modified_lock", "extra_wheel", "trailing_data", "wrong_profile", "train",
+                                    "tensor", "tensor_missing", "tensor_zero", "tensor_mixed"])
 def test_standalone_owner_driver_script_checks_the_entire_empty_bundle(job_request, monkeypatch, change):
     body = job_request["input"]
     plan = body["plan"]
+    name = "score_tensor.py" if change.startswith("tensor") else "score.py"
     manifest = {"schema_version": 1, "task": "train" if change == "train" else "evaluate",
-                "entrypoint": "score.py", "dependencies_lock": handler.GENERATED_LOCK,
+                "entrypoint": name, "dependencies_lock": handler.GENERATED_LOCK,
                 "gpu_profiles": ["T4"] if change == "wrong_profile" else ["T4", "L4"], "python_version": "3.12",
                 "outputs": ["metrics.json"]}
     if change in _EXACT_DEVICES or change in ("mixed", "mismatch"):
@@ -539,13 +541,13 @@ def test_standalone_owner_driver_script_checks_the_entire_empty_bundle(job_reque
             manifest["gpu_profiles"].append("L4")
     raw = json.dumps(manifest, separators=(",", ":")).encode()
     lock = handler.NO_WHEELS + (b"\n" if change == "modified_lock" else b"")
-    source = archive({".gpu-control/experiment.json": raw, handler.GENERATED_LOCK: lock, "score.py": b"pass\n"})
+    source = archive({".gpu-control/experiment.json": raw, handler.GENERATED_LOCK: lock, name: b"pass\n"})
     wheels = archive({"other.whl": b"x"} if change == "extra_wheel" else {})
     if change == "trailing_data":
         wheels += b"x"
     plan.update(source_sha256=hashlib.sha256(source).hexdigest(), manifest_sha256=hashlib.sha256(raw).hexdigest(),
                 dependencies_lock=handler.GENERATED_LOCK, lock_sha256=hashlib.sha256(lock).hexdigest(),
-                entrypoint="score.py", arguments=[], outputs=manifest["outputs"], wheelhouse_sha256=hashlib.sha256(b"").hexdigest())
+                entrypoint=name, arguments=[], outputs=manifest["outputs"], wheelhouse_sha256=hashlib.sha256(b"").hexdigest())
     body.update(plan_fingerprint=fingerprint(plan), source_base64=base64.b64encode(source).decode(),
                 wheelhouse_base64=base64.b64encode(wheels).decode())
     calls = []
@@ -555,16 +557,25 @@ def test_standalone_owner_driver_script_checks_the_entire_empty_bundle(job_reque
         return True
 
     async def run(_source, output, wheelhouse, entrypoint, *_args):
-        assert entrypoint == "score.py" and not list(wheelhouse.iterdir())
+        assert entrypoint == name and not list(wheelhouse.iterdir())
         calls.append("run")
         (output / "metrics.json").write_text('{"score":45}')
-        return {"state":"succeeded","exit_code":0,"gpu_used":None,"output":"","output_truncated":False}
+        receipt = {"state":"succeeded","exit_code":0,"gpu_used":None,"output":"","output_truncated":False}
+        if change in ("tensor", "tensor_zero", "tensor_mixed"):
+            receipt["synchronized_cuda_matmuls"] = 0 if change == "tensor_zero" else 2
+        if change == "tensor_mixed":
+            receipt["worker_gpu_observation"] = "descendant_sm_sample"
+        return receipt
 
     monkeypatch.setattr(handler, "run_isolated_cancellable", run)
     worker = handler.OwnerWorker(execution_claim=claim, artifact_store=store_output)
     result = asyncio.run(worker.handler(job_request))
-    if change == "valid" or change in _EXACT_DEVICES:
+    if change.startswith("tensor_"):
+        assert calls == ["claim", "run"] and result["state"] == "failed"
+    elif change in ("valid", "tensor") or change in _EXACT_DEVICES:
         assert calls == ["claim", "run"]
+        if change == "tensor":
+            assert result["synchronized_cuda_matmuls"] == 2
         assert result["state"] == "completed_gpu_unverified" and result["gpu_used"] is None
         assert [a["path"] for a in result["artifacts"]] == ["metrics.json"]
     else:

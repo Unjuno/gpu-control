@@ -31,6 +31,18 @@ export function savedGpuObservation(run, result, fingerprint, revision) {
     if (validTensorObservation(o,run.run_id,fingerprint,revision,result.report_sha256))
       return {gpu_observation:{...summary('synchronized_cuda_matmuls'),count:o.synchronized_cuda_matmuls}};
   }
+  if (run.provider==='runpod_gpu' && result.runpod_tensor_observation!==undefined) {
+    const o=result.runpod_tensor_observation;
+    if (run.task==='evaluate' && typeof run.history_entrypoint==='string' && run.history_entrypoint.endsWith('_tensor.py') &&
+        result.worker_gpu_observation===undefined && o && Object.keys(o).length===4 &&
+        o.run_id===run.run_id && o.plan_fingerprint===fingerprint &&
+        typeof o.metrics_sha256==='string' && /^[a-f0-9]{64}$/.test(o.metrics_sha256) &&
+        o.metrics_sha256===result.metrics?.sha256 &&
+        Number.isSafeInteger(o.synchronized_cuda_matmuls) && o.synchronized_cuda_matmuls>=1 &&
+        o.synchronized_cuda_matmuls<=2048)
+      return {gpu_observation:{...summary('synchronized_cuda_matmuls'),count:o.synchronized_cuda_matmuls}};
+    return {};
+  }
   if (run.provider==='runpod_gpu' && result.worker_gpu_observation==='descendant_sm_sample')
     return {gpu_observation:summary('worker_descendant_sm_sample')};
   if (run.provider==='kaggle' && result.kaggle_process_sm_observed===true)
@@ -65,6 +77,9 @@ export function savedStatusSummary(run) {
     return failure+scope+release+'保存記録のみを読み取りました。再送していません。';
   }
   if (run.state==='cancelled') return '中止の記録です。解放状態は別途確認してください。外部サービスへの照会や実行は行っていません。';
+  if (run.provider==='runpod_gpu' && run.gpu_observation?.kind==='synchronized_cuda_matmuls')
+    return `RunPodの保存記録でCUDA行列積を${run.gpu_observation.count}回確認しました。計算資源と一時入力の`+
+      (run.cleanup_state==='confirmed'?'解放を確認済みです。':'解放は未確認です。')+'再実行していません。';
   if (run.machine_evidence==='requested_profile_only') {
     const activity=run.gpu_observation?.kind==='notebook_process_sm_sample'
       ? 'プロセスのGPU使用を一部観測しました。' : '実際のGPU使用は未確認です。';

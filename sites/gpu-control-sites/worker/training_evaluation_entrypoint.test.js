@@ -21,6 +21,8 @@ for (const name of ['training_preview','training_prepare']) {
     const field=tool.inputSchema.properties.evaluation_entrypoint;
     assert.match(input.evaluation_entrypoint,new RegExp(field.pattern));
     assert.match(field.description,/tensor_client/);
+    assert.match(field.description,/_tensor\.py/);
+    assert.match(field.description,/never approval/);
     assert.match(field.description,/max_runtime_seconds/);
     assert.doesNotMatch(field.description,/runpod_gpu [^.]*T4\/L4/);
     const duration=tool.inputSchema.properties.runtime_seconds.description;

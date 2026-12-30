@@ -22,7 +22,7 @@ function sqliteListEnvironment() {
     provider_state TEXT, provider_response_json TEXT, terminal_at INTEGER, created_at INTEGER,
     updated_at INTEGER, workload TEXT, source_run_id TEXT, approved_plan_json TEXT, expires_at INTEGER
   );
-  CREATE TABLE training_plans (id TEXT, owner_id TEXT, registration_id TEXT, dispatch_claimed_at INTEGER,
+  CREATE TABLE training_plans (id TEXT, owner_id TEXT, registration_id TEXT, fingerprint TEXT, dispatch_claimed_at INTEGER,
     created_at INTEGER, updated_at INTEGER, cleanup_confirmed_at INTEGER, provider_result_json TEXT,
     provider_observation_json TEXT, plan_json TEXT, cancel_requested_at INTEGER, dispatch_rejection TEXT);
   CREATE TABLE training_registrations (id TEXT, owner_id TEXT, repository TEXT, source_sha TEXT);`);

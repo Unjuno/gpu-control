@@ -501,6 +501,9 @@ class OwnerWorker:
                         # A transport-level COMPLETED response must still carry
                         # the exact terminal failure accepted by the Sites ledger.
                         phase = "isolated_process_exit"
+                        if result.get("failure_phase") in ("tensor_stage", "tensor_cuda_init", "tensor_child_launch",
+                                                           "tensor_protocol", "tensor_evidence", "tensor_metrics", "tensor_exit"):
+                            phase = result["failure_phase"]
                         raise ValueError("isolated_process_failed")
                     return {"state": state if state in {"failed", "timeout", "cancelled", "cleanup_unknown"} else "failed",
                             "gpu_used": None, "cleanup": "unknown"}
@@ -508,14 +511,23 @@ class OwnerWorker:
                         not isinstance(result.get("output"), str) or len(result["output"].encode("utf-8")) > 65536 or
                         type(result.get("output_truncated")) is not bool):
                     raise ValueError("invalid_runtime_result")
+                observed = {}
+                tensor = plan['entrypoint'].endswith('_tensor.py') and plan['lock_sha256'] == hashlib.sha256(NO_WHEELS).hexdigest()
+                if tensor:
+                    count = result.get("synchronized_cuda_matmuls")
+                    if (type(count) is not int or not 1 <= count <= 2048 or result["output"] or
+                            result["output_truncated"] or "worker_gpu_observation" in result):
+                        raise ValueError("invalid_tensor_observation")
+                    observed["synchronized_cuda_matmuls"] = count
+                elif result.get("worker_gpu_observation") == "descendant_sm_sample":
+                    observed["worker_gpu_observation"] = "descendant_sm_sample"
                 phase = 'artifact_store'
                 artifacts, metrics = await _store_outputs(output, plan["outputs"], plan, artifact_store)
                 return {"state": "completed_gpu_unverified",
                     "run_id": plan["run_id"], "plan_fingerprint": body["plan_fingerprint"],
                     "exit_code": 0, "gpu_used": None, "cleanup": "unknown", "artifacts": artifacts, "metrics": metrics,
                     "output": result["output"], "output_truncated": result["output_truncated"],
-                    **({"worker_gpu_observation": "descendant_sm_sample"}
-                       if result.get("worker_gpu_observation") == "descendant_sm_sample" else {}),
+                    **observed,
                     "artifact_transport": "owner_store"}
         except asyncio.CancelledError:
             raise

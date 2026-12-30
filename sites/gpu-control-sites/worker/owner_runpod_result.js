@@ -1,6 +1,7 @@
 import { canonicalJson } from './canonical_json.js';
 import { sha256Hex } from './sha256.js';
 import { getOwnerRunpodArtifactChunk } from './run_artifacts.js';
+import { NO_WHEELS, standaloneCudaManifest } from './standalone_evaluation.js';
 
 const hash=value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value);
 const pathValid=value=>typeof value==='string' && value.length>0 && value.length<=240 &&
@@ -39,6 +40,18 @@ export async function verifyOwnerRunpodResult(env,{owner,runId,planFingerprint,j
   }
   const sampled=wire?.worker_gpu_observation==='descendant_sm_sample';
   if (sampled) fields.push('worker_gpu_observation');
+  const tensor=Object.hasOwn(wire ?? {},'synchronized_cuda_matmuls');
+  if (tensor) {
+    const count=wire.synchronized_cuda_matmuls;
+    // Only an authenticated, claimed, pinned standalone broker run can supply
+    // this field. Never take evidence from stdout, model metrics or a sample.
+    if (sampled || wire.output!=='' || wire.output_truncated!==false ||
+        !Number.isSafeInteger(count) || count<1 || count>2048 ||
+        plan.experiment_overlay?.lock_text!==NO_WHEELS || plan.lock_sha256!==await sha256Hex(NO_WHEELS) ||
+        !standaloneCudaManifest(plan.provider,plan.manifest) || !plan.manifest.entrypoint.endsWith('_tensor.py'))
+      throw new Error('OWNER_RUNPOD_RESULT_INVALID');
+    fields.push('synchronized_cuda_matmuls');
+  }
   const outputs=plan?.manifest?.outputs;
   if (plan.provider!=='runpod_gpu' || plan.execution_kind!=='owner_selected_python' ||
       !Array.isArray(outputs) || outputs.length<1 || outputs.length>16 || !outputs.includes('metrics.json') ||
@@ -85,6 +98,8 @@ export async function verifyOwnerRunpodResult(env,{owner,runId,planFingerprint,j
   if (canonicalJson(values)!==canonicalJson(wire.metrics)) throw new Error('OWNER_RUNPOD_RESULT_INVALID');
   return {state:'completed_gpu_unverified',execution_kind:'owner_selected_python',exit_code:0,gpu_used:null,
     ...(sampled ? {worker_gpu_observation:'descendant_sm_sample'} : {}),
+    ...(tensor ? {runpod_tensor_observation:{run_id:runId,plan_fingerprint:planFingerprint,
+      metrics_sha256:metric.sha256,synchronized_cuda_matmuls:wire.synchronized_cuda_matmuls}} : {}),
     cleanup:'unknown',metrics:{filename:'metrics.json',size_bytes:metric.size_bytes,sha256:metric.sha256,values},
     artifacts:wire.artifacts.map(item=>({...item}))};
 }

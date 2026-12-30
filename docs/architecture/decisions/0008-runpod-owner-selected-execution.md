@@ -116,6 +116,32 @@ maximum across initialization, execution, idle and all retry attempts.
   `worker/runpod_lifecycle.js`, and
   `policies/repository-state.yaml`.
 
+## Standalone tensor evaluations
+
+The December 30 candidate adds one explicit profile to the same submission,
+claim, artifact and release protocol. A generated no-wheel evaluate-only plan
+selecting a file ending in `_tensor.py` uses the shared tensor client protocol.
+The exact path, source, generated lock and worker digest are part of the
+approved inputs. The native path retains all namespace requirements. Neither
+path retries a failed execution or switches to the other.
+
+The supervisor starts with a fixed environment. A fresh child receives a
+copy of the verified source and a single preallocated 8 KiB output. Before
+opening repository code it changes root, closes inherited descriptors,
+drops groups and all three UID/GID values, applies hard resource limits and
+installs the shared default-deny syscall filter. It has no GPU device, network,
+process creation or writable directory. The supervisor receives bounded frames
+through pipes and launches only kernels compiled into the image. Every matrix
+product counted in a successful receipt must have completed CUDA synchronization.
+The count never comes from owner metrics. Preserve the distinction between
+observed operations, whole-script utilization, final cost and verified release.
+
+The CPU image test covers the child and pipes with a fixture device. The kernel
+math tests compile the fixed arithmetic for a CPU. Neither proves real GPU use.
+Accept a live evaluation only with a matching owner receipt, recomputed metrics
+digest, synchronized operations and two independent idle observations followed
+by confirmed input cleanup.
+
 ## Revisit when
 
 - RunPod provides a documented configuration or runtime primitive that proves

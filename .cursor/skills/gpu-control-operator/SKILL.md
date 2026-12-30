@@ -235,6 +235,11 @@ owner-scoped GitHub App connection before registering it:
    a ceiling in microusd (Kaggle 0, RunPod 1–1,000,000). Do not infer
    consent or that amount from the runtime. See the reference for runtime
    differences. Retain hash-locked wheels if the code needs dependencies.
+   On RunPod check `standalone_tensor_evaluation` first. A standalone
+   `*_tensor.py` evaluation uses the restricted `tensor_client` with at
+   least one matrix product. Verify the chosen file supports this interface.
+   Native CUDA isolation is unverified. Never rename a requested file, change
+   its code or substitute a demo to obtain a successful result.
    Never change the task or provider to bypass a blocker.
 4. When the same current user request asks to run the plan and preparation
    lists `training_submit` without a blocker, call `training_submit` with the
