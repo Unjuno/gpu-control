@@ -28,6 +28,21 @@ export function kaggleSummary(phase) {
   }
 }
 
+// Preparation is distinct from an observed Notebook state. In particular,
+// a Dataset receipt does not prove that the Notebook mounted it or ran.
+export function kagglePreparationSummary(phase, unknown) {
+  switch (phase) {
+    case 'source_ready': return 'Kaggle用のソースを準備しました。Notebookの受付は未確認です。';
+    case 'source_failed': return 'Kaggle用のソース準備に失敗しました。再送せず同じ実験の状態を確認してください。';
+    case 'dataset_unconfirmed': return 'KaggleのDatasetの準備は未確認です。再送せず同じ実験を照合してください。';
+    case 'dataset_verification_stopped_unverified': return 'KaggleのDataset照合用Sandboxは停止しました。内容と資源解放は未確認です。再送しないでください。';
+    case 'dataset_ready': return 'KaggleのDatasetは照合済みです。Notebookの受付とGPU実行は未確認です。同じ実験の状態を確認してください。';
+    case 'kernel_unconfirmed':
+    case 'kernel_submitted': return 'KaggleのNotebookの実行状態は未確認です。再送せず同じ実験を照合してください。';
+    default: return unknown ? 'Kaggleの実行状態と資源解放は未確認です。再送せず同じ実験を照合してください。' : null;
+  }
+}
+
 // NvidiaTeslaT4 selects the Kaggle T4 x2 machine. One requested device
 // does not prove the number allocated to, visible to, or used by the code.
 // https://github.com/Kaggle/kaggle-cli/blob/main/skills/references/kernels.md

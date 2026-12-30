@@ -121,6 +121,45 @@ test('saved selection reads one owned result outside the latest page and does no
   assert.equal(f.raw.prepare('SELECT total_changes() AS n').get().n,before);
 });
 
+test('saved Kaggle history distinguishes the requested T4 profile from GPU activity and release',async t=>{
+  const f=fixture(t);
+  f.set({provider:'kaggle',result:receipt,obs:{state:'cleanup_pending',kaggle_phase:'complete',observed_at:123}});
+  const adjust=f.raw.prepare("UPDATE training_plans SET plan_json=json_set(plan_json,'$.accelerator',?,'$.gpu_count',?)");
+  // node:sqlite binds Number as REAL, so use BigInt for a JSON integer.
+  adjust.run('NvidiaTeslaT4',1n);
+  const reply=await f.status(),s=reply.machine_state;
+  assert.equal(s.provider_contacted,false);
+  assert.equal(s.provider_session_state,'terminal');
+  assert.equal(s.provider_kernel_version,1);
+  assert.equal(s.provider_machine,'T4 x2');
+  assert.equal(s.machine_evidence,'requested_profile_only');
+  assert.equal(s.requested_gpu_count,1);
+  assert.equal(s.used_gpu_count,null);
+  assert.equal(s.gpu_used,null);
+  assert.equal(s.gpu_observation,undefined);
+  assert.equal(s.cleanup_state,'unknown');
+  assert.doesNotMatch(JSON.stringify(reply),/private-|fingerprint|report_sha256|command/);
+  assert.match(reply.human_summary,/T4.*指定.*使用.*解放/);
+  for(const [accelerator,n] of [['NvidiaTeslaT4',2n],['NvidiaTeslaT4','1'],['NvidiaTeslaT4',1],['other',1n]]) {
+    adjust.run(accelerator,n);
+    const m=(await f.status()).machine_state;
+    assert.equal(m.provider_machine,undefined);
+    assert.equal(m.machine_evidence,undefined);
+  }
+  for (const provider of ['runpod_gpu','modal','huggingface_space','kaggle']) {
+    f.set({provider,result:receipt,obs:{state:'cleanup_pending',kaggle_phase:provider==='kaggle'?'error':'complete',observed_at:125}});
+    adjust.run('NvidiaTeslaT4',1n);
+    assert.equal((await f.status()).machine_state.provider_machine,undefined);
+  }
+  f.set({provider:'kaggle',result:{...receipt,kaggle_process_sm_observed:true},
+    obs:{state:'cleanup_pending',kaggle_phase:'complete',observed_at:126}});
+  adjust.run('NvidiaTeslaT4',1n);
+  const sampled=await f.status();
+  assert.match(sampled.human_summary,/GPU使用を一部観測.*解放は未確認/);
+  assert.equal(sampled.machine_state.gpu_observation.whole_workload_verified,false);
+  assert.equal(sampled.machine_state.used_gpu_count,null);
+});
+
 test('saved status cannot advance staging, submit work, export data, or certify release',async t=>{
   const f=fixture(t);
   for(const provider of ['kaggle','runpod_gpu','huggingface_space','modal']) {

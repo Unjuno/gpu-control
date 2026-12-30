@@ -2183,6 +2183,10 @@ for (const datasetState of ['completed', 'sending', 'claimed']) test(`status res
     assert.equal(result.machine_state.state, datasetState === 'completed' ? 'staging' : 'uncertain');
     assert.equal(result.machine_state.phase, datasetState === 'completed' ? 'dataset_ready' : 'dataset_unconfirmed');
     assert.equal(result.machine_state.cleanup_state, 'unknown');
+    assert.match(result.human_summary, datasetState === 'completed' ? /Kaggle.*Dataset.*照合済み/ : /Kaggle.*Dataset.*未確認/);
+    assert.doesNotMatch(result.human_summary, /Modal/);
+    assert.deepEqual(result.next_allowed_actions, ['training_status']);
+    assert.equal(result.machine_state.provider_kernel_version, undefined);
   } finally { f.sqlite.close(); }
 });
 
@@ -2399,7 +2403,11 @@ test('large-input run recovers one verifier and advances the same dataset before
     assert.equal((await status()).machine_state.phase,'dataset_unconfirmed');
     f.sqlite.prepare('DELETE FROM owner_kaggle_status_limits').run();
     env.OWNER_KAGGLE_VERIFY_SENDER_ENABLED='false';
-    assert.equal((await status()).machine_state.phase,'dataset_ready');
+    const ready=await status();
+    assert.equal(ready.machine_state.phase,'dataset_ready');
+    assert.match(ready.human_summary,/Kaggle.*Dataset.*照合済み.*Notebook.*未確認/);
+    assert.equal(ready.blocking_reason,'SUBMISSION_OUTCOME_UNCONFIRMED');
+    assert.deepEqual(ready.next_allowed_actions,['training_status']);
     assert.equal(verifySends,1); assert.equal(inspections,1); assert.equal(kernelSends,0);
     f.sqlite.prepare("UPDATE owner_provider_operation_claims SET provider_version=2 WHERE plan_id=? AND operation='kaggle_dataset_create'").run(f.runId);
     const conflict=await status();

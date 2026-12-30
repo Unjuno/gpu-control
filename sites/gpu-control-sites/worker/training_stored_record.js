@@ -65,6 +65,12 @@ export function savedStatusSummary(run) {
     return failure+scope+release+'保存記録のみを読み取りました。再送していません。';
   }
   if (run.state==='cancelled') return '中止の記録です。解放状態は別途確認してください。外部サービスへの照会や実行は行っていません。';
+  if (run.machine_evidence==='requested_profile_only') {
+    const activity=run.gpu_observation?.kind==='notebook_process_sm_sample'
+      ? 'プロセスのGPU使用を一部観測しました。' : '実際のGPU使用は未確認です。';
+    const release=run.cleanup_state==='confirmed'?'資源の解放を確認済みです。':'資源の解放は未確認です。';
+    return 'Kaggleの保存結果です。T4×2は指定した環境です。'+activity+release+'外部照会や再送はしていません。';
+  }
   return run.result_available
     ? '保存済みの結果です。GPUの観測範囲と解放状態は別の記録です。外部サービスへの照会や実行は行っていません。'
     : '保存された状態のみです。確定した結果は未保存です。外部サービスへの照会や実行は行っていません。';

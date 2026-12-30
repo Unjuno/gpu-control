@@ -1,4 +1,4 @@
-import {kagglePhase,kaggleProgress,kaggleSummary} from './kaggle_progress.js';
+import {kagglePhase,kaggleProgress,kaggleSummary,kagglePreparationSummary} from './kaggle_progress.js';
 import {isolatedKaggleReply} from './kaggle_pending_history.js';
 import { prepareTrainingPlan } from "./training_prepare.js";
 import { resumePreparedPlan } from './training_prepared_plan.js';
@@ -502,7 +502,8 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             next_allowed_actions:['training_status'], blocking_reason:'SANDBOX_STATE_UNCONFIRMED' };
         }
         if (legacy) return { ...local,
-          human_summary:'旧runの送信Sandbox追跡記録がないため、停止とcleanupを確認できません。同じrunを調査する必要があります。',
+          human_summary:(legacy.operation==='kaggle_dataset_create'?'KaggleのDataset':'KaggleのNotebook')+
+            'の送信記録が不完全なため、送信用Sandboxの停止と資源解放は未確認です。再送せず同じ実験を調査してください。',
           machine_state:{...local.machine_state,state:'uncertain',cleanup_state:'unknown',
             phase:legacy.operation === 'kaggle_dataset_create' ? 'dataset_unconfirmed' : 'kernel_unconfirmed',
             control_sandbox:{operation:legacy.operation,state:'unknown',tracking:'legacy_untracked'}},
@@ -945,15 +946,15 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     const { legacy_cleanup_evidence: _internalEvidence, cancelled_stage_attestation: _stageAttestation,
       cleanup_state: _remoteCleanup,
       cleanup: _remoteCleanupAlias, ...publicRemote } = remote;
-    return { ...local, human_summary: remote?.phase === 'dataset_verification_stopped_unverified'
-        ? 'Dataset照合Sandboxの停止は確認しましたが、内容の検証には成功していません。実験は再投入せず、cleanupも未確認です。'
-        : adapterOutcomeUnknown
+    const preparation = approvedPlan.provider === 'kaggle' && approvedPlan.execution_kind === 'owner_selected_python'
+      ? kagglePreparationSummary(remote?.phase,adapterOutcomeUnknown) : null;
+    return { ...local, human_summary: preparation || (adapterOutcomeUnknown
         ? "Modalの実行結果を確定できないため、provider resource・cleanup状態は不明です。二重実行を避けて同じrunの照合を続けます。"
         : partialKaggleOutput
         ? "metricsは取得しました。checkpointは大きいため未検証で、GPU使用とcleanupも未確認です。"
         : state === "completed_gpu_unverified"
         ? "処理は終了しましたが、実GPUの使用は確認できていません。"
-        : kaggleSummary(phase) || "学習実行状態です。",
+        : kaggleSummary(phase) || "学習実行状態です。"),
       machine_state: { ...local.machine_state, ...publicRemote, state, observed_at: observedAt,
         ...(phase ? kaggleProgress({state,kaggle_phase:phase}) : {}),
         ...(approvedPlan.provider === 'kaggle' && approvedPlan.execution_kind === 'owner_selected_python'

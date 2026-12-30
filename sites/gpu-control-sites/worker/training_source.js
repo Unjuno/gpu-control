@@ -1,4 +1,4 @@
-import {kaggleProgress} from './kaggle_progress.js';
+import {kaggleMachine,kaggleProgress} from './kaggle_progress.js';
 import {runpodFundingSql} from './owner_runpod_prepaid.js';
 import {pendingKaggleHistory,unresolvedKaggleFields} from './kaggle_pending_history.js';
 import {readProviderObservation, readProviderResult, savedFailure, savedGpuObservation, savedResultDetails,
@@ -232,6 +232,12 @@ async function readDispatchHistory(db,owner,runId=null) {
       p.dispatch_claimed_at, p.dispatch_rejection, p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json, p.cancel_requested_at,
       p.fingerprint AS saved_fingerprint,
       CASE WHEN json_valid(p.plan_json) THEN CASE
+        WHEN json_extract(p.plan_json,'$.execution_kind')='owner_selected_python'
+          AND json_extract(p.plan_json,'$.accelerator')='NvidiaTeslaT4'
+          AND json_type(p.plan_json,'$.gpu_count')='integer'
+          AND json_extract(p.plan_json,'$.gpu_count')=1
+        THEN 'NvidiaTeslaT4' END END AS kaggle_profile,
+      CASE WHEN json_valid(p.plan_json) THEN CASE
         WHEN json_extract(p.plan_json,'$.accelerator')='ZeroGPU'
           AND json_extract(p.plan_json,'$.gpu_count')=1
           AND json_type(p.plan_json,'$.gpu_count')='integer'
@@ -242,16 +248,21 @@ async function readDispatchHistory(db,owner,runId=null) {
       ${runId ? 'AND p.id=?' : ''}
     ORDER BY p.dispatch_claimed_at DESC, p.id DESC LIMIT 50`).bind(...(runId ? [owner,runId] : [owner])).all();
   return storedRuns.map(({ provider_result_json: resultJson, provider_observation_json: observationJson,
-    dispatch_rejection, cleanup_confirmed_at, cancel_requested_at, saved_fingerprint, hf_revision, ...run }) => {
+    dispatch_rejection, cleanup_confirmed_at, cancel_requested_at, saved_fingerprint, hf_revision, kaggle_profile, ...run }) => {
     const result=readProviderResult(resultJson);
     const observation=readProviderObservation(observationJson);
     const observedState=observation?.state;
+    const notebook=run.provider==='kaggle'?kaggleProgress(observation):{};
     const state = result
       ? result.state : dispatch_rejection ? 'blocked' : cancel_requested_at != null ? "cancel_requested" : observedState || "dispatching";
     return { ...historyIdentity(run), state, result_available: Boolean(result),
       ...(runId && result && !dispatch_rejection ? savedResultDetails(run,result) : {}),
       ...(!dispatch_rejection ? savedGpuObservation(run,result,saved_fingerprint,hf_revision) : {}),
-      ...(run.provider==='kaggle'?kaggleProgress(observation):{}),
+      ...notebook,
+      ...(runId && !dispatch_rejection && kaggle_profile==='NvidiaTeslaT4' && notebook.provider_state==='complete' &&
+          result?.state==='completed_gpu_unverified' && result.execution_kind==='owner_selected_python' &&
+          result.exit_code===0 && result.gpu_used===null
+        ? {...kaggleMachine(kaggle_profile),machine_evidence:'requested_profile_only'} : {}),
       cleanup_state: state==='blocked' ? 'not_required' : cleanup_confirmed_at !== null ? "confirmed" : "unknown",
       ...(state==='blocked' ? {submitted:false,resubmit_allowed:false} : {}),
         ...(state==='blocked' && run.provider==='runpod_gpu' && dispatch_rejection==='RUNPOD_DEPENDENCY_SIZE_EXCEEDED' ?
