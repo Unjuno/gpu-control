@@ -10,9 +10,16 @@ on hold. Keep those attempts out of polling and submission.
 One accepted RunPod A40 native evaluation exited in the isolated process
 before returning metrics. The idle and input-deletion checks completed.
 The recorded exit does not identify whether the namespace, driver or entrypoint
-failed. A standard local container refused nested namespaces. PR #116 adds
-a [separate tensor evaluation](architecture/decisions/0008-runpod-owner-selected-execution.md#standalone-tensor-evaluations)
-with CPU-only contract tests. Check the PR for deployment and device evidence.
+failed. A standard local container refused nested namespaces.
+
+Production Sites v208 and RunPod Release 10 now match the
+[separate tensor evaluation](architecture/decisions/0008-runpod-owner-selected-execution.md#standalone-tensor-evaluations)
+from `b08442c2`. The worker image matched all 16 Python files and three compiled
+kernels. Its CPU image test exercised the child policy and request protocol.
+An ordinary owner chat distinguished the failed native attempt from a new
+unsent tensor plan, identified both files and reported the plan's local expiry.
+The unauthenticated MCP request returned HTTP 401. Check the PR for live
+device evidence. A prepared plan alone provides none.
 
 ## Security follow-up for PR #116, 2026-12-26
 
