@@ -1528,7 +1528,8 @@ test('a prior owner run is surfaced for recovery without starting another stage 
     assert.equal(result.blocking_reason,'TRAINING_DISPATCH_NOT_RESERVED');
     assert.equal(result.machine_state.possible_previous_run_id,previous);
     assert.equal(result.machine_state.run_id,f.runId);
-    assert.ok(result.next_allowed_actions.includes('training_status'));
+    assert.deepEqual(result.next_allowed_actions,['training_list','training_status']);
+    assert.match(result.human_summary,/保存済み.*履歴/);
     assert.deepEqual(sent,['experiment_capabilities']);
     assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
     assert.equal(f.sql.prepare('SELECT dispatch_claimed_at FROM training_plans WHERE id=?').get(f.runId).dispatch_claimed_at,null);

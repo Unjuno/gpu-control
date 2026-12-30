@@ -4,6 +4,18 @@ import test from "node:test";
 import { listMcpTools } from "./mcp_tool_contract.js";
 import { validToolArguments } from "./experiment_input_contract.js";
 
+test("blocked Kaggle submissions distinguish list-only recovery from ordinary contention",()=>{
+  const tools=listMcpTools("2026-07-28","2025-03-26");
+  const submit=tools.find(tool=>tool.name==='training_submit');
+  assert.match(submit.description,/KAGGLE_PREVIOUS_SEND_UNCONFIRMED.*KAGGLE_PREVIOUS_SEND_LOOKUP_UNAVAILABLE.*training_list only/);
+  assert.match(submit.description,/TRAINING_DISPATCH_NOT_RESERVED.*possible_previous_run_id.*training_list first/);
+  assert.doesNotMatch(submit.description,/possible_previous_run_id, inspect .*training_status/);
+  assert.match(submit.description,/Never resubmit an uncertain dispatch/);
+  assert.match(submit.description,/exact paid plan/);
+  const status=tools.find(tool=>tool.name==='training_status');
+  assert.match(status.description,/requested_profile_only.*used_gpu_count/);
+});
+
 test("independent Kaggle continuation explains the narrow route without adding an operator input",()=>{
   const tools=listMcpTools("2026-07-28","2025-03-26");
   const caps=tools.find(t=>t.name==='experiment_capabilities');

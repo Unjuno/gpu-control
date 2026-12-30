@@ -96,6 +96,10 @@ solely on this evidence. Read `machine_state.kaggle_recovery` even when
 the matching run falls outside the latest 50 attempts. A dataset version
 or stopped sender is not a Notebook receipt, CUDA result, or proof of
 release. If that summary is absent, keep receipt and cleanup unknown.
+On `KAGGLE_PREVIOUS_SEND_LOOKUP_UNAVAILABLE`, use `training_list` only.
+Missing evidence cannot clear the hold. For `TRAINING_DISPATCH_NOT_RESERVED`
+with a possible prior run, check `training_list` first. This hint alone
+does not prove a budget check passed or authorize advancing another run.
 Other providers follow their own admission and recovery actions.
 
 For owner-selected code use `training_list`. Match repository, commit,
@@ -176,6 +180,9 @@ run's stored metrics or checkpoint metadata use `training_status` with
 `saved_only=true` when advertised. This selects the same history record,
 including unknown cleanup. The digest describes the original file.
 `omitted_values` counts metrics omitted from the numeric and boolean view.
+For `machine_evidence=requested_profile_only`, describe the requested
+environment and device count separately. A null `used_gpu_count` means
+the actual count is unknown. A completed Notebook does not prove release.
 Do not treat a missing record as permission to execute or resubmit.
 For a protected unconfirmed send use only the list recovery entry.
 

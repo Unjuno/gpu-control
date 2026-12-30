@@ -159,11 +159,11 @@ export async function submitOwnerKaggleStage(env, owner, runId, fingerprint, pla
       previous = await findTrainingLeaseHolder(env.DB, owner, runId, now, reservation);
     } catch { /* The generic blocked result remains safe if lookup fails. */ }
     return { ...blocked(runId, 'TRAINING_DISPATCH_NOT_RESERVED', previous
-      ? '実験または準備費用の枠を確保できませんでした。前の実験の状態も確認してください。'
+      ? '実験または準備費用の枠を確保できませんでした。まず保存済みの履歴で前の実験を確認してください。再送しないでください。'
       : '実験または準備費用の枠を確保できませんでした。'),
       ...(previous && /^[0-9a-f]{32}$/.test(previous.id) ? {
         machine_state: {run_id:runId,possible_previous_run_id:previous.id},
-        next_allowed_actions:['training_status','training_list'] } : {}) };
+        next_allowed_actions:['training_list','training_status'] } : {}) };
   }
   const authorization = { ...auth, owner, run_id: runId, plan_fingerprint: fingerprint };
   delete authorization.consumed_at;
