@@ -126,7 +126,7 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
   // workerd limits SQL expression depth to 100. Materialize the lease check
   // within this same write statement: a separate preflight read would race.
   const claimStatement = db.prepare(`WITH ${isolation.cte?isolation.cte+', ':''}held AS MATERIALIZED (
-      SELECT p.id FROM training_plans p WHERE p.owner_id=? AND p.id<>?
+      SELECT p.id FROM training_plans p ${isolation.join||''} WHERE p.owner_id=? AND p.id<>?
         AND ${holdsTrainingLease(now, modalReservation, waiting)} ${isolation.sql}
       LIMIT 1)
     UPDATE training_plans SET dispatch_claimed_at=?
@@ -143,6 +143,7 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
         COALESCE((SELECT SUM(json_extract(p.plan_json, '$.max_cost_microusd'))
           FROM training_plans p WHERE p.dispatch_claimed_at>=?), 0) <= ?`})
       AND NOT EXISTS (SELECT 1 FROM held)
+      ${isolation.require||''}
     RETURNING plan_json`).bind(...isolation.params, owner, runId, ...waiting.args, ...isolation.args, now, owner, runId, fingerprint, now, authorization.authorization_id,
       authorization.authorization_reference, authorization.control_plane_sha, owner,
       authorization.decision_record_id, now,
@@ -261,7 +262,7 @@ function holdsTrainingLease(now, modalReservation, waiting) {
 export async function findTrainingLeaseHolder(db, owner, runId, now, reservation) {
   const isolation=isolatedKaggleLease(reservation,runId,now);
   const waiting=queuedEvaluationScope(reservation,runId,now);
-  return db.prepare(`${isolation.cte?'WITH '+isolation.cte+' ':''}SELECT p.id FROM training_plans p WHERE p.owner_id=? AND p.id<>?
+  return db.prepare(`${isolation.cte?'WITH '+isolation.cte+' ':''}SELECT p.id FROM training_plans p ${isolation.join||''} WHERE p.owner_id=? AND p.id<>?
     AND ${holdsTrainingLease(now, reservation, waiting)} ${isolation.sql}
     ORDER BY p.dispatch_claimed_at,p.id LIMIT 1`).bind(...isolation.params,owner, runId,...waiting.args,...isolation.args).first();
 }

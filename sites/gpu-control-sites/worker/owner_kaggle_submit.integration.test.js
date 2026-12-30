@@ -2382,3 +2382,217 @@ test('one separate prepaid RunPod stage leaves both protected sends and the save
     assert.deepEqual(rows(),before);
   }finally{f.close();}
 });
+
+// No provider is contacted. The approved, independent evaluation must have
+// complete receipts before another explicitly different request is eligible.
+async function continuationFixture() {
+  const f=await independentFixture();
+  const stop=validationStopFixture(f),done=addCompletedEvaluation(f);
+  const receipt={state:'completed_gpu_unverified',execution_kind:'owner_selected_python',exit_code:0,
+    metrics:{sha256:'a'.repeat(64),values:{score:1}}};
+  const now=Math.floor(Date.now()/1000);
+  const reviewed={previous:f.runId,completed:done,issued_at:now,until:now+3600};
+  delete f.env.OWNER_KAGGLE_INDEPENDENT_EVALUATION;
+  f.env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED='true';
+  const enable=(patch={})=>{f.env.OWNER_KAGGLE_EVALUATION_WINDOW=JSON.stringify({...reviewed,...patch});};
+  const saved=JSON.stringify(receipt);
+  f.sql.prepare("UPDATE training_plans SET provider_result_json=?,plan_json=json_set(plan_json,'$.runtime_seconds',120) WHERE id=?").run(saved,done);
+  const pending=await pendingKaggleSend(f.env,f.owner);
+  const hint=()=>independentKaggleHint(f.env,f.owner,pending,now);
+  const prepare=(entrypoint,key)=>prepareTrainingPlan(f.env,f.owner,
+    {...f.input,experiment_manifest:evaluationManifest('kaggle',entrypoint),idempotency_key:key},
+    async()=>null,()=>true);
+  globalThis.fetch=async (_url,options)=>{
+    assert.equal(options?.method,'HEAD');
+    return new Response(null,{status:200});
+  };
+  return {...f,now,enable,done,stop,reviewed,hint,prepare,receipt};
+}
+
+test('verified Kaggle continuation stays closed by default and requires a current operator window and every completed receipt',async()=>{
+  const f=await continuationFixture();
+  try {
+    assert.equal(await f.hint(),null);
+    for (const change of [{previous:f.done},{until:f.now},{until:f.now+86401},
+      {issued_at:f.now+1},{issued_at:f.now-86400},{issued_at:undefined},{issued_at:String(f.now)},
+      {completed:f.runId},{completed:f.stop.run},{extra:true},{until:String(f.now+20)}]) {
+      f.enable(change);
+      assert.equal(await f.hint(),null);
+    }
+    f.enable();
+    const hint=await f.hint();
+    assert.equal(hint?.mode,'verified_continuation');
+    assert.equal(hint.max_cost_microusd,0);
+    assert.equal(hint.runtime_seconds,120);
+    assert.equal(hint.can_resubmit_previous,false);
+    assert.equal(JSON.stringify(hint).includes(f.done),false);
+    assert.equal((await f.prepare(f.selection.entrypoint,'reject-finished-same-experiment')).blocking_reason,
+      'KAGGLE_PREVIOUS_SEND_UNCONFIRMED');
+    const before=()=>f.sql.prepare('SELECT id,provider_result_json,cleanup_confirmed_at FROM training_plans WHERE dispatch_claimed_at IS NOT NULL ORDER BY id').all();
+    const records=before();
+    for (const [table,change,column='plan_id'] of [
+      ['training_plans','provider_result_json=NULL','id'],
+      ['training_plans',"provider_result_json='{}'",'id'],
+      ['training_plans',"provider_result_json=json_set(provider_result_json,'$.metrics.sha256','invalid')",'id'],
+      ['training_plans',"plan_json=json_set(plan_json,'$.gpu_count',2)",'id'],
+      ['training_plans',"plan_json=json_set(plan_json,'$.accelerator','Other')",'id'],
+      ['training_plans',"plan_json=json_set(plan_json,'$.kaggle_runtime_package_names',json('[\"torch\"]'))",'id'],
+      ['training_plans','cancel_requested_at=211','id'],
+      ['owner_kaggle_sandboxes','stopped_at=NULL'],
+      ['owner_kaggle_stage_stops',"source_commit='foreign'"],
+      ['owner_kaggle_kernel_observations',"provider_state='queued'"],
+      ['owner_kaggle_kernel_observations','observed_at=201'],
+      ['owner_kaggle_kernel_observations',"owner_id='other'"],
+      ['owner_provider_operation_claims','provider_version=2'],
+    ]) {
+      f.sql.exec('SAVEPOINT missing_evidence');
+      f.sql.prepare(`UPDATE ${table} SET ${change} WHERE ${column}=?`).run(f.done);
+      assert.equal(await f.hint(),null,change);
+      f.sql.exec('ROLLBACK TO missing_evidence; RELEASE missing_evidence');
+    }
+    assert.deepEqual(before(),records);
+  }finally{f.close();}
+});
+
+test('a different chat may recover only during the reviewed Kaggle window and cannot reauthorize a held plan',async()=>{
+  const f=await continuationFixture();
+  try {
+    f.enable({until:f.now+86400});
+    assert.equal((await f.hint())?.mode,'verified_continuation');
+    const p=await f.prepare('examples/second_file.py','continuation-different-chat');
+    const id=p.machine_state.run_id;
+    const read=()=>resumePlan(f,id);
+    assert.deepEqual((await read()).approved_plan,p.approved_plan);
+    f.enable({issued_at:f.now-30,until:f.now-1});
+    const denied=await read();
+    assert.equal(denied.status,'blocked');
+    assert.equal(denied.approved_plan,undefined);
+    assert.equal(denied.next_allowed_actions.includes('training_submit'),false);
+    assert.equal(f.sql.prepare('SELECT COUNT(*) AS n FROM training_authorizations').get().n,0);
+    assert.equal(f.sql.prepare('SELECT COUNT(*) AS n FROM modal_compute_budget_reservations').get().n,0);
+  } finally {f.close();}
+});
+
+test('reviewed Kaggle continuation rechecks evidence in the atomic claim and serializes two new requests',async()=>{
+  const f=await continuationFixture();
+  try {
+    f.enable({until:f.now+45});
+    const a=await f.prepare('examples/new_eval.py','new-explicit-standalone-evaluation-1');
+    const b=await f.prepare('examples/other_eval.py','new-explicit-standalone-evaluation-2');
+    const makeClaim=async p=>{
+      assert.ok(p.next_allowed_actions.includes('training_submit'),p.blocking_reason||p.human_summary);
+      const {run_id:run,plan_fingerprint:fp}=p.machine_state;
+      const gate=await kagglePlanGate(f.env,f.owner,run,fp,p.approved_plan,f.now);
+      assert.equal(gate.blocker,null);
+      assert.ok(await authorizeTrainingMcpSubmit(f.db,f.owner,run,fp,f.plan.control_plane_sha,f.now));
+      const auth=await getTrainingAuthorization(f.db,f.owner,run,fp);
+      return (time=f.now,stopped=true)=>claimTrainingDispatch(f.db,f.owner,run,fp,time,30000000,auth,30000000,
+        {...gate.isolation,kind:'owner_kaggle_stage',source:'owner_selected_training',kaggleStoppedFenceReady:stopped,
+         requestedMicrousd:p.approved_plan.staging_max_cost_microusd});
+    };
+    const claimA=await makeClaim(a),claimB=await makeClaim(b);
+    const prior=()=>f.sql.prepare('SELECT * FROM training_plans WHERE id IN (?,?,?) ORDER BY id').all(f.runId,f.stop.run,f.done);
+    const before=prior();
+    assert.equal(await claimA(f.now,false),null);
+    assert.equal(await claimA(f.now+45),null);
+    f.sql.prepare('CREATE TEMP TABLE previous_plan AS SELECT * FROM training_plans WHERE id=?').run(f.runId);
+    f.sql.prepare('DELETE FROM training_plans WHERE id=?').run(f.runId);
+    assert.equal(await claimA(),null);
+    f.sql.exec('INSERT INTO training_plans SELECT * FROM previous_plan; DROP TABLE previous_plan');
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
+    f.sql.prepare("UPDATE owner_kaggle_kernel_observations SET provider_state='pending' WHERE plan_id=?").run(f.done);
+    assert.equal(await claimA(),null);
+    f.sql.prepare("UPDATE owner_kaggle_kernel_observations SET provider_state='complete' WHERE plan_id=?").run(f.done);
+    const claims=await Promise.all([claimA(),claimB()]);
+    assert.equal(claims.filter(Boolean).length,1);
+    assert.equal(await f.hint(),null);
+    assert.equal(await claimA(),null);
+    assert.equal(await claimB(),null);
+    assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,1);
+    assert.deepEqual(prior(),before);
+  }finally{f.close();}
+});
+
+test('verified Kaggle continuation never offers next work while original evidence, configuration or receipt is inconsistent',async()=>{
+  const f=await continuationFixture();
+  try {
+    f.enable();
+    assert.ok(await f.hint());
+    f.env.OWNER_KAGGLE_INDEPENDENT_EVALUATION=JSON.stringify(f.selection);
+    assert.equal(await f.hint(),null);
+    delete f.env.OWNER_KAGGLE_INDEPENDENT_EVALUATION;
+    f.env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED='false';
+    assert.equal(await f.hint(),null);
+    f.env.OWNER_KAGGLE_STOPPED_FENCE_ENABLED='true';
+    assert.equal(await independentKaggleHint(f.env,'other',await pendingKaggleSend(f.env,f.owner),f.now),null);
+    for(const [stmt,target] of [
+      ["UPDATE owner_kaggle_sandboxes SET stopped_at=NULL WHERE plan_id=?",f.runId],
+      ["UPDATE owner_kaggle_stage_stops SET source_commit='wrong' WHERE plan_id=?",f.runId],
+      ["UPDATE owner_provider_operation_claims SET dataset_version=2 WHERE plan_id=?",f.runId],
+      ["UPDATE owner_kaggle_sandboxes SET sender_http_status=201 WHERE plan_id=?",f.stop.run],
+      ["UPDATE training_plans SET provider_result_json='{' WHERE id=?",f.done],
+      ["UPDATE training_plans SET provider_result_json=json_set(provider_result_json,'$.exit_code',json('false')) WHERE id=?",f.done],
+      ["UPDATE training_plans SET plan_json=json_set(plan_json,'$.runtime_seconds',300) WHERE id=?",f.done],
+      ["UPDATE training_plans SET plan_json=json_set(plan_json,'$.paid_fallback_allowed',json('true')) WHERE id=?",f.done],
+      ["UPDATE owner_kaggle_kernel_observations SET provider_version=2 WHERE plan_id=?",f.done],
+      ["UPDATE owner_kaggle_sandboxes SET binding_sha256='unrelated' WHERE plan_id=?",f.done],
+      ["UPDATE training_plans SET provider_result_json=json_set(provider_result_json,'$.metrics.values',json('[]')) WHERE id=?",f.done],
+    ]){
+      f.sql.exec('SAVEPOINT changed');
+      f.sql.prepare(stmt).run(target);
+      assert.equal(await f.hint(),null,stmt);
+      f.sql.exec('ROLLBACK TO changed; RELEASE changed');
+    }
+    assert.ok(await f.hint());
+    assert.deepEqual(f.calls,[]);
+  }finally{f.close();}
+});
+
+test('reviewed Kaggle continuation preserves confirmation and reservations across a lost response and the next completed evaluation',async()=>{
+  const f=await continuationFixture();
+  try {
+    f.enable();
+    const file='examples/one_new_file.py';
+    const a=await f.prepare(file,'explicit-standalone-no-replay-on-response-loss');
+    const {run_id:run,plan_fingerprint:fp}=a.machine_state;
+    const payload={run_id:run,plan_fingerprint:fp,approved_plan:a.approved_plan};
+    const sent=[];
+    const delegate=async(_env,_owner,tool,body)=>{
+      if(tool==='experiment_capabilities')return {machine_state:{owner_kaggle_stage:f.readiness}};
+      assert.equal(tool,'training_submit');
+      assert.equal(body.plan.manifest.entrypoint,file);
+      sent.push(body.plan.commit);
+      return {state:'staging'};
+    };
+    const submit=()=>submitTrainingPlan(f.env,f.owner,payload,delegate,()=>true,async()=>null);
+    const first=await submit();
+    assert.equal(first.machine_state.state,'staging',first.blocking_reason||first.human_summary);
+    assert.equal(await f.hint(),null);
+    await submit();
+    assert.deepEqual(sent,[f.selection.commit]);
+    assert.ok(f.sql.prepare('SELECT consumed_at FROM training_authorizations WHERE plan_id=?').get(run).consumed_at);
+    const at=f.sql.prepare('SELECT dispatch_claimed_at AS at FROM training_plans WHERE id=?').get(run).at;
+    f.sql.prepare('INSERT INTO owner_kaggle_stage_stops VALUES(?,?,?,?,?)').run(run,f.owner,fp,f.selection.commit,at);
+    for (const operation of ['kaggle_dataset_create','kaggle_kernel_push']){
+      const kernel=operation==='kaggle_kernel_push',binding=(kernel?'b':'c').repeat(64);
+      f.sql.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?,?,?,?)').run(
+        run,f.owner,fp,operation,'completed',1,'owner/gc-source-'+run,kernel?1:null,binding);
+      f.sql.prepare('INSERT INTO owner_kaggle_sandboxes VALUES(?,?,?,?,?,?,?,?,?,?)').run(
+        run,f.owner,fp,operation,binding,kernel?'sb-SecondEval123':'sb-SecondUpload123',at,null,null,null);
+      if(kernel)f.sql.prepare('INSERT INTO owner_kaggle_kernel_observations VALUES(?,?,?,?,?,?,?)')
+        .run(run,f.owner,fp,binding,1,'complete',at);
+    }
+    assert.equal(await f.hint(),null,'terminal status alone cannot authorize a new evaluation');
+    f.sql.prepare('UPDATE training_plans SET provider_result_json=? WHERE id=?').run(JSON.stringify(f.receipt),run);
+    const status=await independentKaggleHint(f.env,f.owner,await pendingKaggleSend(f.env,f.owner),at);
+    assert.equal(status.mode,'verified_continuation');
+    assert.equal((await f.prepare(file,'same-source-new-key')).blocking_reason,'KAGGLE_PREVIOUS_SEND_UNCONFIRMED');
+    assert.equal((await f.prepare('examples/other.py','protected-mount-source')).blocking_reason,'KAGGLE_PREVIOUS_SEND_UNCONFIRMED');
+    const b=await f.prepare('examples/another_projection.py','different-next-explicit-owner-intent');
+    assert.ok(b.next_allowed_actions.includes('training_submit'));
+    assert.equal(f.sql.prepare('SELECT count(*) AS n FROM modal_compute_budget_reservations').get().n,1);
+    assert.equal(f.sql.prepare('SELECT count(*) AS n FROM owner_provider_operation_claims WHERE state=?').get('sending').n,2);
+    assert.equal(f.sql.prepare('SELECT count(*) AS n FROM training_plans WHERE cleanup_confirmed_at IS NOT NULL').get().n,0);
+    assert.deepEqual(sent,[f.selection.commit]);
+  }finally{f.close();}
+});

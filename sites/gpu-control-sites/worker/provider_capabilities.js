@@ -155,7 +155,9 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
   const kaggleRoute=providerByRoute.get(PROVIDER_ROUTES.kaggle.id).owner_selected_repository;
   if (separate && kaggleRoute.submission_preflight_configured) Object.assign(kaggleRoute,{
     execution_available:null,independent_evaluation_only:separate,protected_run:pending.details,
-    owner_action:'以前の送信は保留中です。明示的に依頼された別ファイル1件だけ計画できます。既存の送信は再実行しません。',
+    owner_action:separate.mode==='verified_continuation'
+      ? '以前の送信は保留中です。本人が依頼した別の評価を1件ずつ計画できます。追加パッケージなし、120秒、無料GPUに限定し、以前の送信は再実行しません。'
+      : '以前の送信は保留中です。明示的に依頼された別ファイル1件だけ計画できます。既存の送信は再実行しません。',
     next_actions:['training_list','training_prepare'],
   });
   else if (pending) Object.assign(kaggleRoute,

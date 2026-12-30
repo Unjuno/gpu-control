@@ -11,7 +11,9 @@ import pytest
 EXAMPLES = Path(__file__).resolve().parents[1] / 'examples'
 
 
-@pytest.mark.parametrize('example', ['owner_cuda_evaluation.py', 'owner_cuda_distances.py'])
+@pytest.mark.parametrize('example', [
+    'owner_cuda_evaluation.py', 'owner_cuda_distances.py', 'owner_cuda_relu.py',
+])
 def test_cuda_example_never_falls_back_to_cpu(tmp_path, monkeypatch, example):
     import ctypes
 
@@ -74,3 +76,20 @@ def test_distance_reference_rejects_incomplete_or_corrupt_output():
     with pytest.raises(RuntimeError): check(expected[:-1],100)
     expected[-1]+=1
     with pytest.raises(RuntimeError): check(expected,100)
+
+
+def test_relu_reference_checks_every_score_and_threshold():
+    module = runpy.run_path(str(EXAMPLES / "owner_cuda_relu.py"))
+    check = module["checked_metrics"]
+    scores = [max(x-y, 0) + max(y-x, 0) for y in range(256) for x in range(256)]
+    assert check(scores, 1) == {
+        "rows": 65536, "positive": 36672, "score_sum": 5592320, "launches": 1,
+    }
+    for invalid in (scores[:-1], scores + [0], [float('nan'), *scores[1:]]):
+        with pytest.raises(RuntimeError):
+            check(invalid, 1)
+    with pytest.raises(RuntimeError):
+        check(scores, 0)
+    scores[64], scores[65] = scores[65], scores[64]
+    with pytest.raises(RuntimeError):
+        check(scores, 1)

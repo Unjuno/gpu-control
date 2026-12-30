@@ -84,6 +84,16 @@ three stopped control resources, exact image and sender evidence, validation
 exit 80, and no HTTP status or provider observation. Keep it unresolved, never
 resend, and preserve both reservations. A new Kaggle evaluation must change
 image, commit and file and pass the original independent admission checks.
+After a separate evaluation succeeds, the default limit remains one.
+Only an active operator selection under `separate_evaluation.verified_continuation`
+can admit another owner-requested evaluation while these two holds persist.
+Check the selected completed evaluation and every later Kaggle dispatch
+for matching private version-one receipts, three stopped controls and saved
+successful metrics. Require a new repository, commit or file combination
+for each evaluation, the original source separation from both holds, the
+normal cost and quota checks, and the same 120-second no-package profile.
+Recheck at dispatch. At most one new evaluation may be outstanding.
+Never infer physical release or an available quota from a saved result.
 A separately requested evaluation already observed in the private Kaggle
 queue can wait alongside a different owner-approved evaluation on ZeroGPU
 or RunPod only under `waiting_evaluation` below. This excludes one exact

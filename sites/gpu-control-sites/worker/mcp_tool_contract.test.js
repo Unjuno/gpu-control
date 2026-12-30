@@ -4,6 +4,20 @@ import test from "node:test";
 import { listMcpTools } from "./mcp_tool_contract.js";
 import { validToolArguments } from "./experiment_input_contract.js";
 
+test("independent Kaggle continuation explains the narrow route without adding an operator input",()=>{
+  const tools=listMcpTools("2026-07-28","2025-03-26");
+  const caps=tools.find(t=>t.name==='experiment_capabilities');
+  const prepare=tools.find(t=>t.name==='training_prepare');
+  assert.match(caps.description,/verified_continuation/);
+  assert.match(caps.description,/never retry a held submission/i);
+  assert.match(prepare.description,/verified_continuation.*runtime_seconds=120.*max_cost_microusd=0/);
+  for(const t of tools) {
+    for(const field of ['OWNER_KAGGLE_EVALUATION_WINDOW','verified_continuation','independentEvaluation']) {
+      assert.equal(Object.hasOwn(t.inputSchema.properties||{},field),false);
+    }
+  }
+});
+
 test("advertises the bounded registered inference contract", async () => {
   const tools = listMcpTools("2026-07-28", "2025-03-26");
   const prepare = tools.find((tool) => tool.name === "experiment_prepare");

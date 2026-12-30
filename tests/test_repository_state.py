@@ -268,7 +268,19 @@ def test_owner_selected_acceptance_has_no_implicit_activation() -> None:
     assert isolated["separate_evaluation"] == {
         "provider": "kaggle",
         "require_owner_request_and_expiring_operator_selection": True,
-        "maximum_dispatches_per_unresolved_training": 1,
+        "default_maximum_dispatches_per_unresolved_training": 1,
+        "verified_continuation": {
+            "default_enabled": False,
+            "require_expiring_operator_window_and_current_owner_request": True,
+            "maximum_window_seconds": 86400,
+            "require_exact_held_training_and_reviewed_mount_stop": True,
+            "require_selected_completed_evaluation_and_stopped_controls": True,
+            "require_version_one_receipts_and_saved_result_for_each_successor": True,
+            "maximum_unfinished_successors": 1,
+            "forbid_repeated_repository_commit_file": True,
+            "require_atomic_recheck_at_dispatch": True,
+            "allow_replay_refund_or_implied_release": False,
+        },
         "reviewed_mount_validation_stop": {
             "maximum_excluded_attempts": 1,
             "require_bound_image_and_three_stopped_controls": True,

@@ -420,13 +420,14 @@ test('all dispatch and history fences fit D1 expression limits together', async 
   }}),batch:async()=>[]};
   for (const kind of ['owner_hf_evaluation','owner_runpod_stage','owner_kaggle_stage',undefined]) {
     for (const [flag,independent] of (kind==='owner_kaggle_stage'
-        ? [[true,true],[false,true],[true,false],[false,false]] : [[true,false],[false,false]])) {
+        ? [[true,true],[false,true],[true,false],[false,false],[true,'window'],[false,'window']] : [[true,false],[false,false]])) {
       const reservation={kind,source:'owner_selected_training',requestedMicrousd:100000,
         controlReservationMicrousd:100000,isolatedKaggleFingerprint:'3'.repeat(64),
         cpuLegacyGpuFenceVerified:true,legacyFenceReady:true,kaggleStoppedFenceReady:flag,
         kaggleWaitingEvaluation:JSON.stringify({run:'c'.repeat(32),fingerprint:'c'.repeat(64),
           runpod_gpu:'cuda.py',huggingface_space:'hf.py',until:now+3600}),
-        ...(independent?{independentEvaluation:{previous:'a'.repeat(32),until:now+120,json:'{}',fingerprint:fp}}:{})};
+        ...(independent?{independentEvaluation:{previous:'a'.repeat(32),until:now+120,json:'{}',fingerprint:fp,
+          ...(independent==='window'?{window:{previous:'a'.repeat(32),completed:'8'.repeat(32),issued_at:now,until:now+120}}:{})}}:{})};
       for (const kaggleMountStop of [undefined,JSON.stringify({run:'7'.repeat(32),fingerprint:'7'.repeat(64),
         sandbox:'sb-123456789',image:'im-123456789',observed_at:now,exit_code:80})]){
         await findTrainingLeaseHolder(capture,owner,id,now,{...reservation,kaggleMountStop});

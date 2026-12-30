@@ -79,10 +79,16 @@ If the selected repository route says `stage_image_matches=false`, report
 a deployment mismatch and avoid new submissions. Keep any earlier blocker
 and its recovery action. A match is a version check only, never admission.
 
-For a separately requested Kaggle test, `independent_evaluation_only` in
-capabilities identifies the sole selected file, commit and duration. Only
-for that match use the normal owner plan and preflight. It cannot authorize
-a replacement, a dependency on the held run, a second dispatch or fallback.
+For a separately requested Kaggle evaluation, check
+`independent_evaluation_only` in the current capabilities. The default
+selection covers one exact file, commit and duration. Only when
+`mode=verified_continuation` is present may the owner choose a different
+standalone evaluation. Match the file and commit to the current request.
+Use `evaluation_entrypoint`, `runtime_seconds=120` and `max_cost_microusd=0`.
+Always check quota and staging coverage before submission. Only one new
+evaluation may be outstanding. A lost reply, missing metrics, stale window
+or absent control receipt cannot authorize a replacement. Do not reuse
+earlier inputs, free a reservation, assume GPU release or switch providers.
 On `KAGGLE_PREVIOUS_SEND_UNCONFIRMED`, use `training_list` only. Match
 the prior attempt by `possible_previous_run_id`. Do not advance that
 submission via status, issue a replacement, or ask the user to reauthenticate
