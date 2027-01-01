@@ -1,7 +1,7 @@
 import {kaggleComputeReceipts,kaggleReleaseFields} from './kaggle_compute_evidence.js';
 import {kaggleMachine,kaggleProgress} from './kaggle_progress.js';
 import {runpodFundingSql} from './owner_runpod_prepaid.js';
-import {pendingKaggleHistory,unresolvedKaggleFields} from './kaggle_pending_history.js';
+import {kaggleRecoveryFor,pendingKaggleRecords,unresolvedKaggleFields} from './kaggle_pending_history.js';
 import {readProviderObservation, readProviderResult, savedFailure, savedGpuObservation, savedResultDetails,
   savedStatusSummary} from './training_stored_record.js';
 import { ownerTrainingExecutionConfig, trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
@@ -283,7 +283,7 @@ export async function savedTrainingStatus(env,owner,runId) {
   const [run]=await readDispatchHistory(env.DB,owner,runId);
   if (!run || run.run_id!==runId) throw new Error('RUN_NOT_FOUND');
   const recovery=run.provider==='kaggle' && !run.result_available && run.cleanup_state==='unknown'
-    ? await pendingKaggleHistory(env,owner,runId) : null;
+    ? kaggleRecoveryFor(await pendingKaggleRecords(env,owner,runId),run) : null;
   const snapshot={...run,saved_only:true,provider_contacted:false};
   if (recovery?.run_id===runId) return {schema_version:2,status:'blocked',blocking_reason:recovery.reason,
     human_summary:recovery.owner_action, machine_state:{...snapshot,...unresolvedKaggleFields(recovery.reason),
@@ -359,19 +359,27 @@ export async function listTrainingSources(db, owner, env = {}) {
   // runtime, GPU, quote and budget readiness. Keep inspect available as an
   // explicitly requested diagnostic, not a mandatory extra hop.
   const nextActions = registrations.length ? ["training_prepare","training_preview"] : [];
-  const recovery=await pendingKaggleHistory({...env,DB:db},owner);
-  const protectedRun=recovery?.run_id ? runs.find(run=>run.provider==='kaggle' && run.run_id===recovery.run_id) : null;
-  if (protectedRun && !protectedRun.result_available && protectedRun.cleanup_state==='unknown')
-    Object.assign(protectedRun,unresolvedKaggleFields(recovery.reason));
-  if (runs.some(run=>run!==protectedRun) || prepared_plans.length) nextActions.push("training_status");
+  const recoveries=await pendingKaggleRecords({...env,DB:db},owner);
+  const [recovery]=recoveries;
+  const protectedRuns=new Set();
+  for (const run of runs) {
+    const held=kaggleRecoveryFor(recoveries,run);
+    if (held) {
+      Object.assign(run,unresolvedKaggleFields(held.reason));
+      protectedRuns.add(run.run_id);
+    }
+  }
+  if (runs.some(run=>!protectedRuns.has(run.run_id)) || prepared_plans.length) nextActions.push("training_status");
   return { schema_version: 2, status: "ok",
     human_summary: (prepared_plans.length ? '別の会話から有効な未送信計画の条件を引き継ぐときだけ、対象を一つ特定してtraining_statusのresume_prepared=trueで確認します。計画の再作成は不要です。' : '') +
       (expired_unsent_plans.length ? '未送信で失効した計画はexpired_unsent_plansに分けています。直近24時間の最大5件で、再送できません。' : '') +
-      (recovery ? 'Kaggleの未確定送信はkaggle_recoveryの保存記録を参照してください。'+
+      (recovery ? (recoveries.length>1?'Kaggleの未確定送信はkaggle_recoveriesの各保存記録を参照してください。先頭の記録では、':'Kaggleの未確定送信はkaggle_recoveryの保存記録を参照してください。')+
       recovery.owner_action+'他の実験は実行ファイル名も照合してください。同一コミットでも異なるファイルは別実験です。'
       : "実行履歴はruns、未送信の計画はprepared_plansです。同じコミットでも実行ファイルが違えば別実験です。実験の続きは同じrunのtraining_statusで確認します。独自ソースのuncheckedは未検査です。新たな実行依頼なら指定先を保ってtraining_prepareで検証と計画保存に進み、確認だけならtraining_previewを使います。"),
     machine_state: { registrations, runs, prepared_plans, ...(expired_unsent_plans.length ? {expired_unsent_plans} : {}),
       ...(recovery ? {kaggle_recovery:recovery} : {}),
+      ...(recoveries.length>1 ? {kaggle_recoveries:recoveries.slice(0,50)} : {}),
+      ...(recoveries.length>50 ? {kaggle_recoveries_truncated:true} : {}),
       execution_specs: specs.map(({ spec_json, ...item }) => ({ ...item, ...JSON.parse(spec_json) })) },
     next_allowed_actions: nextActions, blocking_reason: null };
 }
