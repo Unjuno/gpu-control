@@ -162,6 +162,8 @@ substitute a fixed workload, or fall back to a paid provider.
 準備済みデータの送信や費用発生を伴う場合があります。保存済みの結果を見るだけなら
 `saved_only=true` を使います。解放を明示的に再確認する場合だけ、次の手順を使います。
 
+<a id="kaggle-release"></a>
+
 > 前にKaggleで成功した実験のGPU予約が解放されたか確認して。未確定の送信はそのままにして、実験は再送しないで。
 
 本人の成功結果があり解放が未確認なら、制御処理の費用枠を確認してから

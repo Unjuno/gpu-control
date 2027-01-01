@@ -25,8 +25,17 @@ and [dated release checks](docs/STATUS.md). The owner has run a synthetic
 Modal training job from ChatGPT. An [owner-selected ZeroGPU evaluation](docs/acceptance/2026-12-26-owner-zerogpu.md)
 also ran from ordinary ChatGPT. A fresh chat recovered the saved result.
 That route supports short evaluations through the restricted tensor client
-and requires current coverage for preparation and communication. The open
-Kaggle submission and the RunPod cost gate still limit owner-selected runs.
+and requires current coverage for preparation and communication.
+
+An [A40 tensor evaluation](docs/acceptance/2027-01-01-runpod-a40.md)
+completed on RunPod with two synchronized CUDA products. Each paid RunPod
+plan still requires explicit approval. For two successful
+[Kaggle evaluations](docs/acceptance/2027-01-01-kaggle-release.md),
+the owner retrieved the saved metrics and confirmed release of GPU
+reservations and control sandboxes in chat. Actual device use for those
+two programs remains unverified. Two separate uncertain Kaggle sends
+are held against replay.
+
 Historical fixed-workload results apply only to the recorded versions. See the
 [architecture map](docs/architecture/repository-map.md) and
 [refactoring backlog](docs/architecture/refactoring-backlog.md).

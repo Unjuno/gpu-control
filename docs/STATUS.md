@@ -1,5 +1,21 @@
 # Project status
 
+## Production on 2027-01-01
+
+Sites v210 serves the owner-only experiment MCP. The
+[Kaggle release check](acceptance/2027-01-01-kaggle-release.md)
+confirmed zero GPU time reserved and stopped control processes for the
+ReLU and distance evaluations. The saved results and scoped release
+records were visible in an ordinary owner chat. Actual device usage
+remains unverified for these two programs. The two older unresolved
+submissions stay on hold and must not be polled or resent.
+
+The [A40 tensor evaluation](acceptance/2027-01-01-runpod-a40.md)
+and [ZeroGPU evaluation](acceptance/2026-12-26-owner-zerogpu.md)
+have separate CUDA and cleanup evidence. See [PR #116](https://github.com/Unjuno/gpu-control/pull/116)
+for the GitHub change and checks. Earlier dated entries describe the release
+at the time of each test.
+
 ## Owner-selected RunPod A40 evaluation, 2027-01-01
 
 Sites v208 and RunPod Release 10 completed the
@@ -12,7 +28,7 @@ cleanup without an experiment ID or a second job.
 
 The verified path accepts a pinned `*_tensor.py` evaluation using
 `tensor_client`. General native CUDA execution, continuous GPU utilization
-and the release status of earlier Kaggle runs remain separate questions.
+and retained storage remain outside that test.
 The first terminal response now reuses the stored observation instead
 of dropping the CUDA count from its summary. See PR #116 for the rollout.
 
@@ -49,7 +65,7 @@ The private registered Orbitune Space now runs revision `8dcf9859`.
 The source retrieved from the Space matched the tested file byte for byte.
 The registry update pins that revision. The separate owner-selected Space
 is unchanged. See [verification details](acceptance/2026-12-26-owner-zerogpu.md).
-Check the draft PR for the subsequent Sites deployment and its runtime checks.
+See PR #116 for the subsequent Sites deployment and its runtime checks.
 
 ## Ordinary ChatGPT submission, 2026-12-26
 
@@ -60,7 +76,7 @@ and confirmed cleanup were observed. The evaluation used one scoped
 coverage slot. Further submissions require new coverage. See the
 [evidence and limits](acceptance/2026-12-26-owner-zerogpu.md).
 Owner-selected Kaggle remains fenced after an uncertain submission.
-Owner-selected RunPod still offers estimates only. PR #116 is a draft.
+At this point RunPod offered estimates only. The January 1 entry records the subsequent A40 test.
 
 ## Owner evaluation and history, 2026-12-26
 
