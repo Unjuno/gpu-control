@@ -374,7 +374,7 @@ def test_migration_repairs_provider_tables_missing_from_p1_v10_lineage(tmp_path)
 
     status = migration_status(store.engine)
     assert status["current_version"] == 10
-    assert status["planned_versions"] == [11, 12, 13, 14, 15, 16, 17]
+    assert status["planned_versions"] == [11, 12, 13, 14, 15, 16, 17, 18]
     assert migrate(store.engine) == SCHEMA_VERSION
     assert "gateway_provider_observations_v1" in inspect(store.engine).get_table_names()
     assert "gateway_provider_account_leases_v1" in inspect(store.engine).get_table_names()
@@ -387,3 +387,20 @@ def test_migration_repairs_provider_tables_missing_from_p1_v10_lineage(tmp_path)
         ).one() == (123456, 1700000000000000)
     assert migrate(store.engine) == SCHEMA_VERSION
     store.engine.dispose()
+
+
+def test_v18_dcr_budget_upgrade_is_additive_and_idempotent(tmp_path):
+    from gpu_gateway.local_oauth import oauth_registration_buckets
+    store = Store(f"sqlite:///{tmp_path / 'dcr-upgrade.db'}")
+    store.initialize()
+    with store.engine.begin() as c:
+        oauth_registration_buckets.drop(c)
+        c.execute(update(schema_version).values(version=17))
+        c.execute(oauth_clients.insert().values(
+            client_id="before-dcr-limit", redirect_uris=["http://localhost/callback"],
+            client_name="Existing", created_at=1, expires_at=2, persistent=True))
+    assert migrate(store.engine) == SCHEMA_VERSION
+    assert migrate(store.engine) == SCHEMA_VERSION
+    with store.engine.connect() as c:
+        assert c.execute(select(oauth_registration_buckets)).all() == []
+        assert c.execute(select(oauth_clients.c.persistent)).scalar_one() is True

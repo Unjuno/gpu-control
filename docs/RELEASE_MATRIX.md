@@ -5,8 +5,8 @@ and does not describe current deployment state. The current source candidate
 and its release boundary are recorded separately in
 [Project status](STATUS.md). The last verified production source had four
 compute providers: Modal, RunPod, Kaggle and Hugging
-Face. PR #70 source adds Google Colab as a fifth candidate compute provider;
-it is not yet a production route. Railway, Vercel, Neon, an
+Face. The retired Colab route is retained only for historical reads.
+Railway, Vercel, Neon, an
 external PostgreSQL database and a separately hosted Gateway are not runtime
 dependencies.
 

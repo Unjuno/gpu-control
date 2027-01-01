@@ -1,6 +1,7 @@
 import { safeJson, validRegisteredPrepare, validRegisteredZeroGpuPrepare } from "./experiment_input_contract.js";
 import { RUNPOD_WORKLOAD, RUNPOD_REPOSITORY, RUNPOD_RUNTIME_SECONDS } from "./runpod_plan.js";
 import { WORKLOADS } from "./workload_registry.js";
+import { canonicalJson } from "./canonical_json.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
@@ -51,16 +52,19 @@ export async function resolveZeroGpuPrepare(env, owner, input) {
   sources.sort((a, b) => (b.terminal_at || 0) - (a.terminal_at || 0) || b.source_run_id.localeCompare(a.source_run_id));
   let selected = null;
   for (const source of sources) {
+    if (source.source_sha !== ORBITUNE_SOURCE_SHA ||
+        (input.source_run_id !== undefined && input.source_run_id !== source.source_run_id)) continue;
     let response;
     try { response = JSON.parse(source.response); } catch { continue; }
     const result = response?.result || response?.machine_state?.result || response;
-    if (!source.cleanup_confirmed && response?.machine_state?.cleanup_state !== "confirmed" && !response?.cleanup_confirmed) continue;
+    if (source.cleanup_confirmed !== true && response?.machine_state?.cleanup_state !== "confirmed" &&
+        response?.cleanup_confirmed !== true) continue;
     const reference = (Array.isArray(result?.external_artifacts) ? result.external_artifacts : [])
       .find((item) => item?.service === "huggingface_hub" && item?.private === true &&
         item?.repo_type === "model" && item?.run_id === source.source_run_id &&
         item?.source_sha === source.source_sha &&
         item?.path_in_repo === `runs/${source.source_run_id}/orbitune-output.zip` &&
-        typeof item?.repo_id === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(item.repo_id) &&
+        item?.repo_id === WORKLOADS.huggingface_evaluation.artifact_repository &&
         typeof item?.revision === "string" && /^[0-9a-f]{40}$/.test(item.revision) &&
         typeof item?.sha256 === "string" && /^[0-9a-f]{64}$/.test(item.sha256));
     if (reference) { selected = { source_run_id: source.source_run_id, reference }; break; }
@@ -73,6 +77,18 @@ export async function resolveZeroGpuPrepare(env, owner, input) {
       artifact_path: reference.path_in_repo, artifact_sha256: reference.sha256 },
     runtime_seconds: 60, max_cost_usd: "0", source_run_id: selected.source_run_id,
     idempotency_key: input.idempotency_key || `registered-${randomHex(16)}` };
+}
+
+// A raw digest is a selector, never an authority to read an arbitrary private
+// upload. Reuse exactly the same owner, terminal, cleanup and provenance checks
+// as the registered shortcut. Recheck at the one-shot allocation boundary.
+export async function matchesOwnerKaggleArtifact(env, owner, artifact, sourceRunId) {
+  const id = /^runs\/([0-9a-f]{32})\/orbitune-output\.zip$/.exec(artifact?.artifact_path || "")?.[1];
+  if (!id || (sourceRunId !== undefined && sourceRunId !== id)) return false;
+  const source = await resolveZeroGpuPrepare(env, owner, {
+    workload_id: ZERO_GPU_WORKLOAD, source_run_id: id, idempotency_key: "verify-kaggle-source",
+  });
+  return !!source && canonicalJson(source.parameters) === canonicalJson(artifact);
 }
 
 export function registeredPrepareArguments(input, env) {

@@ -1,17 +1,27 @@
+import { isRetiredProviderCall } from "./retired_provider_policy.js";
+import {handleOwnerHfReceipt} from './owner_hf_receipt_route.js';
 import { listMcpTools, OUTPUT_SCHEMA, schemas } from "./mcp_tool_contract.js";
 import { normalizeTrainingArguments, validToolArguments } from "./experiment_input_contract.js";
 import { executionOrigin } from "./execution_origin.js";
 import { authenticateMcpPrincipal, mcpAuthorizationChallenge } from "./mcp_request_auth.js";
 import { dispatchMcpTool, modalGpuProviderEvidence } from "./mcp_tool_dispatch.js";
-import { createGoogleColabOAuthRoutes } from "./google_colab_oauth_routes.js";
 import { createMcpOAuthRoutes } from "./mcp_oauth_routes.js";
 import { createGithubOAuthRoutes } from "./github_oauth_routes.js";
 import { mcpToolErrorCode } from "./mcp_tool_errors.js";
 import { CURRENT_MCP_VERSION, LEGACY_MCP_VERSIONS, SUPPORTED_MCP_VERSIONS,
   mcpRpcError, parseMcpProtocolRequest } from "./mcp_protocol.js";
 import { mcpToolErrorResponse, mcpToolSuccessResponse } from "./mcp_tool_result.js";
-import { readJsonRequest } from "./http_request_body.js";
+import { readMcpRequest } from "./http_request_body.js";
 import { createTrainingAuthorizationRoutes } from "./training_authorization_routes.js";
+import { handleOwnerHfClaim } from './owner_hf_claim_routes.js';
+import { checkHfPairing } from './owner_hf_pairing.js';
+import { handleOrbituneClaim } from './orbitune_claim.js';
+import { handleOwnerRunpodClaim } from "./owner_runpod_claim_routes.js";
+import { handleOwnerRunpodArtifact } from "./owner_runpod_artifact_routes.js";
+import { handleOwnerRunpodInput } from "./owner_runpod_input_routes.js";
+import { handleOwnerRunpodControl } from "./owner_runpod_control_routes.js";
+import { handleOwnerRunpodStage } from "./owner_runpod_stage_routes.js";
+import { handleOwnerRunpodMultipart } from "./owner_runpod_multipart_routes.js";
 
 const SITE_PUBLIC_ORIGIN = "https://gpu-control-sites.unjuno.chatgpt.site";
 
@@ -57,8 +67,6 @@ function htmlPage(title, content, status = 200) {
   } });
 }
 
-const { setup: handleGoogleColabSetup, callback: handleGoogleColabOAuthCallback } =
-  createGoogleColabOAuthRoutes({ htmlPage, escapeHtml });
 const mcpOAuthRoutes = createMcpOAuthRoutes({ htmlPage, escapeHtml });
 const githubOAuthRoutes = createGithubOAuthRoutes({ htmlPage, escapeHtml });
 
@@ -73,7 +81,7 @@ const trainingAuthorizationRoutes = createTrainingAuthorizationRoutes({ htmlPage
   sitePublicOrigin: SITE_PUBLIC_ORIGIN, authorizationUrl });
 
 async function handleMcp(request, env, context = null, principal = null) {
-  const parsed = await parseMcpProtocolRequest(request, principal, readJsonRequest);
+  const parsed = await parseMcpProtocolRequest(request, principal, readMcpRequest);
   if (parsed.response) return parsed.response;
   const { message, id, requestedVersion, params } = parsed;
   if (message.method === "server/discover") {
@@ -86,6 +94,7 @@ async function handleMcp(request, env, context = null, principal = null) {
     try {
       const name = message.params?.name;
       const args = normalizeTrainingArguments(name, message.params?.arguments ?? {}, env);
+      if (isRetiredProviderCall(name, args)) throw new Error("PROVIDER_RETIRED");
       if (!schemas[name] || !args || typeof args !== "object" || Array.isArray(args) || !validToolArguments(name, args, env)) throw new Error("INVALID_ARGUMENTS");
       const value = await dispatchMcpTool(name, args, request, env, context, principal, {
         modalGpuProviderEvidence, randomHex, authorizationUrl, submitSummary,
@@ -104,6 +113,16 @@ export { modalGpuProviderEvidence };
 export default {
   async fetch(request, env, context) {
     const url = new URL(request.url);
+    if (url.pathname === "/internal/hf/pairing") return checkHfPairing(request,env);
+    if (url.pathname === "/internal/hf/orbitune-claim") return handleOrbituneClaim(request,env);
+    if (url.pathname === "/internal/hf/evaluation-receipt") return handleOwnerHfReceipt(request, env);
+    if (url.pathname === "/internal/hf/evaluation-claim") return handleOwnerHfClaim(request, env);
+    if (url.pathname === "/internal/runpod/owner-claim") return handleOwnerRunpodClaim(request, env);
+    if (url.pathname === "/internal/runpod/owner-artifact") return handleOwnerRunpodArtifact(request, env);
+    if (url.pathname === "/internal/runpod/owner-input") return handleOwnerRunpodInput(request, env);
+    if (url.pathname === "/internal/runpod/owner-stage") return handleOwnerRunpodStage(request, env);
+    if (url.pathname === "/internal/runpod/owner-stage-multipart") return handleOwnerRunpodMultipart(request, env);
+    if (url.pathname === "/internal/runpod/owner-control") return handleOwnerRunpodControl(request, env);
     if (url.pathname === "/.well-known/oauth-protected-resource" && request.method === "GET") {
       return mcpOAuthRoutes.protectedResourceMetadata(request);
     }
@@ -123,8 +142,8 @@ export default {
     if (url.pathname === "/github/setup") return githubOAuthRoutes.setup(request, env);
     if (url.pathname === "/github/oauth/start") return githubOAuthRoutes.start(request, env);
     if (url.pathname === "/github/oauth/callback") return githubOAuthRoutes.callback(request, env);
-    if (url.pathname === "/google/setup") return handleGoogleColabSetup(request, env);
-    if (url.pathname === "/google/oauth/callback") return handleGoogleColabOAuthCallback(request, env);
+    if (url.pathname === "/google/setup" || url.pathname === "/google/oauth/callback")
+      return json({ error: "PROVIDER_RETIRED" }, 410);
     if (url.pathname.startsWith("/runner/")) return json({ error: "NOT_FOUND" }, 404);
     if (url.pathname === "/authorize" || url.pathname === "/authorize-training") {
       try { return await trainingAuthorizationRoutes.handleAuthorizationRequest(request, env); }

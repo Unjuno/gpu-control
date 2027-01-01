@@ -20,6 +20,7 @@ class ProviderSettings:
     enable_huggingface_space: bool = False
     hf_space_read_token: str = field(default="", repr=False, compare=False)
     hf_artifact_write_token: str = field(default="", repr=False, compare=False)
+    hf_artifact_read_token: str = field(default="", repr=False, compare=False)
     hf_artifact_repositories: tuple[str, ...] = ()
     hf_space_allowlist: tuple[str, ...] = ()
     max_output_bytes: int = 65_536
@@ -31,6 +32,7 @@ class ProviderSettings:
             ("Kaggle token", self.kaggle_api_token),
             ("Hugging Face Space token", self.hf_space_read_token),
             ("Hugging Face artifact token", self.hf_artifact_write_token),
+            ("Hugging Face artifact read token", self.hf_artifact_read_token),
         ):
             if token and (token != token.strip() or len(token) > 4096 or
                           any(character.isspace() for character in token)):
@@ -48,6 +50,9 @@ class ProviderSettings:
         if (self.hf_artifact_write_token and self.hf_space_read_token and
                 self.hf_artifact_write_token == self.hf_space_read_token):
             raise ValueError("Hugging Face artifact and Space tokens must be distinct")
+        if self.hf_artifact_read_token and self.hf_artifact_read_token in {
+                self.hf_artifact_write_token, self.hf_space_read_token}:
+            raise ValueError("Hugging Face artifact read token must be distinct")
         for label, resources in (("artifact repository", self.hf_artifact_repositories),
                                  ("Space", self.hf_space_allowlist)):
             if len(resources) > 32 or len(set(resources)) != len(resources) or any(
@@ -55,5 +60,7 @@ class ProviderSettings:
                 raise ValueError(f"{label} allowlist is invalid")
         if self.hf_artifact_write_token and not self.hf_artifact_repositories:
             raise ValueError("artifact write token requires an allowlisted repository")
+        if self.hf_artifact_read_token and not self.hf_artifact_repositories:
+            raise ValueError("artifact read token requires an allowlisted repository")
         if self.enable_huggingface_space and not self.hf_space_allowlist:
             raise ValueError("enabled Hugging Face Space requires an allowlist")

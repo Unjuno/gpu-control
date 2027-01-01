@@ -68,8 +68,28 @@ maximum across initialization, execution, idle and all retry attempts.
 
 ## Consequences
 
-- The next RunPod work is an offline adapter and threat-model contract, not a
-  toggle on the existing fixed canary.
+- The fixed canary must not be toggled into an owner-code worker. The separate
+  `workloads/runpod-owner/isolated_runner.py` primitive constructs a fail-closed
+  Bubblewrap namespace for staged code, restricts access to one GPU device,
+  strips the ambient environment, installs only hash-locked local wheels inside
+  the namespace, and stops the local process group on exit, cancellation, or
+  timeout. The current primitive supports a Python 3.12 runtime. It does not
+  create a RunPod job or prove that the
+  provider permits the necessary namespaces, that the GPU is usable inside
+  them, or that provider resources were released. Its admission remains closed.
+- The unreleased `workloads/runpod-owner/serverless_handler.py` and its Docker
+  image candidate validate source, dependency and plan bindings before they
+  would run that primitive. The default worker deliberately blocks every job:
+  no durable cross-worker execution claim or artifact-store callback is wired.
+  Its present 7 MiB inline input limit is too small for ordinary GPU dependency
+  bundles. Before release, provide authenticated large-input transport and
+  durable checkpoint recovery, and verify them on the target endpoint. A
+  CPU-only image smoke test is not a RunPod or GPU acceptance test.
+- The RunPod Python SDK documents a startup `refresh_worker` option that asks
+  for worker replacement after a job returns or is stopped. Any future worker
+  must set it at startup, constrain concurrent execution, and independently
+  observe provider termination; the SDK option is not by itself proof of
+  cleanup, isolation, retry behavior, or an upper bound on billing.
 - Any endpoint behavior that cannot enforce the required isolation or bounded
   billing is a capability blocker. Preserve the conversational journey and
   route only to a provider whose complete capability is currently supported;
@@ -88,11 +108,39 @@ maximum across initialization, execution, idle and all retry attempts.
 - [RunPod request handling](https://docs.runpod.io/serverless/endpoints/send-requests)
   documents request policy, result retention, `/retry`, and duplicate-job risk
   when resubmitting after a timeout or server error.
+- [RunPod Python worker lifecycle](https://github.com/runpod/runpod-python/blob/main/docs/serverless/worker.md)
+  describes `refresh_worker`, stopped jobs, and subprocess cleanup requirements.
 - Repository evidence: `sites/gpu-control-sites/worker/runpod_provider.js`,
   `worker/runpod_plan.js` (models 725 seconds from documented defaults while
   exposing that endpoint overrides/retries are outside a hard cap),
   `worker/runpod_lifecycle.js`, and
   `policies/repository-state.yaml`.
+
+## Standalone tensor evaluations
+
+The December 30 candidate adds one explicit profile to the same submission,
+claim, artifact and release protocol. A generated no-wheel evaluate-only plan
+selecting a file ending in `_tensor.py` uses the shared tensor client protocol.
+The exact path, source, generated lock and worker digest are part of the
+approved inputs. The native path retains all namespace requirements. Neither
+path retries a failed execution or switches to the other.
+
+The supervisor starts with a fixed environment. A fresh child receives a
+copy of the verified source and a single preallocated 8 KiB output. Before
+opening repository code it changes root, closes inherited descriptors,
+drops groups and all three UID/GID values, applies hard resource limits and
+installs the shared default-deny syscall filter. It has no GPU device, network,
+process creation or writable directory. The supervisor receives bounded frames
+through pipes and launches only kernels compiled into the image. Every matrix
+product counted in a successful receipt must have completed CUDA synchronization.
+The count never comes from owner metrics. Preserve the distinction between
+observed operations, whole-script utilization, final cost and verified release.
+
+The CPU image test covers the child and pipes with a fixture device. The kernel
+math tests compile the fixed arithmetic for a CPU. Neither proves real GPU use.
+Accept a live evaluation only with a matching owner receipt, recomputed metrics
+digest, synchronized operations and two independent idle observations followed
+by confirmed input cleanup.
 
 ## Revisit when
 

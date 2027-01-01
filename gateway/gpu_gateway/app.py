@@ -293,9 +293,12 @@ def create_app(settings: Settings | None = None, *, service=None, auth=None) -> 
         if auth.external or auth.local is None:
             raise GatewayError("not_found", "Built-in OAuth server is not enabled", 404)
         try:
-            return JSONResponse(auth.local.register_client(await body(request)), status_code=201, headers={"Cache-Control":"no-store"})
+            source_hash = resolve_login_source(request, settings)
+            registration = auth.local.register_client(await body(request), source_hash=source_hash)
+            return JSONResponse(registration, status_code=201, headers={"Cache-Control":"no-store"})
         except GatewayError as exc:
-            return JSONResponse({"error": exc.code, "error_description": exc.message}, exc.status, headers={"Cache-Control":"no-store"})
+            return JSONResponse({"error": exc.code, "error_description": exc.message}, exc.status,
+                                headers={**exc.headers, "Cache-Control":"no-store"})
 
     @app.get("/oauth/authorize")
     def oauth_authorize(request: Request):

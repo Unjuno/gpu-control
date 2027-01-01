@@ -34,34 +34,34 @@ async function encryptionKey(keyB64, usage) {
   }
 }
 
-function aad({ runId, ownerId, planFingerprint, keyId }) {
+function aad({ runId, ownerId, planFingerprint, keyId }, purpose) {
   if (!/^[0-9a-f]{32}$/.test(runId) || typeof ownerId !== "string" || ownerId.length < 1 || ownerId.length > 256 ||
-      !HEX_64_RE.test(planFingerprint) || !HEX_32_RE.test(keyId)) {
+      !HEX_64_RE.test(planFingerprint) || !HEX_32_RE.test(keyId) || !["completion", "owner-claim"].includes(purpose)) {
     throw new RunpodSecretError("RUNPOD_SECRET_BINDING_INVALID");
   }
-  return new TextEncoder().encode(`gpu-control/runpod-completion-key/v1\0${runId}\0${ownerId}\0${planFingerprint}\0${keyId}`);
+  return new TextEncoder().encode(`gpu-control/runpod-${purpose}-key/v1\0${runId}\0${ownerId}\0${planFingerprint}\0${keyId}`);
 }
 
-export async function sealCompletionKey({ stateEncryptionKeyB64, completionKeyBytes, binding }) {
+export async function sealCompletionKey({ stateEncryptionKeyB64, completionKeyBytes, binding, purpose = "completion" }) {
   if (!(completionKeyBytes instanceof Uint8Array) || completionKeyBytes.length !== 32) {
     throw new RunpodSecretError("RUNPOD_COMPLETION_KEY_INVALID");
   }
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await encryptionKey(stateEncryptionKeyB64, "encrypt");
   const ciphertext = new Uint8Array(await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv, additionalData: aad(binding), tagLength: 128 }, key, completionKeyBytes,
+    { name: "AES-GCM", iv, additionalData: aad(binding, purpose), tagLength: 128 }, key, completionKeyBytes,
   ));
   return { ivB64: toBase64(iv), ciphertextB64: toBase64(ciphertext) };
 }
 
-export async function openCompletionKey({ stateEncryptionKeyB64, ivB64, ciphertextB64, binding }) {
+export async function openCompletionKey({ stateEncryptionKeyB64, ivB64, ciphertextB64, binding, purpose = "completion" }) {
   const iv = fromBase64(ivB64, "RUNPOD_SECRET_IV_INVALID", 12);
   const ciphertext = fromBase64(ciphertextB64, "RUNPOD_SECRET_CIPHERTEXT_INVALID");
   if (ciphertext.length !== 48) throw new RunpodSecretError("RUNPOD_SECRET_CIPHERTEXT_INVALID");
   const key = await encryptionKey(stateEncryptionKeyB64, "decrypt");
   try {
     const plaintext = new Uint8Array(await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv, additionalData: aad(binding), tagLength: 128 }, key, ciphertext,
+      { name: "AES-GCM", iv, additionalData: aad(binding, purpose), tagLength: 128 }, key, ciphertext,
     ));
     if (plaintext.length !== 32) throw new RunpodSecretError("RUNPOD_COMPLETION_KEY_INVALID");
     return plaintext;

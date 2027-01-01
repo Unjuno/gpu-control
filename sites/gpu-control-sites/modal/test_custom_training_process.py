@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from custom_training_process import run_command
+from custom_training_process import kaggle_cuda_environment, run_command
 
 
 def test_command_runs_as_argv_without_inheriting_credentials(tmp_path, monkeypatch):
@@ -13,6 +13,31 @@ def test_command_runs_as_argv_without_inheriting_credentials(tmp_path, monkeypat
                          tmp_path, 5)
     assert result["state"] == "succeeded"
     assert result["output"].strip() == "absent"
+
+
+def test_kaggle_gpu_environment_copies_only_fixed_cuda_fields(tmp_path,monkeypatch):
+    monkeypatch.setenv('PROVIDER_SECRET','must-not-leak')
+    parent={'CUDA_VISIBLE_DEVICES':'0,1','LD_LIBRARY_PATH':'/tmp/untrusted:/usr/local/nvidia/lib64:/usr/local/cuda/compat',
+            'PROVIDER_SECRET':'must-not-leak','LD_PRELOAD':'/tmp/injected.so'}
+    gpu_env=kaggle_cuda_environment(parent)
+    assert gpu_env=={'CUDA_VISIBLE_DEVICES':'0,1','LD_LIBRARY_PATH':'/usr/local/nvidia/lib64:/usr/local/cuda/compat'}
+    code='import json,os;print(json.dumps({k:os.environ.get(k) for k in ["CUDA_VISIBLE_DEVICES","LD_LIBRARY_PATH","PROVIDER_SECRET","LD_PRELOAD"]}))'
+    import json
+    result=run_command([sys.executable,'-c',code],tmp_path,5,provider_gpu_env=gpu_env)
+    assert result['state']=='succeeded'
+    values=json.loads(result['output'])
+    assert values['CUDA_VISIBLE_DEVICES']=='0,1' and values['PROVIDER_SECRET'] is None and values['LD_PRELOAD'] is None
+    assert values['LD_LIBRARY_PATH']=='/usr/local/nvidia/lib64:/usr/local/cuda/compat'
+    with pytest.raises(ValueError,match='invalid_provider_gpu_environment'):
+        run_command([sys.executable,'-c','pass'],tmp_path,5,provider_gpu_env={'PROVIDER_SECRET':'bad'})
+    with pytest.raises(ValueError,match='invalid_provider_gpu_environment'):
+        kaggle_cuda_environment({'CUDA_VISIBLE_DEVICES':'0;bad'})
+
+
+def test_kaggle_gpu_environment_preserves_provider_visibility_restrictions():
+    assert kaggle_cuda_environment({'CUDA_VISIBLE_DEVICES':'-1'})=={'CUDA_VISIBLE_DEVICES':'-1'}
+    assert kaggle_cuda_environment({'CUDA_VISIBLE_DEVICES':''})=={'CUDA_VISIBLE_DEVICES':''}
+    assert kaggle_cuda_environment({'CUDA_VISIBLE_DEVICES':'GPU-12345678-abcd'})=={'CUDA_VISIBLE_DEVICES':'GPU-12345678-abcd'}
 
 
 def test_workload_has_username_when_uid_has_no_passwd_entry(tmp_path):
@@ -65,3 +90,27 @@ def test_gpu_evidence_requires_positive_trusted_sample(tmp_path):
                          tmp_path, 2, on_poll=lambda: True)
     assert result["state"] == "succeeded"
     assert result["gpu_activity_seen"] is True
+
+
+@pytest.mark.parametrize('row, positive', [
+    (b'0 123 C 11 0 0 python', True), (b'0 124 C 88 0 0 python', False),
+    (b'0 123 C 0 90 0 python', False), (b'0 123 C - 88 0 python', False),
+    (b'0 123 C 101 0 0 python', False), (b'0 123 G 90 0 0 app', False),
+])
+def test_kaggle_sm_requires_exact_compute_pid(row, positive):
+    from custom_training_process import _positive_process_sm
+    assert _positive_process_sm(b'# gpu pid type sm mem\n' + row, 123) is positive
+
+
+def test_kaggle_sm_monitor_no_provider_environment(monkeypatch):
+    import threading
+    import custom_training_process as module
+    from types import SimpleNamespace
+    def sample(argv, **opts):
+        assert argv == ['/usr/bin/nvidia-smi', 'pmon', '-s', 'u', '-c', '1']
+        assert opts['env'] == {'LC_ALL':'C'} and opts['cwd'] == '/' and opts['timeout'] == 2
+        return SimpleNamespace(returncode=0, stdout=b'0 123 C 5 0 python')
+    monkeypatch.setattr(module.subprocess, 'run', sample)
+    seen = threading.Event()
+    module._observe_kaggle_sm(SimpleNamespace(pid=123, poll=lambda: None), threading.Event(), seen)
+    assert seen.is_set()

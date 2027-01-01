@@ -78,6 +78,7 @@ def test_postgresql_runtime_roles_enforce_api_worker_and_migration_boundaries():
             "api_reads_login_budget": "SELECT has_table_privilege('gpu_control_api', 'public.gateway_oauth_login_budget_v1', 'SELECT')",
             "api_updates_login_budget": "SELECT has_table_privilege('gpu_control_api', 'public.gateway_oauth_login_budget_v1', 'UPDATE')",
             "api_inserts_login_sources": "SELECT has_table_privilege('gpu_control_api', 'public.gateway_oauth_login_source_buckets_v1', 'INSERT')",
+            "api_inserts_registration_sources": "SELECT has_table_privilege('gpu_control_api', 'public.gateway_oauth_registration_buckets_v1', 'INSERT')",
             "api_updates_legacy_login_guard": "SELECT has_table_privilege('gpu_control_api', 'public.gateway_oauth_login_guard_v1', 'UPDATE')",
             "api_inserts_runs": "SELECT has_table_privilege('gpu_control_api', 'public.gateway_runs_v1', 'INSERT')",
             "api_deletes_runs": "SELECT has_table_privilege('gpu_control_api', 'public.gateway_runs_v1', 'DELETE')",
@@ -101,6 +102,7 @@ def test_postgresql_runtime_roles_enforce_api_worker_and_migration_boundaries():
             "worker_deletes_oauth": "SELECT has_table_privilege('gpu_control_worker', 'public.gateway_oauth_tokens_v1', 'DELETE')",
             "worker_reads_login_budget": "SELECT has_table_privilege('gpu_control_worker', 'public.gateway_oauth_login_budget_v1', 'SELECT')",
             "worker_inserts_login_sources": "SELECT has_table_privilege('gpu_control_worker', 'public.gateway_oauth_login_source_buckets_v1', 'INSERT')",
+            "worker_inserts_registration_sources": "SELECT has_table_privilege('gpu_control_worker', 'public.gateway_oauth_registration_buckets_v1', 'INSERT')",
             "api_creates_schema": "SELECT has_schema_privilege('gpu_control_api', 'public', 'CREATE')",
             "worker_creates_schema": "SELECT has_schema_privilege('gpu_control_worker', 'public', 'CREATE')",
             "unpriv_creates_schema": "SELECT has_schema_privilege('gpu_control_unpriv', 'public', 'CREATE')",
@@ -145,6 +147,7 @@ def test_postgresql_runtime_roles_enforce_api_worker_and_migration_boundaries():
             "api_reads_login_budget": True,
             "api_updates_login_budget": True,
             "api_inserts_login_sources": True,
+            "api_inserts_registration_sources": True,
             "api_updates_legacy_login_guard": False,
             "api_inserts_runs": True,
             "api_deletes_runs": False,
@@ -168,6 +171,7 @@ def test_postgresql_runtime_roles_enforce_api_worker_and_migration_boundaries():
             "worker_deletes_oauth": False,
             "worker_reads_login_budget": False,
             "worker_inserts_login_sources": False,
+            "worker_inserts_registration_sources": False,
             "api_creates_schema": False,
             "worker_creates_schema": False,
             "unpriv_creates_schema": False,
@@ -589,7 +593,7 @@ def test_check_db_is_read_only_and_reports_current_pr58_schema():
                             capture_output=True, text=True, check=False, timeout=20)
     assert result.returncode == 0, result.stderr
     report = __import__("json").loads(result.stdout)
-    assert report["current_version"] == report["target_version"] == 17
+    assert report["current_version"] == report["target_version"] == 18
     assert report["planned_versions"] == []
     with store.engine.connect() as connection:
         connection.execute(text("SET ROLE gpu_control_migrate"))

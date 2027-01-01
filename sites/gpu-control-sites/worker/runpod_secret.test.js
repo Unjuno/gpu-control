@@ -35,3 +35,12 @@ test("state key and completion key lengths are exact", async () => {
   await assert.rejects(sealCompletionKey({ stateEncryptionKeyB64: stateKey,
     completionKeyBytes: new Uint8Array(31), binding }), (error) => error.code === "RUNPOD_COMPLETION_KEY_INVALID");
 });
+
+test('owner claim credentials cannot be opened as completion credentials',async()=>{
+  const sealed=await sealCompletionKey({stateEncryptionKeyB64:stateKey,completionKeyBytes:new Uint8Array(32),
+    binding,purpose:'owner-claim'});
+  await assert.rejects(openCompletionKey({stateEncryptionKeyB64:stateKey,...sealed,binding}),
+    error=>error.code==='RUNPOD_SECRET_AUTHENTICATION_FAILED');
+  const opened=await openCompletionKey({stateEncryptionKeyB64:stateKey,...sealed,binding,purpose:'owner-claim'});
+  assert.deepEqual(opened,new Uint8Array(32));
+});

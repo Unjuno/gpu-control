@@ -1,5 +1,6 @@
 import { readPublicTrainingContract } from "./training_contract.js";
 import { getOwnedTrainingSource } from "./training_source.js";
+import { findTrainingBranchCandidates } from "./training_branch_candidates.js";
 
 function inspectionFailure(source, error) {
   const reason = error?.message === "GITHUB_REPOSITORY_NOT_SELECTED" ? error.message
@@ -23,14 +24,23 @@ function inspectionFailure(source, error) {
 export async function inspectTrainingSource(env, owner, registrationId, getSourceToken = async () => null,
   executionConfig = null) {
   const source = await getOwnedTrainingSource(env.DB, owner, registrationId);
-  let inspected;
+  let inspected, installationToken;
   try {
-    const installationToken = source.execution_kind === "map_training"
+    installationToken = source.execution_kind === "map_training"
       ? null : await getSourceToken(source.repository);
     inspected = await readPublicTrainingContract(source.repository, source.commit, fetch, installationToken,
       source.execution_kind === "map_training" ? null : executionConfig);
   } catch (error) {
-    return inspectionFailure(source, error);
+    const failure = inspectionFailure(source, error);
+    if (source.execution_kind === 'owner_selected_python' && error?.message === 'TRAINING_EXPERIMENT_MANIFEST_NOT_FOUND') {
+      const branches = await findTrainingBranchCandidates(source, 'any', installationToken);
+      failure.machine_state = {...failure.machine_state,branch_search:branches.state,branch_candidates:branches.candidates};
+      if (branches.candidates.length) {
+        failure.human_summary = '指定commitに実験設定はありません。別ブランチ候補を確認しました。commitは変更しておらず、実験も開始していません。';
+        failure.next_allowed_actions = ['training_register','training_list'];
+      }
+    }
+    return failure;
   }
   const dependencyLockVerified = inspected.readiness?.checks?.dependency_lock_present_at_commit === true &&
     inspected.readiness?.checks?.dependency_lock_has_exact_versions_and_hashes === true;

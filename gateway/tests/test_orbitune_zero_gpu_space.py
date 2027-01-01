@@ -9,7 +9,9 @@ def test_zero_gpu_space_source_has_fixed_gpu_and_private_artifact_contract():
     requirements = [line for line in
                     (workload / "requirements.txt").read_text().splitlines() if line]
 
-    assert '@spaces.GPU(duration=60, size="large")' in source
+    assert '@spaces.GPU(duration=_duration, size="large")' in source
+    assert 'not 1 <= seconds <= 60' in source
+    assert source.index('if not _claim(value):') < source.index('response = _evaluate_gpu(')
     assert 'api_name="evaluate"' in source
     assert 'api_name="status"' in source
     assert 'api_name="cancel"' in source

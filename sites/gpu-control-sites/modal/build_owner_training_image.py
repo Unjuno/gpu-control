@@ -18,6 +18,7 @@ IMAGE_BUILDER_VERSION = "2025.06"
 RUNTIME_FILES = (
     "custom_sandbox_entrypoint.py",
     "custom_training_job.py",
+    "custom_training_output.py",
     "custom_training_plan.py",
     "custom_training_process.py",
     "custom_training_source.py",

@@ -58,8 +58,49 @@ ChatGPT, MCP results, Kaggle, or workload code. It forbids paid fallback,
 Hugging Face Jobs, ZeroGPU credit extension, ambiguous-submit retries, and
 public artifacts/Spaces. Configuration alone is not execution authorization.
 The MAP exception does not permit other commits, commands, images, providers,
-generic external containers, or unattended retries. The RunPod canary remains
-the only RunPod execution exception.
+generic external containers, or unattended retries. The existing RunPod canary remains the only pre-existing RunPod exception.
+
+For owner-selected acceptance only, the three additional providers in
+`owner_selected_gpu_training_lane.owner_selected_acceptance` may be tested
+through authenticated Sites after all parent controls, separate provider
+admission review and current exact-plan authorization. These routes never
+inherit Modal admission. Use only verified included quota or the existing balance of
+the selected provider. Reserve outstanding commitments and include preparation,
+storage, control and retries. Preserve provider-specific ceilings and monthly
+reservations. Stop before additional charges, automatic top-up or an unbounded
+cost. An unresolved submission retains the owner lease by default.
+The owner may isolate one exact unresolved Kaggle fingerprint for independent
+Modal, RunPod or ZeroGPU work. Require the source and both senders stopped,
+a completed dataset and an ambiguous kernel send with no provider observation.
+The new plan must change commit, task or entrypoint and cannot consume the
+unresolved checkpoint. Never resend, mark cleanup, refund the earlier cost
+reservation or bypass any other active lease. An explicitly requested independent
+Kaggle evaluation additionally needs the operator's expiring selection in
+`owner_selected_acceptance.isolated_kaggle_lease.separate_evaluation`. This
+allows one dispatch for a different repository, commit, task and file, with
+no checkpoint or packages. Never select an alternative for a lost response.
+A reviewed input-mount stop may be isolated for unrelated work only with all
+three stopped control resources, exact image and sender evidence, validation
+exit 80, and no HTTP status or provider observation. Keep it unresolved, never
+resend, and preserve both reservations. A new Kaggle evaluation must change
+image, commit and file and pass the original independent admission checks.
+After a separate evaluation succeeds, the default limit remains one.
+Only an active operator selection under `separate_evaluation.verified_continuation`
+can admit another owner-requested evaluation while these two holds persist.
+Check the selected completed evaluation and every later Kaggle dispatch
+for matching private version-one receipts, three stopped controls and saved
+successful metrics. Require a new repository, commit or file combination
+for each evaluation, the original source separation from both holds, the
+normal cost and quota checks, and the same 120-second no-package profile.
+Recheck at dispatch. At most one new evaluation may be outstanding.
+Never infer physical release or an available quota from a saved result.
+A separately requested evaluation already observed in the private Kaggle
+queue can wait alongside a different owner-approved evaluation on ZeroGPU
+or RunPod only under `waiting_evaluation` below. This excludes one exact
+queued job from the other provider's concurrency check. It cannot release
+a reservation, allow another Kaggle job or imply that any GPU is idle.
+This does not enable generic workflows,
+CLI invocation, paid fallback, automatic retries, or unattended execution.
 
 Leaving parked mode requires an explicit human request plus a reviewed repository change. Changing the mode is not itself spend authorization; all independent GitHub, provider, pricing, workload, prompt/context security, completion-evidence, and cleanup gates still apply.
 

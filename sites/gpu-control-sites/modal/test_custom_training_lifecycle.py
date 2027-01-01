@@ -15,10 +15,12 @@ class Store(dict):
         return True
 
 
-def test_timeout_checkpoint_requires_confirmed_cleanup_and_owner():
+@pytest.mark.parametrize('failure_code', ['TRAINING_RUNTIME_LIMIT', 'TRAINING_OUTPUT_INVALID',
+                                        'TRAINING_METRICS_MISSING', 'TRAINING_PROCESS_SIGNALED'])
+def test_failed_checkpoint_requires_confirmed_cleanup_and_owner(failure_code):
     run, fingerprint = "a" * 32, "b" * 64
     checkpoint = {"filename": "checkpoint.pt", "sha256": "c" * 64, "size_bytes": 5}
-    result = {"state": "failed", "failure_code": "TRAINING_RUNTIME_LIMIT",
+    result = {"state": "failed", "failure_code": failure_code,
               "cleanup": "confirmed", "checkpoint": checkpoint}
     store = Store({f"custom-training:{run}": {"owner": "owner", "fingerprint": fingerprint,
         "state": "failed", "plan": {"run_id": run}, "handle": "custom-training-" + run, "terminal": result}})
@@ -648,6 +650,28 @@ def test_d1_terminal_receipt_reads_checkpoint_after_modal_journal_expiry():
         with pytest.raises(ValueError, match='invalid_terminal_receipt'):
             dispatch(ReadOnlyStore(), backend, 'owner', 'checkpoint',
                 {**args, 'approved_result': {**receipt, **change}}, validate=lambda *_: None, admission_enabled=False)
+
+
+@pytest.mark.parametrize('failure_code', ['TRAINING_OUTPUT_INVALID', 'TRAINING_METRICS_MISSING',
+                                        'TRAINING_PROCESS_SIGNALED'])
+def test_failed_d1_receipt_remains_owner_and_plan_bound(failure_code):
+    run, fingerprint = 'a' * 32, 'b' * 64
+    plan = {'run_id': run, 'commit': 'c' * 40, 'image_id': 'im-12345678'}
+    checkpoint = {'filename': 'checkpoint.pt', 'size_bytes': 5, 'sha256': 'd' * 64}
+    receipt = {'owner': 'owner', 'run_id': run, 'fingerprint': fingerprint, 'commit': plan['commit'],
+               'image_id': plan['image_id'], 'state': 'failed', 'cleanup': 'confirmed',
+               'failure_code': failure_code, 'checkpoint': checkpoint}
+    backend = SimpleNamespace(checkpoint=lambda *_: {'verified': True})
+    args = {'run_id': run, 'plan_fingerprint': fingerprint, 'approved_plan': plan,
+            'approved_result': receipt, 'offset': 0, 'max_bytes': 5}
+    assert dispatch(Store(), backend, 'owner', 'checkpoint', args, validate=lambda *_: None,
+                    admission_enabled=False)['state'] == 'succeeded'
+    for change in ({'owner': 'other'}, {'fingerprint': 'e' * 64}, {'commit': 'e' * 40},
+                   {'cleanup': 'unknown'}, {'failure_code': 'UNREVIEWED_FAILURE'},
+                   {'checkpoint': {**checkpoint, 'sha256': 'bad'}}):
+        with pytest.raises(ValueError, match='invalid_terminal_receipt'):
+            dispatch(Store(), backend, 'owner', 'checkpoint', {**args, 'approved_result': {**receipt, **change}},
+                     validate=lambda *_: None, admission_enabled=False)
 
 
 def test_gpu_start_flag_survives_immediate_terminal_observation():

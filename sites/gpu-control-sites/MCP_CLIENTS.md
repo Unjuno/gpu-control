@@ -19,10 +19,10 @@ the native confirmation policy for write-capable tools.
 
 ## Release status
 
-The repository source implements this flow in PR #70. It is not available on a
-deployed Site until migration `0036_mcp_oauth_clients.sql` is applied and the
-OAuth endpoints are deployed. Check the current Site release record before
-trying to connect. Source tests are not proof of a live handshake.
+Client support requires migration `0036_mcp_oauth_clients.sql`, the deployed
+OAuth routes and a successful owner handshake. See [release checks](../../docs/STATUS.md)
+for dated evidence. A successful ChatGPT Sites session alone cannot establish
+that a third-party client completed this handshake.
 
 ## Requirements
 
@@ -31,6 +31,13 @@ code with PKCE S256, protected-resource and authorization-server metadata, and
 Dynamic Client Registration (public clients without a client secret). A client
 that cannot complete this flow is not compatible; do not work around that by
 copying a bearer token into a prompt or using a provider key as a substitute.
+
+New public-client registrations must complete owner authorization within
+24 hours. An in-progress consent can finish within its original deadline.
+If an unused registration expires, repeat dynamic registration from the
+client. No provider credential needs to change. The service retains existing
+registrations and clients that completed consent. It allows up to 256 unused
+registrations and 1,024 clients overall, in addition to rate controls.
 
 ## Connect and verify
 
@@ -66,22 +73,32 @@ SHAs, or retry keys yourself. For example:
 > まだ示していない費用・quotaの判断があれば、そこで止めて具体的に教えて
 > ください。
 
+For a portable, standalone matrix evaluation, select a repository file ending
+in `_tensor.py` such as [this two-layer model](../../examples/owner_mlp_tensor.py).
+The pinned RunPod worker uses a separate GPU process for this file type.
+ZeroGPU accepts the same Python client. Use `from tensor_client import matrix`
+and at least one matrix multiplication with `@`. Supply little-endian float32
+values. Save flat metrics in `GPU_CONTROL_CHECKPOINT_DIR/metrics.json` (8 KiB
+maximum). Keep stdout and stdin free for the tensor protocol. The child has
+no device, network, packages or arbitrary file writes. Verify the synchronized
+matrix count, metric values and resource release separately. Native CUDA
+scripts on RunPod still require namespace support, which remains unverified.
+Never switch files or providers after a failure or retry an uncertain send.
+
 The agent should use the currently advertised tools and route capabilities. A
 repository connection or registration is not itself proof that the source can
 run. If no admitted provider supports that repository, the agent must report
 the blocker rather than substitute a fixed demo or a paid provider. A current
-request to run covers one exact prepared plan; a client may still show its
-native write-action confirmation. The agent should not ask the owner to repeat
-the same request after preparation.
+request to run an eligible free workload covers one exact prepared plan.
+For RunPod, obtain approval for the exact paid plan and submit only once.
+A client may still show its native write-action confirmation.
 
 For a read-only check, say: “GPU Controlで現在使えるprovider、workload、費用・
 quota上の制約を確認してください。実験は開始しないでください。”
 
 These prompts describe the intended client-neutral workflow, not proof that
 every route is deployed. The release status above and live capability response
-take precedence. Google Colab plans can expose quota usage that the provider API
-does not report; the agent must show that limitation and obtain the required
-owner attestation instead of treating a subscription tier as free compute.
+take precedence. Do not select Google Colab for a new GPU Control experiment.
 
 ChatGPT's existing GPU Control Sites connection uses ChatGPT's authenticated
 Sites identity. It does not need the separate OAuth registration described
@@ -109,19 +126,27 @@ If the GitHub account has not been linked, first complete the existing
 `github_connection_start` flow in ChatGPT, then restart the external client's
 connection.
 
-This OAuth implementation is source-only in PR #70 at the current repository
-snapshot. It becomes usable from another client only after the migration and
-OAuth routes are deployed and a fresh no-compute handshake succeeds. The
-release status above takes precedence over this setup procedure.
+Start with a read-only `training_list` call. Check that the returned history
+belongs to the expected owner. Never use a training submission to test login.
 
 ## Scopes
 
-- `experiments:read` permits capabilities, run listing, status, result, and
-  declared artifact reads.
-- `experiments:execute` adds the existing plan and lifecycle tools. It is not
-  a standing approval to spend money: exact plans, provider admission,
-  per-provider budgets, one-use dispatch authorization, and cleanup rules
-  still apply.
+An external client needs `experiments:read` for discovery and
+`account:private_read` for private lists, source previews and artifact reads.
+Write-capable tools, including `training_status`, require
+`experiments:execute` and explicit `experiments:delegated_execute` consent.
+ChatGPT Sites uses its existing owner identity. All clients retain the
+same provider admission, budget, exact approval and cleanup checks.
+
+To continue one active unsent plan from another conversation, select the
+unique match in `training_list.prepared_plans`. If the original response
+is missing, call `training_status` with its `run_id` and only
+`resume_prepared=true`. This mode requires both private account access
+and live status permission for OAuth clients. It can check RunPod capacity.
+It never creates a plan, changes a deadline, authorizes spending or advances
+a submitted run. Use the returned `approved_plan` only under the original
+execution rules, including individual paid approval for RunPod. On a
+conflict, check the owner list before doing anything else.
 
 Do not paste access or refresh tokens into a chat, shell history, source file,
 or provider configuration. Let the MCP client store and refresh them in its
@@ -129,23 +154,51 @@ credential store. Disconnect/revoke the client from its MCP account settings;
 the OAuth revocation endpoint revokes that token family, and refresh-token
 reuse also revokes the family.
 
-## What remains a separate integration
+## Retired Colab route
 
-Google's official `google-colab-cli` can run an ephemeral Colab job with
-`colab run`, including from automation, and tears down the runtime when the job
-finishes. CI still needs a Colab identity already available to that runner;
-the CLI's OAuth setup is separate from this GPU Control OAuth grant. A direct
-CLI or standalone Colab MCP run does not create a GPU Control plan, owner-bound
-run record, budget reservation, artifact entry, or cleanup receipt.
-
-For a conversation in ChatGPT or another compatible remote MCP client, use the
-GPU Control MCP. Its Colab provider adapter maps the run into the shared plan
-and ledger. Do not add a second direct-CLI run path to the conversation: that
-would split ownership, recovery, budget checks, and history. If CI-hosted CLI
-execution is later needed *inside* GPU Control, the CI runner must implement
-the same owner-bound job/lease and exact-plan protocol before it is exposed as
-a provider executor. Routine repository CI remains offline and must never
-allocate Colab compute.
+Do not prepare or start new Colab experiments. Historical run records should
+remain available through the owner-scoped list. Stale writes are rejected with
+`PROVIDER_RETIRED`. On earlier deployments the status/reconcile implementation
+can advance an unfinished run. Use list only when old tools are still advertised.
+The current reader checks saved state, owner, cleanup and object integrity.
+Retirement does not revoke any Google connection or delete existing data.
 
 Likewise, this OAuth flow authenticates an MCP client but does not enable a
 provider, create an experiment, or deploy the Site.
+
+### When a RunPod GPU is busy
+
+`RUNPOD_WAITING_FOR_GPU` means the dedicated endpoint has no capacity for
+the chosen device. No GPU job was submitted. Keep the selection, wait, and
+use `training_preview` again. Never resubmit an uncertain job. A deployment
+operator may alternatively pin **one** catalog device to that endpoint and
+review a new price and funding record. Supported RunPod profiles are T4,
+L4, RTX 3090, RTX A4000, RTX A5000, A40, RTX A6000, and RTX 4090. Existing
+T4/L4 manifests still select only T4/L4. All other manifests bind the single
+device. Any change of device requires a new plan and exact paid approval.
+The worker checks the single assigned GPU name before running user code.
+Device identity by itself does not prove GPU utilization or resource release.
+
+A preview may report both `capacity_wait_reason` and
+`operator_review_required`. Wait for capacity and have the operator review
+the current funding terms. Neither condition calls for payment approval.
+A saved RunPod proposal includes `expires_at_jst`. When the current prepaid
+review covers the full preparation window, the unsent proposal can remain
+valid for up to 30 minutes. Repeating prepare with the same idempotency key
+cannot extend it. Approval remains specific to one paid plan, lasts at most
+10 minutes, and is consumed on dispatch. Submission still checks the
+current owner, source, funding record, worker, queue and budget.
+
+For an owner Kaggle success, use `training_status(saved_only=true)` for
+history. If the owner requests release verification and coverage for a
+metered control read is current, pass `reconcile_kaggle_cleanup=true`
+with that run ID alone. Never use it to resolve an uncertain send.
+A receipt confirms the private version ended, the authenticated account
+had zero GPU time reserved at the check, and the bound control sandboxes
+stopped. No further polling is required. Stored inputs, final charges
+and whole-program GPU use are outside this scope.
+
+For history, `result_available` includes failure records. Check `state` and
+the optional `failure_code` before describing an outcome. RunPod may finish
+transport while its worker fails. The cleanup state tracks compute and
+temporary inputs separately from the outcome and the eventual bill.

@@ -5,8 +5,9 @@ const DELEGATION_TTL_SECONDS = 60;
 // The authenticated Modal adapter can cold-start in roughly the same window as
 // the Modal control API.  Keep the request bounded, but allow the adapter to
 // finish authentication, volume initialization, and its idempotent submission
-// claim before the Sites edge aborts the transport.  Provider work itself is
-// spawned asynchronously and is not covered by this HTTP timeout.
+// claim before the Sites edge aborts the transport. The signed HF evaluation
+// is synchronous and has a 105-second adapter deadline. Its direct receipt
+// and read-only recovery remain usable if an upstream chat disconnects.
 const REQUEST_TIMEOUT_MS = 20000;
 const MAX_RESPONSE_BYTES = 64 * 1024;
 const TOOL = /^(?:experiment_(?:capabilities|prepare|submit|status|result|artifact|cancel|list)|runpod_queue_request|training_(?:submit|status|artifact|cancel|checkpoint))$/;
@@ -57,9 +58,9 @@ async function signature(payload, encodedKey) {
   return [...new Uint8Array(value)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function boundedJson(response) {
+async function boundedJson(response, maxBytes = MAX_RESPONSE_BYTES) {
   const bytes = await readBoundedResponseBytes(response, {
-    maxBytes: MAX_RESPONSE_BYTES,
+    maxBytes,
     tooLargeCode: "GATEWAY_DELEGATION_RESPONSE_TOO_LARGE",
     missingBodyCode: "GATEWAY_DELEGATION_INVALID_RESPONSE",
   });
@@ -99,7 +100,10 @@ export async function callProviderAdapterTool(env, owner, tool, argumentsValue, 
     expires_at: issuedAt + DELEGATION_TTL_SECONDS,
   };
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const hfSubmission = tool==='training_submit' && argumentsValue.approved_plan?.provider==='huggingface_space' &&
+    argumentsValue.approved_plan?.execution_kind==='owner_selected_python' &&
+    Object.hasOwn(argumentsValue,'owner_hf_evaluation_request');
+  const timeout = setTimeout(() => controller.abort(), hfSubmission ? 120000 : REQUEST_TIMEOUT_MS);
   try {
     const response = await fetchImpl(endpoint(env, tool), {
       method: "POST", redirect: "manual", signal: controller.signal,
@@ -110,7 +114,10 @@ export async function callProviderAdapterTool(env, owner, tool, argumentsValue, 
       },
       body: canonical(payload),
     });
-    const value = await boundedJson(response);
+    const isKagglePage = ["training_checkpoint", "training_artifact"].includes(tool) &&
+      argumentsValue.kaggle_page === true && argumentsValue.approved_plan?.provider === "kaggle";
+    const pageResponseLimit = 4 * Math.ceil((960 * 1024) / 3) + 8192;
+    const value = await boundedJson(response, isKagglePage ? pageResponseLimit : MAX_RESPONSE_BYTES);
     if (!response.ok) {
       const code = typeof value.code === "string" && /^[a-z0-9_]{1,64}$/.test(value.code)
         ? value.code : "gateway_delegation_failed";

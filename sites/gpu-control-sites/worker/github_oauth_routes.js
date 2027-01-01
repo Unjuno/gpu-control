@@ -39,9 +39,8 @@ export function createGithubOAuthRoutes({ htmlPage, escapeHtml, fetchImpl = fetc
     if (!["install", "update"].includes(url.searchParams.get("setup_action"))) return htmlPage("GitHub接続を完了できません",
       "<p>GitHub Appのinstallまたは設定更新から接続を開始してください。チャットで新しい接続linkを作成してください。</p>", 400);
     try {
-      const installation = await verifyGithubInstallation(env, installationId, { fetchImpl });
       const authorization = await beginGithubInstallationOAuth(env.DB, state, installationId,
-        installation, env);
+        () => verifyGithubInstallation(env, installationId, { fetchImpl }), env);
       return new Response(null, { status: 302, headers: { location: authorization.authorization_url,
         "set-cookie": authorization.pkce_cookie, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
     } catch {

@@ -1,5 +1,13 @@
 # Repository architecture map
 
+**Current execution paths** are documented in the
+[four-service control plane](sites-four-provider-control-plane.md).
+Use `training_*` to select a repository, pin a commit, and recover a run.
+The archived map below predates PR #116. Its Colab runner and Google OAuth
+references are historical. The active Worker retains owner-scoped reads only.
+
+## Historical map (2026-11-29)
+
 **Snapshot:** 2026-11-29 (Asia/Tokyo)
 **Source and release checkpoint:** PR #70 source and release evidence are
 maintained in [Project status](../STATUS.md); that file is authoritative for

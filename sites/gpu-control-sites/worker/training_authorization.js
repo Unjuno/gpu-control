@@ -66,12 +66,11 @@ export async function confirmTrainingChallenge(db, owner, runId, fingerprint, co
   return Boolean(row);
 }
 
-// A destructive MCP call is the client-facing confirmation surface for the
-// explicitly allowed training plan kinds. Bind that exact call to the
-// persisted plan; do not require a ChatGPT-only browser session from another
-// authenticated MCP client.
-// The persisted authorization_source value keeps its historical name because
-// it is part of the append-only migration contract; it applies to all MCP clients.
+// The caller must already have been authenticated and authorized at the MCP
+// protocol boundary. External OAuth clients need explicit durable execution
+// delegation; this function does not establish a fresh human interaction.
+// The stored source is a legacy schema value, not evidence of a client UI or
+// a fresh per-run human confirmation. Bind dispatch to the exact saved plan.
 export async function authorizeTrainingMcpSubmit(db, owner, runId, fingerprint, controlPlaneSha, now) {
   if (!/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$/.test(owner || "") ||
       !/^[0-9a-f]{32}$/.test(runId || "") || !/^[0-9a-f]{64}$/.test(fingerprint || "") ||

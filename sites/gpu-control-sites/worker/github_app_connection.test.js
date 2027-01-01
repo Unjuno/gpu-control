@@ -427,7 +427,7 @@ test("all-repository installation is accepted by the owner-bound one-time OAuth 
     await assert.rejects(beginGithubInstallationOAuth(db, state, "98765", {
       id: "98765", account: { login: "Unjuno" }, repository_selection: "unknown", suspended_at: null,
       permissions: { contents: "read", metadata: "read" },
-    }, env, 1_800_000_002), { message: "GITHUB_INSTALLATION_SCOPE_INVALID" });
+    }, env, 1_800_000_002), { message: "GITHUB_INSTALLATION_STATE_REPLAYED" });
   } finally { db.close(); }
 });
 

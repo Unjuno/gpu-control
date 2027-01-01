@@ -1,5 +1,35 @@
 # GPU Control operator reference
 
+## Choosing an owner evaluation script
+
+Use the current schema for `training_preview` or `training_prepare`. With
+`evaluation_entrypoint`, omit the manifest, lock, execution spec, arguments
+and input checkpoint. The server checks the path at the registered commit
+and generates a private overlay without writing to the source repository.
+
+| Selected route | Evaluator | Bounds |
+| --- | --- | --- |
+| Hugging Face ZeroGPU | Python 3.12, restricted standard library and `tensor_client` | With `live_checks_required` use 1–30 seconds, default 30. Check `owner_selected_repository.max_runtime_seconds` before planning. |
+| Kaggle | Python 3.13, standard library and CUDA driver | Explicit 120–3000 seconds and zero GPU cost |
+| RunPod | Python 3.12. Standalone `*_tensor.py` uses restricted `tensor_client`. Native driver access requires separately verified namespace support. | Explicit 120–3000 seconds and a positive ceiling up to $1. A quote never authorizes a paid run. |
+
+On Kaggle and RunPod, write metrics to `GPU_CONTROL_CHECKPOINT_DIR/metrics.json`
+using the directory from the environment. The owner code cannot attest its
+own GPU usage. Check the trusted observer and report cleanup separately.
+For a brokered evaluation, `gpu_observation.kind=synchronized_cuda_matmuls`
+reports completed CUDA matrix products. Read `count`, the saved metrics and
+the separate cleanup state. The process may include CPU work. Reserve stdin
+and stdout for the protocol. Keep flat metrics within 8192 bytes.
+A missing or stale stage image requires operator attention. A pending
+Kaggle send stays on its existing run. Never retry by changing providers.
+For an explicit separate evaluation, match the source selected in
+`independent_evaluation_only`. Its optional `mode=verified_continuation`
+lets the owner select another distinct standalone evaluation after complete
+receipts. The operator window never replaces a current owner request.
+Use the requested `evaluation_entrypoint`, 120 seconds, a zero GPU ceiling,
+no packages, no checkpoint inputs and no fallback. Check the current
+quota and plan. If an earlier result is missing, recover that result only.
+
 ## Logical tool sequence
 
 ```text
@@ -18,10 +48,10 @@ Supporting tools:
 - `experiment_cancel`: request cancellation, then continue status/cleanup checks.
 - `experiment_provider_health`: optional Modal diagnostic only when the returned
   plan and server allow it; normal submit performs its own readiness check.
-- `experiment_reconcile`: an explicit owner-authenticated MCP call that
-  advances one eligible Colab run, one delegated-provider run, and one RunPod
-  run. It does not grant execution authority and is not an automatic
-  background schedule. Use `experiment_status` for a specific run.
+- `experiment_reconcile` is a separate owner request. It can advance eligible
+  delegated and RunPod runs, and bounded cache cleanup. It never resends an
+  experiment. Use `experiment_status` for a specific active run. On servers
+  still advertising the old Colab tools, use only the list for Colab history.
 
 Always use the tool's current schema. Never copy an old plan, run ID, source
 SHA, artifact revision, price, authorization, or provider state from examples.
@@ -72,6 +102,34 @@ Treat the two runs as separate exact plans:
 
 Do not expose the private artifact token or replace the exact revision with a
 branch name.
+
+## History and live follow-up
+
+For “continue the plan I made on my phone,” match the file, provider,
+commit and task in `prepared_plans`. Resolve multiple matches by label or
+time. Supply the selected internal ID to `training_status` with only
+`resume_prepared=true` if the previous prepare response is absent. Check
+`resumed_prepared`, `expires_at_jst`, `blocking_reason` and allowed actions.
+The original expiry and one-use authorization checks still apply. Preserve
+the exact plan and fingerprint internally. A user asking to see the terms
+has not asked to submit. Never ask them to paste a plan or ID.
+
+For “show the previous result” find the exact dispatch in `training_list`.
+The agent supplies its ID to `training_status` with `saved_only=true`, when
+available, to read stored evidence without polling a provider. Missing
+evidence, an unsubmitted plan or an unknown cleanup is not permission to
+start, refresh or replay anything. A matched GPU observation covers only
+the operation or process sampled. The numeric projection excludes logs,
+raw artifacts and text metrics. A recorded digest is not a fresh download.
+
+For live Kaggle monitoring, status, output reads and early artifact chunks
+while cleanup is unknown share 60 calls per fixed 24-hour window beginning
+at the first call, with a 5-second cooldown. The limit counts requests.
+Control charges can apply independently. For `KAGGLE_KERNEL_READ_FORBIDDEN`
+stop polling. Show the returned Notebook and Dataset links to the owner and
+explain Dataset → Code → Your Work. An empty list does not establish absence.
+After access returns, a user-requested check follows the same run. The
+protected `KAGGLE_PREVIOUS_SEND_UNCONFIRMED` record is list-only.
 
 ## Failure decisions
 

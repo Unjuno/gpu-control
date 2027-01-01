@@ -14,8 +14,10 @@ pinned: false
 
 This is the reviewed three-endpoint contract consumed by
 `HuggingFaceSpaceBackend`. Deploy it only to an allowlisted private Space.
-Public visibility would let direct callers bypass Gateway approval and quota
-checks and consume the owner's ZeroGPU allocation. Before deployment:
+The CPU entry verifies a short-lived proof against the dispatched Sites plan
+and consumes its unique D1 claim before the private GPU function is called.
+The proof is bound to the owner, Space build, duration and immutable artifact.
+Keep this Space private even with these controls. Before deployment:
 
 1. Build the upload payload with `stage_orbitune_zero_gpu_space()` from a clean
    checkout at `44a1b806160ab5bc721a370d034a6dfcb28f27a8`; do not vendor a floating tree.
@@ -32,7 +34,7 @@ checks and consume the owner's ZeroGPU allocation. Before deployment:
    labels/components and a single JSON result.
 
 The app does not persist results across a Space restart. A missing request is
-reported failed, never re-evaluated automatically.
+reported unknown. A lost response must never trigger another evaluation.
 
 The `/cancel` endpoint is an idempotent status contract, not proof that an
 already allocated GPU function was interrupted. The provider registry therefore

@@ -41,21 +41,57 @@ test("resolves only a public repository default branch to a pinned immutable com
   }
 });
 
+test('resolves only the requested exact branch using the scoped repository token', async () => {
+  const calls=[];
+  const fetchImpl=async (url,options)=>{
+    calls.push({url:String(url),options});
+    return new Response(JSON.stringify(calls.length===1
+      ? {private:true,archived:false,default_branch:'main'}
+      : {name:'feat/trainable-map44m',commit:{sha:'a'.repeat(40)}}));
+  };
+  const selected=await resolvePublicDefaultBranchCommit('Owner/Project',fetchImpl,'scoped-token','feat/trainable-map44m');
+  assert.equal(selected.commit,'a'.repeat(40));
+  assert.equal(selected.selected_branch,'feat/trainable-map44m');
+  assert.equal(calls[1].url,'https://api.github.com/repos/owner/project/branches/feat%2Ftrainable-map44m');
+  assert.ok(calls.every(call=>call.options.redirect==='manual' && call.options.headers.authorization==='Bearer scoped-token'));
+  assert.ok(!JSON.stringify(selected).includes('scoped-token'));
+  await assert.rejects(resolvePublicDefaultBranchCommit('owner/project',async()=>assert.fail('invalid branch must not fetch'),
+    null,'../../bad'),{message:'TRAINING_SOURCE_INVALID'});
+  let count=0;
+  await assert.rejects(resolvePublicDefaultBranchCommit('owner/project',async()=>new Response(JSON.stringify(++count===1
+    ? {private:false,default_branch:'main'} : {name:'other',commit:{sha:'a'.repeat(40)}})),null,'feature'),
+    {message:'TRAINING_GITHUB_DEFAULT_COMMIT_UNAVAILABLE'});
+});
+
 test("verifies an explicitly selected custom commit with the exact-repository GitHub token", async () => {
   const token = "installation-token-never-return-this";
-  let requested;
+  const requested = [];
   const result = await verifyGithubCommit("Owner/Project", "a".repeat(40), async (url, options) => {
-    requested = { url: String(url), options };
-    return new Response(JSON.stringify({ sha: "a".repeat(40) }), { status: 200 });
+    requested.push({ url: String(url), options });
+    return new Response(JSON.stringify(requested.length === 1 ? { sha: "a".repeat(40) } : {private:true}), { status: 200 });
   }, token);
   assert.equal(result.repository, "owner/project");
   assert.equal(result.commit, "a".repeat(40));
-  assert.equal(requested.url, `https://api.github.com/repos/owner/project/git/commits/${"a".repeat(40)}`);
-  assert.equal(requested.options.headers.authorization, `Bearer ${token}`);
+  assert.equal(result.visibility, 'private');
+  assert.equal(requested[0].url, `https://api.github.com/repos/owner/project/git/commits/${"a".repeat(40)}`);
+  assert.equal(requested[1].url, 'https://api.github.com/repos/owner/project');
+  for (const call of requested) {
+    assert.equal(call.options.headers.authorization, `Bearer ${token}`);
+    assert.equal(call.options.redirect, 'manual');
+  }
   assert.equal(JSON.stringify(result).includes(token), false);
   await assert.rejects(verifyGithubCommit("owner/project", "b".repeat(40), async () =>
     new Response(JSON.stringify({ sha: "c".repeat(40) }), { status: 200 })),
   { message: "TRAINING_GITHUB_COMMIT_UNAVAILABLE" });
+});
+
+test('explicit commit fails closed if repository visibility cannot be verified', async () => {
+  for (const metadata of [{}, {private:'false'}, {private:true}]) {
+    let calls=0;
+    await assert.rejects(verifyGithubCommit('owner/project','a'.repeat(40),async () =>
+      new Response(JSON.stringify(++calls === 1 ? {sha:'a'.repeat(40)} : metadata),{status:200})),
+      {message:metadata.private === true ? 'TRAINING_GITHUB_PRIVATE_REQUIRES_APP' : 'TRAINING_GITHUB_RESPONSE_INVALID'});
+  }
 });
 
 test("fails closed for private, archived, and malformed GitHub source metadata", async () => {
