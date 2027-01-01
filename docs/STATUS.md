@@ -1,5 +1,21 @@
 # Project status
 
+## Owner-selected RunPod A40 evaluation, 2027-01-01
+
+Sites v208 and RunPod Release 10 completed the
+[two-layer evaluation](acceptance/2027-01-01-runpod-a40.md) once.
+The worker synchronized two CUDA matrix products. All 256 scores passed
+the scalar check and the downloaded metrics file matched the independent
+SHA-256. The controller confirmed compute release and temporary input
+deletion. A new ordinary ChatGPT conversation retrieved the result and
+cleanup without an experiment ID or a second job.
+
+The verified path accepts a pinned `*_tensor.py` evaluation using
+`tensor_client`. General native CUDA execution, continuous GPU utilization
+and the release status of earlier Kaggle runs remain separate questions.
+The first terminal response now reuses the stored observation instead
+of dropping the CUDA count from its summary. See PR #116 for the rollout.
+
 ## Owner-selected GPU evaluations, 2026-12-30
 
 Sites v207 records two synchronized ZeroGPU evaluations and the separate

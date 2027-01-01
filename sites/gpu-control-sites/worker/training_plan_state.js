@@ -185,12 +185,12 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       : readinessBlocker === "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED"
       ? "保存済み計画は確認できましたが、実行アダプターが設定されていません。"
       : runpodEnd ? (runpodGpu.gpu_observation
-        ? `RunPodでCUDA行列積を${runpodGpu.gpu_observation.count}回確認し、結果を保存しました。`+
-          (runpodReleased?'':'計算資源と一時入力の解放は未確認です。')
+        ? `RunPodでCUDA行列積を${runpodGpu.gpu_observation.count}回確認し、結果を保存しました。`
         : state==='completed_gpu_unverified' ? 'RunPodの結果を保存しました。実GPUの使用は未確認です。'
         : state==='cancelled' ? 'RunPodの中止を確認しました。'
         : providerResult.provider_terminal_state==='timed_out' ? 'RunPodの実行は時間切れです。' : 'RunPodのジョブは失敗しました。')+
-        (runpodReleased ? ' 待機・処理中のジョブと稼働ワーカーはゼロで、一時入力は削除済みです。保存データと最終料金は別途確認が必要です。' : '')
+        (runpodReleased ? ' 待機・処理中のジョブと稼働ワーカーはゼロで、一時入力は削除済みです。保存データと最終料金は別途確認が必要です。'
+          : state==='completed_gpu_unverified' ? '計算資源と一時入力の解放は未確認です。' : '')
       : savedKaggle ? 'KaggleのVersion 1は終了し、保存済みの結果を取得しました。再送や追加の照会は不要です。GPUの使用証拠と資源の解放は別途確認が必要です。'
       : hfDraft && state === 'completed_gpu_unverified' ? hfObservationSummary({...providerResult,
           cleanup_state:row.cleanup_confirmed_at!==null?'confirmed':'unknown'})

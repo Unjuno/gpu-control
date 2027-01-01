@@ -393,11 +393,8 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
             let persisted=false;
             try {persisted=await persistOwnerRunpodResult(env,{owner,runId:args.run_id,
               planFingerprint:local.machine_state.plan_fingerprint,job:providerJob});} catch { /* Output remains unverified. */ }
-            if (persisted) {
-              const saved=await trainingPlanState(env,owner,args.run_id,false,isConfigured);
-              if (saved.machine_state.state==='failed') return saved;
-              return {...saved,human_summary:'RunPodの成果物とmetricsを保存しました。実GPU使用と資源解放は未確認です。'};
-            }
+            // Use the same verified observation and release state on first read and recovery.
+            if (persisted) return await trainingPlanState(env,owner,args.run_id,false,isConfigured);
           }
           if (['staging','running','cleanup_pending','uncertain'].includes(state) &&
               await persistTrainingProviderObservation(env.DB,owner,args.run_id,local.machine_state.plan_fingerprint,

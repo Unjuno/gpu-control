@@ -309,6 +309,8 @@ test('MCP status resumes from a persisted result, cancel cannot overwrite it, an
     const saved=await call('training_status');
     assert.equal(saved.machine_state.state,'completed_gpu_unverified');
     assert.equal(saved.machine_state.cleanup_state,'unknown');
+    assert.doesNotMatch(saved.human_summary,/CUDA行列積/);
+    assert.match(saved.human_summary,/解放は未確認/);
     assert.equal((await call('training_cancel')).machine_state.cancel_requested_at,null);
     const first=await call('training_status');
     assert.equal(first.blocking_reason,'RUNPOD_IDLE_RECHECK');
@@ -322,6 +324,36 @@ test('MCP status resumes from a persisted result, cancel cannot overwrite it, an
     assert.equal(f.calls.filter(u=>u.includes('/status/')).length,1);
     assert.equal(f.calls.length,5);
     assert.equal(f.deleted.length,2);
+  } finally {globalThis.fetch=fetch;Date.now=clock;f.raw.close();}
+});
+
+test('first tensor result reports the same CUDA evidence as later reads before cleanup',async()=>{
+  const f=await fixture('COMPLETED',{save:false,tensor:true,checkpoint:false,prepaid:true});
+  const fetch=globalThis.fetch,clock=Date.now;
+  try {
+    globalThis.fetch=f.fetchImpl;Date.now=()=>f.now*1000;
+    const status=()=>handleTrainingTool('training_status',{run_id:runId},{env:f.env,owner,
+      isConfigured:()=>true,delegate:async()=>assert.fail('no dispatch')});
+    const result=await status();
+    assert.equal(result.machine_state.state,'completed_gpu_unverified');
+    assert.equal(result.machine_state.gpu_used,null);
+    assert.deepEqual(result.machine_state.gpu_observation,
+      {kind:'synchronized_cuda_matmuls',count:2,whole_workload_verified:false});
+    assert.equal(result.machine_state.cleanup_state,'unknown');
+    assert.match(result.human_summary,/CUDA行列積を2回/);
+    assert.match(result.human_summary,/解放は未確認/);
+    assert.equal(result.human_summary,(await f.state()).human_summary);
+    assert.ok(result.next_allowed_actions.includes('training_status'));
+    const idle=await status();
+    assert.equal(idle.blocking_reason,'RUNPOD_IDLE_RECHECK');
+    assert.match(idle.human_summary,/CUDA行列積を2回/);
+    f.now=107;
+    const released=await status();
+    assert.equal(released.machine_state.cleanup_state,'confirmed');
+    assert.match(released.human_summary,/CUDA行列積を2回/);
+    assert.doesNotMatch(released.human_summary,/解放は未確認/);
+    assert.deepEqual(released.next_allowed_actions,['training_artifact']);
+    assert.equal(f.calls.filter(u=>u.includes('/status/')).length,1);
   } finally {globalThis.fetch=fetch;Date.now=clock;f.raw.close();}
 });
 
