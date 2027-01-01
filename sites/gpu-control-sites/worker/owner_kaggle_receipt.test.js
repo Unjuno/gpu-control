@@ -2935,3 +2935,45 @@ test('cleanup never calls the provider for missing or incomplete controls, a hel
   await assert.rejects(status(),/RUN_NOT_FOUND/);
   assert.equal(calls.length,0);
 });
+
+test('compute release needs separate stopped controls even for an optional dataset verifier',async t=>{
+  const {sqlite,status,calls}=await releaseFixture(t);
+  for (const op of ['kaggle_dataset_create','kaggle_kernel_push']) {
+    sqlite.exec('SAVEPOINT duplicate');
+    sqlite.prepare("UPDATE owner_kaggle_sandboxes SET sandbox_id='sb-source' WHERE operation=?").run(op);
+    assert.equal((await status()).blocking_reason,'KAGGLE_CONTROL_STOP_UNCONFIRMED');
+    sqlite.exec('ROLLBACK TO duplicate; RELEASE duplicate');
+  }
+  sqlite.exec("SAVEPOINT duplicate; UPDATE owner_kaggle_sandboxes SET sandbox_id='sb-duplicate'");
+  assert.equal((await status()).blocking_reason,'KAGGLE_CONTROL_STOP_UNCONFIRMED');
+  sqlite.exec('ROLLBACK TO duplicate; RELEASE duplicate');
+  sqlite.exec(`INSERT INTO owner_kaggle_dataset_verifications
+    (plan_id,owner_id,fingerprint,binding_sha256,dataset_id,dataset_version,state,created_at,
+     updated_at,sandbox_id,sandbox_stopped_at,verified_at)
+    SELECT plan_id,owner_id,fingerprint,binding_sha256,dataset_id,1,'verified',120,125,'sb-verifier',125,125
+      FROM owner_provider_operation_claims WHERE operation='kaggle_dataset_create'`);
+  for (const patch of ["sandbox_id='sb-source'","sandbox_id='sb-kaggle_kernel_push'",
+      "sandbox_id='sb-kaggle_dataset_create'",'verified_at=110','verified_at=135']) {
+    sqlite.exec('SAVEPOINT invalid; UPDATE owner_kaggle_dataset_verifications SET '+patch);
+    assert.equal((await status()).blocking_reason,'KAGGLE_CONTROL_STOP_UNCONFIRMED');
+    sqlite.exec('ROLLBACK TO invalid; RELEASE invalid');
+  }
+  assert.equal(calls.length,0);
+  assert.equal((await status()).machine_state.cleanup_state,'confirmed');
+  sqlite.exec("UPDATE owner_kaggle_dataset_verifications SET sandbox_id='sb-source'");
+  assert.equal((await status({saved_only:true})).machine_state.cleanup_state,'unknown');
+  assert.equal(calls.length,1);
+});
+
+test('a change of control identity during the reservation check invalidates the receipt',async t=>{
+  const {sqlite,status,services}=await releaseFixture(t);
+  const read=services.delegate;
+  services.delegate=async (...args)=>{
+    const response=await read(...args);
+    sqlite.exec("UPDATE owner_kaggle_stage_stops SET sandbox_id='sb-changed'");
+    return response;
+  };
+  assert.equal((await status()).status,'blocked');
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM owner_kaggle_compute_releases').get().n,0);
+  assert.equal((await status({saved_only:true})).machine_state.cleanup_state,'unknown');
+});

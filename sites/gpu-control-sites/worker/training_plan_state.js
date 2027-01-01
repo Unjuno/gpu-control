@@ -36,7 +36,8 @@ export const RECOVERABLE_CHECKPOINT_FAILURES = new Set([
   "TRAINING_RUNTIME_LIMIT", "TRAINING_OUTPUT_INVALID", "TRAINING_METRICS_MISSING", "TRAINING_PROCESS_SIGNALED",
 ]);
 
-export async function trainingPlanState(env, owner, runId, cancel = false, isConfigured = () => true) {
+export async function trainingPlanState(env, owner, runId, cancel = false, isConfigured = () => true, cleanupProvider = null) {
+  if (cleanupProvider && cancel) throw new Error("INVALID_ARGUMENTS");
   const db = env.DB;
   const mapConfig = mapTrainingConfiguration(env);
   const now = Math.floor(Date.now() / 1000);
@@ -59,9 +60,17 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   // records that cannot supply a stored result to the caller.
   const providerObservation=storedObservation ? Object.fromEntries(Object.entries(storedObservation)
     .filter(([k])=>!['kaggle_phase','runpod_release_binding','runpod_terminal_binding','compute_released_at','empty_since'].includes(k))) : null;
-  const authorization = await getTrainingAuthorization(db, owner, runId, row.fingerprint);
   let plan = {};
-  try { plan = JSON.parse(row.plan_json); } catch {}
+  try { plan = JSON.parse(row.plan_json) || {}; } catch {}
+  // Scope recovery before any readiness check. Looking up an unrelated
+  // prepared plan can otherwise request RunPod pricing and capacity.
+  if (cleanupProvider && (plan.provider!==cleanupProvider || plan.execution_kind!=='owner_selected_python' ||
+      row.dispatch_claimed_at==null || row.dispatch_rejection!=null)) {
+    return {schema_version:2,status:'blocked',machine_state:{run_id:runId,provider_contacted:false},
+      blocking_reason:'CLEANUP_TARGET_MISMATCH',next_allowed_actions:[],
+      human_summary:'指定したサービスの提出済み実験と一致しません。外部への照会や再送はしていません。'};
+  }
+  const authorization = await getTrainingAuthorization(db, owner, runId, row.fingerprint);
   const runpodSubmission = plan.execution_kind === "owner_selected_python" && plan.provider === "runpod_gpu" &&
     row.dispatch_claimed_at !== null ? await readOwnerRunpodSubmissionState(db, owner, runId, row.fingerprint) : null;
   const unsentRunpod = plan.provider==='runpod_gpu' && plan.execution_kind==='owner_selected_python' &&
@@ -231,7 +240,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         compute_cleanup_state:runpodReleased?'confirmed':'unknown',
         input_cleanup_state:runpodReleased?'confirmed':'pending',
         ...(state==='completed_gpu_unverified'?{provider_terminal_state:'completed'}:{})} : {}),
-      ...(kaggleDraft ? { ...kaggleMachine(plan.accelerator),...kaggleProgress(storedObservation),...kaggleRelease,
+      ...(kaggleDraft ? {provider:'kaggle', ...kaggleMachine(plan.accelerator),...kaggleProgress(storedObservation),...kaggleRelease,
         ...(savedKaggle ? {result_source:'saved_kaggle_output',result_available:true,provider_poll_required:false} : {}),
         provider_dataset_version: 'unverified',
         input_integrity: 'runner_checks_before_execution_not_independently_verified',

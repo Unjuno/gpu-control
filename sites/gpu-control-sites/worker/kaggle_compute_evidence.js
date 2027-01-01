@@ -5,7 +5,9 @@
 const eligible = `
   SELECT p.id AS plan_id,p.owner_id,p.fingerprint,c.binding_sha256 AS dataset_binding,
          g.binding_sha256 AS kernel_binding,h.provider_version,h.observed_at AS kernel_observed_at,
-         json_extract(p.provider_result_json,'$.metrics.sha256') AS metrics_sha256
+         json_extract(p.provider_result_json,'$.metrics.sha256') AS metrics_sha256,
+         s.sandbox_id AS stage_sandbox,k.sandbox_id AS dataset_sandbox,
+         t.sandbox_id AS kernel_sandbox,v.sandbox_id AS verifier_sandbox
     FROM training_plans p
     JOIN owner_kaggle_stage_stops s ON (s.plan_id,s.owner_id,s.fingerprint)=(p.id,p.owner_id,p.fingerprint)
     JOIN owner_provider_operation_claims c ON (c.plan_id,c.owner_id,c.fingerprint)=(p.id,p.owner_id,p.fingerprint)
@@ -21,18 +23,21 @@ const eligible = `
     LEFT JOIN owner_kaggle_dataset_verifications v ON v.plan_id=p.id
    WHERE p.owner_id=? AND p.id IN (SELECT value FROM json_each(?))
      AND p.dispatch_claimed_at IS NOT NULL AND p.dispatch_rejection IS NULL AND p.cancel_requested_at IS NULL
+     AND json_valid(p.plan_json) AND json_valid(p.provider_observation_json) AND json_valid(p.provider_result_json)
      AND json_extract(p.plan_json,'$.provider')='kaggle'
      AND json_extract(p.plan_json,'$.execution_kind')='owner_selected_python'
      AND s.source_commit=json_extract(p.plan_json,'$.commit') AND length(s.sandbox_id)>0
      AND c.state='completed' AND g.state='completed' AND c.provider_version=1 AND g.provider_version=1
      AND g.dataset_id=c.dataset_id AND g.dataset_version=c.provider_version
      AND length(k.sandbox_id)>0 AND length(t.sandbox_id)>0 AND k.not_created_at IS NULL AND t.not_created_at IS NULL
+     AND s.sandbox_id<>k.sandbox_id AND t.sandbox_id NOT IN (s.sandbox_id,k.sandbox_id)
      AND s.observed_at>=p.dispatch_claimed_at AND k.stopped_at>=s.observed_at AND t.stopped_at>=k.stopped_at
      AND ((v.plan_id IS NULL AND json_type(p.plan_json,'$.dataset_verification_runtime_seconds') IS NULL)
        OR ((v.owner_id,v.fingerprint,v.binding_sha256,v.dataset_id,v.dataset_version)=
             (c.owner_id,c.fingerprint,c.binding_sha256,c.dataset_id,1)
            AND v.state='verified' AND length(v.sandbox_id)>0 AND v.not_created_at IS NULL
-           AND v.verified_at IS NOT NULL AND v.sandbox_stopped_at BETWEEN k.stopped_at AND t.stopped_at))
+           AND v.sandbox_id NOT IN (s.sandbox_id,k.sandbox_id,t.sandbox_id)
+           AND v.verified_at=v.sandbox_stopped_at AND v.sandbox_stopped_at BETWEEN k.stopped_at AND t.stopped_at))
      AND h.provider_state='complete' AND h.observed_at>=t.stopped_at
      AND json_extract(p.provider_observation_json,'$.state')='cleanup_pending'
      AND json_extract(p.provider_observation_json,'$.kaggle_phase')='complete'
@@ -56,11 +61,14 @@ export async function saveKaggleComputeReceipt(db,candidate,checkedAt) {
   await db.prepare(`INSERT INTO owner_kaggle_compute_releases
       (plan_id,owner_id,fingerprint,dataset_binding,kernel_binding,provider_version,
        kernel_observed_at,metrics_sha256,reserved_gpu_seconds,checked_at)
-    SELECT e.*,0,? FROM (${eligible}) e
+    SELECT plan_id,owner_id,fingerprint,dataset_binding,kernel_binding,provider_version,
+           kernel_observed_at,metrics_sha256,0,? FROM (${eligible}) e
     WHERE (fingerprint,dataset_binding,kernel_binding,provider_version,kernel_observed_at,metrics_sha256)=(?,?,?,?,?,?)
+      AND (stage_sandbox,dataset_sandbox,kernel_sandbox)=(?,?,?) AND verifier_sandbox IS ?
     ON CONFLICT(plan_id,kernel_observed_at) DO NOTHING`)
     .bind(checkedAt,c.owner_id,JSON.stringify([c.plan_id]),c.fingerprint,c.dataset_binding,c.kernel_binding,
-      c.provider_version,c.kernel_observed_at,c.metrics_sha256).run();
+      c.provider_version,c.kernel_observed_at,c.metrics_sha256,c.stage_sandbox,c.dataset_sandbox,
+      c.kernel_sandbox,c.verifier_sandbox).run();
 }
 
 export async function kaggleComputeReceipts(db,owner,runs) {
