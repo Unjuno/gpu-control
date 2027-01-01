@@ -2,10 +2,6 @@ import { isMcpToolReadOnly } from "./mcp_tool_contract.js";
 import { mcpAuthorizationChallenge } from "./mcp_request_auth.js";
 import { EXECUTE_SCOPE, READ_SCOPE, DELEGATED_EXECUTE_SCOPE, PRIVATE_ACCOUNT_SCOPE } from "./mcp_oauth.js";
 
-const PRIVATE_ACCOUNT_TOOLS = new Set(["github_repositories", "github_connection_status", "training_list",
-  "training_preview", "training_inspect", "training_artifact", "training_checkpoint", "experiment_list",
-  "experiment_artifact"]);
-
 export const LEGACY_MCP_VERSIONS = Object.freeze(["2025-03-26", "2025-06-18", "2025-11-25"]);
 export const CURRENT_MCP_VERSION = "2026-07-28";
 export const SUPPORTED_MCP_VERSIONS = Object.freeze([...LEGACY_MCP_VERSIONS, CURRENT_MCP_VERSION]);
@@ -38,17 +34,22 @@ export async function parseMcpProtocolRequest(request, principal, readJson) {
       message: "Unsupported protocol version", data: { supported: SUPPORTED_MCP_VERSIONS, requested: requestedVersion } } }, 400) };
   }
   const params = message.params && typeof message.params === "object" ? message.params : {};
-  const requiredScope = message.method === "tools/call" && isMcpToolReadOnly(params.name)
-    ? READ_SCOPE : message.method === "tools/call" ? EXECUTE_SCOPE : READ_SCOPE;
-  if (!principal?.scopes?.includes(requiredScope)) {
+  const toolCall = message.method === "tools/call";
+  if (toolCall && (typeof params.name !== "string" || !params.name)) {
+    return { response: mcpRpcError(id, -32602, "Invalid tool name") };
+  }
+  const writeCall = toolCall && !isMcpToolReadOnly(params.name);
+  const requiredScope = writeCall ? EXECUTE_SCOPE : READ_SCOPE;
+  if (!Array.isArray(principal?.scopes) || !principal.scopes.includes(requiredScope)) {
     return { response: mcpAuthorizationChallenge(request, { error: "insufficient_scope", scope: requiredScope }) };
   }
   // A broad pre-existing OAuth grant is not evidence of an intentional
   // durable delegation. Existing tokens must step up through owner consent.
-  if (principal?.auth_method === "mcp_oauth" && message.method === "tools/call") {
-    const extraScope = !isMcpToolReadOnly(params.name) ? DELEGATED_EXECUTE_SCOPE
-      : PRIVATE_ACCOUNT_TOOLS.has(params.name) ? PRIVATE_ACCOUNT_SCOPE : null;
-    if (extraScope && !principal.scopes.includes(extraScope))
+  if (principal.auth_method === "mcp_oauth" && toolCall) {
+    // The basic read grant covers discovery. Every read tool can expose owner
+    // data, including budget and run references in experiment_capabilities.
+    const extraScope = writeCall ? DELEGATED_EXECUTE_SCOPE : PRIVATE_ACCOUNT_SCOPE;
+    if (!principal.scopes.includes(extraScope))
       return { response: mcpAuthorizationChallenge(request, { error: "insufficient_scope", scope: extraScope }) };
     // Retrieving a previous conversation's private manifest and lock needs
     // both the history delegation and the existing live status permission.

@@ -38,10 +38,10 @@ export function createMcpOAuthRoutes({ htmlPage, escapeHtml }) {
         }, url.origin, request.headers.get("cf-connecting-ip"));
         const redirectOrigin = new URL(consent.redirect_uri).origin;
         const scopeLabels = consent.scopes.map((scope) => ({
-          "experiments:read": "実験のリポジトリ名・コミット・結果・成果物の閲覧（プロバイダーからの取得に料金が発生する場合があります）",
+          "experiments:read": "MCPのツール一覧と各ツールの使い方の閲覧",
           "experiments:execute": "実験計画と実行操作",
-          "experiments:delegated_execute": "このクライアントに、今後の実験の準備・実行・状態更新および連携解除を継続的に委任（予算・実行制限の範囲で料金が発生する場合があります）",
-          "account:private_read": "非公開GitHubリポジトリの一覧・情報および接続済みサービスの利用情報の閲覧",
+          "experiments:delegated_execute": "このクライアントに、実験の準備・実行・状態更新・結果取得・中止および連携解除を継続的に委任（予算・実行制限の範囲で料金が発生する場合があります）",
+          "account:private_read": "非公開GitHubリポジトリの一覧・コミット、実験履歴・結果・成果物、接続済みサービスの利用状況・残予算の閲覧（プロバイダーからの取得に料金が発生する場合があります）",
         })[scope] || "不明な権限");
         const content = `<p><strong>${escapeHtml(consent.client_name)}</strong>（クライアントが申告した未確認の名前）がGPU Controlに接続しようとしています。</p>
           <p>認可コードと権限の送信先（未確認の登録先）: <code>${escapeHtml(redirectOrigin)}</code></p>

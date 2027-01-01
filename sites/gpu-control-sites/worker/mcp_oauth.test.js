@@ -18,6 +18,9 @@ test("delegated execution and private account access are distinct consent scopes
     ['experiments:delegated_execute','experiments:execute','experiments:read']);
   assert.deepEqual(parseMcpScopes('account:private_read'),['account:private_read','experiments:read']);
   assert.deepEqual(parseMcpScopes('experiments:execute'),['experiments:execute','experiments:read']);
+  for (const invalid of [null, {}, ["experiments:read"], "experiments:read account:private_read_extra"]) {
+    assert.equal(parseMcpScopes(invalid), null);
+  }
   assert.ok(mcpAuthorizationServerMetadata(origin).scopes_supported.includes('account:private_read'));
   assert.ok(mcpProtectedResourceMetadata(origin).scopes_supported.includes('experiments:delegated_execute'));
 });
@@ -81,9 +84,9 @@ function database({ currentSchema = false } = {}) {
   };
 }
 
-async function authorizeClientForLinkedOwner(db, client, at) {
+async function authorizeClientForLinkedOwner(db, client, at, scope = "experiments:read account:private_read") {
   const auth = { response_type: "code", client_id: client.client_id, redirect_uri: callback,
-    scope: "experiments:read account:private_read", state: "client-state", code_challenge: await challenge(verifier),
+    scope, state: "client-state", code_challenge: await challenge(verifier),
     code_challenge_method: "S256", resource };
   const consent = await createMcpOAuthConsent(db, auth, origin, "192.0.2.1", at);
   const csrf = consent.csrf;
@@ -98,7 +101,7 @@ async function authorizeClientForLinkedOwner(db, client, at) {
   const token = await exchangeMcpOAuthToken(db, new URLSearchParams({ grant_type: "authorization_code",
     client_id: client.client_id, code, redirect_uri: callback, code_verifier: verifier, resource }), origin, at + 2);
   assert.equal(token.status, 200);
-  return (await token.json()).access_token;
+  return token.json();
 }
 
 test("Sites HTTP exposes OAuth discovery, public-client registration and owner consent", async () => {
@@ -139,6 +142,8 @@ test("Sites HTTP exposes OAuth discovery, public-client registration and owner c
     assert.match(consent.headers.get("content-security-policy"), /frame-ancestors 'none'/);
     assert.equal(consent.headers.get("x-frame-options"), "DENY");
     const consentHtml = await consent.text();
+    assert.match(consentHtml, /ツール一覧/);
+    assert.doesNotMatch(consentHtml, /残予算|非公開GitHubリポジトリ/);
     assert.match(consentHtml, /Official ChatGPT MCP &lt;img src=x&gt;/);
     assert.doesNotMatch(consentHtml, /Official ChatGPT MCP <img src=x>/);
     assert.match(consentHtml, /送信先（未確認の登録先）/);
@@ -152,6 +157,7 @@ test("Sites HTTP exposes OAuth discovery, public-client registration and owner c
     const delegatedHtml=await delegatedConsent.text();
     assert.match(delegatedHtml,/継続的に委任/);
     assert.match(delegatedHtml,/非公開GitHubリポジトリ/);
+    assert.match(delegatedHtml,/残予算/);
     assert.match(delegatedHtml,/料金が発生する場合があります/);
 
     for (let index = 1; index < 20; index += 1) {
@@ -253,8 +259,8 @@ test("independent OAuth MCP clients and ChatGPT share one owner ledger with sepa
 
     const client = await registerMcpOAuthClient(db, { client_name: "Independent MCP client A", redirect_uris: [callback] }, "192.0.2.55", now);
     const secondClient = await registerMcpOAuthClient(db, { client_name: "Independent MCP client B", redirect_uris: [callback] }, "192.0.2.55", now + 1);
-    const accessToken = await authorizeClientForLinkedOwner(db, client, now + 10);
-    const secondAccessToken = await authorizeClientForLinkedOwner(db, secondClient, now + 20);
+    const { access_token: accessToken } = await authorizeClientForLinkedOwner(db, client, now + 10);
+    const { access_token: secondAccessToken } = await authorizeClientForLinkedOwner(db, secondClient, now + 20);
     const env = { DB: db, GPU_CONTROL_ALLOWED_USER_IDS: "owner-1" };
     const rpc = (message, headers = {}) => worker.fetch(new Request(`${origin}/mcp`, {
       method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(message),
@@ -294,6 +300,63 @@ test("independent OAuth MCP clients and ChatGPT share one owner ledger with sepa
     assert.equal((await rpc(toolList, { authorization: `Bearer ${secondAccessToken}` })).status, 200,
       "revoking one client does not revoke another client's grant for the same owner");
   } finally { db.sqlite.close(); }
+});
+
+test("MCP capability access checks the external client's grant while preserving discovery and owner access", async t => {
+  const db = database({ currentSchema: true });
+  t.after(() => db.sqlite.close());
+  const at = Math.floor(Date.now() / 1000) - 10;
+  db.sqlite.prepare("INSERT INTO github_owner_identities VALUES (?, ?, ?)").run("owner-1", "1234567", at);
+  const basic = await authorizeClientForLinkedOwner(db, { client_id: seedOAuthClient(db, "basic") }, at,
+    "experiments:read");
+  const reader = await authorizeClientForLinkedOwner(db, { client_id: seedOAuthClient(db, "reader") }, at);
+  const rpc = (headers, method = "tools/call") => worker.fetch(new Request(resource, {
+    method: "POST", headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: method === "tools/call"
+      ? { name: "experiment_capabilities", arguments: {} } : {} }),
+  }), { DB: db, GPU_CONTROL_ALLOWED_USER_IDS: "owner-1" });
+  const basicAuth = { authorization: `Bearer ${basic.access_token}` };
+  const discovery = await rpc(basicAuth, "tools/list");
+  assert.ok((await discovery.json()).result.tools.some(tool => tool.name === "experiment_capabilities"));
+  const denied = await rpc(basicAuth);
+  assert.equal(denied.status, 403);
+  assert.match(denied.headers.get("www-authenticate"), /scope="account:private_read"/);
+  assert.equal(await denied.text(), "");
+  for (const headers of [{ authorization: `Bearer ${reader.access_token}` }, { "oai-authenticated-user-id": "owner-1" }]) {
+    const response = await rpc(headers);
+    assert.equal(response.status, 200);
+    const { result } = await response.json();
+    assert.equal(result.isError, false);
+    const capabilities = JSON.parse(result.content[0].text);
+    assert.ok(capabilities.providers.length > 0);
+    assert.ok(Object.hasOwn(capabilities, "provider_budgets"));
+    assert.equal(capabilities.machine_state.owner_access.current_owner_authorized, true);
+  }
+});
+
+test("revoking a registered client blocks existing access and atomic refresh without affecting a second client", async t => {
+  const db = database({ currentSchema: true });
+  t.after(() => db.sqlite.close());
+  db.sqlite.prepare("INSERT INTO github_owner_identities VALUES (?, ?, ?)").run("owner-1", "1234567", now);
+  const first = { client_id: seedOAuthClient(db, "first") };
+  const second = { client_id: seedOAuthClient(db, "second") };
+  const a = await authorizeClientForLinkedOwner(db, first, now);
+  const b = await authorizeClientForLinkedOwner(db, second, now);
+  const refresh = (client, tokens) => exchangeMcpOAuthToken(db, new URLSearchParams({
+    grant_type: "refresh_token", client_id: client.client_id, refresh_token: tokens.refresh_token, resource,
+  }), origin, now + 5);
+  assert.ok(await authenticateMcpAccessToken(db, a.access_token, resource, now + 3));
+  db.sqlite.prepare("UPDATE mcp_oauth_clients SET revoked_at=? WHERE client_id=?").run(now + 4, first.client_id);
+  assert.equal(await authenticateMcpAccessToken(db, a.access_token, resource, now + 5), null);
+  const denied = await refresh(first, a);
+  assert.equal(denied.status, 400);
+  assert.deepEqual(await denied.json(), { error: "invalid_grant" });
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM mcp_oauth_tokens WHERE client_id=?")
+    .get(first.client_id).n, 2);
+  assert.equal(db.sqlite.prepare("SELECT consumed_at FROM mcp_oauth_tokens WHERE client_id=? AND token_type='refresh'")
+    .get(first.client_id).consumed_at, null);
+  assert.ok(await authenticateMcpAccessToken(db, b.access_token, resource, now + 5));
+  assert.equal((await refresh(second, b)).status, 200);
 });
 
 test("invalid MCP OAuth consent clears its one-time CSRF cookie", async () => {
