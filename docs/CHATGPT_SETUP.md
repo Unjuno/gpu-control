@@ -1,15 +1,15 @@
 # ChatGPT Sites setup and operations
 
-> **Historical release note:** the hosted-state section below is a snapshot
-> from the Sites v72 release, not a current live check. For the current source
-> candidate and unverified release gates, see
-> [the release matrix](RELEASE_MATRIX.md) and
-> [architecture map](architecture/repository-map.md). Do not infer that the
-> latest Git branch is deployed.
+> Start with the [ordinary chat quick start](#quick-start-from-an-ordinary-chatgpt-conversation).
+> Check [project status](STATUS.md) for the last verified Sites release.
+> GitHub and Sites have separate source revisions. The v72 snapshot below
+> is historical.
 
 ## Supported production architecture
 
-The primary conversational control plane is the authenticated MCP endpoint at:
+In ChatGPT, select **GPU Control — ChatGPT実験管理**. The Site is publicly
+viewable. Only the authenticated owner can use its experiment tools or
+read run history through the production MCP endpoint.
 
 `https://gpu-control-sites.unjuno.chatgpt.site/mcp`
 
@@ -25,20 +25,23 @@ Gateway are not production dependencies. Historical documents may mention
 those systems, but they must not be recreated for this path.
 
 ```text
-ChatGPT authenticated user
-  -> Sites MCP Worker
+ChatGPT authenticated owner
+  -> Sites MCP Worker (owner check)
      -> D1: plans, owner binding, one-use authorization, budgets, run state
      -> R2: bounded immutable result artifacts
-     -> Modal fixed CPU control API
-     -> RunPod REST v2 through the authenticated provider adapter
-     -> authenticated Modal provider adapter
-        -> Kaggle fixed private training workload
-        -> Hugging Face private artifact and ZeroGPU evaluation
+     -> Registered workloads or validated, commit-pinned owner repositories
+        -> Modal CPU processing and GPU training
+        -> RunPod GPU evaluation with individual paid plan approval
+        -> Kaggle private notebooks for training and evaluation
+        -> Hugging Face private artifacts and short ZeroGPU evaluations
 ```
 
-The Modal provider adapter is secret-bearing infrastructure, not a fifth
-provider. Chat input cannot select a command, image, repository, provider URL,
-credential, owner ID, or arbitrary environment variable.
+The owner can name a connected GitHub repository and a supported evaluation
+file in chat. GPU Control pins the commit and checks the source, execution
+profile, budget and authorization for the selected provider. The Modal
+provider adapter keeps credentials server-side. Chat input cannot supply a
+shell command, image, provider URL, credential, owner ID or arbitrary
+environment variable.
 
 ## Historical verified state (Sites v72, 2026-11-23)
 
@@ -187,7 +190,10 @@ Kaggleは非公開NotebookのVersion 1、制御用Sandboxの停止、本人のGP
 既存学習の再送、結果の流用、費用予約の解放は行いません。
 
 `KAGGLE_PREVIOUS_SEND_UNCONFIRMED` の場合は `training_list` だけを使います。
-`machine_state.kaggle_recovery` は直近50件より前の対象でも参照できます。
+保留が複数ある場合は `machine_state.kaggle_recoveries` から対象の
+`run_id` に一致する記録を探します。`kaggle_recovery` は最初の1件です。
+保留の一覧は最大50件で、続きがある場合は `kaggle_recoveries_truncated=true` です。
+一覧に対象がない場合や照合できない場合も未確認として扱います。
 Datasetのバージョンと送信処理の停止が記録されていても、Notebookの受付、
 GPU実行、解放はそれぞれ未確認です。この記録だけで再認証を求めたり、
 別の実行を作ったりしません。

@@ -2,8 +2,13 @@
 
 ## Production on 2027-01-01
 
-Sites v210 serves the owner-only experiment MCP. The
-[Kaggle release check](acceptance/2027-01-01-kaggle-release.md)
+On January 1 we verified the owner-only experiment MCP on Sites v210,
+Sites source `4d4a63c14c2bf628a81eb3124c65e0fdf6a46a04`, environment
+revision 138. The GitHub repository and the published Site have separate
+release histories. The large Kaggle checkpoint export tool
+(`training_checkpoint_export`) in the repository was absent from v210.
+
+The [Kaggle release check](acceptance/2027-01-01-kaggle-release.md)
 confirmed zero GPU time reserved and stopped control processes for the
 ReLU and distance evaluations. The saved results and scoped release
 records were visible in an ordinary owner chat. Actual device usage

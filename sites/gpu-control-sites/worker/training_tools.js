@@ -1,4 +1,5 @@
 import {kagglePhase,kaggleProgress,kaggleSummary,kagglePreparationSummary} from './kaggle_progress.js';
+import {validTrainingToolArguments} from './training_input_contract.js';
 import {reconcileKaggleCleanup} from './owner_kaggle_cleanup.js';
 import {isolatedKaggleReply} from './kaggle_pending_history.js';
 import { prepareTrainingPlan } from "./training_prepare.js";
@@ -113,6 +114,9 @@ function checkpointExportAdapter(env, owner, delegate) {
 
 /** Route the owner training lifecycle behind one domain boundary. */
 export async function handleTrainingTool(name, args, { env, owner, delegate, isConfigured, getSourceToken }) {
+  const cleanupFlag=['reconcile_kaggle_cleanup','reconcile_hf_cleanup'].find(flag=>Object.hasOwn(args,flag));
+  if (cleanupFlag && (name!=='training_status' || !validTrainingToolArguments(name,args,env)))
+    throw new Error('INVALID_ARGUMENTS');
   // Never let a cross-chat lookup advance a job submitted by another client.
   if (name === 'training_status' && Object.hasOwn(args, 'resume_prepared'))
     return resumePreparedPlan(env,owner,args,isConfigured);
@@ -228,21 +232,18 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
               [...new Set(['training_status',...existing.next_allowed_actions])]};
       }
     }
-    const local = await trainingPlanState(env, owner, args.run_id, name === "training_cancel", isConfigured);
+    const target=cleanupFlag==='reconcile_kaggle_cleanup' ? 'kaggle' : cleanupFlag ? 'huggingface_space' : null;
+    const local = await trainingPlanState(env, owner, args.run_id, name === "training_cancel", isConfigured, target);
+    if (local.blocking_reason==='CLEANUP_TARGET_MISMATCH') return local;
     // Do this before any adapter, checkpoint export, credential or budget
     // operation. Old clients may ignore an updated training_list hint.
     if (name==='training_status') {
       const recovery=await isolatedKaggleReply(env,owner,local);
       if (recovery) return recovery;
-      if (Object.hasOwn(args,'reconcile_kaggle_cleanup')) {
-        if (args.reconcile_kaggle_cleanup!==true || Object.keys(args).length!==2) throw new Error('INVALID_ARGUMENTS');
-        return reconcileKaggleCleanup(env,owner,local,delegate,isConfigured,trainingPlanState);
-      }
-      if (local.machine_state.result_source==='saved_kaggle_output' && args.reconcile_hf_cleanup!==true)
-        return local;
+      if (target==='kaggle') return reconcileKaggleCleanup(env,owner,local,delegate,isConfigured,trainingPlanState);
+      if (target==='huggingface_space') return reconcileHfCleanup(env,owner,local,delegate,isConfigured,trainingPlanState);
+      if (local.machine_state.result_source==='saved_kaggle_output') return local;
     }
-    if (name==='training_status' && args.reconcile_hf_cleanup===true)
-      return reconcileHfCleanup(env,owner,local,delegate,isConfigured,trainingPlanState);
     if (name === 'training_status' && env.OWNER_KAGGLE_EXPORT_RELEASE_ENABLED === 'true' && isConfigured(env)) {
       const exported = await progressOwnerKaggleCheckpointExport(env,owner,args.run_id,
         checkpointExportAdapter(env,owner,delegate),{allowStart:false});

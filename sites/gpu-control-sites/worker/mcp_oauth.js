@@ -388,7 +388,9 @@ export async function exchangeMcpOAuthToken(db, params, origin, now = Math.floor
   const results = await db.batch([
     db.prepare(`UPDATE mcp_oauth_tokens SET consumed_at=?, rotation_id=?
       WHERE token_hash=? AND token_type='refresh' AND client_id=? AND resource=? AND consumed_at IS NULL
-        AND revoked_at IS NULL AND expires_at>? RETURNING family_id`)
+        AND revoked_at IS NULL AND expires_at>?
+        AND EXISTS (SELECT 1 FROM mcp_oauth_clients c WHERE c.client_id=mcp_oauth_tokens.client_id AND c.revoked_at IS NULL)
+      RETURNING family_id`)
       .bind(now, pair.rotationId, refreshHash, clientId, canonicalResource(origin), now),
     db.prepare(`INSERT INTO mcp_oauth_tokens
       (token_hash, token_type, client_id, owner_id, scope, resource, family_id, created_at, expires_at, consumed_at, revoked_at, rotation_id)
@@ -435,7 +437,9 @@ export async function authenticateMcpAccessToken(db, token, resource, now = Math
   const tokenHash = await sha256(token);
   const row = await db.prepare(`SELECT owner_id, client_id, scope, resource, expires_at
     FROM mcp_oauth_tokens WHERE token_hash=? AND token_type='access' AND revoked_at IS NULL
-      AND expires_at>?`).bind(tokenHash, now).first();
+      AND expires_at>?
+      AND EXISTS (SELECT 1 FROM mcp_oauth_clients c WHERE c.client_id=mcp_oauth_tokens.client_id AND c.revoked_at IS NULL)`)
+    .bind(tokenHash, now).first();
   if (!row || row.resource !== resource) return null;
   const scopes = parseScopes(row.scope);
   if (!scopes) return null;

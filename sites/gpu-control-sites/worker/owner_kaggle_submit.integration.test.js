@@ -47,7 +47,8 @@ async function fixture({ task = 'train' } = {}) {
       period_key TEXT,reserved_microusd INTEGER,created_at INTEGER);
     CREATE TABLE owner_kaggle_status_limits(scope TEXT PRIMARY KEY,window_started_at INTEGER,last_checked_at INTEGER,call_count INTEGER);
     CREATE TABLE owner_hf_quota_limits(scope TEXT PRIMARY KEY,window_started_at INTEGER,last_checked_at INTEGER,call_count INTEGER);
-    CREATE TABLE owner_provider_operation_claims(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,state TEXT);`);
+    CREATE TABLE owner_kaggle_kernel_observations(plan_id TEXT,owner_id TEXT,fingerprint TEXT,binding_sha256 TEXT,provider_version INTEGER,provider_state TEXT,observed_at INTEGER);
+    CREATE TABLE owner_provider_operation_claims(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,state TEXT,provider_version INTEGER);`);
   const db = { prepare(query) { return { bind(...params) { return { query, params,
     async first() { return sql.prepare(query).get(...params) || null; },
     async all() { return { results: sql.prepare(query).all(...params) }; },
@@ -192,13 +193,11 @@ test('a competing claim during a second chat lookup wins over delivery of the pr
 async function isolatedFixture() {
   const f=await fixture();
   f.env.OWNER_ISOLATED_KAGGLE_FINGERPRINT=f.fingerprint;
-  f.sql.exec(`ALTER TABLE owner_provider_operation_claims ADD COLUMN provider_version INTEGER;
-    ALTER TABLE owner_provider_operation_claims ADD COLUMN dataset_id TEXT;
+  f.sql.exec(`ALTER TABLE owner_provider_operation_claims ADD COLUMN dataset_id TEXT;
     ALTER TABLE owner_provider_operation_claims ADD COLUMN dataset_version INTEGER;
     ALTER TABLE owner_provider_operation_claims ADD COLUMN binding_sha256 TEXT;
     CREATE TABLE owner_kaggle_sandboxes(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,
-      sandbox_id TEXT,stopped_at INTEGER,not_created_at INTEGER,sender_stage TEXT,sender_http_status INTEGER);
-    CREATE TABLE owner_kaggle_kernel_observations(plan_id TEXT);`);
+      sandbox_id TEXT,stopped_at INTEGER,not_created_at INTEGER,sender_stage TEXT,sender_http_status INTEGER);`);
   f.sql.prepare('UPDATE training_plans SET registration_id=?,dispatch_claimed_at=100 WHERE id=?')
     .run(f.plan.registration_id,f.runId);
   for(const op of ['kaggle_dataset_create','kaggle_kernel_push']) {
@@ -361,16 +360,20 @@ test('isolated Kaggle history and stale status/result requests use only stored e
   } finally {f.close();}
 });
 
-test('filtered experiment history and unsupported cancellation preserve the same uncertain Kaggle record',async()=>{
-  const f=await isolatedFixture();
-  try {
-    f.sql.exec(`CREATE TABLE runs(id TEXT,owner_id TEXT,plan_id TEXT,state TEXT,created_at INTEGER,updated_at INTEGER,
+function addExperimentHistoryTables(f) {
+  f.sql.exec(`CREATE TABLE runs(id TEXT,owner_id TEXT,plan_id TEXT,state TEXT,created_at INTEGER,updated_at INTEGER,
       completed_at INTEGER,cleanup_state TEXT,result_json TEXT,result_artifact_id TEXT,lease_id TEXT,cleanup_receipt_json TEXT);
       CREATE TABLE plans(id TEXT,workload TEXT,repository TEXT,source_sha TEXT,image_digest TEXT,provider TEXT);
       CREATE TABLE gateway_delegated_plans(id TEXT, owner_id TEXT, state TEXT, cancelled_at INTEGER,
         submit_attempted_at INTEGER,provider_state TEXT,provider_response_json TEXT,terminal_at INTEGER,
         created_at INTEGER,updated_at INTEGER,workload TEXT,source_run_id TEXT,approved_plan_json TEXT,expires_at INTEGER);
       UPDATE training_plans SET created_at=97;`);
+}
+
+test('filtered experiment history and unsupported cancellation preserve the same uncertain Kaggle record',async()=>{
+  const f=await isolatedFixture();
+  try {
+    addExperimentHistoryTables(f);
     const query=(state,owner=f.owner,provider='kaggle')=>dispatchMcpTool('experiment_list',
       {provider,state,limit:1},new Request('https://site.invalid/mcp'),f.env,{}, {owner_id:owner},{});
     const matched=(await query('uncertain')).experiments;
@@ -419,10 +422,98 @@ test('isolated Kaggle records reject ambiguous, cross-owner or incomplete proofs
     f.sql.exec("DROP TABLE owner_kaggle_sandboxes");
     assert.equal((await history()).control_senders,'unknown');
     assert.equal((await f.request('experiment_result')).blocking_reason,'KAGGLE_PREVIOUS_SEND_UNCONFIRMED');
-    f.sql.prepare("INSERT INTO owner_kaggle_kernel_observations VALUES(?)").run(f.runId);
+    f.sql.prepare("INSERT INTO owner_kaggle_kernel_observations(plan_id) VALUES(?)").run(f.runId);
     assert.equal(await history(),undefined);
     f.sql.exec('DROP TABLE owner_kaggle_kernel_observations');
     assert.equal((await f.request('training_status')).blocking_reason,'KAGGLE_PREVIOUS_SEND_LOOKUP_UNAVAILABLE');
+    assert.deepEqual(f.calls,[]);
+  } finally {f.close();}
+});
+
+test('unavailable Kaggle evidence blocks unresolved sends consistently without hiding receipts or other providers',async()=>{
+  const f=await isolatedFixture();
+  try {
+    addExperimentHistoryTables(f);
+    const query=async state=>(await dispatchMcpTool('experiment_list',{state},new Request('https://site.invalid/mcp'),
+      f.env,{}, {owner_id:f.owner},{})).experiments;
+    for (const [digit,provider,state] of [['1','kaggle','failed'],['2','kaggle','running'],['3','modal','running'],
+      ['4','kaggle','completed_gpu_unverified']]) {
+      const id=digit.repeat(32), fp=digit.repeat(64);
+      const running=state==='running';
+      f.sql.prepare(`INSERT INTO training_plans(id,owner_id,registration_id,fingerprint,plan_json,
+        dispatch_claimed_at,created_at,provider_result_json,provider_observation_json) VALUES(?,?,?,?,?,?,?,?,?)`)
+        .run(id,f.owner,f.plan.registration_id,fp,JSON.stringify({...f.plan,provider}),110,108,
+          running?null:JSON.stringify({state}),running?JSON.stringify({state,kaggle_phase:'running',observed_at:115}):null);
+      if (digit==='2') f.sql.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?,NULL,NULL,NULL)')
+        .run(id,f.owner,fp,'kaggle_kernel_push','completed',1);
+    }
+    for (const table of ['owner_kaggle_kernel_observations','owner_provider_operation_claims']){
+      f.sql.exec('DROP TABLE '+table);
+      const before=f.sql.prepare('SELECT total_changes() AS n').get().n;
+      const list=(await f.request('training_list')).machine_state;
+      const saved=await handleTrainingTool('training_status',{run_id:f.runId,saved_only:true},{env:f.env,owner:f.owner});
+      const live=await f.request('experiment_result');
+      for(const response of [live,saved]){
+        assert.equal(response.status,'blocked');
+        assert.equal(response.machine_state.kaggle_recovery.run_id,f.runId);
+      }
+      const filtered=await query('uncertain');
+      assert.deepEqual(filtered.map(row=>row.run_id),[f.runId]);
+      for(const row of [live.machine_state,saved.machine_state,list.runs.find(r=>r.run_id===f.runId),filtered[0]]){
+        assert.equal(row.state,'uncertain');
+        assert.equal(row.blocking_reason??row.kaggle_recovery.reason,'KAGGLE_PREVIOUS_SEND_LOOKUP_UNAVAILABLE');
+        assert.equal(row.resubmit_allowed,false);
+      }
+      assert.equal((await query('dispatching')).length,0);
+      for(const state of ['failed','running','completed_gpu_unverified']){
+        const expected=list.runs.filter(row=>row.state===state).map(row=>row.run_id);
+        assert.equal(expected.length,state==='running'?2:1);
+        assert.deepEqual((await query(state)).map(row=>row.run_id),expected);
+      }
+      assert.equal((await handleTrainingTool('training_status',{run_id:'2'.repeat(32),saved_only:true},
+        {env:f.env,owner:f.owner})).machine_state.state,'running');
+      assert.deepEqual(f.calls,[]);
+      assert.equal(f.sql.prepare('SELECT total_changes() AS n').get().n,before);
+    }
+  } finally {f.close();}
+});
+
+test('a hold beyond the recovery summary limit stays uncertain on every history page',async()=>{
+  const f=await isolatedFixture();
+  try {
+    addExperimentHistoryTables(f);
+    for(let n=1;n<=102;n++){
+      const run=n.toString(16).padStart(32,'0'),fp=run.repeat(2);
+      f.sql.prepare(`INSERT INTO training_plans(id,owner_id,registration_id,fingerprint,plan_json,
+        dispatch_claimed_at,created_at) VALUES(?,?,?,?,?,?,?)`)
+        .run(run,f.owner,f.plan.registration_id,fp,JSON.stringify(f.plan),150+n,140+n);
+      f.sql.prepare("INSERT INTO owner_provider_operation_claims VALUES(?,?,?,'kaggle_kernel_push','sending',NULL,NULL,NULL,?)")
+        .run(run,f.owner,fp,fp);
+      f.sql.prepare("INSERT INTO owner_kaggle_sandboxes VALUES(?,?,?,'kaggle_kernel_push',?,'sb-Attempt',300,NULL,'validate',NULL)")
+        .run(run,f.owner,fp,fp);
+    }
+    const list=await f.request('training_list');
+    assert.equal(list.machine_state.kaggle_recoveries.length,50);
+    assert.equal(list.machine_state.kaggle_recoveries_truncated,true);
+    assert.equal(list.machine_state.runs.length,50);
+    assert.ok(list.machine_state.runs.every(row=>row.state==='uncertain' && !row.resubmit_allowed));
+    assert.ok(!list.next_allowed_actions.includes('training_status'));
+    const query=(state,cursor)=>dispatchMcpTool('experiment_list',{provider:'kaggle',state,limit:50,...(cursor?{cursor}:{})},
+      new Request('https://site.invalid/mcp'),f.env,{}, {owner_id:f.owner},{});
+    let cursor;
+    const seen=new Set();
+    do {
+      const page=await query('uncertain',cursor);
+      for(const row of page.experiments){
+        assert.equal(row.state,'uncertain');
+        assert.equal(row.automatic_retry_allowed,false);
+        assert.ok(!seen.has(row.run_id));
+        seen.add(row.run_id);
+      }
+      cursor=page.page.next_cursor;
+    } while(cursor);
+    assert.equal(seen.size,103);
+    assert.equal((await query('dispatching')).experiments.length,0);
     assert.deepEqual(f.calls,[]);
   } finally {f.close();}
 });
@@ -431,8 +522,6 @@ test('an unobserved Kaggle send suppresses approval and duplicate provider calls
   const f=await fixture(), previous='1'.repeat(32), fp='2'.repeat(64);
   try {
     f.env.OWNER_ISOLATED_KAGGLE_FINGERPRINT=fp;
-    f.sql.exec('ALTER TABLE owner_provider_operation_claims ADD COLUMN provider_version INTEGER;'+
-      'CREATE TABLE owner_kaggle_kernel_observations(plan_id TEXT);');
     f.sql.prepare('INSERT INTO training_plans(id,owner_id,fingerprint,plan_json,dispatch_claimed_at) VALUES(?,?,?,?,?)')
       .run(previous,f.owner,fp,JSON.stringify(f.plan),100);
     f.sql.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,?)')
@@ -461,7 +550,7 @@ test('an unobserved Kaggle send suppresses approval and duplicate provider calls
     assert.equal(f.sql.prepare('SELECT count(*) n FROM modal_compute_budget_reservations').get().n,0);
     assert.equal(f.sql.prepare('SELECT count(*) n FROM training_authorizations').get().n,0);
     assert.equal(f.sql.prepare('SELECT state FROM owner_provider_operation_claims').get().state,'sending');
-    f.sql.prepare('INSERT INTO owner_kaggle_kernel_observations VALUES(?)').run(previous);
+    f.sql.prepare('INSERT INTO owner_kaggle_kernel_observations(plan_id) VALUES(?)').run(previous);
     assert.equal(await pendingKaggleSend(f.env,f.owner),null);
     f.sql.exec('DROP TABLE owner_kaggle_kernel_observations');
     assert.equal((await pendingKaggleSend(f.env,f.owner)).reason,'KAGGLE_PREVIOUS_SEND_LOOKUP_UNAVAILABLE');
@@ -1614,7 +1703,7 @@ test('image rejection cannot release a reservation after a provider claim', asyn
   try {
     const delegate=async (_env,_owner,tool)=>{
       if(tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:f.readiness}};
-      f.sql.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?)')
+      f.sql.prepare('INSERT INTO owner_provider_operation_claims VALUES(?,?,?,?,?,NULL)')
         .run(f.runId,f.owner,f.fingerprint,'kaggle_dataset_create','sending');
       return {state:'blocked',reason:'OWNER_KAGGLE_STAGE_IMAGE_MISMATCH'};
     };
@@ -1830,10 +1919,8 @@ test('large-input plan dispatches only after both Sites and adapter verifier rea
     f.sql.exec(`ALTER TABLE owner_provider_operation_claims ADD COLUMN binding_sha256 TEXT;
       ALTER TABLE owner_provider_operation_claims ADD COLUMN dataset_id TEXT;
       ALTER TABLE owner_provider_operation_claims ADD COLUMN dataset_version INTEGER;
-      ALTER TABLE owner_provider_operation_claims ADD COLUMN provider_version INTEGER;
       CREATE TABLE owner_kaggle_sandboxes(plan_id TEXT,owner_id TEXT,fingerprint TEXT,operation TEXT,binding_sha256 TEXT,sandbox_id TEXT,stopped_at INTEGER,not_created_at INTEGER);
       CREATE TABLE owner_kaggle_stage_stops(plan_id TEXT,owner_id TEXT,fingerprint TEXT,source_commit TEXT,observed_at INTEGER);
-      CREATE TABLE owner_kaggle_kernel_observations(plan_id TEXT,owner_id TEXT,fingerprint TEXT,binding_sha256 TEXT,provider_version INTEGER,provider_state TEXT,observed_at INTEGER);
       CREATE TABLE owner_kaggle_dataset_verifications(plan_id TEXT,owner_id TEXT,fingerprint TEXT,binding_sha256 TEXT,dataset_id TEXT,dataset_version INTEGER,state TEXT,sandbox_id TEXT,sandbox_stopped_at INTEGER,verified_at INTEGER,not_created_at INTEGER);`);
     const ready=await submitTrainingPlan(f.env,f.owner,args,async (_env,_owner,tool,body)=>{
       if (tool==='experiment_capabilities') return {machine_state:{owner_kaggle_stage:{...f.readiness,verifier_sender_ready:true}}};
@@ -2104,12 +2191,6 @@ async function independentFixture() {
   const selection={previous:f.runId,repository:'owner/other',commit:'4'.repeat(40),
     entrypoint:'examples/eval.py',runtime_seconds:120,until:Math.floor(Date.now()/1000)+3600};
   f.sql.exec(`CREATE TABLE owner_kaggle_stage_stops(plan_id TEXT,owner_id TEXT,fingerprint TEXT,source_commit TEXT,observed_at INTEGER);
-    ALTER TABLE owner_kaggle_kernel_observations ADD COLUMN owner_id TEXT;
-    ALTER TABLE owner_kaggle_kernel_observations ADD COLUMN fingerprint TEXT;
-    ALTER TABLE owner_kaggle_kernel_observations ADD COLUMN binding_sha256 TEXT;
-    ALTER TABLE owner_kaggle_kernel_observations ADD COLUMN provider_version INTEGER;
-    ALTER TABLE owner_kaggle_kernel_observations ADD COLUMN provider_state TEXT;
-    ALTER TABLE owner_kaggle_kernel_observations ADD COLUMN observed_at INTEGER;
     CREATE TABLE owner_kaggle_dataset_verifications(plan_id TEXT,owner_id TEXT,fingerprint TEXT,binding_sha256 TEXT,
       dataset_id TEXT,dataset_version INTEGER,state TEXT,sandbox_id TEXT,sandbox_stopped_at INTEGER,verified_at INTEGER,not_created_at INTEGER);`);
   f.sql.prepare('INSERT INTO owner_kaggle_stage_stops VALUES(?,?,?,?,?)').run(f.runId,f.owner,f.fingerprint,f.plan.commit,100);
@@ -2239,6 +2320,84 @@ function validationStopFixture(f) {
   f.env.OWNER_KAGGLE_VALIDATION_STOP=JSON.stringify(record);
   return record;
 }
+
+test('both Kaggle holds survive expired or removed selections without status, result or cancellation side effects',async()=>{
+  const f=await independentFixture();
+  try {
+    const stop=validationStopFixture(f);
+    addExperimentHistoryTables(f);
+    f.sql.prepare('UPDATE training_plans SET registration_id=?,expires_at=102 WHERE id=?')
+      .run(f.input.registration_id,stop.run);
+    const call=(name,args,owner=f.owner)=>dispatchMcpTool(name,args,new Request('https://site.invalid/mcp'),
+      f.env,{}, {owner_id:owner},{trainingAdapterConfigured:()=>true,
+        trainingDelegate:async()=>{f.calls.push(name);throw new Error('unexpected adapter');}});
+    const writes=()=>f.sql.prepare('SELECT total_changes() AS n').get().n;
+    const before=writes();
+    const held=[f.runId,stop.run];
+    for(const config of ['active','expired','removed']){
+      if(config==='expired') f.env.OWNER_KAGGLE_INDEPENDENT_EVALUATION=JSON.stringify({...f.selection,until:120});
+      if(config==='removed'){
+        delete f.env.OWNER_ISOLATED_KAGGLE_FINGERPRINT;
+        delete f.env.OWNER_KAGGLE_VALIDATION_STOP;
+      }
+      const list=await f.request('training_list');
+      assert.deepEqual(list.machine_state.kaggle_recoveries.map(x=>x.run_id),held);
+      assert.equal(list.machine_state.kaggle_recovery.run_id,f.runId);
+      assert.deepEqual(list.machine_state.kaggle_recoveries[1].sender_diagnostic,{sender_stage:'validate'});
+      assert.ok(!list.next_allowed_actions.includes('training_status'));
+      assert.equal((await call('training_list',{},'other')).machine_state.kaggle_recoveries,undefined);
+      const args={provider:'kaggle',state:'uncertain',limit:1};
+      const first=await call('experiment_list',args);
+      assert.ok(first.page.has_more);
+      const second=await call('experiment_list',{...args,cursor:first.page.next_cursor});
+      assert.deepEqual([...first.experiments,...second.experiments].map(x=>x.run_id),held);
+      assert.equal((await call('experiment_list',{...args,state:'dispatching'})).experiments.length,0);
+      for(const row of [...list.machine_state.runs,...first.experiments,...second.experiments]){
+        assert.equal(row.state,'uncertain');
+        assert.equal(row.resubmit_allowed,false);
+        assert.equal(row.cleanup_state,'unknown');
+        assert.deepEqual(row.next_allowed_actions,[]);
+      }
+      for(const run_id of held){
+        for(const [name,flags={}] of [['training_status'],['training_status',{saved_only:true}],
+          ['training_status',{reconcile_kaggle_cleanup:true}],['experiment_status'],['experiment_result'],
+          ['training_cancel'],['experiment_cancel']]){
+          const reply=await call(name,{run_id,...flags});
+          assert.equal(reply.blocking_reason,name.endsWith('cancel')?'PROVIDER_CANCEL_UNSUPPORTED':'KAGGLE_PREVIOUS_SEND_UNCONFIRMED');
+          assert.deepEqual(reply.machine_state.kaggle_recovery,list.machine_state.kaggle_recoveries.find(x=>x.run_id===run_id));
+          assert.doesNotMatch(JSON.stringify(reply),/sb-|binding_sha256|plan_fingerprint|gc-source-|approved_plan/);
+        }
+      }
+      assert.deepEqual(f.calls,[]);
+      assert.equal(writes(),before);
+    }
+  } finally {f.close();}
+});
+
+test('a saved Kaggle result or a version receipt takes precedence over an old validation hold',async()=>{
+  const f=await independentFixture();
+  try {
+    const stop=validationStopFixture(f);
+    addExperimentHistoryTables(f);
+    f.sql.prepare('UPDATE training_plans SET registration_id=?,provider_result_json=? WHERE id=?')
+      .run(f.input.registration_id,JSON.stringify({state:'failed',exit_code:1}),stop.run);
+    const list=(await f.request('training_list')).machine_state;
+    assert.equal(list.kaggle_recovery.run_id,f.runId);
+    assert.equal(list.kaggle_recoveries,undefined);
+    const saved=await handleTrainingTool('training_status',{run_id:stop.run,saved_only:true},{env:f.env,owner:f.owner});
+    const {experiments}=await dispatchMcpTool('experiment_list',{provider:'kaggle',state:'failed'},
+      new Request('https://site.invalid/mcp'),f.env,{}, {owner_id:f.owner},{});
+    for(const row of [saved.machine_state,list.runs.find(x=>x.run_id===stop.run),experiments[0]]){
+      assert.equal(row.state,'failed');
+      assert.equal(row.result_available,true);
+      assert.equal(row.cleanup_state,'unknown');
+    }
+    f.sql.prepare('UPDATE training_plans SET provider_result_json=NULL WHERE id=?').run(stop.run);
+    f.sql.prepare("UPDATE owner_provider_operation_claims SET state='completed',provider_version=1 WHERE plan_id=? AND operation='kaggle_kernel_push'").run(stop.run);
+    assert.equal((await f.request('training_list')).machine_state.kaggle_recoveries,undefined);
+    assert.deepEqual(f.calls,[]);
+  } finally {f.close();}
+});
 
 test('a reviewed stopped validation failure permits one unrelated Kaggle experiment and no replay',async()=>{
   const f=await independentFixture();

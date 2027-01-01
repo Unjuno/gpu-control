@@ -1,7 +1,7 @@
 import {kaggleComputeReceipts,kaggleReleaseFields} from './kaggle_compute_evidence.js';
-import {pendingKaggleSend} from './kaggle_isolation.js';
-import {unresolvedKaggleFields} from './kaggle_pending_history.js';
-import {savedFailure,savedGpuObservation} from './training_stored_record.js';
+import {kaggleRecoveryFor,pendingKaggleRecords,unresolvedKaggleFields} from './kaggle_pending_history.js';
+import {kaggleProgress} from './kaggle_progress.js';
+import {readProviderObservation,savedFailure,savedGpuObservation} from './training_stored_record.js';
 import { safeJson, validGatewayApprovedPlan } from "./experiment_input_contract.js";
 import { GOOGLE_COLAB_WORKLOAD, retiredColabSnapshot, validGoogleColabApprovedPlan } from "./retired_colab_history.js";
 import { providerAdapterConfigured } from "./provider_adapter_client.js";
@@ -33,8 +33,9 @@ export async function listExperiments(env, owner, args) {
     result_available: Boolean(row.result_json || row.result_artifact_id),
     cleanup_state: row.cleanup_state || "unknown" }));
   let trainingExperiments = [];
-  const pending=(!args.provider || args.provider==='kaggle') ? await pendingKaggleSend(env,owner) : null;
-  const pendingId=pending?.details?.possible_previous_run_id;
+  const pending=(!args.provider || args.provider==='kaggle') ? await pendingKaggleRecords(env,owner) : [];
+  const pendingIds=pending.map(item=>item.run_id).filter(Boolean);
+  const lookupFailed=pending.some(item=>!item.run_id);
   const trainingBindings = [owner];
   let trainingWhere = "p.owner_id = ? AND p.dispatch_claimed_at IS NOT NULL";
   if (cursor) { trainingWhere += " AND (p.created_at < ? OR (p.created_at = ? AND p.id < ?))";
@@ -55,14 +56,23 @@ export async function listExperiments(env, owner, args) {
   if (args.state) {
     const resultState = `json_extract(${safeResult}, '$.state')`;
     const observationState = `json_extract(${safeObservation}, '$.state')`;
+    const phase = `json_extract(${safeObservation}, '$.kaggle_phase')`;
     trainingWhere += ` AND (CASE
       WHEN ${resultState} IN ('succeeded','completed_gpu_unverified','failed','cancelled') THEN ${resultState}
       WHEN p.dispatch_rejection IS NOT NULL THEN 'blocked'
-      ${pendingId ? "WHEN p.id=? AND p.cleanup_confirmed_at IS NULL THEN 'uncertain'" : ""}
+      ${pendingIds.length ? `WHEN p.id IN (SELECT value FROM json_each(?)) AND p.cleanup_confirmed_at IS NULL
+        AND p.provider_result_json IS NULL THEN 'uncertain'` : ""}
+      ${lookupFailed ? `WHEN json_extract(${safePlan},'$.provider')='kaggle' AND p.cleanup_confirmed_at IS NULL
+        AND p.provider_result_json IS NULL AND COALESCE(${observationState},'') NOT IN ('succeeded','completed_gpu_unverified','failed','cancelled')
+        AND NOT COALESCE(json_type(${safeObservation},'$.observed_at')='integer' AND (
+          (${observationState}='staging' AND ${phase} IN ('queued','pending')) OR
+          (${observationState}='running' AND ${phase}='running') OR
+          (${observationState}='cleanup_pending' AND ${phase} IN ('complete','error','cancelled'))),0)
+        THEN 'uncertain'` : ""}
       WHEN p.cancel_requested_at IS NOT NULL THEN 'cancel_requested'
       WHEN ${observationState} IN ('staging','running','cleanup_pending','cancel_requested','cancelled','succeeded','failed','uncertain') THEN ${observationState}
       ELSE 'dispatching' END) = ?`;
-    if (pendingId) trainingBindings.push(pendingId);
+    if (pendingIds.length) trainingBindings.push(JSON.stringify(pendingIds));
     trainingBindings.push(args.state);
   }
   try {
@@ -80,8 +90,10 @@ export async function listExperiments(env, owner, args) {
       try { plan = JSON.parse(row.plan_json); } catch { return []; }
       try { result = row.provider_result_json ? JSON.parse(row.provider_result_json) : null; } catch {}
       try { observation = row.provider_observation_json ? JSON.parse(row.provider_observation_json) : null; } catch {}
-      const isolated=pendingId && row.run_id===pendingId && plan.provider==='kaggle' &&
-        !result && row.cleanup_confirmed_at===null && row.dispatch_rejection===null;
+      const isolated=plan.provider==='kaggle' && row.provider_result_json===null &&
+        row.cleanup_confirmed_at===null && row.dispatch_rejection===null &&
+        kaggleRecoveryFor(pending,{provider:plan.provider,run_id:row.run_id,cleanup_state:'unknown',state:observation?.state,
+          ...kaggleProgress(readProviderObservation(row.provider_observation_json))});
       const state = isolated ? 'uncertain' : ["succeeded", "completed_gpu_unverified", "failed", "cancelled"].includes(result?.state) ? result.state
         : row.dispatch_rejection ? 'blocked' : row.cancel_requested_at != null ? 'cancel_requested'
         : ["staging", "running", "cleanup_pending", "cancel_requested", "cancelled", "succeeded", "failed", "uncertain"]
@@ -96,7 +108,7 @@ export async function listExperiments(env, owner, args) {
         result_available: Boolean(result), cleanup_state: state==='blocked' ? 'not_required' : row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
         ...(plan.provider==='kaggle' && observation?.kaggle_phase==='complete'
           ? kaggleReleaseFields(receipts.get(row.run_id),row.fingerprint,result) : {}),
-        ...(isolated ? unresolvedKaggleFields(pending.reason) : {}),
+        ...(isolated ? unresolvedKaggleFields(isolated.reason) : {}),
         ...(state==='blocked' ? {submitted:false,resubmit_allowed:false} : {}),
         ...(state==='blocked' && plan.provider==='runpod_gpu' && row.dispatch_rejection==='RUNPOD_DEPENDENCY_SIZE_EXCEEDED' ?
           {reason:'RUNPOD_DEPENDENCY_SIZE_EXCEEDED',staging_cleanup_state:'confirmed',staging_reservation_retained:true} : {}),

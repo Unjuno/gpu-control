@@ -272,3 +272,40 @@ test('no fallback from saved-only input to live status on malformed or missing r
   assert.equal(reply.machine_state.provider_contacted,false);
   assert.deepEqual(reply.next_allowed_actions,[]);
 });
+
+test('explicit cleanup validates its target before cancellation, plan readiness or any adapter',async t=>{
+  let reads=0,contacts=0;
+  const deny=()=>{contacts++;throw new Error('unexpected contact');};
+  t.mock.method(globalThis,'fetch',deny);
+  const row={dispatch_claimed_at:null,dispatch_rejection:null,fingerprint:fp};
+  const DB={prepare(sql){
+    reads++;
+    assert.match(sql,/^SELECT .*FROM training_plans WHERE owner_id=\? AND id=\?$/s);
+    return {bind:(who,id)=>{
+      assert.equal(id,run);
+      return {first:async()=>who==='owner'?row:null};
+    }};
+  }};
+  const ctx={env:{DB},owner:'owner',isConfigured:deny,getSourceToken:deny,delegate:deny};
+  for (const [key,target] of [['reconcile_kaggle_cleanup','kaggle'],['reconcile_hf_cleanup','huggingface_space']]) {
+    const args={run_id:run,[key]:true};
+    const before=reads;
+    for(const bad of [{...args,run_id:'invalid'},{[key]:true},{...args,[key]:false},
+        {...args,resume_prepared:true},{...args,saved_only:true},{...args,reconcile_hf_cleanup:true,reconcile_kaggle_cleanup:true}])
+      await assert.rejects(handleTrainingTool('training_status',bad,ctx),/INVALID_ARGUMENTS/);
+    await assert.rejects(handleTrainingTool('training_cancel',args,ctx),/INVALID_ARGUMENTS/);
+    assert.equal(reads,before);
+    await assert.rejects(handleTrainingTool('training_status',args,{...ctx,owner:'other'}),/RUN_NOT_FOUND/);
+    for (const [provider,sent,rejected,kind] of [['runpod_gpu',null],['runpod_gpu',10],
+        [target,null],[target,10,'rejected'],[target,10,null,'registered'],
+        [target==='kaggle'?'huggingface_space':'kaggle',10]]) {
+      Object.assign(row,{plan_json:JSON.stringify({provider,execution_kind:kind??'owner_selected_python'}),
+        dispatch_claimed_at:sent,dispatch_rejection:rejected??null});
+      const response=await handleTrainingTool('training_status',args,ctx);
+      assert.equal(response.blocking_reason,'CLEANUP_TARGET_MISMATCH');
+      assert.deepEqual(response.machine_state,{run_id:run,provider_contacted:false});
+    }
+    assert.equal(reads,before+7);
+    assert.equal(contacts,0);
+  }
+});

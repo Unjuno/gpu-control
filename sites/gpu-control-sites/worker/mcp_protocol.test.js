@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CURRENT_MCP_VERSION, LEGACY_MCP_VERSIONS, parseMcpProtocolRequest } from "./mcp_protocol.js";
+import { listMcpTools } from "./mcp_tool_contract.js";
 
 const origin = "https://gpu-control.example";
 const readPrincipal = { scopes: ["experiments:read"] };
@@ -46,22 +47,53 @@ test("external OAuth requires explicit delegation and private-account consent", 
   const call = (name, principal) => parseMcpProtocolRequest(request({jsonrpc:'2.0',id:20,
     method:'tools/call',params:{name,arguments:{}}}),principal,readJson);
   const legacy={auth_method:'mcp_oauth',scopes:['experiments:read','experiments:execute']};
-  assert.equal((await call('experiment_capabilities',legacy)).message.method,'tools/call');
   for (const name of ['experiment_submit','training_submit','training_status','experiment_status','experiment_result','experiment_reconcile']) {
     const response=(await call(name,legacy)).response;
     assert.equal(response.status,403);
     assert.match(response.headers.get('www-authenticate'),/experiments:delegated_execute/);
   }
-  for (const name of ['github_repositories','training_list','training_preview','training_inspect',
-    'training_artifact','training_checkpoint','experiment_list','experiment_artifact']) {
+  const privateReader={auth_method:'mcp_oauth',scopes:['experiments:read','account:private_read']};
+  for (const {name, annotations} of listMcpTools(CURRENT_MCP_VERSION, LEGACY_MCP_VERSIONS[0])) {
+    if (!annotations.readOnlyHint) continue;
     const response=(await call(name,legacy)).response;
     assert.equal(response.status,403);
     assert.match(response.headers.get('www-authenticate'),/account:private_read/);
+    assert.equal((await call(name,privateReader)).message.method,'tools/call');
   }
+  assert.equal((await call('training_submit',privateReader)).response.status,403);
   const delegated={auth_method:'mcp_oauth',scopes:[...legacy.scopes,'experiments:delegated_execute','account:private_read']};
   assert.equal((await call('training_submit',delegated)).message.method,'tools/call');
   assert.equal((await call('github_repositories',delegated)).message.method,'tools/call');
   assert.equal((await call('experiment_list',delegated)).message.method,'tools/call');
   const native={auth_method:'chatgpt_sites',scopes:['experiments:read','experiments:execute']};
   assert.equal((await call('training_submit',native)).message.method,'tools/call');
+});
+
+test("OAuth discovery stays available but account capabilities require separate private consent", async () => {
+  const read = ["experiments:read"];
+  const execute = [...read, "experiments:execute", "experiments:delegated_execute"];
+  const parse = (method, scopes, auth_method = "mcp_oauth") => parseMcpProtocolRequest(
+    request({ jsonrpc: "2.0", id: 21, method,
+      params: method === "tools/call" ? { name: "experiment_capabilities", arguments: {} } : {} }),
+    { auth_method, scopes }, readJson);
+  for (const scopes of [read, execute]) {
+    assert.equal((await parse("tools/list", scopes)).message.method, "tools/list");
+    const { response } = await parse("tools/call", scopes);
+    assert.equal(response.status, 403);
+    assert.match(response.headers.get("www-authenticate"), /scope="account:private_read"/);
+    assert.equal(await response.text(), "");
+    assert.equal((await parse("tools/call", [...scopes, "account:private_read"])).message.method, "tools/call");
+  }
+  assert.equal((await parse("tools/call", read, "chatgpt_sites")).message.method, "tools/call");
+  assert.equal((await parse("tools/call", "experiments:read account:private_read")).response.status, 403);
+});
+
+test("MCP rejects malformed tool names before choosing a scope or dispatching", async () => {
+  const principal = { auth_method: "mcp_oauth",
+    scopes: ["experiments:read", "experiments:execute", "experiments:delegated_execute"] };
+  for (const name of [null, 1, {}, ["experiment_capabilities"], ["training_status"]]) {
+    const { response } = await parseMcpProtocolRequest(request({ jsonrpc: "2.0", id: 22,
+      method: "tools/call", params: { name, arguments: {} } }), principal, readJson);
+    assert.equal((await response.json()).error.code, -32602);
+  }
 });
