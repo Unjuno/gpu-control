@@ -211,7 +211,25 @@ def test_status_checks_exact_kernel_and_never_infers_cleanup(monkeypatch, provid
         'kernel_id': kernel, 'versionNumber': 1, 'private': True, 'status': provider_state})
     value = run_readback(object(), args)
     assert value['state'] == expected and value['provider_state'] == provider_state
-    assert 'cleanup' not in value and 'gpu_used' not in value
+    assert 'cleanup' not in value and 'gpu_used' not in value and 'gpu_reservation' not in value
+
+    from datetime import timedelta
+    args.operation = 'release'
+    quota = SimpleNamespace(total_time_allowed=timedelta(hours=30), time_used=timedelta(hours=3))
+    calls = []
+    api = SimpleNamespace(_authenticated=True, config_values={'auth_method':'ACCESS_TOKEN','username':args.owner},
+        quota_view=lambda: calls.append(1) or SimpleNamespace(gpu_quota=quota))
+    assert run_readback(api, args)['gpu_reservation'] == 'unknown'
+    for reserved, expected_quota in ((timedelta(0), 'none'), (timedelta(microseconds=1), 'present'),
+            (timedelta(seconds=-1), 'unknown'), (None, 'unknown'), (False, 'unknown'), (0, 'unknown')):
+        quota.time_reserved = reserved
+        assert run_readback(api, args) == {**value, 'gpu_reservation':
+            expected_quota if provider_state == 'complete' else 'unknown'}
+    assert len(calls) == (7 if provider_state == 'complete' else 0)
+    quota.time_reserved = timedelta(0)
+    api.config_values['username'] = 'other'
+    assert run_readback(api, args)['gpu_reservation'] == 'unknown'
+    assert len(calls) == (7 if provider_state == 'complete' else 0)
 
 
 def test_invalid_chunk_binding_never_contacts_provider(monkeypatch):

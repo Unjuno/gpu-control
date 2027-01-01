@@ -202,6 +202,19 @@ def test_status_boundary_rejects_wrong_run_and_never_proves_cleanup(tmp_path, mo
     monkeypatch.setattr('owner_kaggle_readback_runner._ENTRYPOINT', entrypoint)
     args = {**inputs(tmp_path), 'operation': 'status', 'timeout_seconds': 12}
     assert readback_owner_kaggle(**args) == value
+    release = {**args, 'operation':'release'}
+    assert readback_owner_kaggle(**release)['reason'] == 'PROVIDER_READBACK_FAILED'
+    for extra in ({'gpu_reservation':'none'}, {'gpu_reservation':'present'}, {'gpu_reservation':'unknown'},
+                  {'gpu_reservation':False}, {'gpu_reservation':'none','private':False},
+                  {'gpu_reservation':'none','state':'running','provider_state':'running'},
+                  {'gpu_reservation':'none','extra':'unsafe'}):
+        payload = {**value, **extra}
+        entrypoint.write_text(f'import json\nprint(json.dumps({payload!r}))\n')
+        if len(extra) == 1 and type(extra['gpu_reservation']) is str:
+            assert readback_owner_kaggle(**release) == payload
+        else:
+            assert readback_owner_kaggle(**release)['reason'] == 'PROVIDER_READBACK_FAILED'
+        assert readback_owner_kaggle(**args)['reason'] == 'PROVIDER_READBACK_FAILED'
     for change in ({'kernel_id': 'other/gc-run-' + RUN}, {'state': 'succeeded'}, {'private': False},
                    {'state': 'running', 'provider_state': 'queued'}):
         entrypoint.write_text(f'import json\nprint(json.dumps({{**{value!r}, **{change!r}}}))\n')

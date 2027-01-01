@@ -317,7 +317,15 @@ owner-scoped GitHub App connection before registering it:
    protected attempt use `training_list` only. On `saved_kaggle_output`
    with `provider_poll_required: false`, return the saved metrics and stop
    polling. Retain the reported cleanup state. A terminal notebook alone
-   does not confirm release. For an owner RunPod job with
+   does not confirm release. If the user asks to check release of a
+   successful owner Kaggle result and it is still unknown, verify control
+   cost coverage and use `training_status(reconcile_kaggle_cleanup=true)`
+   once on that same run if advertised. This option takes no other flags.
+   Never apply it to pending, held or failed sends. A receipt covers the
+   GPU reservation at check time and stopped control sandboxes. It does
+   not establish whole-workload GPU use, data deletion or final charges.
+   Preserve the result if the account is busy or evidence is missing.
+   For an owner RunPod job with
    `RUNPOD_IDLE_RECHECK` wait until `next_check_at`, then check the same run.
    Report `RUNPOD_RELEASE_UNVERIFIED` as unresolved. With
    `RUNPOD_INPUT_CLEANUP_PENDING`, compute was released and input removal

@@ -1,3 +1,4 @@
+import {kaggleComputeReceipts,kaggleReleaseFields} from './kaggle_compute_evidence.js';
 import {hasKaggleCompletion,kagglePhase,kaggleProgress,kaggleMachine,kaggleSummary} from './kaggle_progress.js';
 import {runpodCapacityWait,runpodDispatchInventoryClear} from './owner_runpod_workers.js';
 import {prepaidPlan,verifiedRunpodOffer,prepaidNotice} from './owner_runpod_prepaid.js';
@@ -126,6 +127,9 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     storedObservation.state==='cleanup_pending' && !storedObservation.partial_result_reason &&
     row.cancel_requested_at==null && !row.dispatch_rejection &&
     await hasKaggleCompletion(db,owner,runId,row.fingerprint);
+  const kaggleRelease=kaggleDraft && providerResult && storedObservation?.kaggle_phase==='complete' &&
+      !row.dispatch_rejection && row.cancel_requested_at==null
+    ? kaggleReleaseFields((await kaggleComputeReceipts(db,owner,[runId])).get(runId),row.fingerprint,providerResult) : {};
   const runpodEnd=runpodDraft && providerResult && ['completed_gpu_unverified','failed','cancelled'].includes(providerResult.state);
   const runpodGpu=runpodEnd && providerResult.runpod_tensor_observation ? savedGpuObservation({
     provider:plan.provider,run_id:runId,task:plan.manifest?.task,history_entrypoint:plan.manifest?.entrypoint
@@ -191,7 +195,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         : providerResult.provider_terminal_state==='timed_out' ? 'RunPodの実行は時間切れです。' : 'RunPodのジョブは失敗しました。')+
         (runpodReleased ? ' 待機・処理中のジョブと稼働ワーカーはゼロで、一時入力は削除済みです。保存データと最終料金は別途確認が必要です。'
           : state==='completed_gpu_unverified' ? '計算資源と一時入力の解放は未確認です。' : '')
-      : savedKaggle ? 'KaggleのVersion 1は終了し、保存済みの結果を取得しました。再送や追加の照会は不要です。GPUの使用証拠と資源の解放は別途確認が必要です。'
+      : kaggleRelease.resource_release_verified ? 'KaggleのVersion 1は終了しました。GPUの予約時間がゼロで、制御用処理も停止済みです。保存データは解放確認の対象外です。'
+      : savedKaggle ? 'KaggleのVersion 1の結果を保存済みです。GPU予約の解放は未確認です。実験を再送する必要はありません。'
       : hfDraft && state === 'completed_gpu_unverified' ? hfObservationSummary({...providerResult,
           cleanup_state:row.cleanup_confirmed_at!==null?'confirmed':'unknown'})
       : state === "completed_gpu_unverified"
@@ -226,7 +231,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         compute_cleanup_state:runpodReleased?'confirmed':'unknown',
         input_cleanup_state:runpodReleased?'confirmed':'pending',
         ...(state==='completed_gpu_unverified'?{provider_terminal_state:'completed'}:{})} : {}),
-      ...(kaggleDraft ? { ...kaggleMachine(plan.accelerator),...kaggleProgress(storedObservation),
+      ...(kaggleDraft ? { ...kaggleMachine(plan.accelerator),...kaggleProgress(storedObservation),...kaggleRelease,
         ...(savedKaggle ? {result_source:'saved_kaggle_output',result_available:true,provider_poll_required:false} : {}),
         provider_dataset_version: 'unverified',
         input_integrity: 'runner_checks_before_execution_not_independently_verified',

@@ -1,3 +1,4 @@
+import {kaggleComputeReceipts,kaggleReleaseFields} from './kaggle_compute_evidence.js';
 import {kaggleMachine,kaggleProgress} from './kaggle_progress.js';
 import {runpodFundingSql} from './owner_runpod_prepaid.js';
 import {pendingKaggleHistory,unresolvedKaggleFields} from './kaggle_pending_history.js';
@@ -247,6 +248,8 @@ async function readDispatchHistory(db,owner,runId=null) {
     WHERE p.owner_id=? AND p.dispatch_claimed_at IS NOT NULL
       ${runId ? 'AND p.id=?' : ''}
     ORDER BY p.dispatch_claimed_at DESC, p.id DESC LIMIT 50`).bind(...(runId ? [owner,runId] : [owner])).all();
+  const receipts=await kaggleComputeReceipts(db,owner,storedRuns.filter(r=>r.provider==='kaggle' &&
+    r.provider_result_json && !r.dispatch_rejection).map(r=>r.run_id));
   return storedRuns.map(({ provider_result_json: resultJson, provider_observation_json: observationJson,
     dispatch_rejection, cleanup_confirmed_at, cancel_requested_at, saved_fingerprint, hf_revision, kaggle_profile, ...run }) => {
     const result=readProviderResult(resultJson);
@@ -264,6 +267,7 @@ async function readDispatchHistory(db,owner,runId=null) {
           result.exit_code===0 && result.gpu_used===null
         ? {...kaggleMachine(kaggle_profile),machine_evidence:'requested_profile_only'} : {}),
       cleanup_state: state==='blocked' ? 'not_required' : cleanup_confirmed_at !== null ? "confirmed" : "unknown",
+      ...(notebook.provider_state==='complete' ? kaggleReleaseFields(receipts.get(run.run_id),saved_fingerprint,result) : {}),
       ...(state==='blocked' ? {submitted:false,resubmit_allowed:false} : {}),
         ...(state==='blocked' && run.provider==='runpod_gpu' && dispatch_rejection==='RUNPOD_DEPENDENCY_SIZE_EXCEEDED' ?
           {reason:'RUNPOD_DEPENDENCY_SIZE_EXCEEDED',staging_cleanup_state:'confirmed',staging_reservation_retained:true} : {}),

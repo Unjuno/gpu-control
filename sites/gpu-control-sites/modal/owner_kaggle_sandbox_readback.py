@@ -4,7 +4,7 @@ import re
 
 from owner_kaggle_chunk_readback import PAGE_BYTES
 
-_OPERATIONS = {'quota', 'kernel_token', 'dataset', 'dataset_discover', 'kernel', 'status', 'output', 'chunk', 'page'}
+_OPERATIONS = {'quota', 'kernel_token', 'dataset', 'dataset_discover', 'kernel', 'status', 'release', 'output', 'chunk', 'page'}
 _ALLOWED = {'operation', 'owner', 'run_id', 'version', 'source_sha256', 'wheelhouse_sha256',
             'runner_sha256', 'accelerator', 'artifact_paths', 'descriptor', 'offset', 'max_bytes',
             'require_checkpoint'}

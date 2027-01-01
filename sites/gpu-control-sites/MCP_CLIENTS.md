@@ -189,6 +189,15 @@ cannot extend it. Approval remains specific to one paid plan, lasts at most
 10 minutes, and is consumed on dispatch. Submission still checks the
 current owner, source, funding record, worker, queue and budget.
 
+For an owner Kaggle success, use `training_status(saved_only=true)` for
+history. If the owner requests release verification and coverage for a
+metered control read is current, pass `reconcile_kaggle_cleanup=true`
+with that run ID alone. Never use it to resolve an uncertain send.
+A receipt confirms the private version ended, the authenticated account
+had zero GPU time reserved at the check, and the bound control sandboxes
+stopped. No further polling is required. Stored inputs, final charges
+and whole-program GPU use are outside this scope.
+
 For history, `result_available` includes failure records. Check `state` and
 the optional `failure_code` before describing an outcome. RunPod may finish
 transport while its worker fails. The cleanup state tracks compute and

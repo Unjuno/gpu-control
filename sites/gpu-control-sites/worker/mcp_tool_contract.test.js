@@ -176,6 +176,14 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
   assert.equal(validToolArguments('training_cancel',cleanupRequest,{}),false);
   assert.equal(validToolArguments('experiment_status',cleanupRequest,{}),false);
   assert.deepEqual(byName.training_status.inputSchema.properties.reconcile_hf_cleanup.enum,[true]);
+  const kaggleCleanup={run_id:cleanupRequest.run_id,reconcile_kaggle_cleanup:true};
+  assert.deepEqual(byName.training_status.inputSchema.properties.reconcile_kaggle_cleanup.enum,[true]);
+  assert.equal(validToolArguments('training_status',kaggleCleanup,{}),true);
+  for (const extra of [{reconcile_kaggle_cleanup:1},{reconcile_kaggle_cleanup:false},{saved_only:true},
+       {resume_prepared:true},{reconcile_hf_cleanup:true},{gpu_reservation:'none'}])
+    assert.equal(validToolArguments('training_status',{...kaggleCleanup,...extra},{}),false);
+  for (const tool of ['training_cancel','training_submit','experiment_status','training_list'])
+    assert.equal(validToolArguments(tool,kaggleCleanup,{}),false);
   for (const name of ["experiment_status", "experiment_result", "training_status"]) {
     assert.deepEqual(byName[name].annotations,
       { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }, name);

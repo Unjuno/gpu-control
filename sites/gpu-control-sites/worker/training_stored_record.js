@@ -83,7 +83,9 @@ export function savedStatusSummary(run) {
   if (run.machine_evidence==='requested_profile_only') {
     const activity=run.gpu_observation?.kind==='notebook_process_sm_sample'
       ? 'プロセスのGPU使用を一部観測しました。' : '実際のGPU使用は未確認です。';
-    const release=run.cleanup_state==='confirmed'?'資源の解放を確認済みです。':'資源の解放は未確認です。';
+    const release=run.resource_release_verified===true
+      ? '照合時にGPU予約がゼロで、制御用処理の停止も確認済みです。保存データは対象外です。'
+      : '資源の解放は未確認です。';
     return 'Kaggleの保存結果です。T4×2は指定した環境です。'+activity+release+'外部照会や再送はしていません。';
   }
   return run.result_available

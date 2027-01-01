@@ -113,7 +113,7 @@ def validate_readback_args(args):
         if ((args.operation == 'dataset' and (type(args.version) is not int or args.version < 1)) or
                 (args.operation == 'dataset_discover' and args.version is not None)):
             raise ValueError('invalid_readback')
-    elif args.operation in {'kernel', 'status', 'output', 'chunk', 'page'}:
+    elif args.operation in {'kernel', 'status', 'release', 'output', 'chunk', 'page'}:
         make_owner_kaggle_metadata(args.owner, args.run_id, args.accelerator)
         values = (args.runner_sha256,)
         if type(args.version) is not int or args.version != 1:
@@ -130,6 +130,24 @@ def validate_readback_args(args):
         raise ValueError('invalid_readback')
     if any(not isinstance(value, str) or re.fullmatch(r'[a-f0-9]{64}', value) is None for value in values):
         raise ValueError('invalid_readback')
+
+
+def _gpu_reservation(api, owner):
+    """A snapshot of time reserved by *currently running* sessions, not usage/allowance."""
+    try:
+        config = api.config_values
+        if (api._authenticated is not True or config.get('auth_method') != 'ACCESS_TOKEN'
+                or config.get('username') != owner):
+            return 'unknown'
+        quota = api.quota_view().gpu_quota
+        reserved = quota.time_reserved
+        if (type(reserved) is not timedelta or reserved < timedelta(0) or
+                type(quota.total_time_allowed) is not timedelta or quota.total_time_allowed <= timedelta(0) or
+                type(quota.time_used) is not timedelta or quota.time_used < timedelta(0)):
+            return 'unknown'
+        return 'none' if reserved == timedelta(0) else 'present'
+    except Exception:
+        return 'unknown'
 
 
 def run_readback(api, args):
@@ -211,7 +229,7 @@ def run_readback(api, args):
                 binding.get('kernel_id') != expected_kernel or binding.get('runner_sha256') != args.runner_sha256 or
                 binding.get('dataset_id') != make_owner_dataset_metadata(args.owner, args.run_id)['id']):
             raise ValueError('readback_identity_mismatch')
-        if args.operation == 'status':
+        if args.operation in {'status', 'release'}:
             observed = observe(f'{expected_kernel}/{args.version}')
             if not isinstance(observed, dict):
                 raise ValueError('readback_identity_mismatch')
@@ -222,7 +240,11 @@ def run_readback(api, args):
                 raise ValueError('readback_identity_mismatch')
             state = ('staging' if status in {'queued', 'pending'} else
                      'running' if status == 'running' else 'cleanup_pending')
-            return {'state': state, 'provider_state': status, 'kernel_id': expected_kernel,
+            evidence = {}
+            if args.operation == 'release':
+                evidence['gpu_reservation'] = (_gpu_reservation(api, args.owner)
+                    if status == 'complete' else 'unknown')
+            return {**evidence, 'state': state, 'provider_state': status, 'kernel_id': expected_kernel,
                     'version': args.version, 'runner_sha256': args.runner_sha256,
                     'binding_verified': True, 'private': True}
         output_dir = Path(directory) / 'output'
@@ -249,7 +271,7 @@ def run_readback(api, args):
 def _apply_limits(operation):
     # A parent watchdog is still required: cooperative deadlines and signal
     # handling cannot guarantee interruption of every native I/O operation.
-    small = operation in {'chunk', 'page', 'status', 'quota', 'kernel_token', 'dataset_discover'}
+    small = operation in {'chunk', 'page', 'status', 'release', 'quota', 'kernel_token', 'dataset_discover'}
     timeout = 15 if small else 180
     file_limit = 3 * 1024**2 if small else MAX_DATASET_ZIP_BYTES
     memory_limit = 512 * 1024**2 if small else 2 * 1024**3
@@ -261,7 +283,7 @@ def _apply_limits(operation):
 
 def main(argv=None, *, api_factory=None, apply_limits=None):
     parser = argparse.ArgumentParser(allow_abbrev=False)
-    parser.add_argument('operation', choices=('dataset', 'dataset_discover', 'kernel', 'status', 'output', 'chunk', 'page', 'quota', 'kernel_token'))
+    parser.add_argument('operation', choices=('dataset', 'dataset_discover', 'kernel', 'status', 'release', 'output', 'chunk', 'page', 'quota', 'kernel_token'))
     parser.add_argument('--owner')
     parser.add_argument('--run-id')
     parser.add_argument('--version', type=int)
@@ -298,7 +320,7 @@ def main(argv=None, *, api_factory=None, apply_limits=None):
             try:
                 result = run_readback(api, args)
             except KernelReadForbidden:
-                if args.operation != 'status':
+                if args.operation not in {'status', 'release'}:
                     raise
                 result = {'state':'error', 'reason':'KAGGLE_KERNEL_READ_FORBIDDEN'}
         output = json.dumps(result, sort_keys=True, separators=(',', ':'), allow_nan=False)

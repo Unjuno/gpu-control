@@ -122,7 +122,7 @@ export async function reserveOwnerKaggleStatus(db, now) {
   if (reserved?.meta?.changes !== 1) throw new Error('PROVIDER_STATUS_RATE_LIMITED');
 }
 
-export async function readOwnerKaggleStatus(db, owner, runId, now, delegate) {
+export async function readOwnerKaggleStatus(db, owner, runId, now, delegate, {release=false}={}) {
   if (typeof delegate !== 'function') throw new Error('INVALID_ARGUMENTS');
   const context = await loadOwnerKaggleStatusContext(db, owner, runId, now);
   await reserveOwnerKaggleStatus(db, now);
@@ -131,14 +131,18 @@ export async function readOwnerKaggleStatus(db, owner, runId, now, delegate) {
   if (value?.state === 'error' && value.reason === 'KAGGLE_KERNEL_READ_FORBIDDEN' &&
       Object.keys(value).length === 2) throw new Error('KAGGLE_KERNEL_READ_FORBIDDEN');
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.keys(value).sort().join(',') !== 'binding_verified,kernel_id,private,provider_state,runner_sha256,state,version' ||
+      Object.keys(value).sort().join(',') !== (release
+        ? 'binding_verified,gpu_reservation,kernel_id,private,provider_state,runner_sha256,state,version'
+        : 'binding_verified,kernel_id,private,provider_state,runner_sha256,state,version') ||
+      (release && !['unknown','present','none'].includes(value.gpu_reservation)) ||
       value.kernel_id !== `${context.account}/gc-run-${runId}` || value.version !== context.version ||
       value.runner_sha256 !== context.runner_sha256 || value.private !== true || value.binding_verified !== true ||
       !(value.state === 'staging' && ['queued', 'pending'].includes(value.provider_state) ||
         value.state === 'running' && value.provider_state === 'running' ||
         value.state === 'cleanup_pending' && ['complete', 'error', 'cancelled'].includes(value.provider_state)))
     throw new Error('PROVIDER_RESULT_INVALID');
-  return { state: value.state, provider_state: value.provider_state };
+  return { state: value.state, provider_state: value.provider_state,
+    ...(release ? {gpu_reservation:value.gpu_reservation} : {}) };
 }
 
 /** Persist verified readback against the completed immutable kernel claim.

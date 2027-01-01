@@ -2815,3 +2815,123 @@ test('kernel sender diagnosis survives a later denied read, scoped to the same o
     assert.deepEqual(r.next_allowed_actions,[]);
   } finally {f.sqlite.close();}
 });
+
+async function releaseFixture(t) {
+  const f=await setup(null,'evaluate');
+  const {sqlite,owner,runId,fingerprint,db}=f;
+  t.after(()=>sqlite.close());
+  for (const name of ['0062_kaggle_dataset_verification','0063_kaggle_verification_observations',
+      '0085_owner_kaggle_compute_releases']) {
+    sqlite.exec(readFileSync(new URL(`../drizzle/${name}.sql`,import.meta.url),'utf8'));
+  }
+  sqlite.exec(`ALTER TABLE training_plans ADD COLUMN registration_id TEXT DEFAULT 'r';
+    ALTER TABLE training_plans ADD COLUMN created_at INTEGER DEFAULT 1;
+    CREATE TABLE training_registrations(id TEXT,owner_id TEXT,repository TEXT,source_sha TEXT,created_at INTEGER,execution_kind TEXT);
+    CREATE TABLE training_execution_specs(id TEXT,owner_id TEXT,registration_id TEXT,spec_json TEXT,created_at INTEGER);
+    INSERT INTO training_registrations SELECT 'r',owner_id,json_extract(plan_json,'$.repository'),
+      json_extract(plan_json,'$.commit'),1,'owner_selected_python' FROM training_plans;
+    INSERT INTO owner_kaggle_stage_stops
+      SELECT id,owner_id,fingerprint,'sb-source',json_extract(plan_json,'$.commit'),95 FROM training_plans;
+    INSERT INTO owner_kaggle_sandboxes(plan_id,owner_id,fingerprint,operation,binding_sha256,sandbox_id,stopped_at)
+      SELECT plan_id,owner_id,fingerprint,operation,binding_sha256,'sb-'||operation,
+        CASE WHEN operation='kaggle_kernel_push' THEN 130 ELSE 120 END FROM owner_provider_operation_claims;`);
+  const result={state:'completed_gpu_unverified',execution_kind:'owner_selected_python',exit_code:0,gpu_used:null,
+    metrics:{filename:'metrics.json',size_bytes:12,sha256:'b'.repeat(64),values:{total:123}}};
+  sqlite.prepare('UPDATE training_plans SET cleanup_confirmed_at=NULL,provider_result_json=?,provider_observation_json=?')
+    .run(JSON.stringify(result),JSON.stringify({state:'cleanup_pending',kaggle_phase:'complete',observed_at:191}));
+  await recordOwnerKaggleKernelObservation(db,owner,runId,fingerprint,
+    {state:'cleanup_pending',provider_state:'complete'},190);
+  const env={DB:db,OWNER_KAGGLE_STOPPED_FENCE_ENABLED:'true',OWNER_KAGGLE_OUTPUT_READ_ENABLED:'true'};
+  const calls=[];
+  const services={env,owner,isConfigured:()=>true,delegate:async (_env,who,tool,args)=>{
+    calls.push({who,tool,args});
+    return {state:'cleanup_pending',provider_state:'complete',kernel_id:'example/gc-run-'+runId,
+      binding_verified:true,private:true,version:1,runner_sha256:'2'.repeat(64),gpu_reservation:'none'};
+  }};
+  const status=(flags={reconcile_kaggle_cleanup:true})=>handleTrainingTool('training_status',{run_id:runId,...flags},services);
+  return {...f,env,services,calls,status};
+}
+
+test('only an explicit cleanup check joins the exact completed v1, stopped controls and zero reservations',async t=>{
+  const {sqlite,env,owner,runId,status,calls}=await releaseFixture(t);
+  const before=sqlite.prepare('SELECT * FROM training_plans').get();
+  const budget=sqlite.prepare('SELECT * FROM modal_compute_budget_reservations').all();
+  for (const flags of [{},{saved_only:true}]) assert.equal((await status(flags)).machine_state.cleanup_state,'unknown');
+  assert.equal(calls.length,0);
+  const fresh=await status();
+  assert.equal(fresh.machine_state.cleanup_state,'confirmed',JSON.stringify(fresh.blocking_reason));
+  assert.equal(calls[0].who,owner);
+  assert.equal(calls[0].tool,'training_status');
+  assert.equal(calls[0].args.kaggle_status_receipt.run_id,runId);
+  assert.equal(calls[0].args.kaggle_release_check,true);
+  const {listTrainingSources}=await import('./training_source.js');
+  const {listExperiments}=await import('./experiment_list.js');
+  const list=await listTrainingSources(env.DB,owner,env);
+  // This fixture has no legacy local or gateway jobs.
+  const db={prepare:sql=>/FROM (runs r |gateway_delegated_plans )/.test(sql)
+    ? {bind:()=>({all:async()=>({results:[]})})} : env.DB.prepare(sql)};
+  const unified=await listExperiments({...env,DB:db},owner,{provider:'kaggle'});
+  for (const record of [fresh.machine_state,(await status()).machine_state,(await status({})).machine_state,
+        (await status({saved_only:true})).machine_state,list.machine_state.runs[0],unified.experiments[0]]) {
+    assert.equal(record.run_id,runId);
+    assert.equal(record.state,'completed_gpu_unverified');
+    assert.equal(record.cleanup_state,'confirmed');
+    assert.equal(record.resource_release_verified,true);
+    assert.equal(record.cleanup_scope,'kaggle_gpu_reservation_and_control_sandboxes');
+    assert.equal(record.gpu_reserved_seconds_at_check,0);
+    assert.equal(record.release_checked_at,fresh.machine_state.release_checked_at);
+    assert.equal(record.storage_cleanup_state,'not_checked');
+    assert.equal(record.resubmit_allowed,false);
+    assert.equal(record.kernel_binding,undefined);
+  }
+  assert.equal(calls.length,1);
+  assert.deepEqual(sqlite.prepare('SELECT * FROM training_plans').get(),before);
+  assert.deepEqual(sqlite.prepare('SELECT * FROM modal_compute_budget_reservations').all(),budget);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM owner_kaggle_compute_releases').get().n,1);
+  sqlite.exec("UPDATE owner_kaggle_kernel_observations SET provider_state='running',observed_at=200");
+  assert.equal((await status({saved_only:true})).machine_state.resource_release_verified,false);
+  assert.equal((await status()).status,'blocked');
+  assert.equal(calls.length,1);
+});
+
+test('cleanup rejects contradictory, missing, wrong-account and stale evidence without changing the result',async t=>{
+  const {sqlite,services,status,calls}=await releaseFixture(t);
+  const read=services.delegate;
+  for (const override of [{gpu_reservation:'present'},{gpu_reservation:'unknown'},{gpu_reservation:0},
+      {gpu_reservation:undefined},{private:false},{version:2},{kernel_id:'other'},{runner_sha256:'b'.repeat(64)},
+      {state:'running',provider_state:'running'},{cleanup_state:'confirmed'}]) {
+    sqlite.exec('DELETE FROM owner_kaggle_status_limits');
+    services.delegate=async (...args)=>({...await read(...args),...override});
+    const r=await status();
+    assert.equal(r.status,'blocked');
+    assert.equal(r.machine_state.cleanup_state,'unknown');
+    assert.equal(r.machine_state.metrics.values.total,123);
+  }
+  assert.equal(calls.length,10);
+  sqlite.exec('DELETE FROM owner_kaggle_status_limits');
+  services.delegate=async (...args)=>{
+    const r=await read(...args);
+    sqlite.exec("UPDATE owner_kaggle_sandboxes SET stopped_at=NULL WHERE operation='kaggle_kernel_push'");
+    return r;
+  };
+  assert.equal((await status()).status,'blocked');
+  assert.equal((await status()).blocking_reason,'KAGGLE_CONTROL_STOP_UNCONFIRMED');
+  assert.equal(calls.length,11);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM owner_kaggle_compute_releases').get().n,0);
+});
+
+test('cleanup never calls the provider for missing or incomplete controls, a held send or another owner',async t=>{
+  const {sqlite,status,services,calls}=await releaseFixture(t);
+  for (const mutation of ["UPDATE owner_provider_operation_claims SET state='sending',provider_version=NULL WHERE operation='kaggle_kernel_push'",
+      "UPDATE owner_kaggle_stage_stops SET source_commit=lower(hex(randomblob(20)))",
+      "UPDATE owner_kaggle_sandboxes SET owner_id='other'","UPDATE owner_kaggle_sandboxes SET stopped_at=500",
+      "UPDATE training_plans SET cancel_requested_at=1","UPDATE training_plans SET provider_result_json=NULL",
+      "UPDATE training_plans SET provider_observation_json=NULL","DROP TABLE owner_kaggle_dataset_verifications"]) {
+    sqlite.exec('SAVEPOINT rejected'); sqlite.exec(mutation);
+    assert.equal((await status()).status,'blocked',mutation);
+    sqlite.exec('ROLLBACK TO rejected; RELEASE rejected');
+  }
+  services.owner='another-owner';
+  await assert.rejects(status(),/RUN_NOT_FOUND/);
+  assert.equal(calls.length,0);
+});

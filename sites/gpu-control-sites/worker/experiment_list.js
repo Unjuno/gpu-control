@@ -1,3 +1,4 @@
+import {kaggleComputeReceipts,kaggleReleaseFields} from './kaggle_compute_evidence.js';
 import {pendingKaggleSend} from './kaggle_isolation.js';
 import {unresolvedKaggleFields} from './kaggle_pending_history.js';
 import {savedFailure,savedGpuObservation} from './training_stored_record.js';
@@ -72,6 +73,8 @@ export async function listExperiments(env, owner, args) {
         ON r.id=p.registration_id AND r.owner_id=p.owner_id
       WHERE ${trainingWhere} ORDER BY p.created_at DESC, p.id DESC LIMIT ?`)
       .bind(...trainingBindings, limit + 1).all();
+    const receipts=await kaggleComputeReceipts(env.DB,owner,results.filter(r=>r.provider_result_json &&
+      !r.dispatch_rejection && safeJson(r.plan_json)?.provider==='kaggle').map(r=>r.run_id));
     trainingExperiments = results.flatMap((row) => {
       let plan = {}; let result = null; let observation = null;
       try { plan = JSON.parse(row.plan_json); } catch { return []; }
@@ -91,6 +94,8 @@ export async function listExperiments(env, owner, args) {
         workload: plan.workload || "owner-selected-training", repository: row.repository, source_sha: row.source_sha,
         provider: plan.provider || "modal", execution_origin: plan.provider || "modal",
         result_available: Boolean(result), cleanup_state: state==='blocked' ? 'not_required' : row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
+        ...(plan.provider==='kaggle' && observation?.kaggle_phase==='complete'
+          ? kaggleReleaseFields(receipts.get(row.run_id),row.fingerprint,result) : {}),
         ...(isolated ? unresolvedKaggleFields(pending.reason) : {}),
         ...(state==='blocked' ? {submitted:false,resubmit_allowed:false} : {}),
         ...(state==='blocked' && plan.provider==='runpod_gpu' && row.dispatch_rejection==='RUNPOD_DEPENDENCY_SIZE_EXCEEDED' ?

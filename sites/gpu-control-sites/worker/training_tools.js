@@ -1,4 +1,5 @@
 import {kagglePhase,kaggleProgress,kaggleSummary,kagglePreparationSummary} from './kaggle_progress.js';
+import {reconcileKaggleCleanup} from './owner_kaggle_cleanup.js';
 import {isolatedKaggleReply} from './kaggle_pending_history.js';
 import { prepareTrainingPlan } from "./training_prepare.js";
 import { resumePreparedPlan } from './training_prepared_plan.js';
@@ -233,6 +234,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     if (name==='training_status') {
       const recovery=await isolatedKaggleReply(env,owner,local);
       if (recovery) return recovery;
+      if (Object.hasOwn(args,'reconcile_kaggle_cleanup')) {
+        if (args.reconcile_kaggle_cleanup!==true || Object.keys(args).length!==2) throw new Error('INVALID_ARGUMENTS');
+        return reconcileKaggleCleanup(env,owner,local,delegate,isConfigured,trainingPlanState);
+      }
       if (local.machine_state.result_source==='saved_kaggle_output' && args.reconcile_hf_cleanup!==true)
         return local;
     }

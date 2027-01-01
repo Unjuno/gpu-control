@@ -165,7 +165,7 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                           descriptor=None, offset=None, max_bytes=None, timeout_seconds=None, require_checkpoint=True):
     if type(require_checkpoint) is not bool or (operation != 'output' and not require_checkpoint):
         raise ValueError('invalid_readback')
-    if timeout_seconds is not None and (operation not in ('chunk', 'page', 'output', 'status', 'quota', 'kernel_token', 'dataset_discover') or type(timeout_seconds) is not int or
+    if timeout_seconds is not None and (operation not in ('chunk', 'page', 'output', 'status', 'release', 'quota', 'kernel_token', 'dataset_discover') or type(timeout_seconds) is not int or
                                         not 1 <= timeout_seconds <= 15):
         raise ValueError('invalid_readback')
     timeout = _TIMEOUT if timeout_seconds is None else timeout_seconds
@@ -180,7 +180,7 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
         if ((operation == 'dataset' and (type(version) is not int or version < 1)) or
                 (operation == 'dataset_discover' and version is not None)):
             raise ValueError('invalid_readback')
-    elif operation in ('kernel', 'status', 'output', 'chunk', 'page'):
+    elif operation in ('kernel', 'status', 'release', 'output', 'chunk', 'page'):
         make_owner_kaggle_metadata(owner, run_id, accelerator)
         hashes = (runner_sha256,)
         if type(version) is not int or version != 1:
@@ -280,7 +280,7 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                     value = json.loads(raw)
                 except (ValueError, UnicodeDecodeError):
                     return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
-                if operation == 'status' and value == {'state':'error','reason':'KAGGLE_KERNEL_READ_FORBIDDEN'}:
+                if operation in ('status', 'release') and value == {'state':'error','reason':'KAGGLE_KERNEL_READ_FORBIDDEN'}:
                     return value
                 if operation == 'quota':
                     expected = {'state', 'remaining_seconds', 'personal_namespace_verified', 'personal_dataset_scopes_verified'}
@@ -305,9 +305,13 @@ def readback_owner_kaggle(*, operation, trusted_root, owner=None, run_id=None, v
                               type(value['trusted_ephemeral_admin_verified']) is not bool))):
                         return {'state': 'error', 'reason': 'PROVIDER_READBACK_FAILED'}
                     return value
-                if operation == 'status':
-                    valid = (isinstance(value, dict) and set(value) == {'state', 'provider_state', 'kernel_id',
-                        'version', 'runner_sha256', 'binding_verified', 'private'} and
+                if operation in ('status', 'release'):
+                    keys = {'state', 'provider_state', 'kernel_id', 'version', 'runner_sha256', 'binding_verified', 'private'}
+                    if operation == 'release':
+                        keys.add('gpu_reservation')
+                    valid = (isinstance(value, dict) and set(value) == keys and
+                        (operation != 'release' or value.get('gpu_reservation') == 'unknown' or
+                         (value.get('provider_state') == 'complete' and value.get('gpu_reservation') in ('none', 'present'))) and
                         value.get('kernel_id') == f'{owner}/gc-run-{run_id}' and type(value.get('version')) is int and
                         value['version'] == version and value.get('runner_sha256') == runner_sha256 and
                         value.get('binding_verified') is True and value.get('private') is True and

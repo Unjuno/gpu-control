@@ -115,7 +115,9 @@ def validate_kaggle_checkpoint_export_request(owner, args, *, account, artifact_
 
 
 def validate_kaggle_status_request(owner, args, *, account):
-    if (not isinstance(args, dict) or set(args) != {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_status_receipt'}):
+    required = {'run_id', 'plan_fingerprint', 'approved_plan', 'kaggle_status_receipt'}
+    release = isinstance(args, dict) and args.get('kaggle_release_check') is True
+    if not isinstance(args, dict) or set(args) != (required | {'kaggle_release_check'} if release else required):
         raise ValueError('invalid_kaggle_receipt')
     plan, receipt = args['approved_plan'], args['kaggle_status_receipt']
     if (not isinstance(plan, dict) or not isinstance(receipt, dict) or set(receipt) != {
@@ -135,7 +137,7 @@ def validate_kaggle_status_request(owner, args, *, account):
             not isinstance(receipt.get('runner_sha256'), str) or
             re.fullmatch(r'[a-f0-9]{64}', receipt['runner_sha256']) is None):
         raise ValueError('invalid_kaggle_receipt')
-    return {'operation': 'status', 'owner': account, 'run_id': args['run_id'], 'version': 1,
+    return {'operation': 'release' if release else 'status', 'owner': account, 'run_id': args['run_id'], 'version': 1,
             'runner_sha256': receipt['runner_sha256'], 'accelerator': receipt['accelerator']}
 
 

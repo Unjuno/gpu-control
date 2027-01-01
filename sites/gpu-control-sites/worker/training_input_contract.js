@@ -157,7 +157,7 @@ export function validTrainingToolArguments(name, args, env) {
   }
   if (name === 'training_status' && Object.keys(args).length === 2)
     return Object.hasOwn(args,'run_id') && typeof args.run_id === 'string' && /^[0-9a-f]{32}$/.test(args.run_id) &&
-      ['saved_only','reconcile_hf_cleanup','resume_prepared'].some(key=>Object.hasOwn(args,key) && args[key]===true);
+      ['saved_only','reconcile_hf_cleanup','reconcile_kaggle_cleanup','resume_prepared'].some(key=>Object.hasOwn(args,key) && args[key]===true);
   if (["training_status", "training_cancel", "training_checkpoint_export"].includes(name)) return Object.keys(args).join(",") === "run_id" &&
     typeof args.run_id === "string" && /^[0-9a-f]{32}$/.test(args.run_id);
   return false;

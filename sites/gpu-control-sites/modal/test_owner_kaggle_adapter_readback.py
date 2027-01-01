@@ -104,6 +104,13 @@ def test_status_receipt_is_bound_to_owner_plan_account_and_version():
     args['kaggle_status_receipt'] = receipt
     result = validate_kaggle_status_request('owner', args, account='unjunoorg')
     assert result['operation'] == 'status' and result['runner_sha256'] == receipt['runner_sha256']
+    release = {**args, 'kaggle_release_check': True}
+    assert validate_kaggle_status_request('owner', release, account='unjunoorg') == {**result, 'operation':'release'}
+    for wrong in (False, 1, 'true', None):
+        with pytest.raises(ValueError):
+            validate_kaggle_status_request('owner', {**args, 'kaggle_release_check': wrong}, account='unjunoorg')
+    with pytest.raises(ValueError):
+        validate_kaggle_status_request('owner', {**release, 'gpu_reservation': 'none'}, account='unjunoorg')
     with pytest.raises(ValueError):
         validate_kaggle_status_request('other', args, account='unjunoorg')
     receipt['version'] = 2
