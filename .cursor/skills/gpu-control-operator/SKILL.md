@@ -92,8 +92,11 @@ earlier inputs, free a reservation, assume GPU release or switch providers.
 On `KAGGLE_PREVIOUS_SEND_UNCONFIRMED`, use `training_list` only. Match
 the prior attempt by `possible_previous_run_id`. Do not advance that
 submission via status, issue a replacement, or ask the user to reauthenticate
-solely on this evidence. Read `machine_state.kaggle_recovery` even when
-the matching run falls outside the latest 50 attempts. A dataset version
+solely on this evidence. Match the run ID in `machine_state.kaggle_recoveries`
+when several sends are unresolved. The singular `kaggle_recovery` represents
+only the first item. Never substitute it for a different run. If
+`kaggle_recoveries_truncated` is true, only the first 50 holds are shown.
+A dataset version
 or stopped sender is not a Notebook receipt, CUDA result, or proof of
 release. If that summary is absent, keep receipt and cleanup unknown.
 On `KAGGLE_PREVIOUS_SEND_LOOKUP_UNAVAILABLE`, use `training_list` only.

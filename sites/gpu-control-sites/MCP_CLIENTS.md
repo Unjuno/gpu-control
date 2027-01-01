@@ -45,9 +45,10 @@ registrations and 1,024 clients overall, in addition to rate controls.
    OAuth or "sign in" when prompted; do not configure a provider API key.
 2. Complete the GPU Control authorization page. Sign in with the GitHub account
    already linked to the GPU Control owner and grant the scopes the client
-   needs. Use `experiments:read` to inspect providers and existing runs. Add
-   `experiments:execute` only when the client is meant to prepare and submit
-   experiments.
+   needs. Use `experiments:read` for tool discovery and `account:private_read`
+   to inspect providers and existing runs. Add `experiments:execute` and
+   `experiments:delegated_execute` only when the client is meant to prepare
+   and submit experiments.
 3. In a new client conversation, ask it to list current provider capabilities
    and existing runs without starting an experiment. The agent should call
    `experiment_capabilities` and `experiment_list`; this confirms OAuth, tool
@@ -131,8 +132,13 @@ belongs to the expected owner. Never use a training submission to test login.
 
 ## Scopes
 
-An external client needs `experiments:read` for discovery and
-`account:private_read` for private lists, source previews and artifact reads.
+An external client can discover the tools with `experiments:read` alone.
+Read-only tool calls require `account:private_read`, which includes discovery.
+This covers private lists, source previews, artifact reads and
+`experiment_capabilities`, which can include budget details and pending runs.
+If a previously connected client receives HTTP 403 with
+`scope="account:private_read"`, reconnect it with that scope to inspect
+the account. Refreshing the existing token preserves its original scopes.
 Write-capable tools, including `training_status`, require
 `experiments:execute` and explicit `experiments:delegated_execute` consent.
 ChatGPT Sites uses its existing owner identity. All clients retain the
@@ -152,7 +158,9 @@ Do not paste access or refresh tokens into a chat, shell history, source file,
 or provider configuration. Let the MCP client store and refresh them in its
 credential store. Disconnect/revoke the client from its MCP account settings;
 the OAuth revocation endpoint revokes that token family, and refresh-token
-reuse also revokes the family.
+reuse also revokes the family. Revoking a client registration blocks its
+existing access and refresh tokens across all its grants. Other clients
+retain their own grants.
 
 ## Retired Colab route
 
@@ -188,6 +196,11 @@ valid for up to 30 minutes. Repeating prepare with the same idempotency key
 cannot extend it. Approval remains specific to one paid plan, lasts at most
 10 minutes, and is consumed on dispatch. Submission still checks the
 current owner, source, funding record, worker, queue and budget.
+
+For unresolved Kaggle sends, use only `training_list`. Match by run ID
+in `machine_state.kaggle_recoveries` for multiple holds. The singular
+`kaggle_recovery` describes the first hold. A missing or unreadable
+record leaves receipt and release unknown. Do not poll or resubmit.
 
 For an owner Kaggle success, use `training_status(saved_only=true)` for
 history. If the owner requests release verification and coverage for a
